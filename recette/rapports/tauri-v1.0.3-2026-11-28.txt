@@ -1,0 +1,14 @@
+Recette ComicRust tauri-v1.0.3 — 28/11/2026 (Claude via le MCP, copies autonome et liée, fichiers et listes de test ; Yoyo pour l'installation)
+
+Par Yoyo — OK : P-01 (1.0.3 / 1.0.3), MJ-01 (fermeture pendant l'installation : message, fermeture à la fin, aucun processus restant, redémarrage en 1.0.3).
+Par Claude (MCP) — OK :
+- PU-01 : « Advertisment » affiché « Publicité », une seule entrée « Publicité » dans le menu ; opération sur les pages acceptée, orthographe conservée.
+- LS-03 : raison « … ne modifie ni ses fiches ni les fichiers des livres » sur Écrire les infos / Convertir / Renommer ; « Marquer comme lu » garde la raison sur les fiches.
+- TA-01 : jamais ouverts en tête en croissant, en fin en décroissant.
+- NS-01 : « Recette103 - Nom de série.cbz » → série « Recette103 - Nom de série », sans numéro.
+- PL-01 : pile déposée dans l'espace vide après la dernière → fin de liste.
+- DO-01 : README du paquet complet.
+- Non-régression : ordre des pages 2, 9, 010, 011 ; jauges cohérentes ; regroupement par état ; 0 manquant ; regex 476 ; lecteur (reprise, focus gardé, inertie levée) ; diagnostic ; MCP sans jeton ; dernière liste.
+
+Anomalie trouvée par Yoyo : Réglages ▸ Mise à jour ▸ « Rechercher une mise à jour » tourne sans fin.
+Cause (reproduite par le MCP sur la copie liée) : la vérification automatique du démarrage finissait sans rien émettre ; un front qui avait lu l'état « verification » pendant ce temps restait bloqué, et le bouton ne relançait pas la recherche (il se croyait « occupé »). Préexistant (depuis la mise à jour intégrée). Corrigé pour la tauri-v1.0.4 : le retour à « inactif » est émis, et le bouton relance la recherche sauf pendant une installation (test `fin_de_verification_automatique_emise`).

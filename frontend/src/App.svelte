@@ -282,7 +282,9 @@
   /** « Rechercher une mise à jour… » (Réglages) : fenêtre « Mise à jour » et recherche manuelle. */
   function rechercherMaj() {
     miseAJour.ouvrir();
-    if (!miseAJour.occupe) void miseAJour.verifier();
+    // Le backend décide : pendant une vérification automatique, la demande manuelle s'y rattache
+    // (son résultat sera montré) ; seule une installation en cours est laissée tranquille.
+    if (miseAJour.statut.etat !== 'installation') void miseAJour.verifier();
   }
 
   function choisirSection(s: Section) {

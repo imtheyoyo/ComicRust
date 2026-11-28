@@ -55,14 +55,16 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| | | | |
+| (Réglages ▸ Mise à jour) | [M] | « Rechercher une mise à jour » tourne sans fin quand l'interface a lu l'état « recherche » pendant la vérification automatique du démarrage (défaut ancien, trouvé par Yoyo) | tauri-v1.0.4 (correctif prêt et testé) |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | | | |
-| [M] majeurs | | | |
-| [m] mineurs | | | |
+| [B] bloquants | 4 | 4 | 0 |
+| [M] majeurs | 8 | 8 | 0 |
+| [m] mineurs | 1 | 1 | 0 |
 
-**Décision : (à remplir)**
+Recette du 28/11/2026 ([rapport](rapports/tauri-v1.0.3-2026-11-28.txt)) : P-01 et MJ-01 par Yoyo, le reste par Claude via le MCP ; tout OK. Anomalie hors périmètre trouvée par Yoyo (recherche de mise à jour sans fin) : corrigée pour la tauri-v1.0.4.
+
+**Décision : (en attente du GO explicite de Yoyo)**

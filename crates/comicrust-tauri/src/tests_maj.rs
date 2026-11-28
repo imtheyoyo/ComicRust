@@ -524,6 +524,33 @@ fn attendre_statut(maj: &Maj, etats: &[EtatStatut]) -> StatutMaj {
 
 type Journal = Arc<Mutex<Vec<EvenementMaj>>>;
 
+/// Le journal ne contient que des retours à `inactif` (fin d'une vérification automatique
+/// silencieuse), au moins un : jamais `aJour`, `echec` ni `verification`.
+fn seulement_inactif(j: &Journal) -> bool {
+    let j = j.lock().unwrap();
+    !j.is_empty()
+        && j.iter().all(|e| matches!(e, EvenementMaj::Statut(s) if s.etat == EtatStatut::Inactif && !s.manuel))
+}
+
+/// Bug de la 1.0.3 : un front qui lit `verification` pendant la vérification automatique doit
+/// recevoir le retour à `inactif` à la fin, sinon il reste sur « Recherche… » et le bouton
+/// « Rechercher une mise à jour » ne relance rien.
+#[test]
+fn fin_de_verification_automatique_emise() {
+    let zip = paquet("1");
+    // Serveur qui ne propose que la version installée : « à jour » en automatique.
+    let port = serveur_release("tauri-v0.0.1", zip.clone(), format!("{}  x.zip", sha_hex(&zip)));
+    let tmp = tempfile::tempdir().unwrap();
+    let app = installation(tmp.path());
+    let (journal, s) = sortie();
+    let maj =
+        Maj::nouveau(app.join("data"), app.clone(), false, s).avec_url(format!("http://127.0.0.1:{port}/releases"));
+    maj.verifier(false);
+    attendre_statut(&maj, &[EtatStatut::Inactif]);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(seulement_inactif(&journal), "le retour à inactif doit être émis");
+}
+
 fn sortie() -> (Journal, SortieMaj) {
     let j: Journal = Arc::default();
     let j2 = j.clone();
@@ -681,7 +708,8 @@ fn verification_automatique_et_version_ignoree() {
     maj.verifier_au_demarrage();
     std::thread::sleep(Duration::from_millis(50));
     attendre_statut(&maj, &[EtatStatut::Inactif]);
-    assert!(journal.lock().unwrap().is_empty(), "vérification automatique silencieuse");
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(seulement_inactif(&journal), "vérification automatique silencieuse : seul le retour à inactif est émis");
 
     // Manuelle : toujours montrée ; installation refusée hors Windows / en dev.
     maj.verifier(true);
@@ -709,7 +737,7 @@ fn verification_automatique_et_version_ignoree() {
     attendre_statut(&maj3, &[EtatStatut::Inactif]);
     std::thread::sleep(Duration::from_millis(100));
     attendre_statut(&maj3, &[EtatStatut::Inactif]);
-    assert!(j3.lock().unwrap().is_empty());
+    assert!(seulement_inactif(&j3));
     maj3.verifier(true);
     let s = attendre_statut(&maj3, &[EtatStatut::Echec]);
     assert!(s.erreur.unwrap().contains("injoignable"));

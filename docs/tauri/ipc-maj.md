@@ -28,8 +28,10 @@ Commandes :
   l'installation, réussie ou en échec (`Maj::demander_fermeture`, fil d'attente puis `app.exit(0)`).
 
 Règles : une vérification automatique (`manuel = false`) n'émet `disponible` que si la version n'est pas
-ignorée ; en cas d'erreur ou si à jour, elle reste silencieuse côté interface (le front n'affiche rien). Une
-vérification manuelle affiche toujours le résultat.
+ignorée ; en cas d'erreur ou si à jour, elle reste silencieuse côté interface (le front n'affiche rien) mais
+émet le retour à `inactif` (`manuel = false`), pour qu'un front qui aurait lu `verification` pendant la
+vérification ne reste pas sur « Recherche… » (bug de la tauri-v1.0.3). Une vérification manuelle affiche
+toujours le résultat ; demandée pendant une vérification automatique, elle s'y rattache.
 
 ## Types
 

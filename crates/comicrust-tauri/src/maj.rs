@@ -1201,8 +1201,9 @@ mod reseau {
 
         /// `maj_verifier` : lance la vérification en arrière-plan et rend la main. Sans effet
         /// pendant une vérification ou une installation. Automatique (`manuel` faux) : seul
-        /// `disponible` (version non ignorée) est émis ; « à jour » et les erreurs restent
-        /// silencieux (statut `inactif`).
+        /// `disponible` (version non ignorée) est montré ; « à jour » et les erreurs restent
+        /// silencieux : la fin émet seulement le retour à `inactif`, pour qu'un front qui aurait
+        /// lu `verification` entre-temps ne reste pas sur « Recherche… ».
         pub fn verifier(&self, manuel: bool) {
             {
                 let mut g = self.verrou();
@@ -1261,7 +1262,10 @@ mod reseau {
                         };
                         self.poser(statut, true);
                     } else {
-                        self.poser(StatutMaj::default(), false);
+                        // Fin silencieuse (version ignorée) : le retour à `inactif` est quand même
+                        // émis, sinon un front qui a lu `verification` pendant la vérification
+                        // automatique resterait bloqué sur « Recherche… » (bug de la 1.0.3).
+                        self.poser(StatutMaj::default(), true);
                     }
                 }
                 Ok(None) if manuel => {
@@ -1273,8 +1277,10 @@ mod reseau {
                     self.poser(StatutMaj { erreur: Some(e), ..StatutMaj::simple(EtatStatut::Echec, true) }, true)
                 }
                 _ => {
+                    // Automatique « à jour » ou en échec : rien à montrer, mais le retour à
+                    // `inactif` est émis (voir ci-dessus) ; le front ne l'affiche pas.
                     self.verrou().release = None;
-                    self.poser(StatutMaj::default(), false)
+                    self.poser(StatutMaj::default(), true)
                 }
             }
         }
