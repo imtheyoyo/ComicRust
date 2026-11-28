@@ -1224,7 +1224,10 @@ mod reseau {
                         // vérification automatique s'y rattache (son résultat sera montré).
                         if manuel && !g.statut.manuel {
                             g.statut.manuel = true;
-                            drop(g);
+                            // Émis verrou tenu : sinon le fil de vérification pouvait, entre la
+                            // libération du verrou et cette émission, finir et émettre `aJour`
+                            // avant ce `verification` ; le front restait alors sur « Recherche… ».
+                            // (`sortie` ne fait qu'émettre un événement, sans rappeler `Maj`.)
                             (self.sortie)(EvenementMaj::Statut(StatutMaj::simple(EtatStatut::Verification, true)));
                         }
                         return;

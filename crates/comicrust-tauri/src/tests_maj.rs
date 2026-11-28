@@ -777,15 +777,23 @@ fn maj_reelle_depuis_github() {
 
 /// Une demande manuelle reçue pendant la vérification automatique s'y rattache : une seule requête,
 /// résultat montré (`manuel: true`).
+///
+/// Déterministe : le faux serveur ne répond qu'après les deux `verifier(true)` (signal par canal,
+/// et non plus un délai de 300 ms qui pouvait s'écouler avant ces appels sur une machine chargée),
+/// et l'on attend l'événement final dans le journal (le statut est posé avant l'émission de
+/// l'événement : le lire ne garantit pas que l'événement est déjà dans le journal).
 #[test]
 fn verification_manuelle_rattachee_a_l_automatique() {
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
     let n = Arc::new(AtomicUsize::new(0));
     let n2 = n.clone();
+    let (liberer, attente) = mpsc::channel::<()>();
     let port = serveur(move |chemin, _| {
         (chemin == "/releases").then(|| {
             n2.fetch_add(1, Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(300));
+            // Réponse retenue jusqu'au signal du test (ou 30 s : échec lisible plutôt que blocage).
+            let _ = attente.recv_timeout(Duration::from_secs(30));
             ok(r#"[{"tag_name":"v99.0.0","html_url":"h"}]"#)
         })
     });
@@ -796,19 +804,28 @@ fn verification_manuelle_rattachee_a_l_automatique() {
     maj.verifier(false);
     maj.verifier(true);
     maj.verifier(true);
-    let s = attendre_statut(&maj, &[EtatStatut::AJour, EtatStatut::Echec, EtatStatut::Inactif]);
+    liberer.send(()).unwrap();
+    let debut = Instant::now();
+    let etats = loop {
+        let etats: Vec<_> = journal
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                EvenementMaj::Statut(s) => Some((s.etat, s.manuel)),
+                _ => None,
+            })
+            .collect();
+        if etats.iter().any(|(e, _)| matches!(e, EtatStatut::AJour | EtatStatut::Echec | EtatStatut::Inactif)) {
+            break etats;
+        }
+        assert!(debut.elapsed() < Duration::from_secs(30), "pas de fin de vérification : {etats:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(etats, [(EtatStatut::Verification, true), (EtatStatut::AJour, true)]);
+    let s = maj.statut();
     assert_eq!((s.etat, s.manuel), (EtatStatut::AJour, true));
     assert_eq!(n.load(Ordering::SeqCst), 1);
-    let etats: Vec<_> = journal
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|e| match e {
-            EvenementMaj::Statut(s) => Some((s.etat, s.manuel)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(etats, [(EtatStatut::Verification, true), (EtatStatut::AJour, true)]);
 }
 
 #[test]
