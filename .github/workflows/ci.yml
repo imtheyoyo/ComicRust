@@ -1,9 +1,16 @@
 name: CI
 
+# CI unique de ComicRust (application Tauri 2, cœur, outil en ligne de commande). Ne publie rien :
+# la publication passe par release-tauri.yml.
+#   - windows : front, application complète (`app,custom-protocol`) puis variante MCP, tests avec
+#     le Python embarqué, compilation de comicrust-cli et de ComicRust-Tauri-mcp.exe (artefact) ;
+#   - ubuntu  : fmt, clippy (`-D warnings`, dont `--features app,mcp`), tests avec une vraie base
+#     MySQL et Python obligatoire ;
+#   - deny    : cargo deny (avis RustSec, licences, sources, doublons ; voir deny.toml).
 on:
   push:
-    # Branches de travail aussi (sans publication : la release passe par release.yml).
-    branches: [main, "feature/**"]
+    # feature/** : branches de travail (compilées et testées, jamais publiées).
+    branches: [main, tauri2-web, "feature/**"]
   pull_request:
 
 env:
@@ -12,18 +19,121 @@ env:
   PDFIUM_TAG: chromium/8111
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            pdfium: pdfium-win-x64.tgz
-            lib: bin
-          - os: ubuntu-latest
-            pdfium: pdfium-linux-x64.tgz
-            lib: lib
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: Windows (application complète)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # Front compilé (frontend/dist) : embarqué dans l'exécutable par `custom-protocol`.
+      - name: Front (Svelte + Vite)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: PDFium
+        working-directory: ${{ runner.temp }}
+        run: |
+          # Chemins relatifs : le tar de Git Bash prend « D:\… » pour « hôte:chemin ».
+          # Archive contrôlée (lecture complète du tgz) et retéléchargée si elle est tronquée.
+          for essai in 1 2 3; do
+            rm -rf pdfium pdfium.tgz && mkdir -p pdfium
+            if curl -sSfL --retry 3 -o pdfium.tgz \
+                 "https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_TAG}/pdfium-win-x64.tgz" \
+               && tar -xzf pdfium.tgz -C pdfium && test -f pdfium/bin/pdfium.dll; then
+              break
+            fi
+            echo "::warning::PDFium : téléchargement ou archive invalide (essai $essai)"
+            if [ "$essai" = 3 ]; then exit 1; fi
+            sleep 10
+          done
+          echo "PDFIUM_DYNAMIC_LIB_PATH=$(cygpath -w "$PWD/pdfium/bin")" >> "$GITHUB_ENV"
+
+      - name: Python embarqué
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        # Même distribution « embeddable » que la release (version et SHA-256 dans
+        # .github/python-embarque.env) ; définit COMICRUST_PYTHON et COMICRUST_EXIGER_PYTHON. Un
+        # fichier d'empreinte inattendue (téléchargement corrompu) est refusé : nouvel essai.
+        run: |
+          foreach ($essai in 1..3) {
+            try {
+              & "$env:GITHUB_WORKSPACE/scripts/python_embarque.ps1" -Destination python-embed
+              break
+            } catch {
+              Write-Host "::warning::Python embarqué, essai $essai : $_"
+              if ($essai -eq 3) { throw }
+              Start-Sleep -Seconds 15
+            }
+          }
+
+      - name: Clippy (workspace, application complète)
+        run: |
+          # Chaque avertissement devient une annotation (lisible sans télécharger les journaux).
+          set +e
+          cargo clippy --locked --color never --workspace --all-targets --message-format=short \
+            --features comicrust-tauri/app,comicrust-tauri/custom-protocol -- -D warnings 2>&1 | tee clippy.log
+          status=${PIPESTATUS[0]}
+          grep -E '(^|: )(error|warning)' clippy.log | head -30 | while read -r l; do echo "::error::$l"; done
+          exit $status
+      - name: Clippy (pilotage MCP)
+        run: |
+          set +e
+          cargo clippy --locked --color never -p comicrust-tauri --all-targets --message-format=short \
+            --features app,custom-protocol,mcp -- -D warnings 2>&1 | tee clippy-mcp.log
+          status=${PIPESTATUS[0]}
+          grep -E '(^|: )(error|warning)' clippy-mcp.log | head -30 | while read -r l; do echo "::error::$l"; done
+          exit $status
+      - name: Tests (workspace, application complète)
+        run: |
+          # Tests en échec et messages d'erreur en annotations.
+          set +e
+          cargo test --locked --color never --workspace \
+            --features comicrust-tauri/app,comicrust-tauri/custom-protocol 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          grep -E "panicked at|^test .* FAILED|^---- |assertion|left:|right:|Error|error\[" test.log | head -40 | while read -r l; do echo "::error::$l"; done
+          exit $status
+      - name: Tests (pilotage MCP)
+        run: |
+          set +e
+          cargo test --locked --color never -p comicrust-tauri --features app,custom-protocol,mcp 2>&1 | tee test-mcp.log
+          status=${PIPESTATUS[0]}
+          grep -E "panicked at|^test .* FAILED|^---- |assertion|left:|right:|Error|error\[" test-mcp.log | head -40 | while read -r l; do echo "::error::$l"; done
+          exit $status
+      - name: Compilation de l'exécutable
+        run: cargo build --locked -p comicrust-tauri --features app,custom-protocol
+      # Livré dans le zip Tauri (release-tauri.yml) : doit compiler.
+      - name: Compilation de comicrust-cli
+        run: cargo build --locked -p comicrust-cli
+      # Variante pilotable par une IA (docs/MCP-tauri.md), dans un dossier de compilation séparé,
+      # à télécharger depuis l'exécution.
+      - name: Compilation de la variante MCP
+        run: |
+          cargo build --locked --release -p comicrust-tauri --features app,custom-protocol,mcp --target-dir target-mcp
+          mkdir -p mcp
+          cp target-mcp/release/ComicRust-Tauri.exe mcp/ComicRust-Tauri-mcp.exe
+          cp docs/MCP-tauri.md mcp/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ComicRust-Tauri-mcp-windows-x64
+          path: mcp/
+
+  ubuntu:
+    name: Ubuntu (fmt, clippy, tests MySQL)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -31,34 +141,33 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
 
+      # WebView de Tauri sous Linux : nécessaire pour vérifier la fonction `app` (clippy).
+      - name: Dépendances système de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev
+
       - name: PDFium
-        shell: bash
         working-directory: ${{ runner.temp }}
         run: |
-          # Chemins relatifs : le tar de Git Bash prend « D:\… » pour « hôte:chemin ».
-          mkdir -p pdfium
-          curl -sSfL -o pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_TAG}/${{ matrix.pdfium }}"
-          tar -xzf pdfium.tgz -C pdfium
-          dir="$PWD/pdfium/${{ matrix.lib }}"
-          if command -v cygpath >/dev/null; then dir=$(cygpath -w "$dir"); fi
-          echo "PDFIUM_DYNAMIC_LIB_PATH=$dir" >> "$GITHUB_ENV"
-          ls "pdfium/${{ matrix.lib }}"
+          for essai in 1 2 3; do
+            rm -rf pdfium pdfium.tgz && mkdir -p pdfium
+            if curl -sSfL --retry 3 -o pdfium.tgz \
+                 "https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_TAG}/pdfium-linux-x64.tgz" \
+               && tar -xzf pdfium.tgz -C pdfium && test -f pdfium/lib/libpdfium.so; then
+              break
+            fi
+            echo "::warning::PDFium : téléchargement ou archive invalide (essai $essai)"
+            if [ "$essai" = 3 ]; then exit 1; fi
+            sleep 10
+          done
+          echo "PDFIUM_DYNAMIC_LIB_PATH=$PWD/pdfium/lib" >> "$GITHUB_ENV"
 
-      - name: Python embarqué (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        working-directory: ${{ runner.temp }}
-        # Même distribution « embeddable » que la release (version et SHA-256 dans
-        # .github/python-embarque.env) ; définit COMICRUST_PYTHON pour les tests des scripts.
-        run: '& "$env:GITHUB_WORKSPACE/scripts/python_embarque.ps1" -Destination python-embed'
-
-      - name: Python du runner (Linux)
-        if: runner.os == 'Linux'
+      - name: Python du runner
         # Tests des scripts obligatoires (pas ignorés faute de Python) avec python3.
         run: echo "COMICRUST_EXIGER_PYTHON=1" >> "$GITHUB_ENV"
 
-      - name: MySQL de test (Linux)
-        if: runner.os == 'Linux'
+      - name: MySQL de test
         run: |
           # MySQL 8 est préinstallé sur les runners Ubuntu (root/root).
           sudo systemctl start mysql.service
@@ -67,42 +176,33 @@ jobs:
 
       - run: cargo fmt --all --check
       - name: Clippy
-        shell: bash
         run: |
-          # Chaque avertissement devient une annotation (lisible sans télécharger les journaux).
           set +e
-          cargo clippy --color never --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy.log
+          cargo clippy --locked --color never --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy.log
           status=${PIPESTATUS[0]}
           grep -E '(^|: )(error|warning)' clippy.log | head -30 | while read -r l; do echo "::error::$l"; done
           exit $status
-      - name: Clippy (serveur MCP)
-        shell: bash
+      - name: Clippy (fonctions app et mcp)
         run: |
           set +e
-          cargo clippy --color never -p comicrust --features mcp --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy-mcp.log
+          cargo clippy --locked --color never -p comicrust-tauri --features app,mcp --all-targets --message-format=short -- -D warnings 2>&1 | tee clippy-app.log
           status=${PIPESTATUS[0]}
-          grep -E '(^|: )(error|warning)' clippy-mcp.log | head -30 | while read -r l; do echo "::error::$l"; done
+          grep -E '(^|: )(error|warning)' clippy-app.log | head -30 | while read -r l; do echo "::error::$l"; done
           exit $status
       - name: Tests
-        shell: bash
         run: |
-          # Tests en échec et messages d'erreur en annotations (journaux non accessibles).
           set +e
-          cargo test --all --color never 2>&1 | tee test.log
+          cargo test --locked --all --color never 2>&1 | tee test.log
           status=${PIPESTATUS[0]}
           grep -E "panicked at|^test .* FAILED|^---- |assertion|left:|right:|Error|error\[" test.log | head -40 | while read -r l; do echo "::error::$l"; done
           exit $status
-      # Variante de test pilotable par une IA (docs/MCP.md), à télécharger depuis l'exécution.
-      - name: ComicRust-mcp.exe
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          cargo build --release --locked -p comicrust --features mcp --target-dir target/mcp
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force mcp-exe | Out-Null
-          Copy-Item target/mcp/release/ComicRust.exe mcp-exe/ComicRust-mcp.exe
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
+
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Avis de sécurité RustSec, licences (GPL-2.0-or-later), sources, doublons : voir deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          name: ComicRust-mcp-windows-x64
-          path: mcp-exe/ComicRust-mcp.exe
+          command: check

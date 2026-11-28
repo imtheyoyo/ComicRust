@@ -4,6 +4,9 @@ description = "ComicRust en ligne de commande (tests, scripts)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# Non publié sur crates.io (comme comicrust-tauri) : sa dépendance `path` vers comicrust-core
+# est admise par cargo deny (`allow-wildcard-paths`).
+publish = false
 
 [dependencies]
 comicrust-core = { path = "../comicrust-core" }

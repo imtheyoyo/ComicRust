@@ -1,0 +1,90 @@
+# Configuration de `cargo deny check` (CI : job « cargo deny » de .github/workflows/ci.yml).
+# Vérifie les avis de sécurité RustSec, les licences des dépendances, leurs sources et signale
+# les doublons de versions. Local : `cargo install --locked cargo-deny` puis `cargo deny check`.
+
+[graph]
+# Cibles réellement compilées : Windows (version livrée) et Linux (CI, tests).
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+# Toutes les fonctions (`app`, `custom-protocol`, `mcp` de comicrust-tauri) : Tauri, WebView2 et
+# leurs dépendances font partie de la version livrée.
+all-features = true
+
+# ───────────────────────────── Avis de sécurité ─────────────────────────────
+[advisories]
+# Avis non corrigeables sans changement de version majeure (interdit dans une mise à jour de
+# maintenance) et sans effet réel sur ComicRust dans l'état actuel. À revoir à chaque version :
+# monter la dépendance concernée dès qu'un changement de version majeure est prévu.
+ignore = [
+    # zip 2.x : tous corrigés en 9.x seulement (changement majeur, API différente).
+    # ComicRust n'appelle ni `ZipArchive::extract` ni `ZipStreamReader` : la mise à jour intégrée
+    # extrait elle-même (maj::extract : `enclosed_name`, composants « normaux » seulement, aucun
+    # lien symbolique ni droit Unix appliqué) et les CBZ sont lus entrée par entrée.
+    { id = "RUSTSEC-2026-0367", reason = "zip : bits SUID/SGID via extract() ; extract() non utilisé" },
+    { id = "RUSTSEC-2026-0368", reason = "zip : liens symboliques via extract() ; extract() non utilisé" },
+    { id = "RUSTSEC-2026-0369", reason = "zip : droits Unix via liens symboliques dans extract() ; non utilisé" },
+    { id = "RUSTSEC-2026-0429", reason = "zip : abandon sur lien symbolique dans extract() ; non utilisé" },
+    { id = "RUSTSEC-2026-0548", reason = "zip : noms d'en-tête local de ZipStreamReader ; ZipStreamReader non utilisé" },
+    # AES WinZip : la fonction `aes-crypto` de zip n'est pas activée (CBZ chiffrés non pris en charge).
+    { id = "RUSTSEC-2026-0545", reason = "zip : authentification AES ; fonction aes-crypto non activée" },
+    # quick-xml 0.37 (comicrust-core) : corrigé en 0.41 (changement majeur pour une 0.x, API de
+    # sérialisation différente). Effet : déni de service (temps quadratique, mémoire) sur un XML
+    # forgé (ComicInfo.xml d'une archive, ComicDb.xml) ouvert volontairement par l'utilisateur.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.37 : DoS sur XML forgé ; correctif en 0.41 (majeur)" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.37 : DoS mémoire NsReader ; correctif en 0.41 (majeur)" },
+    # libsqlite3-sys 0.38 (SQLite 3.53 embarqué par rusqlite 0.40) : corrigé avec rusqlite 0.41
+    # (changement majeur pour une 0.x, Rust 1.89). Attaque locale : il faut ouvrir une base et son
+    # fichier `-wal` forgés par un tiers ; ComicRust n'ouvre que la base de l'utilisateur.
+    { id = "RUSTSEC-2026-0459", reason = "SQLite embarqué < 3.54 : base + -wal forgés ; correctif avec rusqlite 0.41 (majeur)" },
+    # chrono : avis « non maintenu », sans faille connue ni remplaçant direct (utilisé aussi par
+    # pdfium-render). Dates simples seulement (ouverture des livres, journaux).
+    { id = "RUSTSEC-2026-0543", reason = "chrono non maintenu : aucune faille, pas de remplaçant direct" },
+]
+
+# ───────────────────────────────── Licences ─────────────────────────────────
+[licenses]
+# ComicRust est sous GPL-2.0-or-later : le programme livré peut donc être distribué sous GPLv3,
+# ce qui le rend compatible avec Apache-2.0 (incompatible avec la seule GPLv2). Toutes les
+# licences ci-dessous sont présentes dans l'arbre et compatibles avec la GPL (permissives, ou
+# MPL-2.0 dont l'article 3.3 autorise la combinaison avec la GPL).
+allow = [
+    # Les crates du projet.
+    "GPL-2.0-or-later",
+    # Licences permissives courantes de l'écosystème Rust.
+    "MIT",
+    "Apache-2.0",
+    # Exception LLVM : n'ajoute que des permissions (rustix, linux-raw-sys, target-lexicon).
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    # Données Unicode (icu_*, zerovec…) : licence permissive de l'Unicode Consortium.
+    "Unicode-3.0",
+    # Dédicaces au domaine public ou équivalents (dunce, ppmd-rust, walkdir, memchr…).
+    "0BSD",
+    "CC0-1.0",
+    "MIT-0",
+    "Unlicense",
+    # Copyleft faible par fichier, compatible GPL (cssparser, selectors… via Tauri).
+    "MPL-2.0",
+    # Données des certificats racines de webpki-roots : licence de données permissive.
+    "CDLA-Permissive-2.0",
+    # Licence de bzip2 (libbz2-rs-sys, réécriture de bzip2) : permissive de type BSD.
+    "bzip2-1.0.6",
+]
+confidence-threshold = 0.9
+
+# ────────────────────────────── Doublons et jokers ──────────────────────────
+[bans]
+# Doublons de versions signalés sans bloquer (inévitables avec Tauri, image, zip…).
+multiple-versions = "warn"
+wildcards = "deny"
+# Les dépendances entre crates du workspace (`path = "../comicrust-core"`) n'ont pas de version.
+allow-wildcard-paths = true
+
+# ───────────────────────────────── Sources ──────────────────────────────────
+[sources]
+# Uniquement crates.io : aucune dépendance Git ni registre tiers.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
