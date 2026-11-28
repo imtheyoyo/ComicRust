@@ -5,6 +5,16 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.4] — 2026-11-28
+
+### Corrections
+- **Mise à jour** : « Rechercher une mise à jour » (Réglages) ne tourne plus sans fin. La vérification
+  automatique du démarrage signale toujours sa fin à l'interface, et la recherche manuelle est relancée même
+  si l'interface croyait une vérification en cours (sauf pendant une installation).
+
+### Recette
+[`recette/tauri-v1.0.4.md`](recette/tauri-v1.0.4.md).
+
 ## [tauri-v1.0.3] — 2026-11-28
 
 Petits correctifs relevés à la recette de la tauri-v1.0.2 (GO du 28/11/2026).

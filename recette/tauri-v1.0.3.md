@@ -67,4 +67,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 Recette du 28/11/2026 ([rapport](rapports/tauri-v1.0.3-2026-11-28.txt)) : P-01 et MJ-01 par Yoyo, le reste par Claude via le MCP ; tout OK. Anomalie hors périmètre trouvée par Yoyo (recherche de mise à jour sans fin) : corrigée pour la tauri-v1.0.4.
 
-**Décision : (en attente du GO explicite de Yoyo)**
+**Décision : GO** confirmé par Yoyo le 28/11/2026 ; correctif de la recherche de mise à jour → tauri-v1.0.4.
