@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.5 (fiabilité et maintenance) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.5-windows-x64.zip` |
-| SHA-256 | *(rempli après la publication)* |
+| SHA-256 | `8bca66dc81de3c17881ee4c9cecf98b837c38a39b498b45c4a57642c91317f09` |
 | Contenu | CI unique Windows + Ubuntu avec MySQL, contrôle `cargo deny`, dépendances à jour, test de mise à jour fiabilisé (et course corrigée côté application), ancienne interface egui retirée de l'arbre |
 | Origine | [recette tauri-v1.0.4](tauri-v1.0.4.md) : **GO** du 28/11/2026 ; GO de Yoyo du 28/11/2026 pour les lots « Fiabilité de la CI » et « Sécurité et maintenance » |
 
