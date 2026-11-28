@@ -480,8 +480,10 @@ fn mysql_comicrack_sondage_et_hors_ligne() {
     let etat = etats(&s.sonder()).remove(0);
     assert!(etat.en_ligne && etat.surveillee && etat.source == SourceBase::ComicrackMysql);
 
-    // Modification faite dans ComicRack : appliquée à la bibliothèque affichée.
-    conn.exec_drop("Update comics set data = ?, update_counter = 6 where id = ?", (fiche_ce(id, "Après"), id)).unwrap();
+    // Modification faite dans ComicRack : comme ComicRack, la fiche reçoit la nouvelle valeur du
+    // compteur de `changes` (11) ; appliquée à la bibliothèque affichée.
+    conn.exec_drop("Update comics set data = ?, update_counter = 11 where id = ?", (fiche_ce(id, "Après"), id))
+        .unwrap();
     conn.exec_drop("Update changes set update_counter = 11", ()).unwrap();
     let ev = s.sonder();
     assert_eq!(modifiee(&ev).map(|m| (m.0, m.1)), Some((0, 1)), "{ev:?}");
