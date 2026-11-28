@@ -54,4 +54,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 Recette du 28/11/2026 ([rapport](rapports/tauri-v1.0.4-2026-11-28.txt)) par Claude via le MCP (installation par Yoyo) : 4/4 OK.
 
-**Décision : (en attente du GO explicite de Yoyo)**
+**Décision : GO** confirmé par Yoyo le 28/11/2026.
