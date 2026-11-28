@@ -643,7 +643,7 @@ fonction de ComicRust n'est encore portée. Voir [`docs/tauri/PLAN.md`](docs/tau
 
 ### Nouveautés
 - **Pilotage par une IA pour les tests de débogage (serveur MCP)** : une variante
-  `ComicRust-mcp.exe`, lancée avec `--mcp`, ouvre un serveur [MCP](docs/MCP.md) en boucle
+  `ComicRust-mcp.exe`, lancée avec `--mcp`, ouvre un serveur [MCP](docs/egui-archive/MCP.md) en boucle
   locale (port 47801). Une IA (Claude Code, Claude Desktop…) peut alors voir la fenêtre
   (capture), lister les widgets, cliquer, saisir du texte, appuyer sur des touches, lire le
   dernier rapport de plantage, et utiliser des outils propres à ComicRust (état, livres,
