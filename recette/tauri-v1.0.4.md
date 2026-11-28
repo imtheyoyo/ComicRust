@@ -48,8 +48,10 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | | | |
-| [M] majeurs | | | |
-| [m] mineurs | | | |
+| [B] bloquants | 3 | 3 | 0 |
+| [M] majeurs | 1 | 1 | 0 |
+| [m] mineurs | 0 | 0 | 0 |
 
-**Décision : (à remplir)**
+Recette du 28/11/2026 ([rapport](rapports/tauri-v1.0.4-2026-11-28.txt)) par Claude via le MCP (installation par Yoyo) : 4/4 OK.
+
+**Décision : (en attente du GO explicite de Yoyo)**

@@ -1,0 +1,6 @@
+Recette ComicRust tauri-v1.0.4 — 28/11/2026 (Claude via le MCP ; installation par Yoyo)
+
+P-01 OK : version 1.0.4 dans les deux copies (installées par Yoyo).
+MA-01 OK : Réglages ▸ « Rechercher une mise à jour… » → « Tu as la dernière version » en ≈ 0,5 s, 3 essais par copie (autonome et liée), jamais de roue sans fin. Vérification automatique : l'événement de fin (« inactif ») est bien émis.
+MA-02 OK : aucun bandeau quand on est à jour ; case « Vérifier les mises à jour au démarrage » décochée puis recochée (état d'origine rétabli).
+N-01 OK : bibliothèque (5 508 livres, 1re page en 11 ms), jauges, liste de test, ouverture d'un livre dans le lecteur ; copie liée en lecture seule (listes non modifiables, raison « fichiers des livres »).
