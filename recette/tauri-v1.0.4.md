@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.4 (correctif de la recherche de mise à jour) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.4-windows-x64.zip` |
-| SHA-256 | `(à renseigner à la publication)` |
+| SHA-256 | `de6783aee2a7ac69eae3384d2254959cd9b87a4e4ce450bb218cc4a59927df02` |
 | Contenu | « Rechercher une mise à jour » ne reste plus bloqué sur « Recherche… » |
 | Origine | [recette tauri-v1.0.3](tauri-v1.0.3.md) : **GO** du 28/11/2026 ; anomalie trouvée par Yoyo |
 
