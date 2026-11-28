@@ -265,7 +265,7 @@ interface RapportCbl {
   parSerie: number;          // retrouvés par série + numéro (+ volume)
   doublons: number;          // entrées qui désignent un livre déjà retenu
   manquants: ManquantCbl[];
-  texte: string;             // bilan copiable (« Liste « X » : 318 / 321 numéros trouvés » + manquants)
+  texte: string;             // bilan copiable (« Liste « X » : 218 / 221 numéros trouvés » + manquants)
 }
 ```
 

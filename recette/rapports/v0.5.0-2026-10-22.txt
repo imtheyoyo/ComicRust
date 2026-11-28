@@ -7,7 +7,7 @@ Décision proposée : GO possible (bloquants tous OK).
 
 VALEURS NOTÉES ET REMARQUES
 - LI-02 : bilan des listes (ComicRust / ComicRack, ≠ = différent) :
-  Bibliothèque 5318 / 5319 ≠ ; Doublons 166 / 154 ≠ ; Non-lu 5316 / 5318 ≠ ; Lecture en cours 2 / 1 ≠ ;
-  toutes les autres listes identiques (COMET COLLECTION 345, LOT_Y 488, Complet 3151, Albums achevés 14,
-  A scrapper 3137, Manque Tomes 289, En cours 510, A définir 5298, A_DEFINIR 437, Fichiers à mettre à jour 20,
-  Thalor - Guide complet 321, Récemment lu 2, Récemment ajouté 1…).
+  Bibliothèque 1218 / 1219 ≠ ; Doublons 66 / 54 ≠ ; Non-lu 1216 / 1218 ≠ ; Lecture en cours 2 / 1 ≠ ;
+  toutes les autres listes identiques (COMET COLLECTION 245, LOT_Y 388, Complet 1151, Albums achevés 14,
+  A scrapper 1137, Manque Tomes 189, En cours 410, A définir 1198, A_DEFINIR 337, Fichiers à mettre à jour 20,
+  Thalor - Guide complet 221, Récemment lu 2, Récemment ajouté 1…).

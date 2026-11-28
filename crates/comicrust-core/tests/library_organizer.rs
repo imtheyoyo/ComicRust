@@ -187,9 +187,9 @@ fn livre(id: &str, file: &str) -> LibraryBook {
     LibraryBook { id: id.into(), file: Some(file.into()), ..Default::default() }
 }
 
-fn batman(id: &str, file: &str, numero: &str, annee: i32, mois: i32) -> LibraryBook {
+fn baltazar(id: &str, file: &str, numero: &str, annee: i32, mois: i32) -> LibraryBook {
     let mut b = livre(id, file);
-    b.series = Some("Batman".into());
+    b.series = Some("Baltazar".into());
     b.number = Some(numero.into());
     b.volume = Some(2011);
     b.year = Some(annee);
@@ -249,11 +249,11 @@ fn modeles_par_defaut_et_second_passage() {
     let entree_dir = tmp.path().join("entree");
     let sortie = tmp.path().join("sortie");
     let data = tmp.path().join("data");
-    let mut a = batman("a", &fichier(&entree_dir.join("a.cbz")), "7", 2012, 3);
+    let mut a = baltazar("a", &fichier(&entree_dir.join("a.cbz")), "7", 2012, 3);
     a.count = Some(12);
     a.format = Some("Limited Series".into());
-    let b = batman("b", &fichier(&entree_dir.join("b.cbz")), "1", 2011, 9);
-    let c = batman("c", &fichier(&entree_dir.join("c.cbz")), "52", 2016, -1);
+    let b = baltazar("b", &fichier(&entree_dir.join("b.cbz")), "1", 2011, 9);
+    let c = baltazar("c", &fichier(&entree_dir.join("c.cbz")), "52", 2016, -1);
     // Modèles par défaut de l'original (losettings.load_profiles).
     let profil = json!({
         "Name": "P", "BaseFolder": sortie.to_string_lossy(), "Mode": "Move",
@@ -271,14 +271,14 @@ fn modeles_par_defaut_et_second_passage() {
         ren["a"],
         sortie
             .join("DC Comics")
-            .join("Batman (2011 Limited Series)")
-            .join("Batman Vol.2011 #07 (of 12) (March, 2012).cbz")
+            .join("Baltazar (2011 Limited Series)")
+            .join("Baltazar Vol.2011 #07 (of 12) (March, 2012).cbz")
     );
     assert_eq!(
         ren["b"],
-        sortie.join("DC Comics").join("Batman (2011)").join("Batman Vol.2011 #01 (September, 2011).cbz")
+        sortie.join("DC Comics").join("Baltazar (2011)").join("Baltazar Vol.2011 #01 (September, 2011).cbz")
     );
-    assert_eq!(ren["c"], sortie.join("DC Comics").join("Batman (2011)").join("Batman Vol.2011 #52 (2016).cbz"));
+    assert_eq!(ren["c"], sortie.join("DC Comics").join("Baltazar (2011)").join("Baltazar Vol.2011 #52 (2016).cbz"));
     // Rien n'a bougé ; journal et fichier d'annulation écrits dans le dossier choisi.
     assert!(entree_dir.join("a.cbz").is_file());
     assert!(r.return_value["journal"].as_str().unwrap().starts_with(&*data.to_string_lossy()));
@@ -341,8 +341,8 @@ fn annulation_des_renommages_appliques() {
     let sortie = tmp.path().join("sortie");
     let data = tmp.path().join("data");
     let livres = [
-        batman("a", &fichier(&entree_dir.join("a.cbz")), "1", 2011, 9),
-        batman("b", &fichier(&entree_dir.join("b.cbz")), "2", 2011, 10),
+        baltazar("a", &fichier(&entree_dir.join("a.cbz")), "1", 2011, 9),
+        baltazar("b", &fichier(&entree_dir.join("b.cbz")), "2", 2011, 10),
     ];
     let profil = json!({"Name": "Mes|BD", "BaseFolder": sortie.to_string_lossy(), "Mode": "Move",
                         "FolderTemplate": "{<series>}", "FileTemplate": "{<series>} {<number>}"});
@@ -396,7 +396,7 @@ fn valeurs_calculees_sur_toute_la_bibliotheque() {
     let mut b1 = livre("b1", &fichier(&tmp.path().join("in").join("b1.cbz")));
     let mut b2 = livre("b2", &fichier(&tmp.path().join("in").join("b2.cbz")));
     for (b, n, an) in [(&mut b1, "1", 2000), (&mut b2, "2", 1999)] {
-        b.series = Some("Blacksad".into());
+        b.series = Some("Blackmoor".into());
         b.publisher = Some("Dargaud".into());
         b.number = Some(n.into());
         b.year = Some(an);
@@ -405,12 +405,12 @@ fn valeurs_calculees_sur_toute_la_bibliotheque() {
                         "FolderTemplate": "{<series>}{ (<startyear>)}",
                         "FileTemplate": "{<series>} {<number>} sur {<lastissuenumber>}"});
     let livres = [b1, b2];
-    let attendu = sortie.join("Blacksad (1999)").join("Blacksad 1 sur 2.cbz");
+    let attendu = sortie.join("Blackmoor (1999)").join("Blackmoor 1 sur 2.cbz");
     // Les deux sélectionnés.
     let hote = Arc::new(Hote::avec(&livres, reglages(&data, profil.clone())));
     let r = lancer(&py, "library-organizer-quick", Hook::Books, &["b1", "b2"], hote);
     assert_eq!(renommages(&r)["b1"], attendu);
-    // Blacksad 1 seul sélectionné, Blacksad 2 seulement dans la bibliothèque : même résultat.
+    // Blackmoor 1 seul sélectionné, Blackmoor 2 seulement dans la bibliothèque : même résultat.
     let hote = Arc::new(Hote::avec(&livres, reglages(&data, profil)));
     let r = lancer(&py, "library-organizer-quick", Hook::Books, &["b1"], hote);
     let ren = renommages(&r);
@@ -426,7 +426,7 @@ fn dossiers_vides_bornes_au_dossier_de_base() {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().join("BD");
     let ancien = base.join("A trier").join("Vrac");
-    let a = batman("a", &fichier(&ancien.join("a.cbz")), "1", 2011, 9);
+    let a = baltazar("a", &fichier(&ancien.join("a.cbz")), "1", 2011, 9);
     // Dossier de base donné avec une barre finale.
     let profil = json!({"Name": "P", "BaseFolder": format!("{}/", base.to_string_lossy()), "Mode": "Move",
                         "RemoveEmptyFolder": true,
@@ -437,7 +437,7 @@ fn dossiers_vides_bornes_au_dossier_de_base() {
     std::fs::write(data.join("dossiers_vides.txt"), format!("{}/\n/\n", ancien.to_string_lossy())).unwrap();
     let hote = Arc::new(Hote::avec(&[a], reglages(&data, profil)));
     let r = lancer(&py, "library-organizer-quick", Hook::Books, &["a"], hote);
-    assert_eq!(renommages(&r)["a"], base.join("Batman").join("Batman 1.cbz"));
+    assert_eq!(renommages(&r)["a"], base.join("Baltazar").join("Baltazar 1.cbz"));
     // « Vrac » puis « A trier » (devenu vide), mais pas « BD » ni au-dessus.
     assert_eq!(
         r.return_value["dossiers_vides"],
@@ -451,7 +451,7 @@ fn dossiers_vides_bornes_au_dossier_de_base() {
     );
     // Hors du dossier de base : seul le dossier du livre, sans remonter.
     let ailleurs = tmp.path().join("ailleurs").join("sous");
-    let b = batman("b", &fichier(&ailleurs.join("b.cbz")), "2", 2011, 9);
+    let b = baltazar("b", &fichier(&ailleurs.join("b.cbz")), "2", 2011, 9);
     let profil = json!({"Name": "P", "BaseFolder": base.to_string_lossy(), "Mode": "Move", "RemoveEmptyFolder": true,
                         "FolderTemplate": "{<series>}", "FileTemplate": "{<series>} {<number>}"});
     let hote = Arc::new(Hote::avec(&[b], reglages(&data, profil)));
@@ -466,7 +466,7 @@ fn jetons_de_l_original() {
     let sortie = tmp.path().join("sortie");
     let data = tmp.path().join("data");
     let mut a = livre("a", &fichier(&tmp.path().join("in").join("x.cbz")));
-    a.series = Some("The Walking Dead".into());
+    a.series = Some("The Wandering Dead".into());
     a.number = Some("3".into());
     a.title = Some("Safety: Behind Bars".into());
     a.manga = Some("No".into());
@@ -474,8 +474,8 @@ fn jetons_de_l_original() {
     a.last_page_read = Some(19);
     a.added = Some("2013-02-01T10:20:30".into());
     a.custom_values_store = Some(",edition=Deluxe".into());
-    a.writer = Some("Kirkman".into());
-    let mut b = livre("b", &fichier(&tmp.path().join("in").join("Saga 12 (2013).cbr")));
+    a.writer = Some("Kirkwood".into());
+    let mut b = livre("b", &fichier(&tmp.path().join("in").join("Sargo 12 (2013).cbr")));
     b.manga = Some("YesAndRightToLeft".into());
     let profil = json!({
         "Name": "Jetons", "BaseFolder": sortie.to_string_lossy(), "Mode": "Move",
@@ -484,7 +484,7 @@ fn jetons_de_l_original() {
         // Conditionnel, inversion, Oui/Non, pourcentage lu, date .NET, valeur de
         // substitution pour un champ vide, compteur.
         "FileTemplate": "{<series>}{ #<number3>}{ - <title>}{ [<manga(Manga)>]}{ (<Custom(edition)>)}\
-    { <?series(The Walking Dead)>TWD}{ <!volume>sans volume}{ <read(lu)(=)(100)>}{ <AddedDate(yyyy-MM)>}{ <counter(5)(5)(2)>}",
+    { <?series(The Wandering Dead)>TWD}{ <!volume>sans volume}{ <read(lu)(=)(100)>}{ <AddedDate(yyyy-MM)>}{ <counter(5)(5)(2)>}",
         "EmptyData": {"ShadowTitle": "Sans titre"},
     });
     let hote = Arc::new(Hote::avec(&[a, b], reglages(&data, profil)));
@@ -495,14 +495,14 @@ fn jetons_de_l_original() {
         ren["a"],
         sortie
             .join("W")
-            .join("The Walking Dead - Kirkman")
-            .join("The Walking Dead #003 - Safety - Behind Bars (Deluxe) TWD sans volume lu 2013-02 05.cbz"),
+            .join("The Wandering Dead - Kirkwood")
+            .join("The Wandering Dead #003 - Safety - Behind Bars (Deluxe) TWD sans volume lu 2013-02 05.cbz"),
         "{}",
         r.journal_text()
     );
     // Valeurs proposées depuis le nom du fichier ; titre vide → texte de substitution (sans
     // préfixe) ; Manga « de droite à gauche » = Oui ; compteur suivant.
-    assert_eq!(ren["b"], sortie.join("S").join("Saga").join("Saga #012Sans titre [Manga] sans volume 10.cbr"));
+    assert_eq!(ren["b"], sortie.join("S").join("Sargo").join("Sargo #012Sans titre [Manga] sans volume 10.cbr"));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -518,10 +518,10 @@ fn regles_simulation_doublons() {
     let data = tmp.path().join("data");
     let mut livres = Vec::new();
     for (id, serie, editeur, annee) in [
-        ("a", "Batman", "DC", 1989),
-        ("b", "X-Men", "Marvel", 1991),
-        ("c", "Spawn", "Image", 1992),
-        ("d", "Batman", "DC", 2005),
+        ("a", "Baltazar", "DC", 1989),
+        ("b", "X-Gens", "Marvel", 1991),
+        ("c", "Spark", "Image", 1992),
+        ("d", "Baltazar", "DC", 2005),
     ] {
         let mut l = livre(id, &fichier(&entree_dir.join(format!("{id}.cbz"))));
         l.series = Some(serie.into());
@@ -532,7 +532,7 @@ fn regles_simulation_doublons() {
     }
     // Exclu par dossier.
     let mut e = livre("e", &fichier(&tmp.path().join("garder").join("e.cbz")));
-    e.series = Some("Batman".into());
+    e.series = Some("Baltazar".into());
     livres.push(e);
     // Déplacer seulement : éditeur DC, ou (Marvel et année < 1990) — b ne correspond pas.
     let regles = json!([
@@ -564,7 +564,7 @@ fn regles_simulation_doublons() {
     assert!(!std::fs::read_dir(&data).unwrap().any(|f| f.unwrap().file_name() == "annulation.dat"));
 
     // Déplacer, avec un fichier déjà présent : « garder les deux » (pour tous) → « (1) », « (2) ».
-    let occupe = sortie.join("DC").join("Batman #1.cbz");
+    let occupe = sortie.join("DC").join("Baltazar #1.cbz");
     fichier(&occupe);
     let hote = Arc::new(Hote::avec(&livres, reglages(&data, profil("Move"))).formulaires(vec![(
         "Ce fichier existe déjà",
@@ -576,7 +576,10 @@ fn regles_simulation_doublons() {
     assert_eq!(ren.len(), 2, "{ren:?}\n{}", r.journal_text());
     let mut cibles: Vec<PathBuf> = ren.values().cloned().collect();
     cibles.sort();
-    assert_eq!(cibles, vec![sortie.join("DC").join("Batman #1 (1).cbz"), sortie.join("DC").join("Batman #1 (2).cbz")]);
+    assert_eq!(
+        cibles,
+        vec![sortie.join("DC").join("Baltazar #1 (1).cbz"), sortie.join("DC").join("Baltazar #1 (2).cbz")]
+    );
     assert_eq!(hote.vus.lock().unwrap().iter().filter(|f| f.title == "Ce fichier existe déjà").count(), 1);
     assert_eq!(std::fs::read(&occupe).unwrap(), b"x", "jamais écrasé");
 
@@ -728,7 +731,7 @@ fn import_des_reglages_comicrack() {
 fn configuration_et_apercu() {
     let py = need_python!();
     let tmp = tempfile::tempdir().unwrap();
-    let a = batman("a", &fichier(&tmp.path().join("in").join("a.cbz")), "7", 2012, 3);
+    let a = baltazar("a", &fichier(&tmp.path().join("in").join("a.cbz")), "7", 2012, 3);
     let base = tmp.path().join("BD");
     let reglages_profil = json!({
         "dossier_base": base.to_string_lossy(), "modele_dossier": "{<series>}",
@@ -765,9 +768,9 @@ fn configuration_et_apercu() {
     );
     // Aperçu affiché dans les onglets Fichiers / Dossiers.
     let texte = format!("{:?}", vus[1].controls);
-    assert!(texte.contains("Batman #007.cbz"), "{texte}");
+    assert!(texte.contains("Baltazar #007.cbz"), "{texte}");
     // `{:?}` double les `\` sous Windows : chercher le chemin sous sa forme échappée.
-    let dossier = format!("{:?}", base.join("Batman").to_string_lossy());
+    let dossier = format!("{:?}", base.join("Baltazar").to_string_lossy());
     assert!(texte.contains(dossier.trim_matches('"')), "{texte}");
     assert_eq!(vus[2].values["profil"], json!("Séries"));
     assert!(vus[3].message.contains("dossier de base"), "{}", vus[3].message);
@@ -781,7 +784,7 @@ fn configuration_et_apercu() {
 fn library_organizer_principal() {
     let py = need_python!();
     let tmp = tempfile::tempdir().unwrap();
-    let a = batman("a", &fichier(&tmp.path().join("in").join("a.cbz")), "7", 2012, 3);
+    let a = baltazar("a", &fichier(&tmp.path().join("in").join("a.cbz")), "7", 2012, 3);
     let base = tmp.path().join("BD");
     let valeurs = json!({"dossier_base": base.to_string_lossy(), "modele_dossier": "{<publisher>}",
                          "modele_fichier": "{<series>}{ #<number3>}"});
@@ -792,7 +795,7 @@ fn library_organizer_principal() {
         valeurs,
     )]));
     let r = lancer(&py, "library-organizer", Hook::Books, &["a"], hote);
-    assert_eq!(renommages(&r)["a"], base.join("DC Comics").join("Batman #007.cbz"));
+    assert_eq!(renommages(&r)["a"], base.join("DC Comics").join("Baltazar #007.cbz"));
     // Fenêtre fermée : aucun changement, rien d'enregistré.
     let hote = Arc::new(Hote::avec(&[a], data));
     let r = lancer(&py, "library-organizer", Hook::Books, &["a"], hote.clone());
@@ -829,16 +832,16 @@ fn reglages_reels_de_l_utilisateur() {
     assert_eq!(
         noms,
         [
-            "1_En cours",
-            "2_Terminées",
-            "3_Terminées - Manque tomes",
-            "4_BDx",
-            "Déplace Temp",
+            "1_En attente",
+            "2_Clos",
+            "3_Clos - Manque tomes",
+            "4_LotY",
+            "Déplace Prov",
             "z_Ancien_Copie vers NAS",
             "z_Ancien_Déplace vers NAS"
         ]
     );
-    assert_eq!(s["derniers"], json!(["4_BDx"]));
+    assert_eq!(s["derniers"], json!(["4_LotY"]));
     let modele_fichier = "{ <series>}{  #<number0>}{  - <title>}{  Vol.<volume0>}";
     for (nom, p) in profils {
         assert_eq!(p["BaseFolder"], json!("\\\\NAS\\Partage\\BD"), "{nom}");
@@ -881,8 +884,8 @@ fn reglages_reels_de_l_utilisateur() {
     );
     assert_eq!(deplace["Mode"], json!("Move"));
     assert_eq!(profils["z_Ancien_Copie vers NAS"]["Mode"], json!("Copy"));
-    assert_eq!(profils["4_BDx"]["FolderTemplate"], json!("LOT_Y\\{<series>}"));
-    assert_eq!(profils["Déplace Temp"]["FolderTemplate"], json!("Albums_Prov\\{<series>}"));
+    assert_eq!(profils["4_LotY"]["FolderTemplate"], json!("LOT_Y\\{<series>}"));
+    assert_eq!(profils["Déplace Prov"]["FolderTemplate"], json!("Albums_Prov\\{<series>}"));
 
     // Chemins : livres factices, dossier de base remplacé par un dossier temporaire.
     let entree = tmp.path().join("in");
@@ -895,50 +898,50 @@ fn reglages_reels_de_l_utilisateur() {
         b.series_complete = complete.map(Into::into);
         b
     };
-    let mut c = mk("c", "x3.cbz", "Thorgal: Les mondes", "3", "Kriss? <de> Valnor", Some("Yes"));
+    let mut c = mk("c", "x3.cbz", "Thormund: Les mondes", "3", "Kara? <de> Valmont", Some("Yes"));
     c.volume = Some(2);
     let livres = [
-        mk("a", "x1.cbz", "Blacksad", "1", "Quelque part entre les ombres", Some("No")),
-        mk("b", "x2.cbr", "Blacksad", "12", "Fin", Some("No")),
+        mk("a", "x1.cbz", "Blackmoor", "1", "Quelque part dans la brume", Some("No")),
+        mk("b", "x2.cbr", "Blackmoor", "12", "Fin", Some("No")),
         c,
-        mk("d", "x4.pdf", "Astérix", "HS", "Le \"Livre\" d'or|1", None),
-        mk("e", "x5.cbz", "Spirou", "7.5", "", Some("Yes")),
-        mk("f", "x6.cbz", "Spirou", "10", "Z", Some("Yes")),
+        mk("d", "x4.pdf", "Astéron", "HS", "Le \"Livre\" d'or|1", None),
+        mk("e", "x5.cbz", "Spiridon", "7.5", "", Some("Yes")),
+        mk("f", "x6.cbz", "Spiridon", "10", "Z", Some("Yes")),
     ];
     let ids = ["a", "b", "c", "d", "e", "f"];
     let attendus: [(&str, [&str; 6]); 3] = [
         (
             "z_Ancien_Déplace vers NAS",
             [
-                "Albums En attente/Blacksad/Blacksad #01 - Quelque part entre les ombres.cbz",
-                "Albums En attente/Blacksad/Blacksad #12 - Fin.cbr",
-                "Albums Clos/Thorgal - Les mondes/Thorgal - Les mondes #3 - Kriss [de] Valnor Vol.2.cbz",
+                "Albums En attente/Blackmoor/Blackmoor #01 - Quelque part dans la brume.cbz",
+                "Albums En attente/Blackmoor/Blackmoor #12 - Fin.cbr",
+                "Albums Clos/Thormund - Les mondes/Thormund - Les mondes #3 - Kara [de] Valmont Vol.2.cbz",
                 // Série complète inconnue : ni l'un ni l'autre, niveau retiré.
-                "Astérix/Astérix #HS - Le 'Livre' d'or!1.pdf",
-                "Albums Clos/Spirou/Spirou #07.5.cbz",
-                "Albums Clos/Spirou/Spirou #10 - Z.cbz",
+                "Astéron/Astéron #HS - Le 'Livre' d'or!1.pdf",
+                "Albums Clos/Spiridon/Spiridon #07.5.cbz",
+                "Albums Clos/Spiridon/Spiridon #10 - Z.cbz",
             ],
         ),
         (
-            "1_En cours",
+            "1_En attente",
             [
-                "Albums En attente/Blacksad/Blacksad #01 - Quelque part entre les ombres.cbz",
-                "Albums En attente/Blacksad/Blacksad #12 - Fin.cbr",
-                "Thorgal - Les mondes/Thorgal - Les mondes #3 - Kriss [de] Valnor Vol.2.cbz",
-                "Astérix/Astérix #HS - Le 'Livre' d'or!1.pdf",
-                "Spirou/Spirou #07.5.cbz",
-                "Spirou/Spirou #10 - Z.cbz",
+                "Albums En attente/Blackmoor/Blackmoor #01 - Quelque part dans la brume.cbz",
+                "Albums En attente/Blackmoor/Blackmoor #12 - Fin.cbr",
+                "Thormund - Les mondes/Thormund - Les mondes #3 - Kara [de] Valmont Vol.2.cbz",
+                "Astéron/Astéron #HS - Le 'Livre' d'or!1.pdf",
+                "Spiridon/Spiridon #07.5.cbz",
+                "Spiridon/Spiridon #10 - Z.cbz",
             ],
         ),
         (
-            "3_Terminées - Manque tomes",
+            "3_Clos - Manque tomes",
             [
-                "Blacksad/Blacksad #01 - Quelque part entre les ombres.cbz",
-                "Blacksad/Blacksad #12 - Fin.cbr",
-                "Albums Clos - Tomes Manquants/Thorgal - Les mondes/Thorgal - Les mondes #3 - Kriss [de] Valnor Vol.2.cbz",
-                "Astérix/Astérix #HS - Le 'Livre' d'or!1.pdf",
-                "Albums Clos - Tomes Manquants/Spirou/Spirou #07.5.cbz",
-                "Albums Clos - Tomes Manquants/Spirou/Spirou #10 - Z.cbz",
+                "Blackmoor/Blackmoor #01 - Quelque part dans la brume.cbz",
+                "Blackmoor/Blackmoor #12 - Fin.cbr",
+                "Albums Clos - Tomes Manquants/Thormund - Les mondes/Thormund - Les mondes #3 - Kara [de] Valmont Vol.2.cbz",
+                "Astéron/Astéron #HS - Le 'Livre' d'or!1.pdf",
+                "Albums Clos - Tomes Manquants/Spiridon/Spiridon #07.5.cbz",
+                "Albums Clos - Tomes Manquants/Spiridon/Spiridon #10 - Z.cbz",
             ],
         ),
     ];
@@ -1100,26 +1103,26 @@ fn import_losettings_reel_hors_depot() {
         b.series_complete = complete.map(Into::into);
         b
     };
-    let mut c = mk("c", "x3.cbz", "Thorgal: Les mondes", "3", "Kriss? <de> Valnor", Some("Yes"));
+    let mut c = mk("c", "x3.cbz", "Thormund: Les mondes", "3", "Kara? <de> Valmont", Some("Yes"));
     c.volume = Some(2);
     let livres = [
-        mk("a", "x1.cbz", "Blacksad", "1", "Quelque part entre les ombres", Some("No")),
-        mk("b", "x2.cbr", "Blacksad", "12", "Fin", Some("No")),
+        mk("a", "x1.cbz", "Blackmoor", "1", "Quelque part dans la brume", Some("No")),
+        mk("b", "x2.cbr", "Blackmoor", "12", "Fin", Some("No")),
         c,
-        mk("d", "x4.pdf", "Astérix", "HS", "Le \"Livre\" d'or|1", None),
-        mk("e", "x5.cbz", "Spirou", "7.5", "", Some("Yes")),
-        mk("f", "x6.cbz", "Spirou", "10", "Z", Some("Yes")),
+        mk("d", "x4.pdf", "Astéron", "HS", "Le \"Livre\" d'or|1", None),
+        mk("e", "x5.cbz", "Spiridon", "7.5", "", Some("Yes")),
+        mk("f", "x6.cbz", "Spiridon", "10", "Z", Some("Yes")),
         mk("g", "x7.cbz", "AC/DC*Live.", "", "Live...", Some("No")),
     ];
     let ids = ["a", "b", "c", "d", "e", "f", "g"];
     // Fichiers communs à tous les profils (modèle de nom identique dans le fichier réel).
     let fichiers = [
-        "Blacksad/Blacksad #01 - Quelque part entre les ombres.cbz",
-        "Blacksad/Blacksad #12 - Fin.cbr",
-        "Thorgal - Les mondes/Thorgal - Les mondes #3 - Kriss [de] Valnor Vol.2.cbz",
-        "Astérix/Astérix #HS - Le 'Livre' d'or!1.pdf",
-        "Spirou/Spirou #07.5.cbz",
-        "Spirou/Spirou #10 - Z.cbz",
+        "Blackmoor/Blackmoor #01 - Quelque part dans la brume.cbz",
+        "Blackmoor/Blackmoor #12 - Fin.cbr",
+        "Thormund - Les mondes/Thormund - Les mondes #3 - Kara [de] Valmont Vol.2.cbz",
+        "Astéron/Astéron #HS - Le 'Livre' d'or!1.pdf",
+        "Spiridon/Spiridon #07.5.cbz",
+        "Spiridon/Spiridon #10 - Z.cbz",
         "ACDCLive/ACDCLive. - Live....cbz",
     ];
     // Niveau ajouté devant, selon le modèle de dossier (original : PathMaker de lobookmover.py).

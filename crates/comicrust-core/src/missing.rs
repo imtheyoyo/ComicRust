@@ -811,7 +811,7 @@ mod tests {
     #[test]
     fn volume_roots() {
         let r = |p: &str| volume_root(p);
-        assert_eq!(r(r"\\NAS\Partage\BD\Séries\29 - Marvel Team-Up #55.cbz").as_deref(), Some(r"\\NAS\Partage"));
+        assert_eq!(r(r"\\NAS\Partage\BD\Séries\29 - Mirage Team-Up #55.cbz").as_deref(), Some(r"\\NAS\Partage"));
         assert_eq!(r("//nas/bd/a.cbz").as_deref(), Some("//nas/bd"));
         assert_eq!(r(r"z:\BD\a.cbz").as_deref(), Some(r"Z:\"));
         assert_eq!(r("/mnt/nas/bd/a.cbz").as_deref(), Some("/mnt/nas"));
@@ -1080,13 +1080,13 @@ mod tests {
         }
     }
 
-    /// Branche mergerfs absente : 2 000 livres sur 5 300 (20 séries entières) disparaissent
+    /// Branche mergerfs absente : 2 000 livres sur 5 000 (20 séries entières) disparaissent
     /// sous le dossier surveillé : bloqué (seuil absolu), alors que c'est moins de la moitié.
     #[test]
     fn mergerfs_branch_missing_is_blocked() {
         let mut fs = FakeFs::default();
         let mut items = Vec::new();
-        for s in 0..53 {
+        for s in 0..50 {
             for t in 0..100 {
                 let p = format!("/srv/bd/Série {s:02}/Tome {t:03}.cbz");
                 if s >= 20 {
@@ -1097,9 +1097,9 @@ mod tests {
         }
         let r = fake_check(&fs, &items, &["/srv/bd"]);
         assert!(r.missing.is_empty(), "{} marqués", r.missing.len());
-        assert_eq!(r.blocked, [Skipped { root: "/srv/bd".into(), books: 5300, gone: 2000 }]);
-        assert_eq!((r.present.len(), r.unknown.len()), (3300, 2000));
-        assert!(r.summary().contains("2000 livre(s) sur 5300"), "{}", r.summary());
+        assert_eq!(r.blocked, [Skipped { root: "/srv/bd".into(), books: 5000, gone: 2000 }]);
+        assert_eq!((r.present.len(), r.unknown.len()), (3000, 2000));
+        assert!(r.summary().contains("2000 livre(s) sur 5000"), "{}", r.summary());
 
         // Dossier de premier niveau vidé (« Marvel », 60 sur 60) dans un dossier surveillé
         // bien plus grand : bloqué pour ce sous-dossier seulement ; 3 suppressions ailleurs
@@ -1124,14 +1124,14 @@ mod tests {
     fn search_by_name_then_size() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        touch(&d.join("Rangés/Marvel/29 - Marvel Team-Up #55.cbz"), 100);
-        touch(&d.join("Autre/29 - marvel team-up #55.cbz"), 99); // même nom, autre taille
+        touch(&d.join("Rangés/Marvel/29 - Mirage Team-Up #55.cbz"), 100);
+        touch(&d.join("Autre/29 - mirage team-up #55.cbz"), 99); // même nom, autre taille
         touch(&d.join("Rangés/Thalor 01.cbz"), 50); // taille différente de la fiche
         touch(&d.join("Rangés/renommé.cbr"), 777); // même taille et extension que « vieux.cbr »
         touch(&d.join("Rangés/x.cbz"), 777); // même taille, autre extension
         touch(&d.join("Rangés/déjà.cbz"), 5); // déjà dans la bibliothèque
         let wanted = vec![
-            Wanted { id: "mtu".into(), file: r"\\NAS\BD\29 - Marvel Team-Up #55.cbz".into(), size: Some(100) },
+            Wanted { id: "mtu".into(), file: r"\\NAS\BD\29 - Mirage Team-Up #55.cbz".into(), size: Some(100) },
             Wanted { id: "thalor".into(), file: r"Z:\BD\Thalor 01.cbz".into(), size: Some(51) },
             Wanted { id: "vieux".into(), file: "/bd/vieux.cbr".into(), size: Some(777) },
             Wanted { id: "deja".into(), file: "/bd/déjà.cbz".into(), size: Some(5) },
@@ -1143,7 +1143,7 @@ mod tests {
         let get = |id: &str| r.found.iter().find(|c| c.id == id).cloned();
         let mtu = get("mtu").unwrap();
         assert_eq!((mtu.kind, mtu.others), (MatchKind::NameAndSize, 1));
-        assert!(mtu.path.ends_with("Rangés/Marvel/29 - Marvel Team-Up #55.cbz"));
+        assert!(mtu.path.ends_with("Rangés/Marvel/29 - Mirage Team-Up #55.cbz"));
         assert!(!mtu.sure(), "deux fichiers de même nom : pas coché d'office");
         let thalor = get("thalor").unwrap();
         assert_eq!(thalor.kind, MatchKind::NameOtherSize);
@@ -1195,27 +1195,27 @@ mod tests {
     fn same_name_in_several_series() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        touch(&d.join("BD/Blacksad/Tome 01.cbz"), 300);
-        touch(&d.join("BD/Thorgal/Tome 01.cbz"), 480);
-        touch(&d.join("BD/Largo Winch/Tome 01.cbz"), 900);
+        touch(&d.join("BD/Blackmoor/Tome 01.cbz"), 300);
+        touch(&d.join("BD/Thormund/Tome 01.cbz"), 480);
+        touch(&d.join("BD/Largo Vinci/Tome 01.cbz"), 900);
         let search = |w: Wanted| {
             let r = search_folder(d, &[w], &KnownFiles::new([]), &Progress::default(), &AtomicBool::new(false));
             r.found.into_iter().next().unwrap()
         };
         let parent = |c: &Candidate| c.path.parent().unwrap().file_name().unwrap().to_string_lossy().into_owned();
         // Même taille : celui-là, même dans une autre série.
-        let c = search(Wanted { id: "a".into(), file: r"\\NAS\BD\Thorgal\Tome 01.cbz".into(), size: Some(900) });
-        assert_eq!((parent(&c).as_str(), c.kind, c.others), ("Largo Winch", MatchKind::NameAndSize, 2));
+        let c = search(Wanted { id: "a".into(), file: r"\\NAS\BD\Thormund\Tome 01.cbz".into(), size: Some(900) });
+        assert_eq!((parent(&c).as_str(), c.kind, c.others), ("Largo Vinci", MatchKind::NameAndSize, 2));
         assert!(!c.sure());
         // Aucune taille identique : le dossier de la série.
-        let c = search(Wanted { id: "a".into(), file: r"\\NAS\BD\Thorgal\Tome 01.cbz".into(), size: Some(500) });
-        assert_eq!((parent(&c).as_str(), c.kind), ("Thorgal", MatchKind::NameOtherSize));
-        let c = search(Wanted { id: "a".into(), file: r"Z:\Séries\blacksad\Tome 01.cbz".into(), size: None });
-        assert_eq!((parent(&c).as_str(), c.kind), ("Blacksad", MatchKind::Name));
+        let c = search(Wanted { id: "a".into(), file: r"\\NAS\BD\Thormund\Tome 01.cbz".into(), size: Some(500) });
+        assert_eq!((parent(&c).as_str(), c.kind), ("Thormund", MatchKind::NameOtherSize));
+        let c = search(Wanted { id: "a".into(), file: r"Z:\Séries\blackmoor\Tome 01.cbz".into(), size: None });
+        assert_eq!((parent(&c).as_str(), c.kind), ("Blackmoor", MatchKind::Name));
         assert!(!c.sure(), "plusieurs candidats");
         // Dossier sans rapport : la taille la plus proche.
         let c = search(Wanted { id: "a".into(), file: "/vieux/Tome 01.cbz".into(), size: Some(850) });
-        assert_eq!(parent(&c), "Largo Winch");
+        assert_eq!(parent(&c), "Largo Vinci");
     }
 
     /// Fichier déjà en bibliothèque sous un autre chemin du même dossier physique (lecteur

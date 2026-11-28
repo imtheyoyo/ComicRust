@@ -254,13 +254,13 @@ mod tests {
 
     const SAMPLE: &str = r#"<?xml version="1.0"?>
 <ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <Title>Infinity Gauntlet</Title>
-  <Series>The Infinity Gauntlet</Series>
+  <Title>Indigo Gauntlet</Title>
+  <Series>The Indigo Gauntlet</Series>
   <Number>1</Number>
   <Count>6</Count>
   <Year>1991</Year>
-  <Writer>Jim Starlin</Writer>
-  <Characters>Thalor, Adam Warrick, Silver Surfer</Characters>
+  <Writer>Jim Stelling</Writer>
+  <Characters>Thalor, Adam Warrick, Silver Sailor</Characters>
   <Manga>No</Manga>
   <Pages>
     <Page Image="0" Type="FrontCover" ImageWidth="1988" ImageHeight="3056"/>
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn roundtrip() {
         let ci = ComicInfo::from_xml(SAMPLE).unwrap();
-        assert_eq!(ci.series.as_deref(), Some("The Infinity Gauntlet"));
+        assert_eq!(ci.series.as_deref(), Some("The Indigo Gauntlet"));
         assert_eq!(ci.count, Some(6));
         assert_eq!(ComicInfo::split_list(&ci.characters).len(), 3);
         let pages = ci.pages.as_ref().unwrap();
@@ -279,9 +279,9 @@ mod tests {
         assert_eq!(pages.page[1].page_type, PageType::Story);
         let again = ComicInfo::from_xml(&ci.to_xml().unwrap()).unwrap();
         assert_eq!(ci, again);
-        assert_eq!(ci.caption(), "The Infinity Gauntlet #1 - Infinity Gauntlet");
-        let only_title = ComicInfo { title: Some("Silver Surfer 03".into()), ..Default::default() };
-        assert_eq!(only_title.caption(), "Silver Surfer 03");
+        assert_eq!(ci.caption(), "The Indigo Gauntlet #1 - Indigo Gauntlet");
+        let only_title = ComicInfo { title: Some("Silver Sailor 03".into()), ..Default::default() };
+        assert_eq!(only_title.caption(), "Silver Sailor 03");
     }
 
     /// Fiche écrite par ComicRack : page de publicité (`Advertisment`, orthographe de

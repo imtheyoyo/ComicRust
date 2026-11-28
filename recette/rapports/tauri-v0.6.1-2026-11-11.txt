@@ -12,7 +12,7 @@ Décision proposée : NO-GO (2 bloquant(s) en échec).
          Si sélection d'un livre dans une liste, la liste proposée est la liste courante.
 
 VALEURS NOTÉES ET REMARQUES
-- S-02 : Liste « Thalor (démo) » : 4 / 7 numéros trouvés / Par identifiant : 0 ; par série et numéro : 4 ; en double : 0 /  / Manquants (3) : /    2. Silver Surfer #3 (1987) /    3. Silver Surfer #4 (1987) /    6. Warrick #9 (1976)
+- S-02 : Liste « Thalor (démo) » : 4 / 7 numéros trouvés / Par identifiant : 0 ; par série et numéro : 4 ; en double : 0 /  / Manquants (3) : /    2. Silver Sailor #3 (1987) /    3. Silver Sailor #4 (1987) /    6. Warrick #9 (1976)
 
 NON TESTÉS (7) : E-02*, E-03, S-01*, S-03, S-04, S-05, K-01*   (* = bloquant)
 

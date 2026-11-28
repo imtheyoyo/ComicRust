@@ -297,16 +297,16 @@ mod tests {
     #[test]
     fn recherche_dans_resume_personnages_et_autres_champs() {
         // « thalor » n'apparaît que dans le résumé, les personnages, les notes, etc.
-        let mk = |id: &str| LibraryBook { id: id.into(), series: Some("Avengers".into()), ..Default::default() };
+        let mk = |id: &str| LibraryBook { id: id.into(), series: Some("Aventuriers".into()), ..Default::default() };
         let mut l: Vec<LibraryBook> = (0..9).map(|i| mk(&i.to_string())).collect();
-        l[0].summary = Some("Les Vengeurs affrontent Thalor.".into());
-        l[1].characters = Some("Captain America, Thalor".into());
+        l[0].summary = Some("Les Veilleurs affrontent Thalor.".into());
+        l[1].characters = Some("Captain Albion, Thalor".into());
         l[2].notes = Some("Scanned by thalor-team".into());
         l[3].locations = Some("Titan, Thalor' ship".into());
         l[4].main_character_or_team = Some("Thalor".into());
         l[5].scan_information = Some("THALOR-DCP".into());
         l[6].review = Some("Le meilleur Thalor".into());
-        l[7].series_group = Some("Thalor Saga".into());
+        l[7].series_group = Some("Thalor Sargo".into());
         // l[8] : aucun champ ne mentionne Thalor.
         assert_eq!(cherche(&l, "thalor"), [0, 1, 2, 3, 4, 5, 6, 7]);
     }
@@ -316,7 +316,7 @@ mod tests {
         // ComicRack : « contient tous les mots » est testé champ par champ.
         let mut a = livre("a", "Thalor", "1");
         a.publisher = Some("Marvel".into());
-        let mut b = livre("b", "Avengers", "1");
+        let mut b = livre("b", "Aventuriers", "1");
         b.summary = Some("Thalor attaque la Terre (Marvel)".into());
         let l = [a, b];
         assert_eq!(cherche(&l, "thalor marvel"), [1], "mots répartis sur deux champs : non retenu");
@@ -325,19 +325,19 @@ mod tests {
 
     #[test]
     fn decoupage_virgules_et_accents() {
-        let mut a = livre("a", "Silver Surfer", "1");
-        a.summary = Some("Le Surfeur d'argent rencontre Galactus".into());
+        let mut a = livre("a", "Silver Sailor", "1");
+        a.summary = Some("Le Surfeur d'argent rencontre Galaxor".into());
         let mut b = livre("b", "Héros", "1");
         b.title = Some("Été".into());
-        let mut c = livre("c", "Infinity Gauntlet", "1");
+        let mut c = livre("c", "Indigo Gauntlet", "1");
         c.characters = Some("Adam Warrick, Thalor".into());
         let l = [a, b, c];
-        // Avec une virgule, découpage sur la virgule seulement : « silver surfer » reste un seul mot.
-        assert_eq!(cherche(&l, "silver surfer, galactus"), [] as [usize; 0]);
-        assert_eq!(cherche(&l, "silver surfer"), [0]);
-        assert_eq!(cherche(&l, "argent;galactus"), [0]);
+        // Avec une virgule, découpage sur la virgule seulement : « silver sailor » reste un seul mot.
+        assert_eq!(cherche(&l, "silver sailor, galaxor"), [] as [usize; 0]);
+        assert_eq!(cherche(&l, "silver sailor"), [0]);
+        assert_eq!(cherche(&l, "argent;galaxor"), [0]);
         assert_eq!(cherche(&l, "adam warrick, thalor"), [2], "les deux dans les personnages");
-        assert_eq!(cherche(&l, "infinity gauntlet, thalor"), [] as [usize; 0], "série et personnages : deux champs");
+        assert_eq!(cherche(&l, "indigo gauntlet, thalor"), [] as [usize; 0], "série et personnages : deux champs");
         // Accents non ignorés (OrdinalIgnoreCase), casse ignorée.
         assert_eq!(cherche(&l, "ÉTÉ"), [1]);
         assert_eq!(cherche(&l, "ete"), [] as [usize; 0]);
@@ -345,10 +345,10 @@ mod tests {
 
     #[test]
     fn recherche_numero_annee_fichier_et_candidats() {
-        let mut a = livre("a", "Infinity Gauntlet", "3");
+        let mut a = livre("a", "Indigo Gauntlet", "3");
         a.year = Some(1991);
-        a.file = Some(r"D:\BD\Marvel\Infinity Gauntlet 003.cbz".into());
-        let b = livre("b", "Infinity Gauntlet", "4");
+        a.file = Some(r"D:\BD\Marvel\Indigo Gauntlet 003.cbz".into());
+        let b = livre("b", "Indigo Gauntlet", "4");
         let l = [a, b];
         assert_eq!(cherche(&l, "1991"), [0]);
         assert_eq!(cherche(&l, "bd\\marvel"), [0], "chemin complet du fichier");
@@ -366,16 +366,16 @@ mod tests {
                 series: Some(format!("Série {}", i % 300)),
                 number: Some(format!("{}", i % 50)),
                 title: Some(format!("Titre du numéro {i}")),
-                writer: Some("Jim Starlin".into()),
-                penciller: Some("George Pérez".into()),
+                writer: Some("Jim Stelling".into()),
+                penciller: Some("George Péral".into()),
                 summary: Some("Un long résumé qui raconte toute l'histoire, avec Thalor ".repeat(8)),
-                characters: Some("Adam Warrick, Gamora, Pip, Drax".into()),
+                characters: Some("Adam Warrick, Gamelia, Pim, Draxen".into()),
                 file: Some(format!(r"D:\BD\Marvel\Série {}\{i:05}.cbz", i % 300)),
                 ..Default::default()
             })
             .collect();
         let t = std::time::Instant::now();
-        let n = cherche(&l, "infinity gauntlet").len();
+        let n = cherche(&l, "indigo gauntlet").len();
         let ms = t.elapsed().as_millis();
         assert_eq!(n, 0);
         assert!(ms < 2000, "recherche sur 5 000 livres : {ms} ms");

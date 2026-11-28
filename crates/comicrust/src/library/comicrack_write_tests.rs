@@ -6,7 +6,7 @@ use crate::settings::ReadProgress;
 use comicrust_core::db::patch_comic_book_xml;
 
 /// Fiche au format de ComicRack CE (comme dans les tests du cœur).
-const CE: &str = r#"<ComicBook Id="5f0c1a2b-0000-4000-8000-000000000001" File="Z:\BD\Batman 01.cbr"><Series>Batman</Series><Number>1</Number><PageCount>20</PageCount><Opened>2024-03-01T20:15:42.1234567+01:00</Opened><OpenCount>3</OpenCount><CurrentPage>1</CurrentPage><LastPageRead>12</LastPageRead><NewPages>2</NewPages><ComicInfoIsDirty>true</ComicInfoIsDirty><FileSize>1234</FileSize><FileCreationTime>2019-12-31T22:00:00Z</FileCreationTime></ComicBook>"#;
+const CE: &str = r#"<ComicBook Id="5f0c1a2b-0000-4000-8000-000000000001" File="Z:\BD\Baltazar 01.cbr"><Series>Baltazar</Series><Number>1</Number><PageCount>20</PageCount><Opened>2024-03-01T20:15:42.1234567+01:00</Opened><OpenCount>3</OpenCount><CurrentPage>1</CurrentPage><LastPageRead>12</LastPageRead><NewPages>2</NewPages><ComicInfoIsDirty>true</ComicInfoIsDirty><FileSize>1234</FileSize><FileCreationTime>2019-12-31T22:00:00Z</FileCreationTime></ComicBook>"#;
 const ID: &str = "5f0c1a2b-0000-4000-8000-000000000001";
 
 fn apply(xml: &str, e: &BookEdit) -> LibraryBook {
@@ -43,10 +43,10 @@ fn reading_like_comicrack() {
 #[test]
 fn converted_file() {
     let dir = tempfile::tempdir().unwrap();
-    let cbz = dir.path().join("Batman 01.cbz");
+    let cbz = dir.path().join("Baltazar 01.cbz");
     std::fs::write(&cbz, vec![0u8; 4321]).unwrap();
     let done = Done::Converted { cbz: cbz.clone(), pages: 22, moved: None };
-    let e = file_edit(ID, &done, &dir.path().join("Batman 01.cbr")).unwrap();
+    let e = file_edit(ID, &done, &dir.path().join("Baltazar 01.cbr")).unwrap();
     assert_eq!(e.len(), 1);
     assert_eq!(e[0].expected_counter, None, "fichier converti : écrit sans condition");
     let out = patch_comic_book_xml(CE, &e[0].changes).unwrap();
@@ -64,7 +64,7 @@ fn converted_file() {
 #[test]
 fn info_written_to_file() {
     let dir = tempfile::tempdir().unwrap();
-    let f = dir.path().join("Batman 01.cbz");
+    let f = dir.path().join("Baltazar 01.cbz");
     std::fs::write(&f, vec![0u8; 999]).unwrap();
     // Déjà à jour : seul l'indicateur « à mettre à jour » change.
     let e = file_edit(ID, &Done::Info { written: false, counter: 1 }, &f).unwrap();
@@ -151,17 +151,17 @@ fn local_progress_sorted_out() {
 #[test]
 fn problems_message() {
     let mut r = WriteReport::default();
-    let captions = HashMap::from([("a".to_string(), "Batman #1".to_string())]);
+    let captions = HashMap::from([("a".to_string(), "Baltazar #1".to_string())]);
     assert!(problems(&r, &captions, "Lecture", "gardée").is_none());
     r.conflicts.push("a".into());
     r.missing.push("b".into());
     r.failed.push(("c".into(), "erreur SQL".into()));
     r.stale.push("a".into());
     let m = problems(&r, &captions, "Lecture", "Elle reste gardée dans ComicRust.").unwrap();
-    assert!(m.contains("Batman #1 : fiche modifiée en même temps"), "{m}");
+    assert!(m.contains("Baltazar #1 : fiche modifiée en même temps"), "{m}");
     assert!(m.contains("b : livre absent de la base"), "{m}");
     assert!(m.contains("c : erreur SQL") && m.ends_with("Elle reste gardée dans ComicRust."), "{m}");
-    assert!(m.contains("Batman #1 : fiche modifiée dans ComicRack depuis l'écriture du fichier"), "{m}");
+    assert!(m.contains("Baltazar #1 : fiche modifiée dans ComicRack depuis l'écriture du fichier"), "{m}");
 }
 
 #[test]

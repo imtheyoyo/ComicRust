@@ -704,18 +704,18 @@ mod tests {
             ..Default::default()
         };
         let db = ComicDatabase::from_books(vec![
-            mk("A", "Thalor Quest", "Jim Starlin", 0),
-            mk("B", "Warrick", "Jim Starlin", 19),
-            mk("C", "Avengers", "Stan Lee", 0),
-            mk("D", "Silver Surfer", "Jim Starlin, Ron Lim", 5),
+            mk("A", "Thalor Quest", "Jim Stelling", 0),
+            mk("B", "Warrick", "Jim Stelling", 19),
+            mk("C", "Aventuriers", "Stan Leroy", 0),
+            mk("D", "Silver Sailor", "Jim Stelling, Ron Linck", 5),
         ]);
         // Format exact de XmlSerializer pour ComicSmartListItem / ComicBookGroupMatcher.
         let xml = r#"<?xml version="1.0"?>
 <ComicDatabase xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ComicLists>
-    <Item xsi:type="ComicSmartListItem" Id="S1" Name="Starlin non lus">
+    <Item xsi:type="ComicSmartListItem" Id="S1" Name="Stelling non lus">
       <Matchers>
-        <ComicBookMatcher xsi:type="ComicBookWriterMatcher" MatchOperator="1"><MatchValue>Starlin</MatchValue></ComicBookMatcher>
+        <ComicBookMatcher xsi:type="ComicBookWriterMatcher" MatchOperator="1"><MatchValue>Stelling</MatchValue></ComicBookMatcher>
         <ComicBookMatcher xsi:type="ComicBookReadPercentageMatcher" MatchOperator="1" Not="true"><MatchValue>0</MatchValue></ComicBookMatcher>
       </Matchers>
     </Item>
@@ -727,7 +727,7 @@ mod tests {
             <ComicBookMatcher xsi:type="ComicBookReadPercentageMatcher" MatchOperator="1"><MatchValue>0</MatchValue></ComicBookMatcher>
           </Matchers>
         </ComicBookMatcher>
-        <ComicBookMatcher xsi:type="ComicBookSeriesMatcher"><MatchValue>avengers</MatchValue></ComicBookMatcher>
+        <ComicBookMatcher xsi:type="ComicBookSeriesMatcher"><MatchValue>aventuriers</MatchValue></ComicBookMatcher>
       </Matchers>
     </Item>
     <Item xsi:type="ComicSmartListItem" Id="S3" Name="Hors de S1, limité">
@@ -745,9 +745,9 @@ mod tests {
             Members::Ids(v) => v,
             other => panic!("{other:?}"),
         };
-        assert_eq!(ids(&lists[0]), ["a"], "Starlin et pas « lu > 0 % »");
+        assert_eq!(ids(&lists[0]), ["a"], "Stelling et pas « lu > 0 % »");
         assert_eq!(ids(&lists[1]), ["c", "d"]);
-        assert_eq!(ids(&lists[2]), ["c"], "hors de S1 (b, c, d), 1 livre trié par série → Avengers");
+        assert_eq!(ids(&lists[2]), ["c"], "hors de S1 (b, c, d), 1 livre trié par série → Aventuriers");
         assert!(matches!(lists[3].resolve(&db, &lists), Members::Unknown(w) if w.contains("statistique de série")));
     }
 
@@ -781,14 +781,14 @@ mod tests {
         let (mut smart, mut missing) = (0, Vec::new());
         walk(&lists, 0, &mut smart, &mut missing);
         eprintln!("{} listes intelligentes, critères non pris en charge : {missing:?}", smart);
-        // Temps de calcul de toutes les listes sur une bibliothèque de la taille de celle de Yoyo.
+        // Temps de calcul de toutes les listes sur une grande bibliothèque (5 000 livres).
         use crate::library::LibraryBook;
-        let books: Vec<LibraryBook> = (0..5400)
+        let books: Vec<LibraryBook> = (0..5000)
             .map(|i| LibraryBook {
                 id: format!("{i:08}-0000-0000-0000-000000000000"),
                 series: Some(format!("Série {}", i / 12)),
                 number: Some((i % 12 + 1).to_string()),
-                file: Some(format!(r"\\NAS\_BD\Albums Clos\Série {}\T{:02}.cbz", i / 12, i % 12 + 1)),
+                file: Some(format!(r"\\NAS\BD\Albums Clos\Série {}\T{:02}.cbz", i / 12, i % 12 + 1)),
                 series_complete: Some(if i % 3 == 0 { "Yes" } else { "Unknown" }.into()),
                 page_count: Some(48),
                 last_page_read: Some((i % 50) as u32),
@@ -812,7 +812,7 @@ mod tests {
         each(&lists, &db);
         let resolved = resolve_all(&lists, &db);
         assert!(resolved.len() >= 40);
-        eprintln!("toutes les listes calculées sur 5400 livres en {:?}", t.elapsed());
+        eprintln!("toutes les listes calculées sur 5000 livres en {:?}", t.elapsed());
         assert!(smart > 0);
         assert!(missing.is_empty(), "{missing:?}");
     }

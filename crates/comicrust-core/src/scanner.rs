@@ -1020,8 +1020,8 @@ mod tests {
         w.finish().unwrap();
     }
 
-    const RICH: &str = r#"<ComicInfo><Series>Infinity Gauntlet</Series><Number>2</Number><Volume>1991</Volume>
-<Title>Le Gant</Title><Writer>Jim Starlin</Writer><Year>1991</Year><Month>8</Month><Manga>No</Manga>
+    const RICH: &str = r#"<ComicInfo><Series>Indigo Gauntlet</Series><Number>2</Number><Volume>1991</Volume>
+<Title>Le Gant</Title><Writer>Jim Stelling</Writer><Year>1991</Year><Month>8</Month><Manga>No</Manga>
 <Characters>Thalor, Adam Warrick</Characters><CommunityRating>4.5</CommunityRating><PageCount>99</PageCount>
 <Pages><Page Image="0" Type="FrontCover"/><Page Image="1"/><Page Image="2" Type="Advertisement"/><Page Image="7" Type="BackCover"/></Pages>
 </ComicInfo>"#;
@@ -1053,9 +1053,9 @@ mod tests {
         let b = book_from_file(&path, "X".into()).unwrap();
         assert_eq!(b.id, "X");
         assert_eq!(b.file.as_deref(), Some(path.to_string_lossy().as_ref()));
-        assert_eq!(b.series.as_deref(), Some("Infinity Gauntlet"));
+        assert_eq!(b.series.as_deref(), Some("Indigo Gauntlet"));
         assert_eq!((b.number.as_deref(), b.volume, b.year, b.month), (Some("2"), Some(1991), Some(1991), Some(8)));
-        assert_eq!(b.writer.as_deref(), Some("Jim Starlin"));
+        assert_eq!(b.writer.as_deref(), Some("Jim Stelling"));
         assert_eq!(b.manga.as_deref(), Some("No"));
         assert_eq!(b.community_rating, Some(4.5));
         // Nombre réel de pages, pas le PageCount du ComicInfo.xml ; page 7 inexistante enlevée.
@@ -1192,12 +1192,12 @@ mod tests {
         ig.open_count = Some(4);
         ig.opened = Some("2026-10-01T20:00:00+02:00".into());
         ig.rating = Some(4.0);
-        ig.book_owner = Some("Yoyo".into());
+        ig.book_owner = Some("Lecteur".into());
         ig.checked = Some(false);
         let ig_id = ig.id.clone();
         let ig_added = ig.added.clone();
         let ig_path = PathBuf::from(ig.file.clone().unwrap());
-        cbz(&ig_path, 2, Some("<ComicInfo><Series>Infinity Gauntlet</Series><Number>3</Number></ComicInfo>"));
+        cbz(&ig_path, 2, Some("<ComicInfo><Series>Indigo Gauntlet</Series><Number>3</Number></ComicInfo>"));
         let r = run(&folders, &known);
         assert_eq!(r.updated.len(), 1, "{}", r.summary());
         assert!(r.added.is_empty() && r.missing.is_empty() && r.moved.is_empty());
@@ -1209,7 +1209,10 @@ mod tests {
         // Page courante ramenée dans le livre (2 pages : 0 et 1).
         assert_eq!((u.current_page, u.last_page_read), (Some(1), Some(1)));
         assert_eq!((u.open_count, u.rating, u.checked), (Some(4), Some(4.0), Some(false)));
-        assert_eq!((u.opened.as_deref(), u.book_owner.as_deref()), (Some("2026-10-01T20:00:00+02:00"), Some("Yoyo")));
+        assert_eq!(
+            (u.opened.as_deref(), u.book_owner.as_deref()),
+            (Some("2026-10-01T20:00:00+02:00"), Some("Lecteur"))
+        );
         assert_eq!(u.file_size, Some(std::fs::metadata(&ig_path).unwrap().len()));
         let i = known.iter().position(|b| b.id == ig_id).unwrap();
         known[i] = r.updated.into_iter().next().unwrap();
@@ -1427,12 +1430,12 @@ mod tests {
             cbz(&root.join(format!("Marvel/Thalor/{i:02}.cbz")), 1, None);
         }
         for i in 0..40 {
-            cbz(&root.join(format!("DC/Batman/{i:02}.cbz")), 1, None);
+            cbz(&root.join(format!("DC/Baltazar/{i:02}.cbz")), 1, None);
         }
         let folders = [root.clone()];
         let known = run(&folders, &[]).added;
         std::fs::remove_dir_all(root.join("Marvel")).unwrap();
-        std::fs::remove_file(root.join("DC/Batman/00.cbz")).unwrap();
+        std::fs::remove_file(root.join("DC/Baltazar/00.cbz")).unwrap();
         let r = run(&folders, &known);
         assert_eq!(r.missing.len(), 1, "seule la suppression hors de « Marvel » : {}", r.summary());
         assert_eq!(r.errors.len(), 1, "{:?}", r.errors);

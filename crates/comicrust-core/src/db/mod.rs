@@ -489,12 +489,12 @@ pub(crate) mod tests {
 
     /// Fiche au format exact de ComicRack CE (`XmlUtility.ToString(ComicBook)`).
     pub const SAMPLE: &str = r#"<?xml version="1.0"?>
-<ComicBook xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Id="30815f16-abb9-4c38-8c24-ecae11e25b1b" File="Z:\Partie_04\COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013).cbz">
+<ComicBook xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Id="30815f16-abb9-4c38-8c24-ecae11e25b1b" File="Z:\Partie_04\COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013).cbz">
   <Series>COMET COLLECTION</Series>
   <Number>224</Number>
   <Volume>3</Volume>
   <Year>2012</Year>
-  <Writer>Jason Aaron</Writer>
+  <Writer>Jason Arrow</Writer>
   <StoryArc>Quatrième époque : 2011-2016</StoryArc>
   <PageCount>115</PageCount>
   <Added>2019-10-01T12:58:00.1234567+02:00</Added>

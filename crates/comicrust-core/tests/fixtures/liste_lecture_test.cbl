@@ -17,7 +17,7 @@
     <Book Series="COMET COLLECTION" Number="62" Volume="2" Year="1990">
       <Id>be608d68-c1a1-476b-942b-684065ea6865</Id>
     </Book>
-    <Book Series="Spider-Man" Number="17" Volume="1990" Year="1991">
+    <Book Series="Spinner-Man" Number="17" Volume="1990" Year="1991">
       <Id>3109df20-8c66-4c29-bf5d-a7b6d4a35da6</Id>
     </Book>
     <Book Series="COMET COLLECTION" Number="64" Volume="2" Year="1991">

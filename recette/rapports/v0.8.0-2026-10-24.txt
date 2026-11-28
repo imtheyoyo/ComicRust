@@ -6,6 +6,6 @@ Décision proposée : GO possible (bloquants tous OK).
   aucun
 
 VALEURS NOTÉES ET REMARQUES
-- T-02 : 1 223 livres de ComicRack : 383 ajoutés, 4940 remplacés (déjà ajoutés par l'analyse des dossiers), 0 mis à jour ; 47 listes ; 0 dossiers ajoutés
+- T-02 : 1223 livres de ComicRack : 83 ajoutés, 1140 remplacés (déjà ajoutés par l'analyse des dossiers), 0 mis à jour ; 47 listes ; 0 dossiers ajoutés
 - T-06 : ComicRust v0.8.0 — analyse des dossiers / 4941 fichiers : 0 ajoutés, 1 mis à jour (0 déplacés), 1 manquants, 0 retrouvés, 0 erreurs
-- T-08 : 1 223 livres de ComicRack : 1 ajoutés, 0 remplacés (déjà ajoutés par l'analyse des dossiers), 5323 mis à jour ; 47 listes ; 0 dossiers ajoutés
+- T-08 : 1224 livres de ComicRack : 1 ajoutés, 0 remplacés (déjà ajoutés par l'analyse des dossiers), 1223 mis à jour ; 47 listes ; 0 dossiers ajoutés

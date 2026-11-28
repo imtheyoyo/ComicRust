@@ -85,42 +85,42 @@ fn page(chemin: &str) -> Option<(&'static str, String)> {
         "/bandes_dessinees_b.html" => "lettre_b.html",
         "/bandes_dessinees_s.html" => "lettre_s.html",
         "/bandes_dessinees_i.html" => "lettre_i.html",
-        "/search/tout?rechtexte=spirou&rechwhere=7" => "recherche_spirou.html",
+        "/search/tout?rechtexte=spiridon&rechwhere=7" => "recherche_spiridon.html",
         "/search/tout?rechtexte=inconnue&rechwhere=7" => "recherche_vide.html",
         // Noms avec « & », « # » et une lettre accentuée non simplifiée : texte encodé.
-        "/search/tout?rechtexte=tif%20%26%20tondu&rechwhere=7"
-        | "/search/tout?rechtexte=sillage%20%231&rechwhere=7"
+        "/search/tout?rechtexte=tik%20%26%20tondo&rechwhere=7"
+        | "/search/tout?rechtexte=sillon%20%231&rechwhere=7"
         | "/search/tout?rechtexte=to%c3%b1o&rechwhere=7" => "recherche_vide.html",
-        "/serie-59-bd-blacksad__10000.html" | "/serie-500-bd-blacksad__10000.html" => "serie_blacksad.html",
-        "/serie-1-bd-spirou-et-fantasio__10000.html" => "serie_spirou.html",
-        "/bd-blacksad-tome-1-quelque-part-entre-les-ombres-21.html"
+        "/serie-59-bd-blackmoor__10000.html" | "/serie-500-bd-blackmoor__10000.html" => "serie_blackmoor.html",
+        "/serie-1-bd-spiridon-et-fanfaron__10000.html" => "serie_spiridon.html",
+        "/bd-blackmoor-tome-1-quelque-part-dans-la-brume-21.html"
         | "/bd--21.html"
-        | "/bd-blacksad-tome-1-quelque-part-entre-les-ombres-15161.html" => "album_blacksad_1.html",
-        "/bd-blacksad-hs-l-integrale-555.html" => "album_blacksad_hs.html",
-        "/bd-spirou-et-fantasio-tome-2-il-y-a-un-sorcier-a-champignac-1002.html" => "album_spirou_2.html",
+        | "/bd-blackmoor-tome-1-quelque-part-dans-la-brume-15161.html" => "album_blackmoor_1.html",
+        "/bd-blackmoor-hs-l-integrale-555.html" => "album_blackmoor_hs.html",
+        "/bd-spiridon-et-fanfaron-tome-2-il-y-a-un-sorcier-a-champignac-1002.html" => "album_spiridon_2.html",
         "/ajax/resume/album/21" | "/ajax/resume/album/15161" => "resume_21.html",
         "/ajax/resume/album/555" => "resume_555.html",
         "/ajax/resume/album/1002" => "resume_1002.html",
         // Albums sans résumé (retour au résumé de la série) : réponse « ajax » blanche.
         "/ajax/resume/album/22" | "/ajax/resume/album/601" | "/ajax/resume/album/602" => "resume_vide.html",
-        "/bd-blacksad-tome-2-arctic-nation-22.html" => "album_blacksad_2_sans_resume.html",
+        "/bd-blackmoor-tome-2-arctic-nation-22.html" => "album_blackmoor_2_sans_resume.html",
         "/bd-les-ombres-factices-tome-1-premier-chapitre-601.html" => "album_serie_sans_resume.html",
         "/serie-600-bd-les-ombres-factices__10000.html" => "serie_sans_resume.html",
         // Série 602 absente du serveur (404) : page de série illisible.
         "/bd-serie-disparue-tome-1-premier-essai-602.html" => "album_serie_introuvable.html",
         "/bandes_dessinees_t.html" => "lettre_t.html",
-        "/search/tout?rechtexte=thorgal%20monde&rechwhere=7" | "/search/tout?rechtexte=thorgal+monde&rechwhere=7" => {
-            "recherche_thorgal.html"
+        "/search/tout?rechtexte=thormund%20monde&rechwhere=7" | "/search/tout?rechtexte=thormund+monde&rechwhere=7" => {
+            "recherche_thormund.html"
         }
-        "/serie-80-bd-thorgal__10000.html" => "serie_thorgal.html",
-        "/serie-81-bd-monde-de-thorgal-le-kriss-de-valnor__10000.html" => "serie_kriss.html",
+        "/serie-80-bd-thormund__10000.html" => "serie_thormund.html",
+        "/serie-81-bd-monde-de-thormund-le-kara-de-valmont__10000.html" => "serie_kara.html",
         "/bandes_dessinees_l.html" => "lettre_l.html",
-        "/search/tout?rechtexte=lanfeust&rechwhere=7" => "recherche_lanfeust.html",
-        "/serie-100-bd-lanfeust-de-troy__10000.html" => "serie_lanfeust.html",
-        "/serie-101-bd-lanfeust-des-etoiles__10000.html" => "serie_lanfeust_etoiles.html",
-        "/bd-lanfeust-de-troy-tome-3-castel-or-903.html" => "album_lanfeust_3.html",
+        "/search/tout?rechtexte=lanvoral&rechwhere=7" => "recherche_lanvoral.html",
+        "/serie-100-bd-lanvoral-de-troy__10000.html" => "serie_lanvoral.html",
+        "/serie-101-bd-lanvoral-des-etoiles__10000.html" => "serie_lanvoral_etoiles.html",
+        "/bd-lanvoral-de-troy-tome-3-castel-or-903.html" => "album_lanvoral_3.html",
         // Page d'album dont la structure a changé (détection d'un changement du site).
-        "/bd-blacksad-tome-1-nouvelle-maquette-777.html" => "album_nouvelle_maquette.html",
+        "/bd-blackmoor-tome-1-nouvelle-maquette-777.html" => "album_nouvelle_maquette.html",
         _ => return None,
     };
     Some((html, f.to_string()))
@@ -161,7 +161,7 @@ enum Mode {
     Captcha,
     /// Site normal, mais pages avec les scripts Cloudflare ajoutés aux pages ordinaires
     /// (détection « /cdn-cgi/challenge-platform/scripts/jsd/main.js ») et page d'album avec
-    /// Turnstile et formulaire « captcha » (`album_blacksad_1_cloudflare.html`) : faux
+    /// Turnstile et formulaire « captcha » (`album_blackmoor_1_cloudflare.html`) : faux
     /// positif de la recette v0.10.6, ce n'est **pas** un blocage.
     ScriptsCloudflare,
 }
@@ -226,8 +226,8 @@ fn serveur_mode(mode: Mode) -> Serveur {
                 }
                 _ if image && !referer_ok => ("403 Forbidden", "text/html", b"<html>Interdit</html>".to_vec()),
                 Some((t, f)) => {
-                    let f = if mode == Mode::ScriptsCloudflare && f == "album_blacksad_1.html" {
-                        "album_blacksad_1_cloudflare.html".to_string()
+                    let f = if mode == Mode::ScriptsCloudflare && f == "album_blackmoor_1.html" {
+                        "album_blackmoor_1_cloudflare.html".to_string()
                     } else {
                         f
                     };
@@ -531,15 +531,15 @@ fn decouverte_des_points_d_entree() {
     assert_eq!(nom.as_deref(), Some("Bedetheque Scraper 2 – tester le site"));
 }
 
-/// Recherche par la liste de la lettre (Blacksad), puis par la recherche du site avec choix
-/// de la série (Spirou) ; fiche complète.
+/// Recherche par la liste de la lettre (Blackmoor), puis par la recherche du site avec choix
+/// de la série (Spiridon) ; fiche complète.
 #[test]
 fn recherche_choix_et_fiche_complete() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
     let hote = Arc::new(
-        Hote::avec(vec![livre("b1", "Blacksad", "01"), livre("s2", "Spirou", "2")])
+        Hote::avec(vec![livre("b1", "Blackmoor", "01"), livre("s2", "Spiridon", "2")])
             .reglages(&srv, journaux.path(), json!({}))
             .choix(vec![Choix::Rang(0)]),
     );
@@ -547,14 +547,14 @@ fn recherche_choix_et_fiche_complete() {
     assert_eq!(r.return_value, json!({"traites": 2, "ignores": 0}), "{}", r.journal_text());
 
     let b = champs(&r, "b1");
-    let web = format!("{}/BD-Blacksad-Tome-1-Quelque-part-entre-les-ombres-21.html", srv.base);
-    assert_eq!(b.get("Series"), None, "série déjà « Blacksad » : {b:?}");
+    let web = format!("{}/BD-Blackmoor-Tome-1-Quelque-part-dans-la-brume-21.html", srv.base);
+    assert_eq!(b.get("Series"), None, "série déjà « Blackmoor » : {b:?}");
     assert_eq!(b["Number"], json!("1"));
-    assert_eq!(b["Title"], json!("Quelque Part Entre Les Ombres"));
-    assert_eq!(b["Writer"], json!("Juan Díaz Canales"));
-    assert_eq!(b["Penciller"], json!("Juanjo Guarnido"));
-    assert_eq!(b["Colorist"], json!("Juanjo Guarnido"));
-    assert_eq!(b["CoverArtist"], json!("Juanjo Guarnido"));
+    assert_eq!(b["Title"], json!("Quelque Part Dans La Brume"));
+    assert_eq!(b["Writer"], json!("Juan Díaz Canavas"));
+    assert_eq!(b["Penciller"], json!("Juanjo Guardiola"));
+    assert_eq!(b["Colorist"], json!("Juanjo Guardiola"));
+    assert_eq!(b["CoverArtist"], json!("Juanjo Guardiola"));
     assert_eq!(b["BlackAndWhite"], json!("No"));
     assert!(!b.contains_key("Letterer"), "<Indéterminé> refusé par défaut : {b:?}");
     assert_eq!(b["Month"], json!(11));
@@ -573,19 +573,19 @@ fn recherche_choix_et_fiche_complete() {
     assert_eq!(
         b["Summary"],
         json!(
-            "Dans une Amérique des années 50 peuplée d'animaux, le détective John Blacksad enquête.\n\n\
-             >Quelque Part Entre Les Ombres< \nJohn Blacksad, détective privé, enquête sur le meurtre de \
+            "Dans une Amérique des années 50 peuplée d'animaux, le détective John Blackmoor enquête.\n\n\
+             >Quelque Part Dans La Brume< \nJohn Blackmoor, détective privé, enquête sur le meurtre de \
              l'actrice Natalia Wilford.\n\nInfo édition: Premier tirage avec ex-libris."
         )
     );
     let notes = b["Notes"].as_str().unwrap();
     assert!(notes.starts_with("Bedetheque.com - ") && notes.ends_with("\nBD2 scraper v6.08"), "{notes}");
 
-    // Spirou : pas dans la liste « S » sous ce nom → recherche → choix de la série.
+    // Spiridon : pas dans la liste « S » sous ce nom → recherche → choix de la série.
     let s = champs(&r, "s2");
-    assert_eq!(s["Series"], json!("Spirou Et Fantasio"));
+    assert_eq!(s["Series"], json!("Spiridon Et Fanfaron"));
     assert_eq!(s["Title"], json!("Il Y A Un Sorcier À Champignac"));
-    assert_eq!(s["Writer"], json!("André Franquin, Jidéhem"));
+    assert_eq!(s["Writer"], json!("André Francoeur, Jidélem"));
     assert!(!s.contains_key("Colorist"), "<Collectif> refusé par défaut : {s:?}");
     assert_eq!(s["SeriesComplete"], json!("Yes"));
     assert_eq!(s["Count"], json!(3));
@@ -597,19 +597,19 @@ fn recherche_choix_et_fiche_complete() {
     assert_eq!(
         s["Summary"],
         json!(
-            "Les aventures du groom Spirou et de son ami Fantasio.\n\n>Il Y A Un Sorcier À Champignac< \n\
-             Le comte de Champignac et ses champignons : Spirou & Fantasio enquêtent."
+            "Les aventures du groom Spiridon et de son ami Fanfaron.\n\n>Il Y A Un Sorcier À Champignac< \n\
+             Le comte de Champignac et ses champignons : Spiridon & Fanfaron enquêtent."
         )
     );
 
-    // Une seule fenêtre de choix (la série de Spirou), fermeture automatique après 30 s
+    // Une seule fenêtre de choix (la série de Spiridon), fermeture automatique après 30 s
     // sans série présélectionnée, avec les couvertures trouvées dans les résultats.
     let listes = hote.listes.lock().unwrap();
     assert_eq!(listes.len(), 1);
-    assert_eq!(listes[0].title, "Choisissez une série pour Spirou");
+    assert_eq!(listes[0].title, "Choisissez une série pour Spiridon");
     assert_eq!(listes[0].rows.len(), 3);
     assert_eq!(listes[0].columns, ["Série", "Éditeur / pays", "Résultat", "Lien"]);
-    assert_eq!(listes[0].rows[0], ["Spirou et Fantasio", "Dupuis", "001", "serie-1-BD-Spirou-et-Fantasio.html"]);
+    assert_eq!(listes[0].rows[0], ["Spiridon et Fanfaron", "Dupuis", "001", "serie-1-BD-Spiridon-et-Fanfaron.html"]);
     assert_eq!(listes[0].timeout, None, "pas de choix automatique (v0.10.3)");
     assert!(listes[0].default.is_empty());
     assert_eq!(listes[0].layout, ChooseLayout::Cards);
@@ -644,7 +644,7 @@ fn champs_vides_seulement_et_numero_alternatif() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    let mut b = livre("b1", "Blacksad", "1");
+    let mut b = livre("b1", "Blackmoor", "1");
     b.alternate_number = Some("a2005".into());
     b.title = Some("Mon titre".into());
     b.writer = Some("Quelqu'un".into());
@@ -655,14 +655,14 @@ fn champs_vides_seulement_et_numero_alternatif() {
     for gardé in ["Title", "Writer", "Publisher", "Series", "Number", "AlternateNumber"] {
         assert!(!c.contains_key(gardé), "{gardé} déjà rempli : {c:?}");
     }
-    assert_eq!(c["Penciller"], json!("Juanjo Guarnido"));
+    assert_eq!(c["Penciller"], json!("Juanjo Guardiola"));
     // Édition « a2005 » choisie d'office (même numéro alternatif).
     assert_eq!(c["ISBN"], json!("978-2-205-05000-1"));
     assert_eq!(c["Month"], json!(9));
     assert_eq!(c["Year"], json!(2005));
     assert!(c["Web"].as_str().unwrap().ends_with("-21.html#12345"), "{c:?}");
     // Résumé : titre existant (« Mon titre ») et pas d'info édition (« &nbsp; »).
-    assert!(c["Summary"].as_str().unwrap().contains(">Mon titre< \nJohn Blacksad"), "{c:?}");
+    assert!(c["Summary"].as_str().unwrap().contains(">Mon titre< \nJohn Blackmoor"), "{c:?}");
     assert!(!c["Summary"].as_str().unwrap().contains("Info édition"));
     assert!(hote.listes.lock().unwrap().is_empty());
 }
@@ -675,7 +675,7 @@ fn choix_ignorer_automatique_et_edition() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    let hote = Arc::new(Hote::avec(vec![livre("s2", "Spirou", "2"), livre("hs", "Blacksad", "HS")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![livre("s2", "Spiridon", "2"), livre("hs", "Blackmoor", "HS")]).reglages(
         &srv,
         journaux.path(),
         json!({"CBStop": "0"}),
@@ -689,7 +689,7 @@ fn choix_ignorer_automatique_et_edition() {
 
     // Choix automatique : délai de 12 s, premier album présélectionné → hors-série 555.
     let hote = Arc::new(
-        Hote::avec(vec![livre("hs", "Blacksad", "HS")])
+        Hote::avec(vec![livre("hs", "Blackmoor", "HS")])
             .reglages(&srv, journaux.path(), json!({"TIMEPOPUP": "12"}))
             .choix(vec![Choix::Delai]),
     );
@@ -710,7 +710,7 @@ fn choix_ignorer_automatique_et_edition() {
 
     // Choix de l'édition (« Choix automatique de l'édition » décoché), sans délai.
     let hote = Arc::new(
-        Hote::avec(vec![livre("b1", "Blacksad", "1")])
+        Hote::avec(vec![livre("b1", "Blackmoor", "1")])
             .reglages(&srv, journaux.path(), json!({"PopUpEditionForm": true, "CBStop": "1", "TITLEIT": false}))
             .choix(vec![Choix::Rang(1)]),
     );
@@ -718,12 +718,12 @@ fn choix_ignorer_automatique_et_edition() {
     let c = champs(&r, "b1");
     assert_eq!(c["ISBN"], json!("978-2-205-05000-1"));
     assert_eq!(c["AlternateNumber"], json!("a2005"));
-    assert_eq!(c["Title"], json!("Quelque part entre les ombres"), "sans « Pascal Case »");
+    assert_eq!(c["Title"], json!("Quelque part dans la brume"), "sans « Pascal Case »");
     let listes = hote.listes.lock().unwrap();
     assert_eq!(listes[0].title, "Choisissez une édition pour 1");
     assert_eq!(listes[0].timeout, None);
     assert_eq!(listes[0].columns, ["Titre", "N°", "Dépôt légal", "Éditeur", "ISBN", "Identifiant"]);
-    assert_eq!(listes[0].rows[0], ["Quelque part entre les ombres", "1", "11/2000", "Dargaud", "2-205-04969-8", "21"]);
+    assert_eq!(listes[0].rows[0], ["Quelque part dans la brume", "1", "11/2000", "Dargaud", "2-205-04969-8", "21"]);
     assert_eq!(listes[0].rows[1][1], "1 a2005");
     assert_eq!(hote.avec_image(0), [0, 1]);
 }
@@ -741,7 +741,7 @@ fn couvertures_des_fenetres_de_choix() {
     let journaux = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
     let hote = Arc::new(
-        Hote::avec(vec![livre("t", "Thorgal Monde", "99")])
+        Hote::avec(vec![livre("t", "Thormund Monde", "99")])
             .reglages(&srv, journaux.path(), json!({"TailleVignettes": 180}))
             .choix(vec![Choix::Rang(0), Choix::Annuler]),
     );
@@ -750,8 +750,8 @@ fn couvertures_des_fenetres_de_choix() {
     let listes = hote.listes.lock().unwrap();
     assert_eq!(listes.len(), 2, "série, puis album (numéro 99 absent : toute la série)");
     let series = &listes[0];
-    assert_eq!(series.title, "Choisissez une série pour Thorgal Monde");
-    assert_eq!(series.rows[0], ["Thorgal", "Le Lombard · Belgique", "001", "serie-80-BD-Thorgal.html"]);
+    assert_eq!(series.title, "Choisissez une série pour Thormund Monde");
+    assert_eq!(series.rows[0], ["Thormund", "Le Lombard · Belgique", "001", "serie-80-BD-Thormund.html"]);
     assert_eq!(series.rows[2][1], "France");
     assert_eq!(series.thumb_size, 180.0);
     assert_eq!(hote.avec_image(0), [0, 1]);
@@ -760,16 +760,16 @@ fn couvertures_des_fenetres_de_choix() {
     assert_eq!(albums.columns, ["Titre", "N°", "Parution", "Éditeur", "Lien"]);
     assert_eq!(
         albums.rows[0],
-        ["La Magicienne trahie", "1", "", "", "BD-Thorgal-Tome-1-La-Magicienne-trahie-801.html"]
+        ["La Magicienne trahie", "1", "", "", "BD-Thormund-Tome-1-La-Magicienne-trahie-801.html"]
     );
     assert_eq!(albums.lazy, [LazyImage::Auto; 2]);
     assert_eq!(hote.avec_image(1), [0, 1]);
     drop(listes);
     let chemins = srv.chemins();
     let n = |c: &str| chemins.iter().filter(|x| x.as_str() == c).count();
-    assert_eq!(n("/serie-80-bd-thorgal__10000.html"), 1, "page gardée : {chemins:?}");
-    assert_eq!(n("/serie-81-bd-monde-de-thorgal-le-kriss-de-valnor__10000.html"), 1);
-    assert_eq!(n("/serie-82-bd-mondes-de-thorgal-les-louve__10000.html"), 1);
+    assert_eq!(n("/serie-80-bd-thormund__10000.html"), 1, "page gardée : {chemins:?}");
+    assert_eq!(n("/serie-81-bd-monde-de-thormund-le-kara-de-valmont__10000.html"), 1);
+    assert_eq!(n("/serie-82-bd-mondes-de-thormund-les-louve__10000.html"), 1);
     assert!(!chemins.iter().any(|c| c.contains("/flags/") || c.contains("blank.gif")), "{chemins:?}");
     // Miniature du site plutôt que la couverture en grand ; la grande si la miniature manque.
     assert_eq!(n("/cache/thb_couv/couv_801.jpg"), 1);
@@ -790,7 +790,7 @@ fn couvertures_des_fenetres_de_choix() {
     // pas redemandée, la grande vient du cache.
     let avant = srv.chemins().len();
     let hote = Arc::new(
-        Hote::avec(vec![livre("t", "Thorgal Monde", "99")])
+        Hote::avec(vec![livre("t", "Thormund Monde", "99")])
             .reglages(&srv, journaux.path(), json!({}))
             .choix(vec![Choix::Rang(0), Choix::Annuler]),
     );
@@ -804,7 +804,7 @@ fn couvertures_des_fenetres_de_choix() {
     // Option décochée : aucune page de série lue avant le choix.
     let srv = serveur();
     let hote = Arc::new(
-        Hote::avec(vec![livre("t", "Thorgal Monde", "99")])
+        Hote::avec(vec![livre("t", "Thormund Monde", "99")])
             .reglages(&srv, journaux.path(), json!({"VignettesSeries": false}))
             .choix(vec![Choix::Annuler]),
     );
@@ -830,7 +830,7 @@ fn couvertures_progressives_cache_et_pauses() {
     let data = tempfile::tempdir().unwrap();
     let module = module_dans(data.path());
     let hote = Arc::new(
-        Hote::avec(vec![livre("l", "Lanfeust", "9")])
+        Hote::avec(vec![livre("l", "Lanvoral", "9")])
             .reglages(&srv, journaux.path(), json!({}))
             .choix(vec![Choix::Rang(0), Choix::Annuler]),
     );
@@ -838,7 +838,7 @@ fn couvertures_progressives_cache_et_pauses() {
     assert_eq!(r.return_value, json!({"traites": 0, "ignores": 1}), "{}", r.journal_text());
     let listes = hote.listes.lock().unwrap();
     assert_eq!(listes.len(), 2, "série puis album");
-    assert_eq!(listes[0].rows[1][0], "Lanfeust des Étoiles");
+    assert_eq!(listes[0].rows[1][0], "Lanvoral des Étoiles");
     assert_eq!(listes[0].lazy, [LazyImage::Auto; 2]);
     assert_eq!(hote.avec_image(0), [0, 1], "couverture de chaque série (la 2e en WebP)");
     let albums = &listes[1];
@@ -851,9 +851,9 @@ fn couvertures_progressives_cache_et_pauses() {
     drop(listes);
     let chemins = srv.chemins();
     let n = |c: &str| chemins.iter().filter(|x| x.as_str() == c).count();
-    assert_eq!(n("/serie-100-bd-lanfeust-de-troy__10000.html"), 1, "page gardée pour la suite : {chemins:?}");
-    assert_eq!(n("/serie-101-bd-lanfeust-des-etoiles__10000.html"), 1);
-    assert_eq!(n("/bd-lanfeust-de-troy-tome-3-castel-or-903.html"), 0, "album 3 : pas survolé, pas lu");
+    assert_eq!(n("/serie-100-bd-lanvoral-de-troy__10000.html"), 1, "page gardée pour la suite : {chemins:?}");
+    assert_eq!(n("/serie-101-bd-lanvoral-des-etoiles__10000.html"), 1);
+    assert_eq!(n("/bd-lanvoral-de-troy-tome-3-castel-or-903.html"), 0, "album 3 : pas survolé, pas lu");
     assert_eq!(n("/cache/thb_couv/couv_901.jpg"), 1, "une seule fois pour les deux fenêtres");
     assert_eq!(n("/cache/thb_couv/couv_902.jpg"), 1, "adresse relative");
     assert_eq!(n("/cache/thb_couv/couv_950.jpg"), 1, "adresse sans schéma");
@@ -890,7 +890,7 @@ fn couvertures_progressives_cache_et_pauses() {
     // image retéléchargée ; l'album 3, survolé, est lu (une fois) pour sa couverture.
     let avant = srv.chemins().len();
     let hote = Arc::new(
-        Hote::avec(vec![livre("l", "Lanfeust", "9")])
+        Hote::avec(vec![livre("l", "Lanvoral", "9")])
             .reglages(&srv, journaux.path(), json!({}))
             .choix(vec![Choix::Rang(0), Choix::Annuler])
             .survols(vec![vec![], vec![2]]),
@@ -900,9 +900,9 @@ fn couvertures_progressives_cache_et_pauses() {
     assert_eq!(hote.avec_image(0), [0, 1], "depuis le cache");
     assert!(hote.avec_image(1).contains(&2), "couverture de l'album survolé");
     let n = |c: &str| apres.iter().filter(|x| x.as_str() == c).count();
-    assert_eq!(n("/serie-101-bd-lanfeust-des-etoiles__10000.html"), 0, "{apres:?}");
-    assert_eq!(n("/serie-100-bd-lanfeust-de-troy__10000.html"), 1, "page de la série choisie");
-    assert_eq!(n("/bd-lanfeust-de-troy-tome-3-castel-or-903.html"), 1);
+    assert_eq!(n("/serie-101-bd-lanvoral-des-etoiles__10000.html"), 0, "{apres:?}");
+    assert_eq!(n("/serie-100-bd-lanvoral-de-troy__10000.html"), 1, "page de la série choisie");
+    assert_eq!(n("/bd-lanvoral-de-troy-tome-3-castel-or-903.html"), 1);
     let images: Vec<&String> = apres.iter().filter(|c| c.starts_with("/media/") || c.starts_with("/cache/")).collect();
     assert_eq!(images, ["/cache/thb_couv/couv_903.jpg"], "seule l'image nouvelle (miniature)");
 }
@@ -924,7 +924,7 @@ fn cache_plein_jamais_depasse() {
         std::fs::File::options().write(true).open(&f).unwrap().set_modified(vieux).unwrap();
     }
     let hote = Arc::new(
-        Hote::avec(vec![livre("l", "Lanfeust", "9")])
+        Hote::avec(vec![livre("l", "Lanvoral", "9")])
             .reglages(&srv, journaux.path(), json!({}))
             .choix(vec![Choix::Rang(0), Choix::Annuler]),
     );
@@ -973,7 +973,7 @@ fn import_reglages_reels_anglais() {
     // Réglages enregistrés par la v0.10.1 (étiquettes « ⏎   ») : les étiquettes du livre
     // ne sont pas effacées ; résumé avec « Edition info: » (plugin en anglais).
     let srv = serveur();
-    let mut b = livre("b1", "Blacksad", "1");
+    let mut b = livre("b1", "Blackmoor", "1");
     b.tags = Some("À lire".into());
     let hote = Arc::new(Hote::avec(vec![b]).reglages(
         &srv,
@@ -1033,11 +1033,11 @@ fn hook_editor() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    let hote = Arc::new(Hote::avec(vec![livre("b1", "blacksad", "1")]).reglages(&srv, journaux.path(), json!({})));
+    let hote = Arc::new(Hote::avec(vec![livre("b1", "blackmoor", "1")]).reglages(&srv, journaux.path(), json!({})));
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Editor, &["b1"]), hote.clone());
     let c = champs(&r, "b1");
-    assert_eq!(c["Series"], json!("Blacksad"));
-    assert_eq!(c["Title"], json!("Quelque Part Entre Les Ombres"));
+    assert_eq!(c["Series"], json!("Blackmoor"));
+    assert_eq!(c["Title"], json!("Quelque Part Dans La Brume"));
     assert!(!r.applied_live);
 }
 
@@ -1049,7 +1049,7 @@ fn journaux_dans_data_bedetheque() {
     let srv = serveur();
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
-    let hote = Arc::new(Hote::avec(vec![livre("b1", "blacksad", "1")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![livre("b1", "blackmoor", "1")]).reglages(
         &srv,
         tmp.path(),
         json!({"dossier_journaux": ""}),
@@ -1091,7 +1091,7 @@ fn scrape_rapide_et_rescrape() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    let lien_album = format!("{}/BD-Blacksad-Tome-1-Quelque-part-entre-les-ombres-21.html", srv.base);
+    let lien_album = format!("{}/BD-Blackmoor-Tome-1-Quelque-part-dans-la-brume-21.html", srv.base);
     let hote = Arc::new(
         Hote::avec(vec![livre("a", "", ""), livre("b", "", "")])
             .reglages(&srv, journaux.path(), json!({}))
@@ -1100,7 +1100,7 @@ fn scrape_rapide_et_rescrape() {
                 Some(("apercu".into(), json!({"lien": lien_album}))),
                 Some(("OK".into(), json!({}))),
                 // « Chercher sur bedetheque.com » : la fenêtre revient avec le lien saisi.
-                Some(("chercher".into(), json!({"lien": "serie-1-BD-Spirou-et-Fantasio.html", "vides": true}))),
+                Some(("chercher".into(), json!({"lien": "serie-1-BD-Spiridon-et-Fanfaron.html", "vides": true}))),
                 Some(("OK".into(), json!({}))),
             ])
             .choix(vec![Choix::Rang(1)]),
@@ -1108,17 +1108,17 @@ fn scrape_rapide_et_rescrape() {
     let r = lancer(&py, "QuickScrapeBD2", livres_ctx(Hook::Books, &["a", "b"]), hote.clone());
     assert_eq!(r.return_value, json!({"traites": 2, "ignores": 0}), "{}", r.journal_text());
     let a = champs(&r, "a");
-    assert_eq!(a["Series"], json!("Blacksad"));
+    assert_eq!(a["Series"], json!("Blackmoor"));
     assert_eq!(a["Number"], json!("1"));
     assert_eq!(a["LanguageISO"], json!("fr"), "lien direct : français par défaut");
     assert_eq!(a["Web"], json!(lien_album));
     let b = champs(&r, "b");
-    assert_eq!(b["Series"], json!("Spirou Et Fantasio"));
+    assert_eq!(b["Series"], json!("Spiridon Et Fanfaron"));
     assert_eq!(b["Number"], json!("2"));
     assert!(!b.contains_key("Count"), "lien direct : pas de nombre d'albums");
     let formulaires = hote.formulaires.lock().unwrap();
     assert_eq!(formulaires.len(), 4);
-    assert_eq!(formulaires[3].values["lien"], json!("serie-1-BD-Spirou-et-Fantasio.html"), "lien gardé");
+    assert_eq!(formulaires[3].values["lien"], json!("serie-1-BD-Spiridon-et-Fanfaron.html"), "lien gardé");
     assert_eq!(formulaires[3].values["vides"], json!(true), "option gardée");
     // Aperçu : couverture (miniature) à côté du titre de la page ; page de l'album lue une
     // seule fois (gardée pour le scrape).
@@ -1128,10 +1128,10 @@ fn scrape_rapide_et_rescrape() {
     assert_eq!(*widths, [Some(120.0), None]);
     assert!(matches!(columns[0][0].kind, ControlKind::Image { .. }));
     let ControlKind::Label { text, .. } = &columns[1][0].kind else { panic!("titre") };
-    assert_eq!(text, "Blacksad -1- Quelque part entre les ombres");
+    assert_eq!(text, "Blackmoor -1- Quelque part dans la brume");
     let chemins = srv.chemins();
     let n = |c: &str| chemins.iter().filter(|x| x.as_str() == c).count();
-    assert_eq!(n("/bd-blacksad-tome-1-quelque-part-entre-les-ombres-21.html"), 1, "{chemins:?}");
+    assert_eq!(n("/bd-blackmoor-tome-1-quelque-part-dans-la-brume-21.html"), 1, "{chemins:?}");
     assert_eq!(n("/cache/thb_couv/couv_21.jpg"), 1, "aperçu en miniature");
     assert_eq!(formulaires[0].title, "Scrape directement un lien");
     // Champ du lien : bouton « Coller » et aperçu du lien reconnu (expressions du script
@@ -1143,8 +1143,8 @@ fn scrape_rapide_et_rescrape() {
     let apercu = |t: &str| text_hint(hints, hint_none, t).map(|(ok, h)| (ok, h.to_string()));
     assert_eq!(apercu(&lien_album), Some((true, "Lien d'un album : ses infos seront lues".into())));
     assert!(apercu("www.bedetheque.com/BD--21.html#reed").unwrap().1.starts_with("Lien d'un album"));
-    assert!(apercu(" serie-1-BD-Spirou-et-Fantasio.html ").unwrap().1.starts_with("Lien d'une série"));
-    assert_eq!(apercu("https://www.bedetheque.com/revue-Spirou.html").unwrap().1, "Lien d'une revue");
+    assert!(apercu(" serie-1-BD-Spiridon-et-Fanfaron.html ").unwrap().1.starts_with("Lien d'une série"));
+    assert_eq!(apercu("https://www.bedetheque.com/revue-Spiridon.html").unwrap().1, "Lien d'une revue");
     assert!(!apercu("https://example.com/").unwrap().0);
     assert_eq!(apercu("  "), None);
     // Mise en page : livre concerné, lien (avec « Chercher sur bedetheque.com »), options
@@ -1166,9 +1166,9 @@ fn scrape_rapide_et_rescrape() {
 
     // Rescrape : lien Web raccourci (www.bedetheque.com/BD--21.html), après confirmation ;
     // le lien Web n'est pas réécrit.
-    let mut c = livre("c", "Blacksad", "1");
+    let mut c = livre("c", "Blackmoor", "1");
     c.web = Some("www.bedetheque.com/BD--21.html".into());
-    let sans_lien = livre("d", "Blacksad", "2");
+    let sans_lien = livre("d", "Blackmoor", "2");
     let hote = Arc::new(
         Hote::avec(vec![c, sans_lien])
             .reglages(&srv, journaux.path(), json!({"CBRescrape": true}))
@@ -1177,7 +1177,7 @@ fn scrape_rapide_et_rescrape() {
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["c", "d"]), hote.clone());
     assert_eq!(r.return_value, json!({"traites": 1, "ignores": 1}), "{}", r.journal_text());
     let c = champs(&r, "c");
-    assert_eq!(c["Title"], json!("Quelque Part Entre Les Ombres"));
+    assert_eq!(c["Title"], json!("Quelque Part Dans La Brume"));
     assert!(!c.contains_key("Web"));
     assert!(champs(&r, "d").is_empty());
     assert!(hote.questions.lock().unwrap()[0].text.contains("rescrape"));
@@ -1191,19 +1191,19 @@ fn resume_de_la_serie_si_l_album_n_en_a_pas() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    let resume_serie = "Dans une Amérique des années 50 peuplée d'animaux, le détective John Blacksad enquête.";
+    let resume_serie = "Dans une Amérique des années 50 peuplée d'animaux, le détective John Blackmoor enquête.";
 
     // Recherche ordinaire : la page de la série est déjà lue, aucune requête de plus ; le résumé de
     // la série seul (sans le marqueur « >Titre< » de l'album) ; le tome 1, qui a un résumé, ne
     // change pas.
-    let hote = Arc::new(Hote::avec(vec![livre("b1", "Blacksad", "1"), livre("b2", "Blacksad", "2")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![livre("b1", "Blackmoor", "1"), livre("b2", "Blackmoor", "2")]).reglages(
         &srv,
         journaux.path(),
         json!({"CBNotes": false}),
     ));
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["b1", "b2"]), hote.clone());
     assert_eq!(r.return_value, json!({"traites": 2, "ignores": 0}), "{}", r.journal_text());
-    assert!(champs(&r, "b1")["Summary"].as_str().unwrap().contains(">Quelque Part Entre Les Ombres< \nJohn Blacksad"));
+    assert!(champs(&r, "b1")["Summary"].as_str().unwrap().contains(">Quelque Part Dans La Brume< \nJohn Blackmoor"));
     let b2 = champs(&r, "b2");
     assert_eq!(b2["Title"], json!("Arctic Nation"));
     assert_eq!(b2["Summary"], json!(resume_serie), "{b2:?}");
@@ -1211,13 +1211,13 @@ fn resume_de_la_serie_si_l_album_n_en_a_pas() {
     let n = |c: &str| chemins.iter().filter(|x| x.as_str() == c).count();
     assert_eq!(n("/ajax/resume/album/22"), 1);
     // Page de la série gardée en mémoire pendant l'exécution (v1.0.2) : une seule lecture.
-    assert_eq!(n("/serie-59-bd-blacksad__10000.html"), 1, "page de la série lue une fois : {chemins:?}");
+    assert_eq!(n("/serie-59-bd-blackmoor__10000.html"), 1, "page de la série lue une fois : {chemins:?}");
 
     // « Ne remplacer que les champs vides » : le résumé de la série ne remplace pas un résumé
     // existant ; option décochée : pas de résumé de série à la place.
-    let mut avec_resume = livre("b2", "Blacksad", "2");
+    let mut avec_resume = livre("b2", "Blackmoor", "2");
     avec_resume.summary = Some("Mon résumé".into());
-    let hote = Arc::new(Hote::avec(vec![avec_resume, livre("b3", "Blacksad", "2")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![avec_resume, livre("b3", "Blackmoor", "2")]).reglages(
         &srv,
         journaux.path(),
         json!({"ChampsVidesSeulement": true}),
@@ -1225,7 +1225,7 @@ fn resume_de_la_serie_si_l_album_n_en_a_pas() {
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["b2", "b3"]), hote.clone());
     assert!(!champs(&r, "b2").contains_key("Summary"));
     assert_eq!(champs(&r, "b3")["Summary"], json!(resume_serie));
-    let hote = Arc::new(Hote::avec(vec![livre("b2", "Blacksad", "2")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![livre("b2", "Blackmoor", "2")]).reglages(
         &srv,
         journaux.path(),
         json!({"SerieResumeSiAlbumVide": false}),
@@ -1236,10 +1236,10 @@ fn resume_de_la_serie_si_l_album_n_en_a_pas() {
     // Liens directs (rescrape) : la page de la série est suivie depuis la page de l'album, une
     // seule fois par série pendant l'exécution, même sans résumé (601) ou illisible (602).
     let lien = |chemin: &str| Some(format!("{}/{chemin}", srv.base));
-    let mut c = livre("c", "Blacksad", "2");
-    c.web = lien("BD-Blacksad-Tome-2-Arctic-Nation-22.html");
-    let mut d = livre("d", "Blacksad", "2");
-    d.web = lien("BD-Blacksad-Tome-2-Arctic-Nation-22.html");
+    let mut c = livre("c", "Blackmoor", "2");
+    c.web = lien("BD-Blackmoor-Tome-2-Arctic-Nation-22.html");
+    let mut d = livre("d", "Blackmoor", "2");
+    d.web = lien("BD-Blackmoor-Tome-2-Arctic-Nation-22.html");
     let mut e = livre("e", "Les Ombres Factices", "1");
     e.web = lien("BD-Les-Ombres-Factices-Tome-1-Premier-Chapitre-601.html");
     let mut g = livre("g", "Serie Disparue", "1");
@@ -1270,7 +1270,7 @@ fn resume_de_la_serie_si_l_album_n_en_a_pas() {
     assert!(journal.contains("Résumé de la série non lu"), "{journal}");
     let chemins = srv.chemins();
     let n = |c: &str| chemins.iter().filter(|x| x.as_str() == c).count();
-    assert_eq!(n("/serie-59-bd-blacksad__10000.html"), 1, "{chemins:?}");
+    assert_eq!(n("/serie-59-bd-blackmoor__10000.html"), 1, "{chemins:?}");
     assert_eq!(n("/serie-600-bd-les-ombres-factices__10000.html"), 1, "{chemins:?}");
     assert_eq!(n("/serie-602-bd-serie-disparue__10000.html"), 1, "{chemins:?}");
     // Lien parasite (menu) plus haut dans la page de l'album 22 : jamais suivi, seul le lien de
@@ -1280,7 +1280,7 @@ fn resume_de_la_serie_si_l_album_n_en_a_pas() {
 
     // « Résumé de la série sur le 1er tome seulement » : le repli de l'album vide vaut quand
     // même pour tous les tomes (comportement voulu, documenté).
-    let hote = Arc::new(Hote::avec(vec![livre("t2", "Blacksad", "2")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![livre("t2", "Blackmoor", "2")]).reglages(
         &srv,
         journaux.path(),
         json!({"SerieResumeEverywhere": false}),
@@ -1475,8 +1475,8 @@ fn detection_page_album_cassee() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    let lien = format!("{}/BD-Blacksad-Tome-1-Nouvelle-maquette-777.html", srv.base);
-    let (mut a, mut b) = (livre("a", "Blacksad", "1"), livre("b", "Blacksad", "1"));
+    let lien = format!("{}/BD-Blackmoor-Tome-1-Nouvelle-maquette-777.html", srv.base);
+    let (mut a, mut b) = (livre("a", "Blackmoor", "1"), livre("b", "Blackmoor", "1"));
     a.web = Some(lien.clone());
     b.web = Some(lien.clone());
     let hote = Arc::new(
@@ -1496,7 +1496,7 @@ fn detection_page_album_cassee() {
         "{}",
         alertes[0]
     );
-    assert!(alertes[0].contains("Album essayé : [Blacksad] 1") && alertes[0].contains(&lien), "{}", alertes[0]);
+    assert!(alertes[0].contains("Album essayé : [Blackmoor] 1") && alertes[0].contains(&lien), "{}", alertes[0]);
     let debug = std::fs::read_to_string(journaux.path().join("BD2_Debug_Log.txt")).unwrap();
     let lignes: Vec<&str> = debug.lines().filter(|l| l.starts_with("STRUCTURE : ")).collect();
     assert_eq!(lignes.len(), 2, "chaque page notée : {debug}");
@@ -1574,13 +1574,13 @@ fn surcharge_utilisateur_et_motif_invalide() {
             "ALBUM_INCONNU": {"motif": "x"}
         }
     }));
-    let hote = Arc::new(Hote::avec(vec![livre("b1", "Blacksad", "1")]).reglages(&srv, journaux.path(), json!({})));
+    let hote = Arc::new(Hote::avec(vec![livre("b1", "Blackmoor", "1")]).reglages(&srv, journaux.path(), json!({})));
     let module = module_dans(tmp.path());
     let r = lancer_dans(&py, "Bedetheque2", livres_ctx(Hook::Books, &["b1"]), hote, &module);
     let b = champs(&r, "b1");
     assert!(!b.contains_key("Publisher"), "motif de l'utilisateur prioritaire : {b:?}");
     assert_eq!(b["ISBN"], json!("2-205-04969-8"), "motif invalide : secours");
-    assert_eq!(b["Writer"], json!("Juan Díaz Canales"));
+    assert_eq!(b["Writer"], json!("Juan Díaz Canavas"));
     let journal = r.journal_text();
     assert!(journal.contains("motif « ALBUM_ISBN » invalide"), "{journal}");
     assert!(journal.contains("motif inconnu « ALBUM_INCONNU »"), "{journal}");
@@ -1622,17 +1622,17 @@ fn test_du_site_ok() {
     let rapport = formulaires[0].initial_values()["rapport"].as_str().unwrap().to_string();
     for ligne in [
         "Motifs : version 1.0 du 2026-11-01 (motifs intégrés au script + bd2/motifs.json)",
-        "✔ Titre : Quelque part entre les ombres",
-        "✔ Série : Blacksad",
+        "✔ Titre : Quelque part dans la brume",
+        "✔ Série : Blackmoor",
         "✔ Numéro : 1",
-        "✔ Scénariste : Juan Díaz Canales",
-        "✔ Dessinateur : Juanjo Guarnido",
+        "✔ Scénariste : Juan Díaz Canavas",
+        "✔ Dessinateur : Juanjo Guardiola",
         "✔ Éditeur : Dargaud",
         "✔ Dépôt légal : 11/2000",
         "✔ ISBN : 2-205-04969-8",
-        "✔ Résumé de l'album : John Blacksad",
+        "✔ Résumé de l'album : John Blackmoor",
         "✔ Couverture : ",
-        "✔ Liste des albums : 5 albums (1er : Quelque part entre les ombres)",
+        "✔ Liste des albums : 5 albums (1er : Quelque part dans la brume)",
         "✔ Résumé de la série : Dans une Amérique",
         "Conclusion : Tout est trouvé : les motifs sont à jour.",
     ] {
@@ -1645,9 +1645,9 @@ fn test_du_site_ok() {
     assert_eq!(
         chemins,
         [
-            "/bd-blacksad-tome-1-quelque-part-entre-les-ombres-15161.html",
+            "/bd-blackmoor-tome-1-quelque-part-dans-la-brume-15161.html",
             "/ajax/resume/album/15161",
-            "/serie-500-bd-blacksad__10000.html"
+            "/serie-500-bd-blackmoor__10000.html"
         ]
     );
     let t = srv.instants.lock().unwrap();
@@ -1665,7 +1665,7 @@ fn test_du_site_ko() {
     let tmp = data_avec_motifs(json!({
         "version": "1.1",
         "motifs": {"SERIE_GENRE": {"motif": "class=\"bdt-genre-v2\">([^<]+)<", "options": "I"}},
-        "reference": {"album": "BD-Blacksad-Tome-1-Nouvelle-maquette-777.html"}
+        "reference": {"album": "BD-Blackmoor-Tome-1-Nouvelle-maquette-777.html"}
     }));
     let hote = Arc::new(Hote::default().reglages(&srv, journaux.path(), json!({})).formulaires(vec![]));
     let r = lancer_test_site(&py, hote.clone(), &module_dans(tmp.path()));
@@ -1679,14 +1679,14 @@ fn test_du_site_ko() {
     assert!(!manquants.contains(&"Liste des albums") && !manquants.contains(&"Série"), "{manquants:?}");
     let formulaires = hote.formulaires.lock().unwrap();
     let rapport = formulaires[0].initial_values()["rapport"].as_str().unwrap().to_string();
-    assert!(rapport.contains("✖ Titre : non trouvé") && rapport.contains("✔ Nom de la série : Blacksad"), "{rapport}");
+    assert!(rapport.contains("✖ Titre : non trouvé") && rapport.contains("✔ Nom de la série : Blackmoor"), "{rapport}");
     assert!(rapport.contains("Motifs corrigés par les fichiers : SERIE_GENRE"), "{rapport}");
     assert!(
         rapport
             .contains(&format!("Conclusion : {} champ(s) ne sont plus trouvés : le site a changé.", manquants.len())),
         "{rapport}"
     );
-    assert!(srv.chemins().contains(&"/bd-blacksad-tome-1-nouvelle-maquette-777.html".to_string()));
+    assert!(srv.chemins().contains(&"/bd-blackmoor-tome-1-nouvelle-maquette-777.html".to_string()));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1708,7 +1708,7 @@ fn site_bloque_403_propose_cloudscraper() {
     let journaux = tempfile::tempdir().unwrap();
     let rep = |b: &str| Some((b.to_string(), json!({})));
     let hote = Arc::new(
-        Hote::avec(vec![livre("x", "Blacksad", "1"), livre("y", "Spirou et Fantasio", "2")])
+        Hote::avec(vec![livre("x", "Blackmoor", "1"), livre("y", "Spiridon et Fanfaron", "2")])
             .reglages(&srv, journaux.path(), json!({"use_cloudscraper": true}))
             .formulaires(vec![rep("Copier la commande"), rep("Télécharger Python…"), rep("Fermer")]),
     );
@@ -1745,7 +1745,7 @@ fn page_anti_robot_reconnue() {
     for mode in [Mode::AntiRobot, Mode::Defi200, Mode::Captcha] {
         let srv = serveur_mode(mode);
         let journaux = tempfile::tempdir().unwrap();
-        let hote = Arc::new(Hote::avec(vec![livre("x", "Blacksad", "1"), livre("y", "Blacksad", "2")]).reglages(
+        let hote = Arc::new(Hote::avec(vec![livre("x", "Blackmoor", "1"), livre("y", "Blackmoor", "2")]).reglages(
             &srv,
             journaux.path(),
             json!({}),
@@ -1769,16 +1769,16 @@ fn scripts_cloudflare_pas_un_blocage() {
     let py = need_python!();
     let srv = serveur_mode(Mode::ScriptsCloudflare);
     let journaux = tempfile::tempdir().unwrap();
-    let hote = Arc::new(Hote::avec(vec![livre("b1", "Blacksad", "1")]).reglages(&srv, journaux.path(), json!({})));
+    let hote = Arc::new(Hote::avec(vec![livre("b1", "Blackmoor", "1")]).reglages(&srv, journaux.path(), json!({})));
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["b1"]), hote.clone());
     let journal = r.journal_text();
     assert!(formulaires_blocage(&hote).is_empty(), "{journal}");
     assert!(!journal.contains("anti-robot") && !journal.contains("site bloqué"), "{journal}");
     let c = champs(&r, "b1");
-    assert_eq!(c["Penciller"], json!("Juanjo Guarnido"), "{c:?}\n{journal}");
+    assert_eq!(c["Penciller"], json!("Juanjo Guardiola"), "{c:?}\n{journal}");
     assert_eq!(c["Publisher"], json!("Dargaud"), "{c:?}");
-    assert!(c["Summary"].as_str().unwrap().contains("John Blacksad, détective privé"), "{c:?}");
-    assert!(srv.chemins().iter().any(|c| c.starts_with("/bd-blacksad-tome-1-")), "{:?}", srv.chemins());
+    assert!(c["Summary"].as_str().unwrap().contains("John Blackmoor, détective privé"), "{c:?}");
+    assert!(srv.chemins().iter().any(|c| c.starts_with("/bd-blackmoor-tome-1-")), "{:?}", srv.chemins());
 }
 
 /// `page_anti_robot` sur toutes les fixtures : pages du site (même avec scripts
@@ -1797,7 +1797,7 @@ sys.path[:0] = [sys.argv[1], sys.argv[2]]
 import bedetheque_scraper2 as b
 defis = {"defi_cloudflare.html", "defi_cloudflare_attention.html"}
 pages = sorted(glob.glob(os.path.join(sys.argv[3], "*.html")))
-assert len(pages) > 20 and "album_blacksad_1_cloudflare.html" in map(os.path.basename, pages), pages
+assert len(pages) > 20 and "album_blackmoor_1_cloudflare.html" in map(os.path.basename, pages), pages
 for p in pages:
     nom = os.path.basename(p)
     texte = open(p, encoding="utf-8").read()
@@ -1882,7 +1882,7 @@ def create_scraper(**kw):
 "#,
     )
     .unwrap();
-    let hote = Arc::new(Hote::avec(vec![livre("x", "Blacksad", "1"), livre("y", "Blacksad", "2")]).reglages(
+    let hote = Arc::new(Hote::avec(vec![livre("x", "Blackmoor", "1"), livre("y", "Blackmoor", "2")]).reglages(
         &srv,
         journaux.path(),
         json!({"use_cloudscraper": true}),
@@ -1912,23 +1912,23 @@ def create_scraper(**kw):
 // Correctifs de la relecture v1.0.2
 // ---------------------------------------------------------------------------------------
 
-/// Recherche du site : nom encodé. « Tif & Tondu » cherchait « tif » (le « & » coupait la
-/// requête) et « Sillage #1 » perdait la suite de l'adresse (« # » pris pour une ancre).
+/// Recherche du site : nom encodé. « Tik & Tondo » cherchait « tif » (le « & » coupait la
+/// requête) et « Sillon #1 » perdait la suite de l'adresse (« # » pris pour une ancre).
 #[test]
 fn recherche_nom_avec_esperluette_diese_et_accent() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
     let hote = Arc::new(
-        Hote::avec(vec![livre("t", "Tif & Tondu", "1"), livre("s", "Sillage #1", "2"), livre("n", "Toño", "1")])
+        Hote::avec(vec![livre("t", "Tik & Tondo", "1"), livre("s", "Sillon #1", "2"), livre("n", "Toño", "1")])
             .reglages(&srv, journaux.path(), json!({})),
     );
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["t", "s", "n"]), hote.clone());
     assert_eq!(r.return_value, json!({"traites": 0, "ignores": 3}), "{}", r.journal_text());
     let chemins = srv.chemins();
     for attendu in [
-        "/search/tout?rechtexte=tif%20%26%20tondu&rechwhere=7",
-        "/search/tout?rechtexte=sillage%20%231&rechwhere=7",
+        "/search/tout?rechtexte=tik%20%26%20tondo&rechwhere=7",
+        "/search/tout?rechtexte=sillon%20%231&rechwhere=7",
         "/search/tout?rechtexte=to%c3%b1o&rechwhere=7",
     ] {
         assert!(chemins.iter().any(|c| c == attendu), "{attendu} absent : {chemins:?}");
@@ -1948,9 +1948,9 @@ fn pages_lues_une_fois_par_execution() {
     let journaux = tempfile::tempdir().unwrap();
     let hote = Arc::new(
         Hote::avec(vec![
-            livre("b1", "Blacksad", "1"),
-            livre("b2", "Blacksad", "2"),
-            livre("b3", "Blacksad", "1"),
+            livre("b1", "Blackmoor", "1"),
+            livre("b2", "Blackmoor", "2"),
+            livre("b3", "Blackmoor", "1"),
             livre("i1", "Inconnue", "1"),
             livre("i2", "Inconnue", "2"),
         ])
@@ -1961,11 +1961,11 @@ fn pages_lues_une_fois_par_execution() {
     let chemins = srv.chemins();
     let n = |c: &str| chemins.iter().filter(|x| *x == c).count();
     assert_eq!(n("/bandes_dessinees_b.html"), 1, "{chemins:?}");
-    assert_eq!(n("/serie-59-bd-blacksad__10000.html") + n("/serie-500-bd-blacksad__10000.html"), 1, "{chemins:?}");
+    assert_eq!(n("/serie-59-bd-blackmoor__10000.html") + n("/serie-500-bd-blackmoor__10000.html"), 1, "{chemins:?}");
     assert_eq!(n("/bandes_dessinees_i.html"), 1, "{chemins:?}");
     assert_eq!(n("/search/tout?rechtexte=inconnue&rechwhere=7"), 1, "{chemins:?}");
     // Les pages d'album, elles, sont propres à chaque livre (album 1 lu pour b1 et b3).
-    assert!(n("/bd-blacksad-tome-1-quelque-part-entre-les-ombres-21.html") >= 1, "{chemins:?}");
+    assert!(n("/bd-blackmoor-tome-1-quelque-part-dans-la-brume-21.html") >= 1, "{chemins:?}");
 }
 
 /// Erreur imprévue sur un livre (ici, valeur de la page qui n'est pas un nombre, d'après un
@@ -1976,13 +1976,13 @@ fn erreur_sur_un_livre_n_arrete_pas_le_lot() {
     let py = need_python!();
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
-    // « 7 » (Blacksad) ne correspond pas : texte vide, int("") échoue ; « 56 » (Spirou) passe.
+    // « 7 » (Blackmoor) ne correspond pas : texte vide, int("") échoue ; « 56 » (Spiridon) passe.
     let tmp = data_avec_motifs(json!({
         "version": "1.9",
         "motifs": {"SERIE_COUNT": {"motif": "title=\"Nombre de tomes de la série\">((?:\\d\\d)?)", "options": "IMD"}}
     }));
     let hote = Arc::new(
-        Hote::avec(vec![livre("b1", "Blacksad", "1"), livre("s2", "Spirou", "2")])
+        Hote::avec(vec![livre("b1", "Blackmoor", "1"), livre("s2", "Spiridon", "2")])
             .reglages(&srv, journaux.path(), json!({"COUNTOF": false, "COUNTFINIE": false}))
             .choix(vec![Choix::Rang(0)]),
     );
@@ -2001,14 +2001,14 @@ fn numero_demesure_et_articles_speciaux() {
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
     let hote = Arc::new(
-        Hote::avec(vec![livre("x", "Blacksad", "1e999"), livre("b1", "Blacksad", "1")])
+        Hote::avec(vec![livre("x", "Blackmoor", "1e999"), livre("b1", "Blackmoor", "1")])
             .reglages(&srv, journaux.path(), json!({"ARTICLES": "Le,La,Les,L',(Les"}))
             .choix(vec![Choix::Annuler]),
     );
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["x", "b1"]), hote);
     assert_eq!(r.return_value, json!({"traites": 1, "ignores": 1}), "{}", r.journal_text());
     assert!(!r.journal_text().contains("Erreur :"), "{}", r.journal_text());
-    assert_eq!(champs(&r, "b1")["Title"], json!("Quelque Part Entre Les Ombres"));
+    assert_eq!(champs(&r, "b1")["Title"], json!("Quelque Part Dans La Brume"));
 }
 
 /// Réseau coupé (pages introuvables) : une seule fenêtre bloquante d'erreur par exécution,

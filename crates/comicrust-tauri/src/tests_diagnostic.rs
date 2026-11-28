@@ -31,14 +31,14 @@ fn info(serie: &str, numero: &str) -> String {
     )
 }
 
-/// Bibliothèque autonome avec 3 CBZ analysés (Thalor 1 et 2, Astérix 1).
+/// Bibliothèque autonome avec 3 CBZ analysés (Thalor 1 et 2, Astéron 1).
 fn autonome_avec_livres(dossier: &Path) -> Biblio {
     let bd = dossier.join("bd");
     std::fs::create_dir_all(&bd).unwrap();
     let c = [10, 20, 30, 255];
     cbz_de_test(&bd.join("Thalor 01.cbz"), c, 3, Some(&info("Thalor", "1")));
     cbz_de_test(&bd.join("Thalor 02.cbz"), c, 3, Some(&info("Thalor", "2")));
-    cbz_de_test(&bd.join("Asterix 01.cbz"), c, 3, Some(&info("Astérix", "1")));
+    cbz_de_test(&bd.join("Asteron 01.cbz"), c, 3, Some(&info("Astéron", "1")));
     let b = Biblio::nouvelle(dossier.join("data"));
     b.configurer(&ChoixPremierDemarrage { mode: Mode::Autonome, chemin_ini: None }).unwrap();
     b.ajouter_dossier(&bd.to_string_lossy()).unwrap();
@@ -183,8 +183,8 @@ fn bascule_de_base_sans_perte_ni_suppression() {
     let xml = d.path().join("ComicDb.xml");
     std::fs::write(
         &xml,
-        "<ComicDatabase><Books><Book Id=\"11111111-0000-0000-0000-000000000001\" File=\"Z:\\BD\\Hulk 01.cbz\">\
-         <Series>Hulk</Series><Number>1</Number><PageCount>20</PageCount></Book></Books></ComicDatabase>",
+        "<ComicDatabase><Books><Book Id=\"11111111-0000-0000-0000-000000000001\" File=\"Z:\\BD\\Hulda 01.cbz\">\
+         <Series>Hulda</Series><Number>1</Number><PageCount>20</PageCount></Book></Books></ComicDatabase>",
     )
     .unwrap();
     let etat = b
@@ -234,16 +234,16 @@ fn rapport_des_livres_affiches() {
     let lignes: Vec<_> = t.lines().collect();
     assert_eq!(lignes[0], format!("Bibliothèque — 3 livres (ComicRust v{})", env!("CARGO_PKG_VERSION")));
     assert_eq!(lignes[1], "");
-    // Tri par série : Astérix, puis Thalor 1 et 2 ; une ligne « série #numéro (vVolume, année) — fichier ».
+    // Tri par série : Astéron, puis Thalor 1 et 2 ; une ligne « série #numéro (vVolume, année) — fichier ».
     assert_eq!(lignes.len(), 5, "{t}");
-    assert!(lignes[2].starts_with("Astérix #1 (v") && lignes[2].contains(", 2020) — "), "{t}");
-    assert!(lignes[2].ends_with("Asterix 01.cbz"), "{t}");
+    assert!(lignes[2].starts_with("Astéron #1 (v") && lignes[2].contains(", 2020) — "), "{t}");
+    assert!(lignes[2].ends_with("Asteron 01.cbz"), "{t}");
     assert!(lignes[3].starts_with("Thalor #1 ") && lignes[3].ends_with("Thalor 01.cbz"), "{t}");
     assert!(lignes[4].starts_with("Thalor #2 ") && lignes[4].ends_with("Thalor 02.cbz"), "{t}");
     // La recherche, le nom de la liste et la pile ouverte sont pris en compte.
     let t = diagnostic::rapport_livres(&b, &requete(Some("thalor")), "Ma liste").unwrap();
     assert!(t.starts_with("Ma liste — 2 livres"), "{t}");
-    assert!(!t.contains("Astérix"), "{t}");
+    assert!(!t.contains("Astéron"), "{t}");
     let pile = RequeteLivres { serie: Some("Thalor".into()), ..requete(None) };
     assert!(diagnostic::rapport_livres(&b, &pile, "x").unwrap().starts_with("x — 2 livres"));
     // Rien d'ouvert : erreur claire.

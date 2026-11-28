@@ -25,7 +25,7 @@ fn book() -> LibraryBook {
         file: Some(r"Z:\BD\Thalor Quest 01 (1990).cbz".into()),
         series: Some("Thalor Quest".into()),
         number: Some("1".into()),
-        writer: Some("Jim Starlin".into()),
+        writer: Some("Jim Stelling".into()),
         current_page: Some(4),
         rating: Some(4.5),
         released: Some("1990-10-01T00:00:00".into()),
@@ -76,7 +76,7 @@ fn validation_by_type() {
     // Texte long : gardé tel quel.
     assert_eq!(norm("Summary", "  ligne 1\nligne 2 "), text("  ligne 1\nligne 2 "));
     // Listes : nettoyées, sans doublon (casse indifférente), « , » entre les valeurs.
-    assert_eq!(norm("Writer", " Jim Starlin,Ron Lim , ,jim starlin"), text("Jim Starlin, Ron Lim"));
+    assert_eq!(norm("Writer", " Jim Stelling,Ron Linck , ,jim stelling"), text("Jim Stelling, Ron Linck"));
     assert_eq!(norm("Tags", vec!["a".to_string(), " b ".into(), "".into()]), text("a, b"));
     assert!(norm("Tags", vec!["a,b".to_string()]).is_err());
     assert_eq!(norm("Genre", ""), Ok(None));
@@ -162,7 +162,7 @@ fn preview_without_writing() {
     assert_eq!(b.comic_info_is_dirty, Some(true), "champ du ComicInfo : fichier à mettre à jour");
 
     let mut b = book();
-    assert!(!apply_to_book(&mut b, &FieldEdit::set(A, "Writer", "Jim Starlin")).unwrap(), "même valeur");
+    assert!(!apply_to_book(&mut b, &FieldEdit::set(A, "Writer", "Jim Stelling")).unwrap(), "même valeur");
     assert!(!apply_to_book(&mut b, &FieldEdit::set(A, "Released", "01/10/1990")).unwrap(), "même jour");
     assert!(!apply_to_book(&mut b, &FieldEdit::clear(A, "Volume")).unwrap(), "déjà vide");
     assert!(!apply_to_book(&mut b, &FieldEdit::custom_value(A, "A", Some("1"))).unwrap());
@@ -308,7 +308,7 @@ fn windows_names() {
     assert!(check_path(Path::new("/bd/Série: 1/x.cbz")).is_err());
     assert!(check_path(Path::new("/bd/Série 1/x.cbz")).is_ok());
 
-    assert_eq!(sanitize_file_name("Batman: Year One"), "Batman - Year One");
+    assert_eq!(sanitize_file_name("Baltazar: Year One"), "Baltazar - Year One");
     assert_eq!(sanitize_file_name("AC/DC \"live\" <1>?*"), "AC-DC 'live' 1");
     assert_eq!(sanitize_file_name("  fin...  "), "fin");
     assert_eq!(sanitize_file_name("con"), "con_");
@@ -328,7 +328,7 @@ fn name_templates() {
     assert_eq!(expand_template("{Series}[ - {title}]", &b), "Thalor Quest", "partie optionnelle omise");
     assert_eq!(expand_template("{{a}}-{{absent}}[{{absent}}]", &b), "1-");
     assert_eq!(expand_template(r"\[{year}\]", &b), "[1990]");
-    assert_eq!(expand_template("{filename}|{writer}|{rating}", &b), "Thalor Quest 01 (1990)|Jim Starlin|4.5");
+    assert_eq!(expand_template("{filename}|{writer}|{rating}", &b), "Thalor Quest 01 (1990)|Jim Stelling|4.5");
     // Règle de ComicRack : une partie imbriquée réussie rend la partie englobante réussie.
     b.year = None;
     b.enable_proposed = Some(false);
@@ -448,7 +448,7 @@ fn copy_between_volumes() {
 // Base MySQL de ComicRack
 // ---------------------------------------------------------------------------------------
 
-const CR_A: &str = r#"<ComicBook Id="aaaaaaaa-0000-4000-8000-000000000001" File="Z:\BD\Thalor Quest 01 (1990).cbz"><Series>Thalor Quest</Series><Number>1</Number><Writer>Jim Starlin</Writer><PageCount>11</PageCount><MyExtra>inconnu</MyExtra><Pages><Page Image="0" Type="FrontCover" /></Pages><Released>1990-10-01T00:00:00</Released><CurrentPage>4</CurrentPage><Rating>4.5</Rating><ColorAdjustment><Saturation>0.2</Saturation></ColorAdjustment><CustomValuesStore>,a=1</CustomValuesStore></ComicBook>"#;
+const CR_A: &str = r#"<ComicBook Id="aaaaaaaa-0000-4000-8000-000000000001" File="Z:\BD\Thalor Quest 01 (1990).cbz"><Series>Thalor Quest</Series><Number>1</Number><Writer>Jim Stelling</Writer><PageCount>11</PageCount><MyExtra>inconnu</MyExtra><Pages><Page Image="0" Type="FrontCover" /></Pages><Released>1990-10-01T00:00:00</Released><CurrentPage>4</CurrentPage><Rating>4.5</Rating><ColorAdjustment><Saturation>0.2</Saturation></ColorAdjustment><CustomValuesStore>,a=1</CustomValuesStore></ComicBook>"#;
 
 #[test]
 fn mysql_comicrack_edits() {
@@ -551,17 +551,17 @@ fn mysql_comicrack_edits() {
 
 #[test]
 fn normalisation_chemins_windows() {
-    let cur = r"D:\BD\Batman\Batman 001.cbz";
+    let cur = r"D:\BD\Baltazar\Baltazar 001.cbz";
     let n = |req: &str| normalize_rename(cur, req);
     // Simple nom : même dossier, séparateur de Windows.
-    assert_eq!(n("Batman 1.cbz").unwrap(), r"D:\BD\Batman\Batman 1.cbz");
+    assert_eq!(n("Baltazar 1.cbz").unwrap(), r"D:\BD\Baltazar\Baltazar 1.cbz");
     // Séparateurs mélangés et doublés.
-    assert_eq!(n("D:/BD//Batman\\Annuel/x.cbz").unwrap(), r"D:\BD\Batman\Annuel\x.cbz");
+    assert_eq!(n("D:/BD//Baltazar\\Annuel/x.cbz").unwrap(), r"D:\BD\Baltazar\Annuel\x.cbz");
     // Relatif avec sous-dossier.
-    assert_eq!(n("Annuel/x.cbz").unwrap(), r"D:\BD\Batman\Annuel\x.cbz");
+    assert_eq!(n("Annuel/x.cbz").unwrap(), r"D:\BD\Baltazar\Annuel\x.cbz");
     // Casse de la racine et des dossiers existants gardée (ComicRack compare le texte exact) ;
     // le nouveau dossier et le nom gardent la casse demandée.
-    assert_eq!(n(r"d:\bd\BATMAN\Nouveau\X.cbz").unwrap(), r"D:\BD\Batman\Nouveau\X.cbz");
+    assert_eq!(n(r"d:\bd\BALTAZAR\Nouveau\X.cbz").unwrap(), r"D:\BD\Baltazar\Nouveau\X.cbz");
     // Autre lecteur : lettre en majuscule, rien d'autre de changé.
     assert_eq!(n(r"e:\bd\x.cbz").unwrap(), r"E:\bd\x.cbz");
     // Refusés.
@@ -587,10 +587,7 @@ fn normalisation_chemins_unc() {
     let cur = r"\\NAS\BD\Marvel\Thalor\Thalor 01.cbz";
     let n = |req: &str| normalize_rename(cur, req);
     // Même partage écrit autrement : le préfixe du livre est gardé exactement.
-    assert_eq!(
-        n(r"\\nas\bd\marvel\Thalor Quest\01.cbz").unwrap(),
-        r"\\NAS\BD\Marvel\Thalor Quest\01.cbz"
-    );
+    assert_eq!(n(r"\\nas\bd\marvel\Thalor Quest\01.cbz").unwrap(), r"\\NAS\BD\Marvel\Thalor Quest\01.cbz");
     assert_eq!(n("//NAS/BD/Marvel/x.cbz").unwrap(), r"\\NAS\BD\Marvel\x.cbz");
     assert_eq!(n("Thalor 1.cbz").unwrap(), r"\\NAS\BD\Marvel\Thalor\Thalor 1.cbz");
     // Autre partage : écrit tel que demandé (séparateurs normalisés).
@@ -606,11 +603,11 @@ fn normalisation_chemins_unc() {
 #[cfg(not(windows))]
 #[test]
 fn normalisation_chemins_unix() {
-    let cur = "/srv/bd/Batman/Batman 001.cbz";
+    let cur = "/srv/bd/Baltazar/Baltazar 001.cbz";
     let n = |req: &str| normalize_rename(cur, req);
-    assert_eq!(n("Batman 1.cbz").unwrap(), "/srv/bd/Batman/Batman 1.cbz");
+    assert_eq!(n("Baltazar 1.cbz").unwrap(), "/srv/bd/Baltazar/Baltazar 1.cbz");
     assert_eq!(n("/srv//bd/Autre/x.cbz").unwrap(), "/srv/bd/Autre/x.cbz");
-    assert_eq!(n("Annuel\\x.cbz").unwrap(), "/srv/bd/Batman/Annuel/x.cbz", "\\ = séparateur");
+    assert_eq!(n("Annuel\\x.cbz").unwrap(), "/srv/bd/Baltazar/Annuel/x.cbz", "\\ = séparateur");
     // Casse respectée (Unix : noms sensibles à la casse).
     assert_eq!(n("/srv/BD/x.cbz").unwrap(), "/srv/BD/x.cbz");
     assert!(n("/srv/bd/../x.cbz").unwrap_err().contains(".."));

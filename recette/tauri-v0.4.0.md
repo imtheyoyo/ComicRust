@@ -21,8 +21,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 > Comme pour la tauri-v0.3.0, garder **deux copies** : une **autonome** et une **liée** à ComicRack.
 > **Échantillons** : `D:\Tests\ComicRust-echantillons`.
 >
-> **Valeurs de référence** : « thalor » **484** livres en tauri-v0.3.0 (ComicRack : 483) ; la
-> bibliothèque liée compte **5 325** livres.
+> **Valeurs de référence** : « thalor » **284** livres en tauri-v0.3.0 (ComicRack : 283) ; la
+> bibliothèque liée compte **1 225** livres.
 >
 > **Comparer deux `ComicInfo.xml`** (PowerShell, après les avoir extraits avec 7-Zip dans
 > `avant\` et `apres\`) : `Compare-Object (Get-Content avant\ComicInfo.xml) (Get-Content apres\ComicInfo.xml)`
@@ -48,7 +48,7 @@ MySQL de ComicRack et ce que ComicRack en affiche après relance, l'Explorateur 
 
 - [ ] **P-01 [B]** Vérifier l'empreinte : `Get-FileHash .\ComicRust-Tauri-tauri-v0.4.0-windows-x64.zip` → identique au SHA-256 ci-dessus. Le zip contient `ComicRust-Tauri.exe`, `pdfium.dll`, `README.md`, `RECETTE.md` et `licences\`.
 - [ ] **P-02 [B]** Copier le contenu du zip **par-dessus** les deux copies tauri-v0.3.0 (dossiers `data\` conservés) et lancer chacune : pas d'assistant, même mode (Autonome / Lié), mêmes livres, mêmes préférences d'affichage et réglages du lecteur qu'en tauri-v0.3.0.
-- [ ] **P-03 [B]** **Dossier d'essai** : copier dans un dossier local (ex. `F:\…\Essai-edition`) les échantillons `Thalor Quest 01 (1990).cbz`, `Silver Surfer 04 (1987).cbr`, `Warrick 09 (1976).cb7`, `Silver Surfer 03.pdf`, plus 2 ou 3 **vrais** CBZ et CBR de la collection ; et sur le NAS un dossier d'essai (ex. `\\NAS\…\_essai_comicrust`) avec **une dizaine de copies** de vrais CBZ et CBR. Copie autonome : ajouter ces deux dossiers dans « 📁 Dossiers surveillés » puis « Lancer le scan ».
+- [ ] **P-03 [B]** **Dossier d'essai** : copier dans un dossier local (ex. `D:\…\Essai-edition`) les échantillons `Thalor Quest 01 (1990).cbz`, `Silver Sailor 04 (1987).cbr`, `Warrick 09 (1976).cb7`, `Silver Sailor 03.pdf`, plus 2 ou 3 **vrais** CBZ et CBR de la collection ; et sur le NAS un dossier d'essai (ex. `\\NAS\…\_essai_comicrust`) avec **une dizaine de copies** de vrais CBZ et CBR. Copie autonome : ajouter ces deux dossiers dans « 📁 Dossiers surveillés » puis « Lancer le scan ».
 - [ ] **P-04 [B]** **Sauvegarde de la base ComicRack** avant la section 9 : ComicRack fermé, exporter la base MySQL (ex. `mysqldump -h <serveur> -u <utilisateur> -p <base> > comicrack-avant-tauri-v0.4.0.sql`, valeurs de `ComicRack.ini`) et garder une copie du dossier de ComicRack (`ComicDb.xml`, `ComicRack.ini`). Taille du fichier de sauvegarde : ………
 - [ ] **P-05 [M]** Dans **ComicRack**, ajouter le dossier d'essai du NAS à la bibliothèque (les copies y ont une fiche) ; relancer la copie liée de ComicRust : les livres d'essai y apparaissent (recherche par leur titre).
 
@@ -58,11 +58,11 @@ Copie autonome, vue **grille** puis vue **tableau**.
 
 - [ ] **S-01 [B]** Grille : clic sur un livre (seul sélectionné), **Ctrl+clic** sur deux autres (ajoutés ; Ctrl+clic sur un livre sélectionné le retire), **Maj+clic** (plage depuis le dernier livre cliqué), **Ctrl+Maj+clic** (plage ajoutée à la sélection) : les cadres de sélection suivent ; la barre d'état indique « · N sélectionnés ».
 - [ ] **S-02 [B]** Tableau : mêmes clics que S-01 ; **Maj+↑ / Maj+↓**, Maj+Début / Maj+Fin étendent la sélection ; ↑ ↓ sans Maj reviennent à un seul livre.
-- [ ] **S-03 [B]** **Ctrl+A** dans la grille puis dans le tableau : tous les livres de la vue sont sélectionnés (« · N sélectionnés » = nombre de livres). Avec une recherche active : seuls les livres trouvés. Copie liée, recherche « thalor », Ctrl+A : « 484 sélectionnés ».
+- [ ] **S-03 [B]** **Ctrl+A** dans la grille puis dans le tableau : tous les livres de la vue sont sélectionnés (« · N sélectionnés » = nombre de livres). Avec une recherche active : seuls les livres trouvés. Copie liée, recherche « thalor », Ctrl+A : « 284 sélectionnés ».
 - [ ] **S-04 [B]** **Clic droit** sur un livre **de la sélection** : la sélection est gardée, le menu propose « ✏ Modifier les infos des N livres… » ; clic droit sur un livre **hors sélection** : il devient seul sélectionné, menu « ✏ Modifier les infos… ». Entrées : Lire (grisé si plusieurs), ✏ Modifier les infos… (Ctrl+I), Écrire les infos dans le(s) fichier(s), Convertir en CBZ, Renommer / déplacer…, Ouvrir le dossier du fichier.
 - [ ] **S-05 [M]** Menu au clavier : touche **Menu** ou **Maj+F10** sur la sélection ; ↑ ↓ Début Fin, Entrée choisit, Échap (ou clic ailleurs) ferme et rend la main à la liste.
 - [ ] **S-06 [M]** Panneau de détails avec plusieurs livres : « N livres sélectionnés (détails du livre courant) » et bouton « ✏ Modifier (N) ».
-- [ ] **S-07 [m]** Copie liée, Ctrl+A sur les 1 223 livres : instantané, la grille reste fluide ; un clic simple revient à un seul livre.
+- [ ] **S-07 [m]** Copie liée, Ctrl+A sur les 1 225 livres : instantané, la grille reste fluide ; un clic simple revient à un seul livre.
 
 ## 3. Fenêtre « Infos du livre » (un livre)
 
@@ -71,7 +71,7 @@ Copie autonome, livres du dossier d'essai.
 - [ ] **I-01 [B]** Ouverture de trois façons : **Ctrl+I**, clic droit → « ✏ Modifier les infos… », bouton « ✏ Modifier » du panneau de détails. Titre « Infos — <titre> », couverture, « N pages · taille », chemin du fichier ; onglets **Résumé, Détails, Intrigue et notes, Catalogue, Personnalisé** (mêmes champs que la fenêtre egui).
 - [ ] **I-02 [B]** Modifier **Série** et **Numéro**, « OK » : la fenêtre se ferme, la fiche est modifiée (grille, tableau, panneau de détails). Fermer et relancer : modification gardée.
 - [ ] **I-03 [M]** Un champ modifié montre « ● » devant son libellé et le pied « ● N champ(s) modifié(s) » ; **↺** « Revenir à la valeur enregistrée » remet la valeur d'origine. Échap ne ferme **pas** la fenêtre s'il y a des modifications (il faut « Annuler ») ; sans modification, Échap la ferme. **Ctrl+Entrée** = OK.
-- [ ] **I-04 [M]** **Autocomplétion** : dans « Éditeur », taper les premières lettres d'un éditeur de la bibliothèque : au plus 8 propositions (celles qui commencent par la saisie d'abord) ; ↓ ↑ Entrée en choisit une ; Échap ferme la liste **sans** fermer la fenêtre ; **▾** affiche toutes les valeurs de la bibliothèque. Dans « Scénariste » (liste) : `Jim Starlin, Ro` ne complète que la dernière valeur.
+- [ ] **I-04 [M]** **Autocomplétion** : dans « Éditeur », taper les premières lettres d'un éditeur de la bibliothèque : au plus 8 propositions (celles qui commencent par la saisie d'abord) ; ↓ ↑ Entrée en choisit une ; Échap ferme la liste **sans** fermer la fenêtre ; **▾** affiche toutes les valeurs de la bibliothèque. Dans « Scénariste » (liste) : `Jim Stelling, Ro` ne complète que la dernière valeur.
 - [ ] **I-05 [M]** **Validation** : Année « abcd », Mois « 13 », Note « 7 » : un message « ⚠ … » sous chaque champ, « OK » et « Appliquer » grisés (bulle « Valeur(s) refusée(s) : Année, … ») ; corriger : ils se réactivent. Taper `(valeurs multiples)` dans un champ : refusé de même. « Annuler » : rien n'est modifié.
 - [ ] **I-06 [m]** Contrôles : étoiles de la Note (clic sur la 4ᵉ → 4), Date de parution `JJ/MM/AAAA`, Manga « Inconnu / Non / Oui / Oui, de droite à gauche », Noir et blanc « Inconnu / Non / Oui ». Onglet Personnalisé : « ➕ Ajouter » une valeur `essai`, la remplir, OK ; rouvrir : onglet « Personnalisé (1) » ; ✖ « Supprimer cette valeur » puis OK la retire.
 - [ ] **I-07 [B]** **Précédent / Suivant** : modifier un champ puis « Suivant ▶ » : la modification est enregistrée et la fenêtre montre le **livre suivant de la vue** (la sélection suit dans la grille) ; « ◀ Précédent » revient. Sur le premier (dernier) livre de la vue, Précédent (Suivant) est grisé.
@@ -110,7 +110,7 @@ Copie autonome, **copie** de `Thalor Quest 01 (1990).cbz` et un vrai CBZ du doss
 
 Copie autonome, copies du dossier d'essai.
 
-- [ ] **C-01 [B]** Clic droit sur `Silver Surfer 04 (1987).cbr` (copie) → « Convertir en CBZ » → case « Ranger l'original… » **décochée** → « Convertir » : bilan « 1 livre(s) converti(s) » (« 11 pages ») ; `Silver Surfer 04 (1987).cbz` apparaît à côté du `.cbr` resté en place ; dans la bibliothèque, le livre pointe sur le **CBZ** (panneau de détails : format et chemin), s'ouvre avec ses 11 pages, sa lecture est gardée.
+- [ ] **C-01 [B]** Clic droit sur `Silver Sailor 04 (1987).cbr` (copie) → « Convertir en CBZ » → case « Ranger l'original… » **décochée** → « Convertir » : bilan « 1 livre(s) converti(s) » (« 11 pages ») ; `Silver Sailor 04 (1987).cbz` apparaît à côté du `.cbr` resté en place ; dans la bibliothèque, le livre pointe sur le **CBZ** (panneau de détails : format et chemin), s'ouvre avec ses 11 pages, sa lecture est gardée.
 - [ ] **C-02 [B]** Sur un vrai CBR (ou `Warrick 09 (1976).cb7`) : cocher **« Ranger l'original dans le dossier « _originaux » (sinon il reste en place) »** : l'original est dans `_originaux\` (même dossier), le CBZ à sa place ; bilan « … pages, original rangé dans … ». La case est retrouvée cochée à la conversion suivante.
 - [ ] **C-03 [B]** Le CBZ converti contient le `ComicInfo.xml` de la fiche (vérifier avec la version egui « ℹ Infos » ou 7-Zip) ; pages identiques à l'original, couleurs et ordre compris.
 - [ ] **C-04 [M]** Sélection CBZ + PDF + CBR, « Convertir les CBR / CB7 / CBT en CBZ… » : seul le CBR est converti, les autres « Ignoré » (« seuls les CBR, CB7 et CBT se convertissent »).
@@ -174,7 +174,7 @@ Dossier d'essai du NAS (copies), copie autonome puis copie liée en écriture.
 
 ## 14. Non-régression courte (tauri-v0.3.0)
 
-- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **484** livres ; Échap vide la recherche. Nombre : ………
+- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **284** livres ; Échap vide la recherche. Nombre : ………
 - [ ] **N-02 [B]** Lecteur : double-clic, Entrée et « Lire » ouvrent le livre ; → ← D V M T fonctionnent ; Échap revient à la bibliothèque, même livre sélectionné ; reprise à la dernière page lue.
 - [ ] **N-03 [B]** Mémorisation de la vue : tri, groupe, vue (Tableau), thème et réglages du lecteur : fermer, relancer : tout revient tel quel ; ouvrir la fenêtre d'infos ou les réglages d'édition ne les change pas.
 - [ ] **N-04 [B]** **Rien hors de `data\`** : après tous ces tests, aucun dossier `ComicRust` ni `fr.imtheyoyo.comicrust` dans `%APPDATA%` ni `%LOCALAPPDATA%` ; à côté des BD, seuls les CBZ convertis et les dossiers `_originaux` ont été ajoutés (aucun fichier temporaire restant).

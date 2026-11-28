@@ -24,7 +24,7 @@ const COMICDB: &str = "\u{feff}<?xml version=\"1.0\"?>
   <Books />
   <ComicLists>
     <Item xsi:type=\"ComicLibraryListItem\" Id=\"4f632566-25d0-4f05-94c9-d1da14015030\" Name=\"Bibliothèque\">
-      <BookCount>5319</BookCount>
+      <BookCount>1219</BookCount>
       <NewBookCountDate>2026-10-21T20:53:19.9589731Z</NewBookCountDate>
       <Display>
         <View ItemViewMode=\"Thumbnail\" SortKey=\"1,100\" StackerId=\"1\">
@@ -32,11 +32,11 @@ const COMICDB: &str = "\u{feff}<?xml version=\"1.0\"?>
         </View>
       </Display>
     </Item>
-    <Item xsi:type=\"ComicListItemFolder\" Id=\"d3834683-f43f-4010-b469-48ff0ba128b2\" Name=\"___1\">
-      <BookCount>323</BookCount>
+    <Item xsi:type=\"ComicListItemFolder\" Id=\"d3834683-f43f-4010-b469-48ff0ba128b2\" Name=\"Dossier 1\">
+      <BookCount>223</BookCount>
       <NewBookCount>1</NewBookCount>
       <NewBookCountDate>2026-10-21T20:53:20.1714959Z</NewBookCountDate>
-      <UnreadBookCount>322</UnreadBookCount>
+      <UnreadBookCount>222</UnreadBookCount>
       <Display>
         <View ItemViewMode=\"Details\" />
       </Display>
@@ -60,7 +60,7 @@ const COMICDB: &str = "\u{feff}<?xml version=\"1.0\"?>
           </Display>
           <Matchers>
             <ComicBookMatcher xsi:type=\"ComicBookFullPathMatcher\" MatchOperator=\"1\">
-              <MatchValue>.\\_BD\\</MatchValue>
+              <MatchValue>.\\BD\\</MatchValue>
             </ComicBookMatcher>
           </Matchers>
           <Futur>à garder</Futur>
@@ -102,7 +102,7 @@ const COMICDB: &str = "\u{feff}<?xml version=\"1.0\"?>
     </Item>
   </ComicLists>
   <WatchFolders>
-    <WatchFolder Folder=\"\\\\NAS\\_BD\" />
+    <WatchFolder Folder=\"\\\\NAS\\BD\" />
   </WatchFolders>
 </ComicDatabase>";
 
@@ -159,7 +159,7 @@ fn unmodified_roundtrip() {
     assert_eq!(parse_comic_lists(&doc).unwrap(), parse_comic_lists(COMICDB).unwrap());
     assert!(doc.starts_with("\u{feff}<?xml"));
     assert!(doc.ends_with(
-        "  <WatchFolders>\n    <WatchFolder Folder=\"\\\\NAS\\_BD\" />\n  </WatchFolders>\n</ComicDatabase>"
+        "  <WatchFolders>\n    <WatchFolder Folder=\"\\\\NAS\\BD\" />\n  </WatchFolders>\n</ComicDatabase>"
     ));
 }
 
@@ -180,7 +180,7 @@ fn create_lists_in_comicrack_format() {
     let query = SmartQuery {
         mode: Mode::Or,
         matchers: vec![
-            v("ComicBookWriterMatcher", 1, "Starlin <Jim>"),
+            v("ComicBookWriterMatcher", 1, "Stelling <Jim>"),
             Matcher::group(
                 Mode::Or,
                 true,
@@ -203,7 +203,7 @@ fn create_lists_in_comicrack_format() {
         r#"<Item xsi:type="ComicSmartListItem" Id="{smart}" Name="Intelligente" MatcherMode="Or">
         <Matchers>
           <ComicBookMatcher xsi:type="ComicBookWriterMatcher" MatchOperator="1">
-            <MatchValue>Starlin &lt;Jim&gt;</MatchValue>
+            <MatchValue>Stelling &lt;Jim&gt;</MatchValue>
           </ComicBookMatcher>
           <ComicBookMatcher xsi:type="ComicBookGroupMatcher" Not="true" MatcherMode="Or">
             <Matchers>
@@ -327,7 +327,7 @@ fn copy_gets_new_ids_and_follows_internal_base_lists() {
     let copy = e.copy(F1).unwrap();
     let lists = e.lists().unwrap();
     assert_eq!(lists[2].id, copy, "juste après l'original");
-    assert_eq!(lists[2].name, "Copie de ___1");
+    assert_eq!(lists[2].name, "Copie de Dossier 1");
     let ListKind::Folder { children, .. } = &lists[2].kind else { panic!() };
     assert_eq!(children.len(), 2);
     assert!(children.iter().all(|c| c.id != L1 && c.id != S1));
@@ -622,7 +622,7 @@ fn forbidden_xml_characters_are_never_written() {
     let mut e = editor();
     e.rename(L1, "A\u{1}B\u{B}C\u{FFFF}").unwrap();
     e.set_description(L1, "x\u{0}y\u{C}z\tt").unwrap();
-    let q = SmartQuery { matchers: vec![v("ComicBookSeriesMatcher", 1, "Tha\u{1F}nos\u{8}")], ..Default::default() };
+    let q = SmartQuery { matchers: vec![v("ComicBookSeriesMatcher", 1, "Tha\u{1F}lor\u{8}")], ..Default::default() };
     e.set_query(S1, &q).unwrap();
     let id = e.create(None, None, "\u{2}Nouvelle", NewList::Folder { combine: Combine::Or }).unwrap();
     assert_eq!(e.row(&id).unwrap().name, "Nouvelle");
@@ -676,7 +676,7 @@ const RICH: &str = "\u{feff}<?xml version=\"1.0\"?>
           <MatchValue2>b</MatchValue2>
         </ComicBookMatcher>
         <ComicBookMatcher xsi:type=\"ComicBookAllPropertiesMatcher\" MatchOperator=\"1\">
-          <MatchValue>Starlin</MatchValue>
+          <MatchValue>Stelling</MatchValue>
           <Option>Writer</Option>
         </ComicBookMatcher>
         <ComicBookMatcher xsi:type=\"ComicBookGroupMatcher\" MatcherMode=\"Or\" Collapsed=\"true\">

@@ -3,16 +3,16 @@
   <Books />
   <ComicLists>
     <Item xsi:type="ComicLibraryListItem" Id="4f632566-25d0-4f05-94c9-d1da14015030" Name="Bibliothèque">
-      <BookCount>5319</BookCount>
+      <BookCount>1219</BookCount>
       <NewBookCount>2</NewBookCount>
       <NewBookCountDate>2026-10-21T20:53:19.9589731Z</NewBookCountDate>
-      <UnreadBookCount>5317</UnreadBookCount>
+      <UnreadBookCount>1217</UnreadBookCount>
     </Item>
     <Item xsi:type="ComicListItemFolder" Id="d3834683-f43f-4010-b469-48ff0ba128b2" Name="Dossier 1">
-      <BookCount>323</BookCount>
+      <BookCount>223</BookCount>
       <NewBookCount>1</NewBookCount>
       <NewBookCountDate>2026-10-21T20:53:20.1714959Z</NewBookCountDate>
-      <UnreadBookCount>322</UnreadBookCount>
+      <UnreadBookCount>222</UnreadBookCount>
       <Items>
         <Item xsi:type="ComicIdListItem" Id="1b7b2b42-df47-46b8-bc55-1a75decd23fe" Name="Test liste ComicRust">
           <BookCount>9</BookCount>
@@ -35,14 +35,14 @@
           <NewBookCountDate>2026-10-21T20:53:20.1704936Z</NewBookCountDate>
           <Matchers>
             <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
-              <MatchValue>.\_BD\</MatchValue>
+              <MatchValue>.\BD\</MatchValue>
             </ComicBookMatcher>
           </Matchers>
         </Item>
         <Item xsi:type="ComicIdListItem" Id="726e57e4-d518-4b58-bac3-f5ef852dc600" Name="Thalor - Guide complet Lune Noire">
-          <BookCount>321</BookCount>
+          <BookCount>221</BookCount>
           <NewBookCountDate>2026-10-21T20:53:19.9589731Z</NewBookCountDate>
-          <UnreadBookCount>321</UnreadBookCount>
+          <UnreadBookCount>221</UnreadBookCount>
           <BookIds>
             <guid>44ee8b08-5959-4613-9a46-10f158ce9946</guid>
             <guid>ee363c4f-a304-4f81-ab95-f17748763454</guid>
@@ -265,106 +265,6 @@
             <guid>e0ee0fbc-a85b-4907-a85b-977179d778f4</guid>
             <guid>f68761ea-c82f-4b1d-bc35-905074c16900</guid>
             <guid>828b3cba-4357-4c2a-a1a8-32aea11511ae</guid>
-            <guid>06852936-f6e7-4cc2-bdb8-add4e14555f2</guid>
-            <guid>7fa75b20-123b-4318-9274-fc0a79d49496</guid>
-            <guid>151fb69b-3534-4b84-b953-2e11d4b739f0</guid>
-            <guid>b79d8ea3-5adc-4569-9558-f0a432ac606d</guid>
-            <guid>8d4c8bc3-caba-467f-8ed9-cb31f5baa398</guid>
-            <guid>9e09549d-d3fb-4cb6-8795-fdbf40419526</guid>
-            <guid>513f6342-0aa8-46f6-aae0-fa23b8112a8e</guid>
-            <guid>0f568962-d8a3-4c2f-a3e4-02ae5e2c16aa</guid>
-            <guid>19d5fafd-9821-4475-884e-c3447237df17</guid>
-            <guid>a1d6489b-4d6b-4523-9477-81c3944c07b0</guid>
-            <guid>1f970fcc-d597-4335-b52f-59e18c09bf63</guid>
-            <guid>7eda47c9-2ec9-4327-a85c-dce6ac8b8620</guid>
-            <guid>1c66b568-adbe-44fc-95fd-e5e2ab3045b3</guid>
-            <guid>cdd06715-78cb-4557-8bc2-efb7a91d9f64</guid>
-            <guid>0b2b60e0-5fd6-4304-86dd-bd38ced1cd2c</guid>
-            <guid>e6fe73ab-69c9-4f01-a22a-09f394b20128</guid>
-            <guid>3f0e01b6-07fc-4ba4-aab4-631a9826c3fc</guid>
-            <guid>b090472d-7969-4c9b-914e-33f10000e033</guid>
-            <guid>a3491140-6a81-476b-ab53-59a5c9f14aea</guid>
-            <guid>ebb1c910-f1b9-47c2-ba69-9f124b2dc6e8</guid>
-            <guid>6f80bcf6-ae3f-4995-af62-1d6968df70d8</guid>
-            <guid>fae0028f-9e99-402c-a7b8-f644f96ae853</guid>
-            <guid>94db4f40-b15e-442f-a433-99dd34705592</guid>
-            <guid>7947d990-bdfe-4795-8bcd-cd391dd75283</guid>
-            <guid>ac187d8f-fabf-4133-8eb6-2200208da5c8</guid>
-            <guid>97370b17-f2be-4f24-ac53-c3d448f79a35</guid>
-            <guid>bb3a6e73-b298-4439-aff0-e0c8e9bbfd77</guid>
-            <guid>dfeb2887-c3b4-4fd7-9952-ab457c70b28a</guid>
-            <guid>89069828-ce3f-4a02-8f4f-41a161b65624</guid>
-            <guid>a4e36bd8-e4ac-4cc5-8db8-96a6a58a7fef</guid>
-            <guid>83071f52-0c02-4a3b-b1cd-88131020a21e</guid>
-            <guid>539d7bd6-2cd7-47cc-8e9c-3071aea3ae6e</guid>
-            <guid>39958c3a-2960-4d76-abf1-70527740a994</guid>
-            <guid>62c619c1-cca7-4ffa-930b-1415fdbca2da</guid>
-            <guid>06c7facd-a960-442c-bc78-649806057c0f</guid>
-            <guid>af8b1112-111c-4577-862b-48fca812242f</guid>
-            <guid>50ba364e-93e2-4c01-975d-82ee9c3dd77a</guid>
-            <guid>5966ce18-3296-4d63-a33c-d2731486642d</guid>
-            <guid>5053e56c-4f0d-4406-9a9e-c9a74f8097a9</guid>
-            <guid>12cbafcf-b314-4e07-9e16-aa42934e9a8e</guid>
-            <guid>c7f6f255-db4a-414d-835c-1f826d0d5e54</guid>
-            <guid>ecc36586-7ac7-4056-95d3-6622c0c284f4</guid>
-            <guid>92d07f65-92a3-407e-b17c-18bcc350892f</guid>
-            <guid>e55e38ed-d50e-4240-8a24-1ada64fbf071</guid>
-            <guid>7e4afcf0-3515-4ebb-9977-68e3e6318819</guid>
-            <guid>c454c893-794c-4e43-bbbb-4eb909954d63</guid>
-            <guid>98d5b892-0abb-48b0-a3d2-86543a0e2a85</guid>
-            <guid>a170e5ad-d046-4cdd-8cd2-abdd2cc49058</guid>
-            <guid>dbab15e5-1099-4230-a5f6-787b3a5410d8</guid>
-            <guid>66768d46-8b63-45c7-9213-a0bed4d2de2a</guid>
-            <guid>741aab9c-b985-438a-ae54-d72fe0dfd62b</guid>
-            <guid>b5e09aec-0a61-402c-a8f6-f86230025039</guid>
-            <guid>d0160945-eb5d-4d23-ab7a-ea335b43530f</guid>
-            <guid>00308b42-b19d-468e-856c-7c08b79ce99c</guid>
-            <guid>81b1b563-24ef-4815-bbaa-5f22bfb38e73</guid>
-            <guid>7fc302e0-abc5-45fc-9825-ab8daa7c49c8</guid>
-            <guid>cf1e6662-eefc-4143-ae94-f143fab4f268</guid>
-            <guid>3b4be076-934f-4b9c-ae3d-4ed3c2af71d2</guid>
-            <guid>1acc224e-d799-4f1b-bb71-2c976d05410e</guid>
-            <guid>55de701a-3741-4e74-8ce8-05fec1f00ce9</guid>
-            <guid>0ed16e4e-beb8-4e29-9cce-5afdab36d607</guid>
-            <guid>c33a6c67-0368-42ed-86c2-cde8ee26f23e</guid>
-            <guid>56e02651-2e7c-4757-b927-11ab4612d3b8</guid>
-            <guid>5003a134-4761-4ef3-b720-d5418bd3b461</guid>
-            <guid>7be6af36-feb2-4b19-ae2c-e61cb47b0099</guid>
-            <guid>99908bb6-dbf5-43cf-bf2f-852f6b060232</guid>
-            <guid>e640e030-59ac-4d61-89ac-d7906e143b95</guid>
-            <guid>e4898246-cb28-4437-8e4e-f91911b0698d</guid>
-            <guid>39843895-f463-4421-a47f-62ae66a79754</guid>
-            <guid>1952285a-fbfe-4c48-9c63-fab4a8ddb1a8</guid>
-            <guid>dbe5ee94-5156-47e5-beca-43e00dfa9df1</guid>
-            <guid>a7480093-f128-4a90-9590-d0fa5c19f97b</guid>
-            <guid>55ce2aaa-2829-4633-8bf6-58c65d87352d</guid>
-            <guid>d0022c12-7264-4b87-888a-f322be7e64b9</guid>
-            <guid>cc27ac9b-d663-4c4f-8f95-6bd979f54c5a</guid>
-            <guid>1c825a47-f0ec-409e-ae1b-4fa8f057c18e</guid>
-            <guid>4fe0a711-b51f-4c98-9527-121007da71f3</guid>
-            <guid>c2ef8f18-eb8e-4ac9-9c1e-880856d58f03</guid>
-            <guid>3ccdf7f4-4b2d-41bc-adba-109eebade39a</guid>
-            <guid>5472be77-e462-4329-be6e-e79cca5b67fe</guid>
-            <guid>e5733cb7-ed46-40c5-9202-d8f3c39237c8</guid>
-            <guid>a44e1997-600b-4dc2-9b0c-2144119367de</guid>
-            <guid>380771c0-ca4b-4ec7-b9a5-ba425399f51c</guid>
-            <guid>873897a1-ee6c-44ae-aea8-fddae9b8f0d8</guid>
-            <guid>3f6d37c6-45e9-4b0a-89e6-cfa4908997d6</guid>
-            <guid>682bb149-c08f-4ee0-8af7-6166600cd7b4</guid>
-            <guid>1610b114-22fb-4432-b689-666f5888982d</guid>
-            <guid>30b739e3-a464-45ee-8b84-b1efd5b43913</guid>
-            <guid>45d88ce2-4c64-463e-ae4b-5f5bde193909</guid>
-            <guid>ecda4417-c740-40e3-9afa-d249869425ea</guid>
-            <guid>be2a2181-1cfd-4c82-8d6e-3ba9f88783dc</guid>
-            <guid>f3fbebbd-ab37-4e41-b683-7e47870ba257</guid>
-            <guid>a0c0ab46-e1a8-486d-8e3d-9a73e246b6e0</guid>
-            <guid>10a1e877-9105-4a62-890c-dbef5bb1eeab</guid>
-            <guid>00268c35-0191-470b-929b-a89b7c49823f</guid>
-            <guid>0be412b3-2cf0-4543-9a4b-be4edc4d4ee0</guid>
-            <guid>4b630d57-2ff2-433b-944a-6c0f42088e67</guid>
-            <guid>9d7626ee-c43a-418b-b607-fb24610f0716</guid>
-            <guid>2e7fdd91-629d-4d4f-b115-72058c43dcc2</guid>
-            <guid>7b8d6db1-8160-44e9-a597-80e6e64247a5</guid>
           </BookIds>
         </Item>
       </Items>
@@ -390,10 +290,10 @@
       <BookIds />
     </Item>
     <Item xsi:type="ComicSmartListItem" Id="03f10c02-7b9f-4b2f-b9d7-8edcf154e46b" Name="COMET COLLECTION (Chemin)">
-      <BookCount>345</BookCount>
+      <BookCount>245</BookCount>
       <NewBookCount>1</NewBookCount>
       <NewBookCountDate>2026-10-21T20:53:19.99097Z</NewBookCountDate>
-      <UnreadBookCount>344</UnreadBookCount>
+      <UnreadBookCount>244</UnreadBookCount>
       <Matchers>
         <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
           <MatchValue>COMET_COLLECTION</MatchValue>
@@ -430,10 +330,10 @@
       </Matchers>
     </Item>
     <Item xsi:type="ComicListItemFolder" Id="856ed100-bd86-439a-8db4-6f8a1e313ec7" Name="Listes intelligentes">
-      <BookCount>5318</BookCount>
+      <BookCount>1218</BookCount>
       <NewBookCount>1</NewBookCount>
       <NewBookCountDate>2026-10-21T21:01:04.4142376Z</NewBookCountDate>
-      <UnreadBookCount>5317</UnreadBookCount>
+      <UnreadBookCount>1217</UnreadBookCount>
       <Items>
         <Item xsi:type="ComicSmartListItem" Id="228a0999-26e2-4c75-b98b-80297e9954da" Name="Thalor - Guide complet Lune Noire">
           <BookCount>1</BookCount>
@@ -454,9 +354,9 @@
           </Matchers>
         </Item>
         <Item xsi:type="ComicSmartListItem" Id="044097b6-e82c-4c8e-a395-ec8d16f4be06" Name="Doublons">
-          <BookCount>154</BookCount>
+          <BookCount>54</BookCount>
           <NewBookCountDate>2026-10-21T21:01:04.4062378Z</NewBookCountDate>
-          <UnreadBookCount>154</UnreadBookCount>
+          <UnreadBookCount>54</UnreadBookCount>
           <Matchers>
             <ComicBookMatcher xsi:type="ComicBookDuplicateMatcher">
               <MatchValue />
@@ -472,9 +372,9 @@
           </Matchers>
         </Item>
         <Item xsi:type="ComicSmartListItem" Id="33e77fe6-d1da-4c65-9962-07871a172402" Name="LOT_Y">
-          <BookCount>488</BookCount>
+          <BookCount>388</BookCount>
           <NewBookCountDate>2026-10-21T20:53:19.9829699Z</NewBookCountDate>
-          <UnreadBookCount>488</UnreadBookCount>
+          <UnreadBookCount>388</UnreadBookCount>
           <Matchers>
             <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
               <MatchValue>LOT_Y</MatchValue>
@@ -501,10 +401,10 @@
             </ComicBookMatcher>
           </Matchers>
         </Item>
-        <Item xsi:type="ComicListItemFolder" Id="91304eeb-0d9a-4e2f-bcc5-e22cc822c59d" Name="Complet">
-          <BookCount>3151</BookCount>
+        <Item xsi:type="ComicListItemFolder" Id="91304eeb-0d9a-4e2f-bcc5-e22cc822c59d" Name="Achevés">
+          <BookCount>1151</BookCount>
           <NewBookCountDate>2026-10-21T21:01:04.390625Z</NewBookCountDate>
-          <UnreadBookCount>3151</UnreadBookCount>
+          <UnreadBookCount>1151</UnreadBookCount>
           <Items>
             <Item xsi:type="ComicSmartListItem" Id="40d8641b-b22f-4c08-8c16-b36d200113bc" Name="Albums achevés">
               <BookCount>14</BookCount>
@@ -520,9 +420,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="af1687d3-4652-4902-b9cc-b8252335ddb0" Name="Albums achevés (Chemin)">
-              <BookCount>3151</BookCount>
+              <BookCount>1151</BookCount>
               <NewBookCountDate>2026-10-21T20:53:19.9919698Z</NewBookCountDate>
-              <UnreadBookCount>3151</UnreadBookCount>
+              <UnreadBookCount>1151</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums Clos</MatchValue>
@@ -530,9 +430,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="6658433e-cce9-48ab-b71e-6a70a6f71211" Name="Albums achevés - Manque Tomes (Chemin)">
-              <BookCount>289</BookCount>
+              <BookCount>189</BookCount>
               <NewBookCountDate>2026-10-21T20:53:19.9839699Z</NewBookCountDate>
-              <UnreadBookCount>289</UnreadBookCount>
+              <UnreadBookCount>189</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums Clos - Tomes Manquants</MatchValue>
@@ -540,9 +440,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="b5f34735-5633-4946-a48b-7d742b68b48e" Name="Albums achevés (A scrapper)">
-              <BookCount>3137</BookCount>
+              <BookCount>1137</BookCount>
               <NewBookCountDate>2026-10-21T21:01:04.3730929Z</NewBookCountDate>
-              <UnreadBookCount>3137</UnreadBookCount>
+              <UnreadBookCount>1137</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="SmartListSeriesAllCompleteMatcher" MatchOperator="2">
                   <MatchValue />
@@ -553,9 +453,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="fb95f9a8-c856-477f-aff9-05e7444ab413" Name="Albums achevés (Non Lues)">
-              <BookCount>3151</BookCount>
+              <BookCount>1151</BookCount>
               <NewBookCountDate>2026-10-21T20:53:20.1824939Z</NewBookCountDate>
-              <UnreadBookCount>3151</UnreadBookCount>
+              <UnreadBookCount>1151</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums Clos</MatchValue>
@@ -578,10 +478,10 @@
             </Item>
           </Items>
         </Item>
-        <Item xsi:type="ComicListItemFolder" Id="601801e5-5eb0-4130-b1fe-186d10dbac50" Name="En cours">
-          <BookCount>510</BookCount>
+        <Item xsi:type="ComicListItemFolder" Id="601801e5-5eb0-4130-b1fe-186d10dbac50" Name="En attente">
+          <BookCount>410</BookCount>
           <NewBookCountDate>2026-10-21T21:01:04.3740903Z</NewBookCountDate>
-          <UnreadBookCount>510</UnreadBookCount>
+          <UnreadBookCount>410</UnreadBookCount>
           <Items>
             <Item xsi:type="ComicSmartListItem" Id="eeaf74f8-3b4e-479a-a531-c682d728fa0a" Name="Albums en attente">
               <NewBookCountDate>2026-10-21T21:01:04.3721204Z</NewBookCountDate>
@@ -595,9 +495,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="2fc1f2a6-aace-4591-8fac-892e69bb471a" Name="Albums en attente (Chemin)">
-              <BookCount>510</BookCount>
+              <BookCount>410</BookCount>
               <NewBookCountDate>2026-10-21T20:53:20.1754961Z</NewBookCountDate>
-              <UnreadBookCount>510</UnreadBookCount>
+              <UnreadBookCount>410</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums En attente</MatchValue>
@@ -605,9 +505,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="f051cd9b-9c49-4237-9ab2-e659010b9b4b" Name="Albums en Attente (A scrapper)">
-              <BookCount>510</BookCount>
+              <BookCount>410</BookCount>
               <NewBookCountDate>2026-10-21T21:01:04.3650853Z</NewBookCountDate>
-              <UnreadBookCount>510</UnreadBookCount>
+              <UnreadBookCount>410</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums En attente</MatchValue>
@@ -618,9 +518,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="e82da3ce-27e3-4d26-b034-ec4b0048bbb1" Name="Albums en Attente (Non Lues)">
-              <BookCount>510</BookCount>
+              <BookCount>410</BookCount>
               <NewBookCountDate>2026-10-21T20:53:20.176495Z</NewBookCountDate>
-              <UnreadBookCount>510</UnreadBookCount>
+              <UnreadBookCount>410</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums En attente</MatchValue>
@@ -643,17 +543,17 @@
             </Item>
           </Items>
         </Item>
-        <Item xsi:type="ComicListItemFolder" Id="505c80d5-941a-433b-acff-abbe30ddbdda" Name="A définir">
-          <BookCount>5298</BookCount>
+        <Item xsi:type="ComicListItemFolder" Id="505c80d5-941a-433b-acff-abbe30ddbdda" Name="A classer">
+          <BookCount>1198</BookCount>
           <NewBookCount>1</NewBookCount>
           <NewBookCountDate>2026-10-21T21:01:04.3836247Z</NewBookCountDate>
-          <UnreadBookCount>5297</UnreadBookCount>
+          <UnreadBookCount>1197</UnreadBookCount>
           <Items>
             <Item xsi:type="ComicSmartListItem" Id="f633301a-06cd-4cda-a326-7a02239fcae1" Name="Albums à classer (Série complète = inconnue)">
-              <BookCount>5298</BookCount>
+              <BookCount>1198</BookCount>
               <NewBookCount>1</NewBookCount>
               <NewBookCountDate>2026-10-21T21:01:04.3780955Z</NewBookCountDate>
-              <UnreadBookCount>5297</UnreadBookCount>
+              <UnreadBookCount>1197</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="SmartListSeriesAllCompleteMatcher" MatchOperator="2">
                   <MatchValue />
@@ -661,9 +561,9 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="aefe2f84-f4e3-4bb0-b4bd-d7fa8817699d" Name="Albums A_CLASSER (Chemin)">
-              <BookCount>437</BookCount>
+              <BookCount>337</BookCount>
               <NewBookCountDate>2026-10-21T20:53:20.1704936Z</NewBookCountDate>
-              <UnreadBookCount>437</UnreadBookCount>
+              <UnreadBookCount>337</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookFullPathMatcher" MatchOperator="1">
                   <MatchValue>Albums A_CLASSER</MatchValue>
@@ -673,10 +573,10 @@
           </Items>
         </Item>
         <Item xsi:type="ComicListItemFolder" Id="42d95661-72ed-4188-9e55-0d07daa2a102" Name="Divers" Collapsed="true">
-          <BookCount>5318</BookCount>
+          <BookCount>1218</BookCount>
           <NewBookCount>1</NewBookCount>
           <NewBookCountDate>2026-10-21T20:55:46.289247Z</NewBookCountDate>
-          <UnreadBookCount>5317</UnreadBookCount>
+          <UnreadBookCount>1217</UnreadBookCount>
           <Items>
             <Item xsi:type="ComicSmartListItem" Id="fb183a92-af78-4238-aba0-4e77020fa9b4" Name="Récemment lu">
               <BookCount>2</BookCount>
@@ -690,10 +590,10 @@
               </Matchers>
             </Item>
             <Item xsi:type="ComicSmartListItem" Id="5bf9e6e0-6326-438e-b576-619a042fee7e" Name="Non-lu">
-              <BookCount>5318</BookCount>
+              <BookCount>1218</BookCount>
               <NewBookCount>2</NewBookCount>
               <NewBookCountDate>2026-10-21T20:53:20.1744943Z</NewBookCountDate>
-              <UnreadBookCount>5316</UnreadBookCount>
+              <UnreadBookCount>1216</UnreadBookCount>
               <Matchers>
                 <ComicBookMatcher xsi:type="ComicBookReadPercentageMatcher" MatchOperator="2">
                   <MatchValue>10</MatchValue>

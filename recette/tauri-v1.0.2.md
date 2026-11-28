@@ -43,13 +43,13 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [ ] **MP-01 [B]** **Mot de passe MySQL** (copie liée) : après deux redémarrages, la connexion marche sans ressaisie ; dans `data\comicrust-tauri.json` (et sa copie `.json.bak`), le mot de passe n'apparaît **jamais en clair** (forme `dpapi:…`).
 - [ ] **MP-02 [m]** (si possible) Lance la copie liée sous un **autre compte Windows** (ou un autre PC), ferme, reviens sur ton compte : la connexion MySQL marche toujours sans ressaisie.
 - [ ] **CD-01 [M]** **Sauvegardes de ComicDb.xml** (mode ComicDb.xml avec « Lecture et écriture », ComicRack fermé, sur une **copie**) : modifie une liste → la sauvegarde est dans `data\sauvegardes\comicdb\`, **aucun** `.bak` dans le dossier de ComicRack ; ComicRack relit la liste modifiée.
-- [ ] **SL-01 [M]** **Expression régulière sans casse** : liste intelligente « Série correspond à l'expression régulière `cosmic` » → contient les livres de « COMET COLLECTION » (comme ComicRack).
+- [ ] **SL-01 [M]** **Expression régulière sans casse** : liste intelligente « Série correspond à l'expression régulière `comet` » → contient les livres de « COMET COLLECTION » (comme ComicRack).
 - [ ] **TP-01 [M]** **Ordre des pages** : « Test ordre des pages.cbz » s'affiche dans l'ordre **2, 9, 010, 011** (comme ComicRack).
 - [ ] **LU-01 [M]** **Livre d'une page** : « Test une page.cbz » → « Marquer comme lu » le rend **Lu / 100 %** ; « non lu » le remet à 0 ; un livre d'une page marqué lu dans ComicRack apparaît lu dans ComicRust.
 - [ ] **LU-02 [M]** **Seuil « lu » à 95 %** (comme ComicRack) : un livre lu à 95 % ou plus (ex. 19 pages sur 20) est « Lu » (pastille, panneau Détails, jauge jaune, regroupement « État de lecture ») ; à 90 % il est « en cours » ; compare un livre à 95-99 % avec ComicRack.
 - [ ] **IU-02 [M]** **Fermeture pendant une mise à jour** (à partir de la prochaine mise à jour, voir limites) : non testable dans cette recette ; noter seulement qu'aucun processus `ComicRust-Tauri.exe` ne reste dans le Gestionnaire des tâches après fermeture normale.
 - [ ] **CB-01 [M]** **Couverture à jour** (copie autonome) : remplace un CBZ par une autre version au même chemin, lance l'analyse → la nouvelle couverture s'affiche.
-- [ ] **BQ-01 [M]** **Bedetheque Scraper 2** : une série au nom avec « & » (« Tif & Tondu », « Blake & Mortimer ») est trouvée ; sur un lot de plusieurs livres, un livre introuvable ou en erreur n'arrête pas les suivants ; une coupure réseau n'affiche qu'**une** fenêtre d'erreur.
+- [ ] **BQ-01 [M]** **Bedetheque Scraper 2** : une série au nom avec « & » (« Tik & Tondo », « Blaise & Morvan ») est trouvée ; sur un lot de plusieurs livres, un livre introuvable ou en erreur n'arrête pas les suivants ; une coupure réseau n'affiche qu'**une** fenêtre d'erreur.
 - [ ] **GR-01 [m]** Clic droit ▸ « Sélectionner tout le groupe » (regroupement par éditeur, grande bibliothèque) : quasi instantané.
 - [ ] **MC-01 [m]** Ton débogage MCP (copies autonome et liée) fonctionne comme avant, **sans jeton** ; lancer l'exe MCP sur le **même** dossier qu'une instance déjà ouverte la ramène au premier plan et s'arrête (instance unique : utiliser une copie distincte pour déboguer en parallèle).
 - [ ] **PF-02 [m]** Taille du zip et de `ComicRust-Tauri.exe` (plus petits grâce au profil release) ; démarrage ; noter : zip ……… Mo, exe ……… Mo
@@ -91,7 +91,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 ## 5. Analyse (scan), fenêtre, fichiers
 
 - [ ] **SC-01 [B]** Au démarrage, les dossiers de la bibliothèque sont analysés automatiquement (réglage désactivable) ; **Arrêter** interrompt proprement ; le **bilan** (ajoutés, modifiés, manquants, erreurs) s'affiche à la fin.
-- [ ] **FE-01 [B]** Fichier passé en argument (`ComicRust-Tauri.exe "F:\…\livre.cbz"`) ou déposé sur la fenêtre : s'ouvre dans le lecteur ; `.cbl` déposé ou choisi par Ctrl+O : **importé** comme liste ; dossier déposé : choix lire / ajouter aux dossiers ; chemin inexistant : message d'erreur.
+- [ ] **FE-01 [B]** Fichier passé en argument (`ComicRust-Tauri.exe "D:\…\livre.cbz"`) ou déposé sur la fenêtre : s'ouvre dans le lecteur ; `.cbl` déposé ou choisi par Ctrl+O : **importé** comme liste ; dossier déposé : choix lire / ajouter aux dossiers ; chemin inexistant : message d'erreur.
 - [ ] **FE-02 [M]** Taille et position de la fenêtre mémorisées d'un lancement à l'autre (y compris maximisée) ; fenêtre ramenée à l'écran si le moniteur a changé ; titre dynamique (livre ouvert, section).
 - [ ] **FE-03 [M]** **F11** plein écran en bibliothèque, Échap en sort ; Ctrl+O ouvre le **dialogue natif Windows** (fichiers/dossiers) ; Annuler ne fait rien.
 - [ ] **FE-04 [M]** Plantage simulé (lancer avec la variable d'environnement `COMICRUST_SIMULER_PLANTAGE=1`) : `data\plantage.txt` est écrit ; au lancement suivant (sans la variable) la fenêtre « s'est fermé de façon inattendue » s'affiche avec « Copier » ; la fermer supprime le fichier.
@@ -118,7 +118,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 9. Performance (indicatif)
 
-- [ ] **PF-01 [m]** Sur la vraie bibliothèque (≈ 5 300 livres) : défilement fluide de la grille, ouverture < 3 s, mémoire de `msedgewebview2` raisonnable (noter les valeurs du Gestionnaire des tâches) : ……… Mo
+- [ ] **PF-01 [m]** Sur la vraie bibliothèque (≈ 1 200 livres) : défilement fluide de la grille, ouverture < 3 s, mémoire de `msedgewebview2` raisonnable (noter les valeurs du Gestionnaire des tâches) : ……… Mo
 
 ## 10. Non-régression
 
@@ -160,6 +160,6 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | [M] majeurs (section 1) | 11 | 10 | 0 (CD-01 non testé) |
 | [m] mineurs (section 1) | 4 | 3 | 0 (MP-02 non testé) |
 
-Recette du 28/11/2026 ([rapport](rapports/tauri-v1.0.2-2026-11-28.txt)) : déroulée par Claude via le MCP sur les copies autonome et liée (fichiers de test dans `Echantillons de test\_recette_1.0.2`, aucune écriture dans ComicRack), tests ComicRack / Explorateur par Yoyo. Section 1 (correctifs) : tout OK sauf CD-01 et MP-02 non testés. Sections 2 à 10 (non-régression) : rejouées par le MCP le 28/11 avec une liste et des fichiers de test : 40 tests OK, aucun échec ; non rejoués : FE-04, LM-05, PF-01, RE-02, RE-04, DL-02, JG-02, MS-02, BD-01/02 (détail dans le rapport). 7 défauts mineurs → tauri-v1.0.3 (voir « Anomalies »).
+Recette du 28/11/2026 ([rapport](rapports/tauri-v1.0.2-2026-11-28.txt)) : déroulée par Claude via le MCP sur les copies autonome et liée (fichiers de test dans `<dossier de test>`, aucune écriture dans ComicRack), tests ComicRack / Explorateur par Yoyo. Section 1 (correctifs) : tout OK sauf CD-01 et MP-02 non testés. Sections 2 à 10 (non-régression) : rejouées par le MCP le 28/11 avec une liste et des fichiers de test : 40 tests OK, aucun échec ; non rejoués : FE-04, LM-05, PF-01, RE-02, RE-04, DL-02, JG-02, MS-02, BD-01/02 (détail dans le rapport). 7 défauts mineurs → tauri-v1.0.3 (voir « Anomalies »).
 
 **Décision : GO** confirmé par Yoyo le 28/11/2026 ; défauts mineurs → tauri-v1.0.3.

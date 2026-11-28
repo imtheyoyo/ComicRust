@@ -19,7 +19,7 @@ use std::sync::{Mutex, MutexGuard};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/listes/ComicDb_anonyme.xml");
 /// Livres de la bibliothèque de référence (critère de recette).
-const NB_LIVRES: usize = 5323;
+const NB_LIVRES: usize = 1223;
 
 /// Mot de passe factice : sert à vérifier qu'il ne ressort jamais (ce n'est aucun vrai mot de passe).
 const MDP_FACTICE: &str = "mdp-factice-pour-test";
@@ -109,7 +109,7 @@ fn recette_1223_livres_47_listes_zero_doublon_idempotent() {
     assert_eq!(r.nb_livres_destination, Some(NB_LIVRES));
     assert_eq!(r.doublons_restants, Some(0));
     assert!(!r.interrompu && r.etat.is_none() && !r.bascule);
-    assert!(r.resume.starts_with("1 223 livres de ComicRack : 5323 ajoutés"), "{}", r.resume);
+    assert!(r.resume.starts_with("1223 livres de ComicRack : 1223 ajoutés"), "{}", r.resume);
     // Au moins un événement de progression (phase renseignée).
     assert!(progressions.lock().unwrap().iter().any(|p| !p.is_empty()));
 

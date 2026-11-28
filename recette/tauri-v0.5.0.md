@@ -20,8 +20,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 > Garder les **deux copies** : une **autonome** et une **liée** à ComicRack.
 > **Échantillons** : `D:\Tests\ComicRust-echantillons`.
 >
-> **Valeurs de référence** : « thalor » **484** livres (tauri-v0.4.0 ; ComicRack : 483) ; la
-> bibliothèque liée compte **5 325** livres.
+> **Valeurs de référence** : « thalor » **284** livres (tauri-v0.4.0 ; ComicRack : 283) ; la
+> bibliothèque liée compte **1 225** livres.
 >
 > **Lire les `<Pages>` d'un CBZ** : l'ouvrir avec 7-Zip, afficher `ComicInfo.xml` ; chaque page est
 > une ligne `<Page Image="…" Type="…" … />` dans l'**ordre de lecture** (l'attribut `Image` est le
@@ -143,7 +143,7 @@ Copie autonome, plusieurs livres du dossier d'essai à la suite dans la vue.
 
 ## 9. Non-régression courte (tauri-v0.4.0)
 
-- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **484** livres ; Échap vide la recherche. Nombre : ………
+- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **284** livres ; Échap vide la recherche. Nombre : ………
 - [ ] **N-02 [B]** **Édition d'un champ** : Ctrl+I, modifier la Série, OK : grille, tableau et panneau de détails à jour ; avec la case cochée sur un CBZ, seule la ligne `<Series>` du `ComicInfo.xml` change (les `<Pages>` restent ceux d'avant).
 - [ ] **N-03 [B]** **Lecteur** : double-clic, Entrée et « Lire » ouvrent le livre ; → ← D V M T fonctionnent ; Échap revient à la bibliothèque, même livre sélectionné ; reprise à la dernière page lue.
 - [ ] **N-04 [B]** **Rien hors de `data\`** : après tous ces tests, aucun dossier `ComicRust` ni `fr.imtheyoyo.comicrust` dans `%APPDATA%` ni `%LOCALAPPDATA%` ; à côté des BD, aucun fichier temporaire restant (dossier local et NAS).

@@ -1,5 +1,5 @@
 // MODE SIMULÉ (étape 6) : faux backend du transfert ComicRack → ComicRust (docs/tauri/ipc-transfert.md),
-// utilisé seulement hors de Tauri. Il imite l'aperçu, la progression, l'arrêt et le bilan (5 323
+// utilisé seulement hors de Tauri. Il imite l'aperçu, la progression, l'arrêt et le bilan (1 223
 // livres, 47 listes, idempotent : le second passage met à jour sans dupliquer). La logique réelle
 // est dans le backend ; ceci ne sert qu'à développer et tester le front.
 //
@@ -7,7 +7,7 @@
 // échoue), `?transfertBloque` (analyse en cours).
 import type { ApercuTransfert, DemandeTransfert, EtatBiblio, ResumeTransfert } from './api';
 
-const LIVRES = 5323;
+const LIVRES = 1223;
 const LISTES = 47;
 
 export interface ContexteTransfert {

@@ -1211,8 +1211,8 @@ mod tests {
         r.set_kind("ComicBookCustomValuesMatcher");
         assert!(rule_to_matcher(&r).is_err(), "nom manquant");
         r.v1 = "Lu par".into();
-        r.v2 = "Yoyo".into();
-        assert_eq!(rule_to_matcher(&r), Ok(value("ComicBookCustomValuesMatcher", 0, "Lu par", "Yoyo")));
+        r.v2 = "Lecteur".into();
+        assert_eq!(rule_to_matcher(&r), Ok(value("ComicBookCustomValuesMatcher", 0, "Lu par", "Lecteur")));
     }
 
     #[test]
@@ -1221,7 +1221,7 @@ mod tests {
         let q = SmartQuery {
             mode: Mode::Or,
             matchers: vec![
-                value("ComicBookWriterMatcher", 1, "Starlin", ""),
+                value("ComicBookWriterMatcher", 1, "Stelling", ""),
                 Matcher::group(
                     Mode::And,
                     true,
@@ -1275,7 +1275,7 @@ mod tests {
           <MatchValue>a</MatchValue>
         </ComicBookMatcher>
         <ComicBookMatcher xsi:type=\"ComicBookAllPropertiesMatcher\" MatchOperator=\"1\">
-          <MatchValue>Starlin</MatchValue>
+          <MatchValue>Stelling</MatchValue>
           <Option>Writer</Option>
         </ComicBookMatcher>
         <ComicBookMatcher xsi:type=\"ComicBookGroupMatcher\" Collapsed=\"true\">

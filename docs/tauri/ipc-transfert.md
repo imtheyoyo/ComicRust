@@ -125,7 +125,7 @@ qu'il n'est pas connu (barre indéterminée).
 ## Tests
 
 `crates/comicrust-tauri/src/tests_transfert.rs` : SQLite + `ComicDb.xml` de test (fixture
-`fixtures/listes/ComicDb_anonyme.xml`, 47 listes ; 1 223 livres fabriqués) : 5 323 / 47 / 0 doublon,
+`fixtures/listes/ComicDb_anonyme.xml`, 47 listes ; 1 223 livres fabriqués) : 1 223 / 47 / 0 doublon,
 second passage idempotent, source inchangée, doublon évité (même fichier), arrêt, options,
 erreurs, une seule opération, bascule en autonome, mot de passe jamais renvoyé. Le test MySQL réel
 (`mysql_comicrack_lecture_seule`) n'est exécuté que si `COMICRUST_TEST_MYSQL` est définie (base de

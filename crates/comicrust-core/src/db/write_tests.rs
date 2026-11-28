@@ -10,12 +10,12 @@ use crate::db::tests::{mysql_lock, SAMPLE};
 
 /// Fiche de la base de démo `base_demo` (ordre non canonique, ancien format avec
 /// déclaration XML et espace de noms).
-const DEMO: &str = "<?xml version=\"1.0\"?>\n<ComicBook xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" Id=\"67ac7b06-e3b3-4b52-ad7e-4a599f9288fd\" File=\"/home/claude/comicrust/recette/echantillons/Thalor Quest 01 (1990).cbz\"><Series>Thalor Quest</Series><Number>1</Number><Title>Le gant</Title><Writer>Jim Starlin</Writer><PageCount>11</PageCount><Summary>Thalor part en quête des gemmes de l'infini pour séduire la Mort.</Summary><Characters>Thalor, La Mort, Le Collectionneur</Characters><PreferredFrontCover>0</PreferredFrontCover><Pages><Page Image=\"0\" Type=\"Other\" /><Page Image=\"1\" Type=\"FrontCover\" /></Pages><Publisher>Marvel</Publisher><Year>1990</Year><Month>10</Month><SeriesComplete>Yes</SeriesComplete><Penciller>Ron Lim</Penciller><StoryArc>La quête de Thalor</StoryArc><Rating>4.5</Rating><CurrentPage>4</CurrentPage><LastPageRead>4</LastPageRead></ComicBook>";
+const DEMO: &str = "<?xml version=\"1.0\"?>\n<ComicBook xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" Id=\"67ac7b06-e3b3-4b52-ad7e-4a599f9288fd\" File=\"/home/claude/comicrust/recette/echantillons/Thalor Quest 01 (1990).cbz\"><Series>Thalor Quest</Series><Number>1</Number><Title>Le gant</Title><Writer>Jim Stelling</Writer><PageCount>11</PageCount><Summary>Thalor part en quête des gemmes d'indigo pour séduire la Mort.</Summary><Characters>Thalor, La Mort, Le Collectionneur</Characters><PreferredFrontCover>0</PreferredFrontCover><Pages><Page Image=\"0\" Type=\"Other\" /><Page Image=\"1\" Type=\"FrontCover\" /></Pages><Publisher>Marvel</Publisher><Year>1990</Year><Month>10</Month><SeriesComplete>Yes</SeriesComplete><Penciller>Ron Linck</Penciller><StoryArc>La quête de Thalor</StoryArc><Rating>4.5</Rating><CurrentPage>4</CurrentPage><LastPageRead>4</LastPageRead></ComicBook>";
 const DEMO_ID: &str = "67ac7b06-e3b3-4b52-ad7e-4a599f9288fd";
 
 /// Fiche au format de ComicRack CE (`XmlUtility.ToString` : ni déclaration, ni espace
 /// de noms, ni indentation), avec des éléments que ComicRust ne modélise pas.
-const CE: &str = r#"<ComicBook Id="5f0c1a2b-0000-4000-8000-000000000001" File="Z:\BD\Batman &amp; Robin 01.cbr"><Series>Batman &amp; Robin</Series><Number>1</Number><Year>2009</Year><PageCount>3</PageCount><Tags>dc</Tags><MyExtra a="1">inconnu</MyExtra><Pages><Page Image="0" ImageWidth="1000" ImageHeight="1500" Type="FrontCover" /><Page Image="1" /><Page Image="2" /></Pages><Added>2020-01-05T10:00:00.5+01:00</Added><Opened>2024-03-01T20:15:42.1234567+01:00</Opened><OpenCount>3</OpenCount><CurrentPage>1</CurrentPage><LastPageRead>2</LastPageRead><Rating>4</Rating><ColorAdjustment><Saturation>0.2</Saturation></ColorAdjustment><ComicInfoIsDirty>true</ComicInfoIsDirty><FileSize>1234</FileSize><FileModifiedTime>2019-12-31T23:00:00+01:00</FileModifiedTime><CustomValuesStore>a=1</CustomValuesStore></ComicBook>"#;
+const CE: &str = r#"<ComicBook Id="5f0c1a2b-0000-4000-8000-000000000001" File="Z:\BD\Baltazar &amp; Rosine 01.cbr"><Series>Baltazar &amp; Rosine</Series><Number>1</Number><Year>2009</Year><PageCount>3</PageCount><Tags>dc</Tags><MyExtra a="1">inconnu</MyExtra><Pages><Page Image="0" ImageWidth="1000" ImageHeight="1500" Type="FrontCover" /><Page Image="1" /><Page Image="2" /></Pages><Added>2020-01-05T10:00:00.5+01:00</Added><Opened>2024-03-01T20:15:42.1234567+01:00</Opened><OpenCount>3</OpenCount><CurrentPage>1</CurrentPage><LastPageRead>2</LastPageRead><Rating>4</Rating><ColorAdjustment><Saturation>0.2</Saturation></ColorAdjustment><ComicInfoIsDirty>true</ComicInfoIsDirty><FileSize>1234</FileSize><FileModifiedTime>2019-12-31T23:00:00+01:00</FileModifiedTime><CustomValuesStore>a=1</CustomValuesStore></ComicBook>"#;
 const CE_ID: &str = "5f0c1a2b-0000-4000-8000-000000000001";
 
 fn date(s: &str) -> DateTime<FixedOffset> {
@@ -118,7 +118,7 @@ fn removal_and_defaults() {
     assert_eq!((b.comic_info_is_dirty, b.rating, b.file_size), (None, None, None));
     // Chaîne vide : supprimée (défaut "") ; sauf défaut null : `<X />`.
     let out = patch(CE, edit().set("Series", Value::Text(String::new())));
-    assert_eq!(out, CE.replace("<Series>Batman &amp; Robin</Series>", ""));
+    assert_eq!(out, CE.replace("<Series>Baltazar &amp; Rosine</Series>", ""));
     let out = patch(CE, edit().set("CustomThumbnailKey", Value::Text(String::new())));
     assert_eq!(out, CE.replace("</FileModifiedTime>", "</FileModifiedTime><CustomThumbnailKey />"));
     // Booléens, réels, énumérations, GUID.
@@ -149,24 +149,24 @@ fn insertion_follows_xmlserializer_order() {
             .set("Missing", Value::Bool(true))
             .set("NewPages", Value::Int(2))
             .set("Genre", Value::Text("Super-héros".into()))
-            .set("Teams", Value::Text("Batman Inc.".into()))
-            .set("Title", Value::Text("Batman Reborn".into()))
+            .set("Teams", Value::Text("Baltazar Inc.".into()))
+            .set("Title", Value::Text("Baltazar Reborn".into()))
             .set("Checked", Value::Bool(false))
             .set("IsDynamicSource", Value::Bool(true)),
     );
     let expected = CE
         .replace(r#"" File="#, r#"" Checked="false" File="#)
         .replace(r#".cbr">"#, r#".cbr" IsDynamicSource="true">"#)
-        .replace("<Series>", "<Title>Batman Reborn</Title><Series>")
+        .replace("<Series>", "<Title>Baltazar Reborn</Title><Series>")
         .replace("<PageCount>", "<Genre>Super-héros</Genre><PageCount>")
-        .replace("<Tags>", "<Teams>Batman Inc.</Teams><Tags>")
+        .replace("<Tags>", "<Teams>Baltazar Inc.</Teams><Tags>")
         .replace("<Opened>", "<Released>2009-06-01T00:00:00+02:00</Released><Opened>")
         .replace("<FileModifiedTime>", "<Missing>true</Missing><FileModifiedTime>")
         .replace("<CustomValuesStore>", "<NewPages>2</NewPages><CustomValuesStore>");
     assert_eq!(out, expected);
     let b = LibraryBook::from_xml(&out).unwrap();
     assert_eq!((b.checked, b.missing, b.new_pages), (Some(false), Some(true), Some(2)));
-    assert_eq!(b.title.as_deref(), Some("Batman Reborn"));
+    assert_eq!(b.title.as_deref(), Some("Baltazar Reborn"));
 
     // Éléments inconnus (`UnparsedElements`) : entre Tags et Pages.
     let xml = r#"<ComicBook Id="a"><Series>S</Series><MyExtra>1</MyExtra><Added>2020-01-01T00:00:00+01:00</Added></ComicBook>"#;
@@ -219,8 +219,8 @@ fn special_characters_are_escaped() {
     assert_eq!(b.summary.as_deref(), Some("Ligne 1\nLigne 2 ✓ 🦸"));
     // Seuls ces éléments ont changé.
     let back = out
-        .replace("Tom &amp; Jerry &lt;1&gt; \"l'été\"", "Batman &amp; Robin")
-        .replace(r#"Z:\BD\&quot;A&quot; &amp; &lt;B&gt;.cbz"#, r#"Z:\BD\Batman &amp; Robin 01.cbr"#)
+        .replace("Tom &amp; Jerry &lt;1&gt; \"l'été\"", "Baltazar &amp; Rosine")
+        .replace(r#"Z:\BD\&quot;A&quot; &amp; &lt;B&gt;.cbz"#, r#"Z:\BD\Baltazar &amp; Rosine 01.cbr"#)
         .replace("<Summary>Ligne 1\nLigne 2 ✓ 🦸</Summary>", "");
     assert_eq!(back, CE);
 }
@@ -423,7 +423,8 @@ fn mysql_write() {
     // ComicRack écrit le livre entre notre lecture et notre écriture : nouvel essai, et
     // les deux modifications sont gardées.
     let mut other_conn = connect(&cfg).unwrap();
-    let by_comicrack = CE.replace("<Series>Batman &amp; Robin</Series>", "<Series>Batman &amp; Robin (CR)</Series>");
+    let by_comicrack =
+        CE.replace("<Series>Baltazar &amp; Rosine</Series>", "<Series>Baltazar &amp; Rosine (CR)</Series>");
     let mut hook = |id: &str, attempt: usize| {
         if attempt == 0 {
             comicrack_write(&mut other_conn, id, &by_comicrack);
@@ -436,7 +437,7 @@ fn mysql_write() {
     assert_eq!(counters(&mut conn), (14, 0));
     let ch = w_other.poll().unwrap().unwrap();
     other.apply(ch);
-    assert_eq!(other.get(CE_ID).unwrap().series.as_deref(), Some("Batman & Robin (CR)"));
+    assert_eq!(other.get(CE_ID).unwrap().series.as_deref(), Some("Baltazar & Rosine (CR)"));
     assert_eq!(other.get(CE_ID).unwrap().rating, Some(5.0));
 
     // Écritures concurrentes à chaque essai : conflit signalé, notre compteur annulé.
@@ -521,7 +522,7 @@ fn mysql_relocate_and_delete() {
     // « Retrouver le fichier… » : nouveau chemin, taille et date ; `Missing` retiré ;
     // lecture, note et éléments inconnus gardés.
     let f = FileState {
-        path: r"\\NAS\BD\Rangés\Batman & Robin 01.cbr".into(),
+        path: r"\\NAS\BD\Rangés\Baltazar & Rosine 01.cbr".into(),
         size: 4321,
         modified: Some(date("2026-10-30T10:00:00+01:00")),
         created: None,
@@ -532,7 +533,7 @@ fn mysql_relocate_and_delete() {
     assert_eq!(reloc.written.len(), 1, "{}", reloc.summary());
     let (counter, data) = row(&mut conn, CE_ID);
     assert_eq!(counter, 11);
-    assert!(data.contains(r#"File="\\NAS\BD\Rangés\Batman &amp; Robin 01.cbr""#), "{data}");
+    assert!(data.contains(r#"File="\\NAS\BD\Rangés\Baltazar &amp; Rosine 01.cbr""#), "{data}");
     assert!(!data.contains("<Missing>"));
     for kept in ["<OpenCount>3</OpenCount>", "<CurrentPage>1</CurrentPage>", "<Rating>4</Rating>", "<MyExtra a=\"1\">"]
     {

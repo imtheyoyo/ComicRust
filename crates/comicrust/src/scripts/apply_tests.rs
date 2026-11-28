@@ -40,7 +40,7 @@ fn rename(id: &str, path: &str) -> ScriptChange {
 fn fixture() -> (tempfile::TempDir, ComicDatabase) {
     let dir = tempfile::tempdir().unwrap();
     let mut books = Vec::new();
-    for (id, name, series) in [(A, "a.cbz", "Thalor"), (B, "b.cbz", "Warrick"), (C, "c.cbr", "Silver Surfer")] {
+    for (id, name, series) in [(A, "a.cbz", "Thalor"), (B, "b.cbz", "Warrick"), (C, "c.cbr", "Silver Sailor")] {
         let f = dir.path().join(name);
         std::fs::write(&f, b"PK").unwrap();
         books.push(book(id, &f, series));
@@ -124,7 +124,7 @@ fn cases_a_cocher_et_plan() {
         ScriptChange::WriteInfo { book_id: A.into() },
         set(B, "Series", json!("Adam Warrick")),
         rename(B, "Adam Warrick 01.cbz"),
-        set(C, "Series", json!("Surfer")),
+        set(C, "Series", json!("Sailor")),
         set(C, "Count", json!(-1)), // -1 : vide le champ (valeur par défaut), accepté
         set(C, "Month", json!(13)), // refusé, le reste du livre s'applique
     ];

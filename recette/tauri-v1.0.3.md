@@ -13,7 +13,7 @@ en échec est accepté seulement s'il est noté dans « Anomalies » avec un cor
 Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 > Recette déroulée par Claude via le MCP (copies autonome et liée, fichiers et listes de test de
-> `Echantillons de test\_recette_1.0.2`), Yoyo pour les tests avec ComicRack ou l'Explorateur.
+> `<dossier de test>`), Yoyo pour les tests avec ComicRack ou l'Explorateur.
 > **Première mise à jour faite par le nouvel installateur « tout ou rien » de la 1.0.2** (MJ-01).
 
 ---
@@ -22,7 +22,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| Tests du backend et du cœur, dont : synonyme « Advertisment » (libellé, comparaisons, opérations sur les pages sans réécriture), raison « fichiers » en lecture seule, tri « Avancement », noms de fichiers (« Recette102 - Ordre des pages », « Spirou 12 », « Thalor v1 #20 », « XIII - 05 - Rouge total », « 2000AD 1234 », « Blake & Mortimer 01 ») | `cargo test` | ✅ |
+| Tests du backend et du cœur, dont : synonyme « Advertisment » (libellé, comparaisons, opérations sur les pages sans réécriture), raison « fichiers » en lecture seule, tri « Avancement », noms de fichiers (« Recette102 - Ordre des pages », « Spiridon 12 », « Thalor v1 #20 », « XLII - 05 - Bleu nuit », « 2000AD 1234 », « Blaise & Morvan 01 ») | `cargo test` | ✅ |
 | Front : `svelte-check`, `vite build` ; Playwright simulé : dépôt d'une pile et de livres en fin de liste, raisons grisées, non-régression des tests 1.0.2 | local | ✅ |
 | Rustfmt, Clippy `-D warnings` dont la fenêtre (feature `app`) | local + CI | ✅ |
 
@@ -49,7 +49,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - Mêmes limites que la [tauri-v1.0.2](tauri-v1.0.2.md).
 - Série déduite du nom de fichier : **écart volontaire** avec ComicRack, qui tronque « Recette102 - … » en « Re - … » n° 102 ; seuls les livres nouvellement analysés (ou relus) en profitent.
-- « XIII - 05 - Rouge total » donne la série « XIII -  - Rouge total » (deux espaces), comme ComicRack.
+- « XLII - 05 - Bleu nuit » donne la série « XLII -  - Bleu nuit » (deux espaces), comme ComicRack.
 
 ## Anomalies
 

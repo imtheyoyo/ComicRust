@@ -6,11 +6,11 @@ Décision proposée : GO possible (bloquants tous OK).
   aucun
 
 VALEURS NOTÉES ET REMARQUES
-- V-04 : 345 fichiers : 291 via ComicInfo.xml, 54 via le nom, 0 non reconnus
+- V-04 : 245 fichiers : 191 via ComicInfo.xml, 54 via le nom, 0 non reconnus
 - V-05 : 3
-- V-06 : (345 déjà en cache) ». Durée : 1 s
-- V-07 : trouvés 74 / 322 ; durée 2 s
+- V-06 : (245 déjà en cache) ». Durée : 1 s
+- V-07 : trouvés 74 / 222 ; durée 2 s
 
 Décision : GO (Yoyo, 21/10/2026). Étape suivante : lecture de la base MySQL ComicRack CE.
-Remarque : V-07 a porté sur Z:\ (COMET COLLECTION, 345 fichiers) ; une recherche sur
+Remarque : V-07 a porté sur Z:\ (COMET COLLECTION, 245 fichiers) ; une recherche sur
 l'ensemble de la collection reste à observer lors de la prochaine recette.

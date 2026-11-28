@@ -38,7 +38,7 @@ fn livre(id: &str, serie: &str, numero: &str) -> LibraryBook {
         id: id.into(),
         series: Some(serie.into()),
         number: Some(numero.into()),
-        file: Some(format!(r"\\NAS\BD\_BD\Albums Clos\{serie}\{serie} {numero}.cbz")),
+        file: Some(format!(r"\\NAS\BD\Albums Clos\{serie}\{serie} {numero}.cbz")),
         page_count: Some(40),
         last_page_read: Some(0),
         ..Default::default()
@@ -204,7 +204,7 @@ fn arbre_identique_a_comicrack_sur_la_fixture() {
     }
     // Listes de lecture : même compte que ComicRack quand la bibliothèque contient leurs livres.
     assert_eq!(noeud(&a, TEST_LISTE).nb_livres, Some(9));
-    assert_eq!(noeud(&a, GUIDE).nb_livres, Some(321));
+    assert_eq!(noeud(&a, GUIDE).nb_livres, Some(221));
     for (_, n) in tous(&a).into_iter().filter(|(_, n)| n.type_liste == TypeListe::Lecture) {
         assert_eq!(n.nb_livres, Some(n.nb_comicrack), "{}", n.nom);
     }
@@ -233,11 +233,11 @@ fn lister_livres_d_une_liste_dans_son_ordre() {
     let listes = load_comic_lists(Path::new(FIXTURE)).unwrap();
     let ListKind::Ids(ordre) = &ComicList::find(&listes, GUIDE).unwrap().kind else { panic!() };
     let p = b.lister(&requete(Some(GUIDE), "ordre", None)).unwrap();
-    assert_eq!(p.total, 321);
+    assert_eq!(p.total, 221);
     let ids: Vec<String> = p.livres.iter().map(|l| l.id.to_ascii_lowercase()).collect();
     assert_eq!(&ids, ordre);
     assert_eq!(p.livres[0].rang, Some(1));
-    assert_eq!(p.livres[320].rang, Some(321));
+    assert_eq!(p.livres[220].rang, Some(221));
     // Sans liste : pas de rang ; liste inconnue : erreur ; tri par série dans une liste.
     assert!(b.lister(&requete(None, "ordre", None)).unwrap().livres[0].rang.is_none());
     assert!(b.lister(&requete(Some("inconnue"), "ordre", None)).unwrap_err().contains("liste introuvable"));
@@ -410,7 +410,7 @@ fn criteres_non_modifies_gardes_a_l_octet() {
 
 // ───────────────────────────── Mode autonome ─────────────────────────────
 
-/// Bibliothèque autonome (SQLite) avec 9 livres : Thalor 1-3, Warrick 1-3, Silver Surfer 1-3.
+/// Bibliothèque autonome (SQLite) avec 9 livres : Thalor 1-3, Warrick 1-3, Silver Sailor 1-3.
 fn biblio_autonome(dir: &Path) -> Biblio {
     let data = dir.join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -418,7 +418,7 @@ fn biblio_autonome(dir: &Path) -> Biblio {
     b.configurer(&crate::biblio::ChoixPremierDemarrage { mode: Mode::Autonome, chemin_ini: None }).unwrap();
     let mut s = Store::open_existing(&StoreConfig::Sqlite(data.join("comicrust.db"))).unwrap();
     let mut v = Vec::new();
-    for (k, serie) in ["Thalor", "Warrick", "Silver Surfer"].iter().enumerate() {
+    for (k, serie) in ["Thalor", "Warrick", "Silver Sailor"].iter().enumerate() {
         for n in 1..=3 {
             let mut l = livre(&format!("{k}{n}000000-0000-4000-8000-000000000000"), serie, &n.to_string());
             l.year = Some(1990 + k as i32);
@@ -442,7 +442,7 @@ fn autonome_toutes_les_operations() {
     assert_eq!(a.etat.source, SourceListes::Comicrust);
     assert!(a.etat.modifiable && a.listes.is_empty());
 
-    // Dossier, puis liste de lecture dedans avec 4 livres (Thalor 1, Warrick 2, Thalor 2, Surfer 1).
+    // Dossier, puis liste de lecture dedans avec 4 livres (Thalor 1, Warrick 2, Thalor 2, Sailor 1).
     let r = b
         .creer_liste(&DemandeCreation {
             type_liste: TypeNouvelle::Dossier,
@@ -820,7 +820,7 @@ fn cbl_hostiles() {
     assert!(b.arbre_listes().unwrap().listes.is_empty(), "rien n'a été créé");
 }
 
-/// Performance : 5 000 livres et les 47 listes de la fixture (arbre, liste de lecture de 321
+/// Performance : 5 000 livres et les 47 listes de la fixture (arbre, liste de lecture de 221
 /// livres, vue groupée, état) restent rapides, même en mode test (non optimisé).
 #[test]
 fn performance_5000_livres_47_listes() {
@@ -846,7 +846,7 @@ fn performance_5000_livres_47_listes() {
     }
     let repete = t.elapsed();
     let t = std::time::Instant::now();
-    assert_eq!(b.lister(&requete(Some(GUIDE), "ordre", Some(Groupe::Serie))).unwrap().total, 321);
+    assert_eq!(b.lister(&requete(Some(GUIDE), "ordre", Some(Groupe::Serie))).unwrap().total, 221);
     b.groupes_vue(&requete(Some(GUIDE), "ordre", Some(Groupe::Serie))).unwrap();
     for (_, n) in tous(&a) {
         b.lister(&requete(Some(&n.id), "serie", None)).unwrap();
@@ -869,30 +869,30 @@ fn import_et_export_cbl() {
         &cbl,
         format!(
             "\u{feff}<?xml version=\"1.0\"?>\r\n<ReadingList xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\r\n  \
-             <Name>Saga</Name>\r\n  <Books>\r\n    <Book Series=\"Warrick\" Number=\"2\" Volume=\"1972\" Year=\"1991\">\r\n      \
+             <Name>Sargo</Name>\r\n  <Books>\r\n    <Book Series=\"Warrick\" Number=\"2\" Volume=\"1972\" Year=\"1991\">\r\n      \
              <Id>{}</Id>\r\n    </Book>\r\n    <Book Series=\"THALOR\" Number=\"01\" />\r\n    \
-             <Book Series=\"Thalor\" Number=\"1\" />\r\n    <Book Series=\"Infinity Gauntlet\" Number=\"2\" Year=\"1991\" />\r\n  \
+             <Book Series=\"Thalor\" Number=\"1\" />\r\n    <Book Series=\"Indigo Gauntlet\" Number=\"2\" Year=\"1991\" />\r\n  \
              </Books>\r\n</ReadingList>",
             id_livre(1, 2)
         ),
     )
     .unwrap();
     let rap = b.analyser_cbl(&cbl.display().to_string()).unwrap();
-    assert_eq!((rap.nom.as_str(), rap.total, rap.trouves), ("Saga", 4, 3));
+    assert_eq!((rap.nom.as_str(), rap.total, rap.trouves), ("Sargo", 4, 3));
     assert_eq!((rap.par_identifiant, rap.par_serie, rap.doublons), (1, 2, 1));
     assert_eq!(rap.manquants.len(), 1);
-    assert_eq!((rap.manquants[0].rang, rap.manquants[0].serie.as_str()), (4, "Infinity Gauntlet"));
-    assert!(rap.texte.starts_with("Liste « Saga » : 3 / 4 numéros trouvés"), "{}", rap.texte);
+    assert_eq!((rap.manquants[0].rang, rap.manquants[0].serie.as_str()), (4, "Indigo Gauntlet"));
+    assert!(rap.texte.starts_with("Liste « Sargo » : 3 / 4 numéros trouvés"), "{}", rap.texte);
     assert!(b.arbre_listes().unwrap().listes.is_empty(), "l'analyse ne crée rien");
     let imp = b.importer_cbl(&format!("\"{}\"", cbl.display()), None, None, None, None).unwrap();
     let id = imp.resultat.creee.clone().unwrap();
-    assert_eq!(noeud(&imp.resultat.arbre, &id).nom, "Saga");
+    assert_eq!(noeud(&imp.resultat.arbre, &id).nom, "Sargo");
     assert_eq!(ids_vue(&b, &requete(Some(&id), "ordre", None)), [id_livre(1, 2), id_livre(0, 1)]);
     // Export : ordre de la liste, identifiants, extension ajoutée ; relu par le cœur.
     let ex = b.exporter_cbl(&id, &d.path().join("sortie").display().to_string()).unwrap();
     assert!(ex.chemin.ends_with("sortie.cbl") && ex.livres == 2);
     let relu = comicrust_core::ReadingList::from_xml(&std::fs::read_to_string(&ex.chemin).unwrap()).unwrap();
-    assert_eq!(relu.name, "Saga");
+    assert_eq!(relu.name, "Sargo");
     assert_eq!(relu.books.book[0].series, "Warrick");
     assert_eq!(relu.books.book[0].id.as_deref(), Some(id_livre(1, 2).as_str()));
     assert_eq!(relu.books.book[1].year, Some(1990));
@@ -906,13 +906,13 @@ fn cbl_en_lecture_seule() {
     let (b, xml) = biblio_comicdb(d.path());
     let avant = std::fs::read(&xml).unwrap();
     let ex = b.exporter_cbl(GUIDE, &d.path().join("guide.cbl").display().to_string()).unwrap();
-    assert_eq!(ex.livres, 321);
+    assert_eq!(ex.livres, 221);
     let err = b.importer_cbl(&ex.chemin, Some("Copie".into()), None, None, None).unwrap_err();
     assert_eq!(err, LECTURE_SEULE);
     assert_eq!(std::fs::read(&xml).unwrap(), avant);
     // Relecture du .cbl exporté : tous retrouvés par identifiant.
     let rap = b.analyser_cbl(&ex.chemin).unwrap();
-    assert_eq!((rap.trouves, rap.par_identifiant), (321, 321));
+    assert_eq!((rap.trouves, rap.par_identifiant), (221, 221));
 }
 
 // ───────────────────────────── MySQL ─────────────────────────────
@@ -1020,7 +1020,7 @@ fn livre_sans_fiche(id: &str, fichier: &str) -> LibraryBook {
 fn cbl_rattache_par_serie_deduite_du_nom_de_fichier() {
     use comicrust_core::cbl::{CblBook, CblBooks, ReadingList};
     let mut db = ComicDatabase::default();
-    db.books.push(livre_sans_fiche("a0000000-0000-0000-0000-000000000001", r"Z:\BD\Silver Surfer #3 ok.pdf"));
+    db.books.push(livre_sans_fiche("a0000000-0000-0000-0000-000000000001", r"Z:\BD\Silver Sailor #3 ok.pdf"));
     db.books.push(livre_sans_fiche("a0000000-0000-0000-0000-000000000002", r"Z:\BD\Warrick #9.cbz"));
     let entree = |s: &str, n: &str| CblBook {
         series: s.into(),
@@ -1032,7 +1032,7 @@ fn cbl_rattache_par_serie_deduite_du_nom_de_fichier() {
     };
     let liste = ReadingList {
         name: "T".into(),
-        books: CblBooks { book: vec![entree("Silver Surfer", "3"), entree("Warrick", "9"), entree("Inconnu", "1")] },
+        books: CblBooks { book: vec![entree("Silver Sailor", "3"), entree("Warrick", "9"), entree("Inconnu", "1")] },
     };
     let (ids, rapport) = crate::listes_cbl::rattacher(&liste, "T", &db);
     assert_eq!(rapport.trouves, 2, "{}", rapport.texte);
@@ -1061,11 +1061,11 @@ fn cbl_thalor_noms_reels_des_echantillons() {
     use comicrust_core::cbl::ReadingList;
     let mut db = ComicDatabase::default();
     for (k, f) in [
-        r"Z:\E\Silver Surfer 03.pdf",
-        r"Z:\E\Silver Surfer 04 (1987).cbz",
+        r"Z:\E\Silver Sailor 03.pdf",
+        r"Z:\E\Silver Sailor 04 (1987).cbz",
         r"Z:\E\Warrick 09 (1976).cbz",
         r"Z:\E\Thalor Quest 01 (1990).cbz",
-        r"Z:\E\Infinity Gauntlet 02 (1991).cbt",
+        r"Z:\E\Indigo Gauntlet 02 (1991).cbt",
     ]
     .iter()
     .enumerate()
@@ -1119,7 +1119,7 @@ fn liste_piles(b: &Biblio, ordre: &[(usize, usize)]) -> String {
     r.creee.unwrap()
 }
 
-/// Ordre des livres de la liste, sous la forme `T1 W2 S3` (Thalor, Warrick, Surfer).
+/// Ordre des livres de la liste, sous la forme `T1 W2 S3` (Thalor, Warrick, Sailor).
 fn ordre_liste(b: &Biblio, liste: &str) -> String {
     let lettre = ["T", "W", "S"];
     ids_vue(b, &requete(Some(liste), "ordre", None))
@@ -1147,12 +1147,12 @@ fn piles_serie_dispersee_regroupee_au_depot() {
     let b = biblio_autonome(d.path());
     let l = liste_piles(&b, &[(0, 1), (1, 1), (0, 2), (2, 1), (1, 2), (2, 2), (0, 3)]);
     let req = requete(Some(&l), "ordre", None);
-    assert_eq!(titres_piles(&b, &l), ["Thalor", "Warrick", "Silver Surfer"]);
-    // Silver Surfer (dispersée) en tête : ses deux livres se regroupent.
-    let r = b.deplacer_piles_liste(&l, &req, &s(&["Silver Surfer"]), 0).unwrap();
+    assert_eq!(titres_piles(&b, &l), ["Thalor", "Warrick", "Silver Sailor"]);
+    // Silver Sailor (dispersée) en tête : ses deux livres se regroupent.
+    let r = b.deplacer_piles_liste(&l, &req, &s(&["Silver Sailor"]), 0).unwrap();
     assert!(r.info.contains("Réordonnancement"), "{}", r.info);
     assert_eq!(ordre_liste(&b, &l), "S1 S2 T1 W1 T2 W2 T3");
-    assert_eq!(titres_piles(&b, &l), ["Silver Surfer", "Thalor", "Warrick"]);
+    assert_eq!(titres_piles(&b, &l), ["Silver Sailor", "Thalor", "Warrick"]);
     // Aucun livre perdu ni dupliqué.
     assert_eq!(ids_vue(&b, &req).len(), 7);
 }
@@ -1188,13 +1188,13 @@ fn piles_plusieurs_non_contigues() {
     let b = biblio_autonome(d.path());
     let l = liste_piles(&b, &[(0, 1), (0, 2), (1, 1), (1, 2), (2, 1), (2, 2)]);
     let req = requete(Some(&l), "ordre", None);
-    // Thalor + Surfer (séparées par Warrick) à la fin : Warrick passe en tête.
-    b.deplacer_piles_liste(&l, &req, &s(&["Thalor", "Silver Surfer"]), 3).unwrap();
+    // Thalor + Sailor (séparées par Warrick) à la fin : Warrick passe en tête.
+    b.deplacer_piles_liste(&l, &req, &s(&["Thalor", "Silver Sailor"]), 3).unwrap();
     assert_eq!(ordre_liste(&b, &l), "W1 W2 T1 T2 S1 S2");
-    // Thalor + Surfer avant Warrick : en tête, dans l'ordre de la liste.
-    b.deplacer_piles_liste(&l, &req, &s(&["Thalor", "Silver Surfer"]), 0).unwrap();
+    // Thalor + Sailor avant Warrick : en tête, dans l'ordre de la liste.
+    b.deplacer_piles_liste(&l, &req, &s(&["Thalor", "Silver Sailor"]), 0).unwrap();
     assert_eq!(ordre_liste(&b, &l), "T1 T2 S1 S2 W1 W2");
-    assert_eq!(titres_piles(&b, &l), ["Thalor", "Silver Surfer", "Warrick"]);
+    assert_eq!(titres_piles(&b, &l), ["Thalor", "Silver Sailor", "Warrick"]);
 }
 
 /// Monter / descendre une pile dispersée : elle se regroupe d'un cran.
@@ -1204,14 +1204,14 @@ fn piles_monter_descendre() {
     let b = biblio_autonome(d.path());
     let l = liste_piles(&b, &[(0, 1), (1, 1), (0, 2), (2, 1), (1, 2)]);
     let req = requete(Some(&l), "ordre", None);
-    assert_eq!(titres_piles(&b, &l), ["Thalor", "Warrick", "Silver Surfer"]);
-    // Descendre Thalor : passe après Warrick (devant le premier livre de Surfer).
+    assert_eq!(titres_piles(&b, &l), ["Thalor", "Warrick", "Silver Sailor"]);
+    // Descendre Thalor : passe après Warrick (devant le premier livre de Sailor).
     b.decaler_pile_liste(&l, &req, "Thalor", false).unwrap();
     assert_eq!(titres_piles(&b, &l)[..2], ["Warrick", "Thalor"]);
-    // Monter Silver Surfer d'un cran.
-    b.decaler_pile_liste(&l, &req, "Silver Surfer", true).unwrap();
+    // Monter Silver Sailor d'un cran.
+    b.decaler_pile_liste(&l, &req, "Silver Sailor", true).unwrap();
     let apres = titres_piles(&b, &l);
-    assert_eq!(apres[1], "Silver Surfer", "{apres:?} / {}", ordre_liste(&b, &l));
+    assert_eq!(apres[1], "Silver Sailor", "{apres:?} / {}", ordre_liste(&b, &l));
     assert_eq!(ids_vue(&b, &req).len(), 5);
 }
 
@@ -1259,14 +1259,14 @@ fn piles_avec_groupe_serie() {
     let b = biblio_autonome(d.path());
     let l = liste_piles(&b, &[(0, 1), (1, 1), (0, 2), (2, 1)]);
     let groupee = requete(Some(&l), "ordre", Some(Groupe::Serie));
-    b.deplacer_piles_liste(&l, &groupee, &s(&["Silver Surfer"]), 0).unwrap();
+    b.deplacer_piles_liste(&l, &groupee, &s(&["Silver Sailor"]), 0).unwrap();
     assert_eq!(ordre_liste(&b, &l), "S1 T1 W1 T2");
-    b.decaler_pile_liste(&l, &groupee, "Silver Surfer", false).unwrap();
+    b.decaler_pile_liste(&l, &groupee, "Silver Sailor", false).unwrap();
     assert_eq!(titres_piles(&b, &l)[0], "Thalor");
 }
 
 /// Lot L5 : `deplacer_groupes_liste` / `decaler_groupe_liste` avec les nouveaux regroupements. La
-/// fixture donne 1990 à Thalor, 1991 à Warrick et 1992 à Silver Surfer : un groupe « année » est une
+/// fixture donne 1990 à Thalor, 1991 à Warrick et 1992 à Silver Sailor : un groupe « année » est une
 /// série entière ; les titres des groupes sont ceux de `groupes_vue`.
 #[test]
 fn deplacer_groupes_avec_les_nouveaux_regroupements() {

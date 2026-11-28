@@ -29,10 +29,10 @@ const CACHE_VERSION: u32 = 1;
 
 /// Devine (série, numéro) à partir d'un nom de fichier. Formes reconnues, dans l'ordre :
 ///
-/// - `COMET COLLECTION #061 1990_03---INFINITY GAUNTLET---….cbz` (numéro après `#`) ;
-/// - `Blacksad T03 - L'Enfer, le silence.cbz`, `Thorgal Tome 12.cbr`, `Spirou n°45.cbz` ;
-/// - `Infinity Gauntlet 001 (1991) (Digital).cbz`, `Iron Man v1 055.cbr` (numéro final) ;
-/// - `Silver Surfer 034 - Le retour.cbz` (série sans chiffres, numéro, puis « - titre »).
+/// - `COMET COLLECTION #061 1990_03---INDIGO GAUNTLET---….cbz` (numéro après `#`) ;
+/// - `Blackmoor T03 - Le Silence des loups.cbz`, `Thormund Tome 12.cbr`, `Spiridon n°45.cbz` ;
+/// - `Indigo Gauntlet 001 (1991) (Digital).cbz`, `Iron Mask v1 055.cbr` (numéro final) ;
+/// - `Silver Sailor 034 - Le retour.cbz` (série sans chiffres, numéro, puis « - titre »).
 ///
 /// Les groupes entre parenthèses ou crochets sont ignorés.
 pub fn parse_file_name(file_name: &str) -> Option<(String, String)> {
@@ -411,29 +411,29 @@ mod tests {
     fn file_names() {
         let p = parse_file_name;
         let s = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
-        // Noms réels de la collection de Yoyo (recette v0.2.0, test C-06).
+        // Noms de fichiers longs à la ComicRack (recette v0.2.0, test C-06).
         assert_eq!(
-            p("COMET COLLECTION #061 1990_03---INFINITY GAUNTLET---Silver surfer v3 34-38 (Jim Starlin).cbz"),
+            p("COMET COLLECTION #061 1990_03---INDIGO GAUNTLET---Silver sailor v3 34-38 (Jim Stelling).cbz"),
             s("COMET COLLECTION", "061")
         );
         assert_eq!(
-            p("COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013).cbz"),
+            p("COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013).cbz"),
             s("COMET COLLECTION", "224")
         );
         assert_eq!(
-            p("COMET COLLECTION #005 1966_01---THE GALACTUS TRILOGY---Fantastic Four 48-50 (Stan Lee).cbz"),
+            p("COMET COLLECTION #005 1966_01---THE GALAXOR TRILOGY---Fabuleux Quatre 48-50 (Stan Leroy).cbz"),
             s("COMET COLLECTION", "005")
         );
         // Formes classiques.
-        assert_eq!(p("Infinity Gauntlet 001 (1991) (Digital).cbz"), s("Infinity Gauntlet", "001"));
-        assert_eq!(p("Iron Man v1 #055.cbr"), s("Iron Man v1", "055"));
+        assert_eq!(p("Indigo Gauntlet 001 (1991) (Digital).cbz"), s("Indigo Gauntlet", "001"));
+        assert_eq!(p("Iron Mask v1 #055.cbr"), s("Iron Mask v1", "055"));
         assert_eq!(p("Thalor - 12.cb7"), s("Thalor", "12"));
         assert_eq!(p("Warrick_09_[scan].cbz"), s("Warrick", "09"));
-        assert_eq!(p("Silver Surfer 3 of 6.cbz"), s("Silver Surfer", "3"));
-        assert_eq!(p("Blacksad T03 - L'Enfer, le silence.cbz"), s("Blacksad", "03"));
-        assert_eq!(p("Thorgal - Tome 12 - La Cité du dieu perdu.cbr"), s("Thorgal", "12"));
-        assert_eq!(p("Spirou n°45.cbz"), s("Spirou", "45"));
-        assert_eq!(p("Silver Surfer 034 - Le retour.cbz"), s("Silver Surfer", "034"));
+        assert_eq!(p("Silver Sailor 3 of 6.cbz"), s("Silver Sailor", "3"));
+        assert_eq!(p("Blackmoor T03 - Le Silence des loups.cbz"), s("Blackmoor", "03"));
+        assert_eq!(p("Thormund - Tome 12 - La Cité des sables.cbr"), s("Thormund", "12"));
+        assert_eq!(p("Spiridon n°45.cbz"), s("Spiridon", "45"));
+        assert_eq!(p("Silver Sailor 034 - Le retour.cbz"), s("Silver Sailor", "034"));
         assert_eq!(p("001.cbz"), None);
     }
 
@@ -453,20 +453,20 @@ mod tests {
         format!("<ComicInfo><Series>{series}</Series><Number>{number}</Number><Volume>{volume}</Volume></ComicInfo>")
     }
 
-    /// Reproduit la liste réelle de Yoyo (recette v0.2.0, C-06) contre des fichiers nommés
-    /// comme sa collection COMET COLLECTION, avec leurs ComicInfo.xml.
+    /// Reproduit une liste de lecture (recette v0.2.0, C-06) contre des fichiers nommés
+    /// comme une collection « COMET COLLECTION », avec leurs ComicInfo.xml.
     #[test]
     fn real_list_comet_collection() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         for (sub, num, vol, rest) in [
-            ("Partie_02", 61, 2, "1990_03---INFINITY GAUNTLET---Silver surfer v3 34-38 (Jim Starlin)"),
-            ("Partie_02", 62, 2, "1990_04---INFINITY GAUNTLET---La quete de Thalor (Jim Starlin)"),
-            ("Partie_02", 63, 2, "1990_05---INFINITY GAUNTLET---Silver surfer v3 40-50 (Jim Starlin)"),
-            ("Partie_02", 64, 2, "1991_01---INFINITY GAUNTLET---Le Gant de l'infini 1-6 (Jim Starlin)"),
-            ("Partie_02", 66, 2, "1992_02---INFINITY WAR---1 (Jim Starlin)"),
-            ("Partie_04", 224, 3, "2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013)"),
-            ("Partie_01", 23, 1, "1974_02 - Galactus - Thor 224-227 - Herauts (Gerry Conway)"),
+            ("Partie_02", 61, 2, "1990_03---INDIGO GAUNTLET---Silver sailor v3 34-38 (Jim Stelling)"),
+            ("Partie_02", 62, 2, "1990_04---INDIGO GAUNTLET---La quete de Thalor (Jim Stelling)"),
+            ("Partie_02", 63, 2, "1990_05---INDIGO GAUNTLET---Silver sailor v3 40-50 (Jim Stelling)"),
+            ("Partie_02", 64, 2, "1991_01---INDIGO GAUNTLET---Le Gant d'indigo 1-6 (Jim Stelling)"),
+            ("Partie_02", 66, 2, "1992_02---INDIGO WAR---1 (Jim Stelling)"),
+            ("Partie_04", 224, 3, "2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013)"),
+            ("Partie_01", 23, 1, "1974_02 - Galaxor - Thrym 224-227 - Herauts (Gerry Conrad)"),
         ] {
             std::fs::create_dir_all(root.join(sub)).unwrap();
             let name = format!("COMET COLLECTION #{num:03} {rest}.cbz");
@@ -485,7 +485,7 @@ mod tests {
                     .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             })
             .collect();
-        // 6 livres COMET COLLECTION trouvés ; « Compil Thalor » et « Spider-Man »
+        // 6 livres COMET COLLECTION trouvés ; « Compil Thalor » et « Spinner-Man »
         // ne sont pas dans ce dossier.
         assert_eq!(found.iter().filter(|f| f.is_some()).count(), 6, "{found:#?}");
         // #224 et non #023 (dont le titre contient « 224 »).
@@ -516,12 +516,12 @@ mod tests {
         let ci = info("Thalor Quest", 1, 1990);
         // Trois archives avec le même ComicInfo : seule la dernière a le bon nom.
         cbz(&dir.path().join("A copie de travail.cbz"), Some(&ci));
-        cbz(&dir.path().join("Infinity Gauntlet 02.cbz"), Some(&ci));
+        cbz(&dir.path().join("Indigo Gauntlet 02.cbz"), Some(&ci));
         cbz(&dir.path().join("Thalor Quest 01 (1990).cbz"), Some(&ci));
         let idx = FileIndex::scan(dir.path());
         let hit = idx.find("Thalor Quest", "1", Some(1990), Some(1990)).unwrap();
         assert!(hit.ends_with("Thalor Quest 01 (1990).cbz"), "{hit:?}");
-        assert!(idx.find("Infinity Gauntlet", "2", None, None).unwrap().ends_with("Infinity Gauntlet 02.cbz"));
+        assert!(idx.find("Indigo Gauntlet", "2", None, None).unwrap().ends_with("Indigo Gauntlet 02.cbz"));
     }
 
     #[test]

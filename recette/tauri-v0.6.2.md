@@ -23,9 +23,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| **100 tests** du backend `comicrust-tauri` (97 + 3) : nœud de critère sans `genre` accepté (critère ou groupe deviné, marqueur toujours écrit en sortie) ; `Thalor.cbl` des échantillons rattaché avec les **noms réels** (`Silver Surfer 03.pdf`, `Silver Surfer 04 (1987).cbz`, `Warrick 09 (1976).cbz`…, sans fiche) ; vues par liste dans `comicrust-tauri.json` (lecture tolérante, fusion liste par liste, effacement) | `cargo test -p comicrust-tauri` | ✅ 100/100 |
+| **100 tests** du backend `comicrust-tauri` (97 + 3) : nœud de critère sans `genre` accepté (critère ou groupe deviné, marqueur toujours écrit en sortie) ; `Thalor.cbl` des échantillons rattaché avec les **noms réels** (`Silver Sailor 03.pdf`, `Silver Sailor 04 (1987).cbz`, `Warrick 09 (1976).cbz`…, sans fiche) ; vues par liste dans `comicrust-tauri.json` (lecture tolérante, fusion liste par liste, effacement) | `cargo test -p comicrust-tauri` | ✅ 100/100 |
 | Front : `svelte-check` (185 fichiers, 0 erreur), `vite build` ; parcours simulés : focus après Échap (menu, Infos, Ouvrir un fichier, Ajouter à une liste), dernière liste reproposée depuis la Bibliothèque, vue par défaut d'une liste de lecture / intelligente, vue retrouvée, Bibliothèque inchangée, relue après redémarrage, oubliée à la suppression | local, Playwright (mode simulé) | ✅ |
-| Liste « Lu » (bilan T-04 : ComicRust 0 / ComicRack 4) : même formule que ComicRack (`(LastPageRead+1)×100/PageCount`, Lu > 95, Non-lu < 10, en cours entre les deux) ; les trois chiffres relevés dans ComicRack donnent 1 223 livres pour 5 325 (listes disjointes) : voir N-02 | analyse du code | ℹ |
+| Liste « Lu » (bilan T-04 : ComicRust 0 / ComicRack 4) : même formule que ComicRack (`(LastPageRead+1)×100/PageCount`, Lu > 95, Non-lu < 10, en cours entre les deux) ; les trois chiffres relevés dans ComicRack donnent 1 229 livres pour 1 225 (listes disjointes) : voir N-02 | analyse du code | ℹ |
 | Rustfmt, Clippy `-D warnings` | local + CI Windows | ✅ local ; CI à la publication |
 
 **Non vérifiable ici** : la vraie fenêtre WebView2, ta vraie bibliothèque, ComicRack.
@@ -51,7 +51,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 4. Série, numéro et volume déduits du nom de fichier (autonome, repris)
 
-- [ ] **S-01 [B]** Un livre sans série en fiche, au nom du genre `Silver Surfer 04 (1987).cbz` ou `COMET COLLECTION #009 ….cbz`, s'affiche avec sa **série** et son **numéro** (plus « Sans série »). Noter un exemple : ………
+- [ ] **S-01 [B]** Un livre sans série en fiche, au nom du genre `Silver Sailor 04 (1987).cbz` ou `COMET COLLECTION #009 ….cbz`, s'affiche avec sa **série** et son **numéro** (plus « Sans série »). Noter un exemple : ………
 - [ ] **S-02 [B]** Importer l'échantillon `Thalor.cbl` (« Analyser ») dans la copie autonome : **6 trouvés sur 7** (seul « Web Comic #1 » manque, volontairement). Noter trouvés / manquants : ……… / ………
 - [ ] **S-03 [M]** Tri par série : les livres sans série en fiche sont classés avec leur série déduite, dans l'ordre naturel des numéros.
 - [ ] **S-04 [M]** Une fiche qui a une série la **garde** ; « Infos du livre » d'un livre sans série : les champs restent **vides** (rien de déduit n'est écrit à l'enregistrement).
@@ -82,7 +82,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 7. Non-régression
 
-- [ ] **N-01 [B]** Arbre des listes de la copie liée identique à ComicRack (**47** listes) ; recherche « thalor » : **484**.
+- [ ] **N-01 [B]** Arbre des listes de la copie liée identique à ComicRack (**47** listes) ; recherche « thalor » : **284**.
 - [ ] **N-02 [M]** Liste « Divers ▸ Lu » : **ComicRack et ComicRust fermés puis relancés**, comparer les comptes de « Lu », « Non-lu » et « Lecture en cours » dans les deux (les trois listes ne se recouvrent pas : leur somme vaut le nombre de livres). En cas d'écart, noter les **titres** des livres de « Lu » dans ComicRack : ………
 
 ---

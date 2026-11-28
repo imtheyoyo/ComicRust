@@ -11,7 +11,7 @@ use crate::library::{PageInfo, PageList};
 pub(super) fn full_book(id: &str) -> LibraryBook {
     LibraryBook {
         id: id.into(),
-        file: Some(r"Z:\BD\Thalor Rising 1-5 (Jason Aaron)(2013) — édition « spéciale » 🦸.cbz".into()),
+        file: Some(r"Z:\BD\Thalor Rising 1-5 (Jason Arrow)(2013) — édition « spéciale » 🦸.cbz".into()),
         series: Some("COMET COLLECTION".into()),
         number: Some("224".into()),
         volume: Some(3),
@@ -23,7 +23,7 @@ pub(super) fn full_book(id: &str) -> LibraryBook {
         last_page_read: Some(13),
         rating: Some(3.7),
         count: Some(5),
-        writer: Some("Jason Aaron".into()),
+        writer: Some("Jason Arrow".into()),
         penciller: Some("Simone Bianchi".into()),
         genre: Some("Cosmique, Super-héros".into()),
         story_arc: Some("Quatrième époque : 2011-2016".into()),
@@ -57,7 +57,7 @@ pub(super) fn full_book(id: &str) -> LibraryBook {
         black_and_white: Some("No".into()),
         manga: Some("No".into()),
         characters: Some("Thalor, Mort".into()),
-        teams: Some("Avengers".into()),
+        teams: Some("Aventuriers".into()),
         main_character_or_team: Some("Thalor".into()),
         locations: Some("Titan".into()),
         tags: Some("à lire".into()),
@@ -67,7 +67,7 @@ pub(super) fn full_book(id: &str) -> LibraryBook {
         book_condition: Some("Mint".into()),
         book_location: Some("Étagère 2".into()),
         book_notes: Some("prêté à Océane".into()),
-        book_owner: Some("Yoyo".into()),
+        book_owner: Some("Lecteur".into()),
         book_store: Some("BD Narbonne".into()),
         isbn: Some("978-0-7851-8454-0".into()),
         book_price: Some(19.99),
@@ -149,12 +149,12 @@ fn config_hides_password() {
     let cfg = StoreConfig::MySql(DbConfig {
         host: "nas".into(),
         port: 3306,
-        user: "yo".into(),
+        user: "lecteur".into(),
         password: "SeCrEt".into(),
         database: "bd".into(),
     });
     assert!(!format!("{cfg:?}").contains("SeCrEt"));
-    assert_eq!(cfg.describe(), "MySQL yo@nas:3306/bd");
+    assert_eq!(cfg.describe(), "MySQL lecteur@nas:3306/bd");
     let json = serde_json::to_string(&cfg).unwrap();
     assert!(!json.contains("SeCrEt"), "jamais en clair dans les réglages : {json}");
     if cfg!(windows) {
@@ -534,7 +534,7 @@ fn manual_edits_survive_the_next_folder_scan() {
     // Modification à la main de A (comme la fenêtre d'infos : `edit::apply_edits`).
     let r = apply_edits(
         EditTarget::Store(&mut s),
-        &[FieldEdit::set(&a, "Series", "Corrigée à la main"), FieldEdit::set(&a, "Writer", "Jim Starlin")],
+        &[FieldEdit::set(&a, "Series", "Corrigée à la main"), FieldEdit::set(&a, "Writer", "Jim Stelling")],
     )
     .unwrap();
     assert!(r.is_complete() && r.changed.len() == 1, "{r:?}");
@@ -552,7 +552,7 @@ fn manual_edits_survive_the_next_folder_scan() {
     let get = |s: &mut Store, id: &str| s.get(&[id.to_string()]).unwrap().remove(0);
     let ga = get(&mut s, &a);
     assert_eq!(ga.series.as_deref(), Some("Corrigée à la main"), "modification à la main gardée");
-    assert_eq!(ga.writer.as_deref(), Some("Jim Starlin"));
+    assert_eq!(ga.writer.as_deref(), Some("Jim Stelling"));
     assert_eq!(ga.comic_info_is_dirty, Some(true), "toujours « à écrire dans le fichier »");
     assert!(ga.file_size.unwrap_or(0) > 5000, "ce qui décrit le fichier est relu");
     let gb = get(&mut s, &b);
@@ -578,8 +578,8 @@ fn a_scan_does_not_undo_a_move_made_meanwhile() {
     let (dir, cfg) = temp_cfg();
     let root = dir.path().join("BD");
     let temp = root.join("Albums_Prov");
-    let (pa, pb) = (temp.join("29 - Marvel Team-Up #55.cbz"), temp.join("B.cbz"));
-    cbz_with_info(&pa, "Marvel Team-Up", 0);
+    let (pa, pb) = (temp.join("29 - Mirage Team-Up #55.cbz"), temp.join("B.cbz"));
+    cbz_with_info(&pa, "Mirage Team-Up", 0);
     cbz_with_info(&pb, "B", 0);
     let mut s = Store::open(&cfg).unwrap();
     let folders = [root.clone()];
@@ -592,7 +592,7 @@ fn a_scan_does_not_undo_a_move_made_meanwhile() {
     let (a, b) = (id_of(&mut s, &pa), id_of(&mut s, &pb));
 
     // Le fichier A est récrit (infos écrites dans le fichier) : l'analyse le relira.
-    cbz_with_info(&pa, "Marvel Team-Up", 3000);
+    cbz_with_info(&pa, "Mirage Team-Up", 3000);
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(120);
     std::fs::File::options().write(true).open(&pa).unwrap().set_modified(later).unwrap();
 
@@ -606,7 +606,7 @@ fn a_scan_does_not_undo_a_move_made_meanwhile() {
     assert!(report.updated.iter().any(|u| u.id == a.id && u.file.as_deref() == pa.to_str()), "{}", report.summary());
     assert!(report.missing.contains(&b.id), "B absent de son ancien dossier : {}", report.summary());
     // … et A est rangé juste avant l'enregistrement final de l'analyse.
-    let rangee = root.join("Séries").join("Marvel Team-Up").join("29 - Marvel Team-Up #55.cbz");
+    let rangee = root.join("Séries").join("Mirage Team-Up").join("29 - Mirage Team-Up #55.cbz");
     let a_now = s.get(std::slice::from_ref(&a.id)).unwrap().remove(0);
     rename_or_move(EditTarget::Store(&mut s), &a_now, &rangee).unwrap();
 

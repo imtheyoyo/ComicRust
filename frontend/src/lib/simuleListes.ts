@@ -166,16 +166,16 @@ export function creerListesSimulees(ctx: ContexteListes) {
     { id: '00000000-0000-0000-0000-00000000b1b1', nom: 'Bibliothèque', type: 'bibliotheque', description: '', nbComicrack: livres.length },
     D('f0000000-0000-4000-8000-00000000ma01', 'Marvel', [
       L('l0000000-0000-4000-8000-0000thalor01', 'Thalor — ordre chronologique', premiers('Thalor', 40), 'Liste de lecture chronologique'),
-      I('s0000000-0000-4000-8000-0000gardien1', 'Gardiens de la Galaxie', crit('Gardiens de la Galaxie', 'tous', [critere('ComicBookSeriesMatcher', 1, 'Gardiens')]), '', 151),
+      I('s0000000-0000-4000-8000-0000gardien1', 'Gardes de la Nébuleuse', crit('Gardes de la Nébuleuse', 'tous', [critere('ComicBookSeriesMatcher', 1, 'Gardes')]), '', 151),
       D('f0000000-0000-4000-8000-0000evenemt', 'Événements', [
-        L('l0000000-0000-4000-8000-00gauntlet1', 'Infinity Gauntlet', [...premiers('Thalor', 3), ...premiers('Les Gardiens de la Galaxie', 3)]),
+        L('l0000000-0000-4000-8000-00gauntlet1', 'Indigo Gauntlet', [...premiers('Thalor', 3), ...premiers('Les Gardes de la Nébuleuse', 3)]),
         L('l0000000-0000-4000-8000-00civilwar1', 'Civil War', []),
       ]),
     ], 'Lectures Marvel'),
     D('f0000000-0000-4000-8000-00000000fb01', 'Franco-belge', [
-      L('l0000000-0000-4000-8000-00malecture', 'Ma lecture', [...premiers('Astérix', 4), ...premiers('Tintin', 4), ...premiers('XIII', 4)], 'Astérix, Tintin, XIII'),
-      I('s0000000-0000-4000-8000-000asterix1', 'Astérix non lus', crit('Astérix non lus', 'tous', [
-        critere('ComicBookSeriesMatcher', 0, 'Astérix'), critere('ComicBookReadPercentageMatcher', 2, '100'),
+      L('l0000000-0000-4000-8000-00malecture', 'Ma lecture', [...premiers('Astéron', 4), ...premiers('Tintouin', 4), ...premiers('XLII', 4)], 'Astéron, Tintouin, XLII'),
+      I('s0000000-0000-4000-8000-000asteron1', 'Astéron non lus', crit('Astéron non lus', 'tous', [
+        critere('ComicBookSeriesMatcher', 0, 'Astéron'), critere('ComicBookReadPercentageMatcher', 2, '100'),
       ])),
     ]),
     L('l0000000-0000-4000-8000-0000000alire', 'À lire', livres.filter((l) => !l.lu && Number(l.id) % 97 === 3).slice(0, 25).map((l) => l.id)),

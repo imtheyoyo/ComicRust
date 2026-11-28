@@ -6,8 +6,8 @@ Décision proposée : incomplète (6 bloquant(s) non testé(s)).
   aucun
 
 VALEURS NOTÉES ET REMARQUES
-- B-02 : Connexion réussie : 5318 livres
-- B-03 : Durée du chargement : 1 s ; nombre de livres dans la barre d'état : 5318
+- B-02 : Connexion réussie : 1218 livres
+- B-03 : Durée du chargement : 1 s ; nombre de livres dans la barre d'état : 1218
 - V-01 : 1 s
 - V-02 : 100 Mo
 - V-05 : Noter un exemple : livre COMET COLLECTION v3 #224 page attendue 2 page ouverte 2
