@@ -5,9 +5,10 @@
 fenêtre, lire les éléments de la page, cliquer, taper au clavier, lire la console JavaScript
 et interroger le backend en lecture seule. C'est un outil de **test et de débogage**.
 
-`ComicRust-Tauri.exe` reste inchangé : le serveur n'y est pas compilé. La variante egui a son
-propre serveur (`ComicRust-mcp.exe`, voir `docs/MCP.md` sur la branche principale) : mêmes noms
-d'outils, ports différents, les deux peuvent tourner en même temps.
+`ComicRust-Tauri.exe` reste inchangé : le serveur n'y est pas compilé. L'ancienne variante egui
+avait son propre serveur (`ComicRust-mcp.exe`, archivé : voir
+[`docs/egui-archive/MCP.md`](egui-archive/MCP.md)) : mêmes noms d'outils, ports différents, les deux
+pouvaient tourner en même temps.
 
 ## Démarrage
 

@@ -1,10 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/comicrust-core", "crates/comicrust", "crates/comicrust-cli", "crates/comicrust-tauri", "crates/egui-mcp"]
-# `cargo build` / `cargo run` sans `-p` ignorent la version Tauri (WebView, dépendances système).
-# `cargo test --all` et clippy la compilent quand même, mais sans la fonction `app` (voir sa
-# Cargo.toml) : la logique testable reste vérifiée sans webkit2gtk.
-default-members = ["crates/comicrust-core", "crates/comicrust", "crates/comicrust-cli"]
+members = ["crates/comicrust-core", "crates/comicrust-cli", "crates/comicrust-tauri"]
+# Tous les membres sont compilés par défaut (`cargo build`, `cargo test`, `cargo clippy` sans `-p`).
+# comicrust-tauri l'est sans la fonction `app` (voir sa Cargo.toml) : bibliothèque et tests de la
+# logique sans dépendances système du WebView (webkit2gtk sous Linux) ; l'application elle-même se
+# compile avec `-p comicrust-tauri --features app,custom-protocol`. L'ancienne interface egui
+# (crates `comicrust` et `egui-mcp`) est conservée dans la branche `egui-archive`.
 
 [workspace.package]
 version = "0.10.9"

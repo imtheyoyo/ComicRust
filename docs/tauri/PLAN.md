@@ -1,8 +1,10 @@
 # ComicRust Tauri : feuille de route
 
 Version parallèle de ComicRust (branche `tauri2-web`) : **Tauri 2** + front **Svelte + TypeScript
-(Vite)**, au-dessus de `comicrust-core`. La version egui (`crates/comicrust`, tags `vX.Y.Z`) reste
-la version de référence et n'est **pas modifiée** tant que la parité n'est pas atteinte.
+(Vite)**, au-dessus de `comicrust-core`. La version egui (`crates/comicrust`, tags `vX.Y.Z`) est
+restée la version de référence, **non modifiée**, jusqu'à la parité. Depuis, elle est retirée de
+l'arbre : son code est dans la branche `egui-archive`, et les chemins
+`crates/comicrust/…` cités ici et dans les commentaires du code renvoient à cette branche.
 
 ## Décisions
 
@@ -14,7 +16,7 @@ la version de référence et n'est **pas modifiée** tant que la parité n'est p
 | Portable | Tout dans `data\` à côté de l'exe. Profil WebView2 redirigé vers `data\webview2` (variable `WEBVIEW2_USER_DATA_FOLDER` positionnée avant la création de la fenêtre). Rien dans `%APPDATA%`, `%LOCALAPPDATA%` ni le registre. |
 | Thèmes | Fichiers CSS à variables `--cr-*` dans `data\themes\` ; livrés : Moderne clair, Moderne sombre, Classique ; ajout par l'utilisateur sans recompiler ; chargement par la commande `charger_theme`. |
 | Parité | Complète avec la version egui **avant la première release** (`tauri-v1.0.0`). Les versions `tauri-v0.x` sont des pré-releases de recette. |
-| Releases | Tags `tauri-vX.Y.Z`, workflow `release-tauri.yml` (distinct de `release.yml`). |
+| Releases | Tags `tauri-vX.Y.Z`, workflow `release-tauri.yml` (l'ancien `release.yml` des tags egui `vX.Y.Z` est supprimé). |
 
 ## Règles de développement (celles de `CLAUDE.md`, adaptées)
 
@@ -24,7 +26,8 @@ la version de référence et n'est **pas modifiée** tant que la parité n'est p
 - Page à cocher par recette : `python3 recette/outil/generer_page.py recette/tauri-vX.Y.Z.md …`.
 - On ne passe pas à l'étape suivante tant que la recette courante n'est pas **GO**.
 - Avant de publier : `cargo clippy --all-targets -- -D warnings` et `cargo test --all` (workspace
-  par défaut), plus `cargo clippy -p comicrust-tauri --features app,custom-protocol -- -D warnings` (CI Windows `ci-tauri.yml`).
+  par défaut), plus `cargo clippy -p comicrust-tauri --features app,mcp --all-targets -- -D warnings`
+  (CI unique `ci.yml` : Windows et Ubuntu).
 - Les parités sont jugées sur les mêmes jeux d'essai que la version egui (`recette/echantillons/`,
   bibliothèque réelle du NAS) : une fonction est « portée » quand sa recette Tauri reprend les
   tests [B] de la recette egui correspondante.
@@ -33,7 +36,7 @@ la version de référence et n'est **pas modifiée** tant que la parité n'est p
 
 ```
 crates/comicrust-core/     inchangé (logique métier)
-crates/comicrust/          version egui, inchangée
+crates/comicrust-cli/      outil en ligne de commande
 crates/comicrust-tauri/    commandes IPC, mode portable, thèmes
   src/lib.rs, portable.rs, themes.rs   sans Tauri : testés partout (Linux compris)
   src/app.rs, main.rs                  Tauri : compilés avec --features app (CI Windows)
@@ -41,9 +44,10 @@ crates/comicrust-tauri/    commandes IPC, mode portable, thèmes
 frontend/                  Svelte + TypeScript + Vite
 ```
 
-Le workspace garde `crates/comicrust-tauri` hors de `default-members` : `cargo build`, `cargo clippy`
-et `cargo test` sans `-p` l'ignorent ; `cargo test --all` le compile **sans** la fonction `app`
-(donc sans webkit2gtk) et en exécute les tests unitaires.
+`crates/comicrust-tauri` est un membre par défaut du workspace : `cargo build`, `cargo clippy` et
+`cargo test` sans `-p` le compilent **sans** la fonction `app` (donc sans webkit2gtk) et en
+exécutent les tests unitaires ; l'application se compile avec `--features app` (ou
+`app,custom-protocol` pour la version livrée).
 
 ## Code hors du cœur : on duplique (décision de Yoyo, 02/11/2026)
 

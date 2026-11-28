@@ -1,7 +1,7 @@
 name: Notes de version
 
 # Remplace les notes des releases GitHub existantes par leur section de CHANGELOG.md.
-# Les nouvelles releases les reçoivent déjà à la publication (release.yml).
+# Les nouvelles releases les reçoivent déjà à la publication (release-tauri.yml).
 on:
   workflow_dispatch:
     inputs:

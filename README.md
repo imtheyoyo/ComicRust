@@ -1,6 +1,6 @@
 # ComicRust
 
-[![CI Tauri](https://github.com/imtheyoyo/ComicRust/actions/workflows/ci-tauri.yml/badge.svg)](https://github.com/imtheyoyo/ComicRust/actions/workflows/ci-tauri.yml)
+[![CI](https://github.com/imtheyoyo/ComicRust/actions/workflows/ci.yml/badge.svg?branch=tauri2-web)](https://github.com/imtheyoyo/ComicRust/actions/workflows/ci.yml?query=branch%3Atauri2-web)
 [![Release](https://img.shields.io/github/v/release/imtheyoyo/ComicRust?include_prereleases)](https://github.com/imtheyoyo/ComicRust/releases)
 [![Licence](https://img.shields.io/badge/licence-GPL--2.0--or--later-blue)](#licence)
 
@@ -142,14 +142,14 @@ publication) sont dans [`CLAUDE.md`](CLAUDE.md).
 | `crates/comicrust-tauri`, `frontend/` | l'application (backend Rust + interface Svelte/TypeScript) |
 | `crates/comicrust-core` | cœur partagé : formats, bibliothèque, base, listes, scripts |
 | `crates/comicrust-cli` | l'outil en ligne de commande |
-| `crates/comicrust`, `crates/egui-mcp` | ancienne interface **egui** (archivée) |
 | `docs/` | rétro-ingénierie, contrats IPC, audit de parité, thèmes, MCP, captures |
 | `recette/` | document de recette de chaque version et rapports |
 
-La version egui (`ComicRust.exe`, dernière : **v0.10.9**) n'est plus développée : son code reste
-dans `crates/comicrust` et dans la branche
-[`egui-archive`](https://github.com/imtheyoyo/ComicRust/tree/egui-archive), son ancien README dans
-[`docs/egui-archive/README-egui.md`](docs/egui-archive/README-egui.md).
+La version egui (`ComicRust.exe`, dernière : **v0.10.9**) n'est plus développée et a été retirée de
+l'arbre : son code (crates `comicrust` et `egui-mcp`) est conservé dans la branche
+[`egui-archive`](https://github.com/imtheyoyo/ComicRust/tree/egui-archive), son ancien README et la
+documentation de son serveur MCP dans [`docs/egui-archive/`](docs/egui-archive/). Les commentaires
+du code qui citent `crates/comicrust/…` renvoient à cette branche.
 
 ## Crédits et licence
 

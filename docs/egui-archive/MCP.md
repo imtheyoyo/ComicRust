@@ -1,5 +1,10 @@
 # Pilotage de ComicRust par une IA (serveur MCP)
 
+> **Archive** : ce document concerne l'ancienne version egui (`ComicRust-mcp.exe`, jusqu'à
+> v0.10.9), retirée de l'arbre ; son code est dans la branche
+> [`egui-archive`](https://github.com/imtheyoyo/ComicRust/tree/egui-archive). Pour la version
+> actuelle, voir [`docs/MCP-tauri.md`](../MCP-tauri.md).
+
 Pour les tests de débogage, ComicRust peut être piloté par une IA (Claude Code, Claude
 Desktop ou tout client [MCP](https://modelcontextprotocol.io)) : l'IA voit la fenêtre, clique,
 saisit du texte, lit les erreurs, puis vérifie le résultat, sans intervention.
@@ -127,4 +132,4 @@ ouvert, elle le démarre (avec `--mcp`). Pour un jeton : `"args": ["--mcp-stdio"
   ne pas toucher la souris pendant une séance.
 - Après une mise à jour intégrée, ComicRust redémarre sans `--mcp` : le relancer.
 - Le code du serveur est dans le crate `crates/egui-mcp` (partagé avec PLaunch) ; les outils
-  propres à ComicRust dans `crates/comicrust/src/mcp.rs`.
+  propres à ComicRust dans `crates/comicrust/src/mcp.rs` (branche `egui-archive`).

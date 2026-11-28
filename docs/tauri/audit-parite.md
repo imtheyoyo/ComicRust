@@ -1,6 +1,6 @@
 # Audit de parité egui (main v0.10.9) ↔ Tauri (tauri-v0.10.0)
 
-Audit du 14/11/2026 (étape 10 du plan). Préfixes de preuve : **E** = `crates/comicrust/src/` (main),
+Audit du 14/11/2026 (étape 10 du plan). Préfixes de preuve : **E** = `crates/comicrust/src/` (main, aujourd'hui branche `egui-archive`),
 **T** = `crates/comicrust-tauri/src/`, **F** = `frontend/src/`. Statuts : ✅ identique, 🟡 partiel,
 ❌ absent, ➕ nouveauté Tauri.
 

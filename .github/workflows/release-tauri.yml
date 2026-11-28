@@ -1,9 +1,9 @@
 name: Release Tauri
 
-# Version Tauri 2 de ComicRust (branche tauri2-web). Indépendante de release.yml (tags vX.Y.Z,
-# interface egui) : ici les tags sont `tauri-vX.Y.Z`. Paquet portable uniquement : un zip avec
-# l'exécutable, aucun installateur MSI/NSIS, aucune écriture hors du dossier (WebView2 du
-# système, profil redirigé vers data\webview2).
+# Version Tauri 2 de ComicRust (branche tauri2-web), seul workflow de publication (l'ancien
+# release.yml des tags egui vX.Y.Z est supprimé) : tags `tauri-vX.Y.Z`. Paquet portable
+# uniquement : un zip avec l'exécutable, aucun installateur MSI/NSIS, aucune écriture hors du
+# dossier (WebView2 du système, profil redirigé vers data\webview2).
 on:
   push:
     tags: ["tauri-v*"]
@@ -121,7 +121,7 @@ jobs:
           Copy-Item "$out/ComicRust-Tauri.exe", "$out/comicrust-cli.exe", "pdfium/bin/pdfium.dll" $name
           Copy-Item "target-mcp/$env:TARGET/release/ComicRust-Tauri.exe" "$name/ComicRust-Tauri-mcp.exe"
           Copy-Item docs/MCP-tauri.md $name
-          # README propre à la version Tauri (README.md à la racine du dépôt est celui d'egui).
+          # README destiné à l'utilisateur du zip (README.md à la racine présente le dépôt).
           Copy-Item README-Tauri.md "$name/README.md"
           Copy-Item "recette/$tag.md" "$name/RECETTE.md"
           Copy-Item pdfium/LICENSE "$name/licences/PDFium-LICENSE.txt"
