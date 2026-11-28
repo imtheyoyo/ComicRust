@@ -1057,7 +1057,7 @@ mod tests {
         LibraryBook::from_xml(
             r#"<ComicBook Id="A" File="Z:\BD\COMET COLLECTION #224 2012_05 - Thalor Rising.cbz">
 <Series>COMET COLLECTION</Series><Number>224</Number><Volume>3</Volume><Year>2012</Year><Month>5</Month>
-<Writer>Jason Aaron, Jim Starlin</Writer><Characters>Thalor; Mort</Characters><PageCount>100</PageCount>
+<Writer>Jason Arrow, Jim Stelling</Writer><Characters>Thalor; Mort</Characters><PageCount>100</PageCount>
 <LastPageRead>49</LastPageRead><Rating>4</Rating><Added>2019-10-01T12:58:00+02:00</Added>
 <BlackAndWhite>No</BlackAndWhite><FileSize>52428800</FileSize></ComicBook>"#,
         )
@@ -1076,11 +1076,11 @@ mod tests {
         let b = book();
         let today = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
         let t = |m: Matcher| m.matches(&b, today);
-        assert!(t(v("ComicBookSeriesMatcher", 0, "cosmic collection")));
-        assert!(t(v("ComicBookWriterMatcher", 1, "starlin")));
-        assert!(t(v("ComicBookWriterMatcher", 2, "Byrne, Starlin")));
-        assert!(!t(v("ComicBookWriterMatcher", 3, "Byrne Starlin")));
-        assert!(t(v("ComicBookWriterMatcher", 3, "Aaron Starlin")));
+        assert!(t(v("ComicBookSeriesMatcher", 0, "comet collection")));
+        assert!(t(v("ComicBookWriterMatcher", 1, "stelling")));
+        assert!(t(v("ComicBookWriterMatcher", 2, "Byrnes, Stelling")));
+        assert!(!t(v("ComicBookWriterMatcher", 3, "Byrnes Stelling")));
+        assert!(t(v("ComicBookWriterMatcher", 3, "Arrow Stelling")));
         assert!(t(v("ComicBookWriterMatcher", 4, "jason")));
         assert!(t(v("ComicBookCharactersMatcher", 6, "mort")));
         assert!(!t(v("ComicBookCharactersMatcher", 6, "mor")));
@@ -1113,9 +1113,9 @@ mod tests {
     fn regex_respects_ignore_case_and_invalid_is_reported() {
         let b = book();
         let today = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
-        assert!(v("ComicBookSeriesMatcher", 7, "cosmic").matches(&b, today), "casse ignorée");
-        assert!(v("ComicBookAllPropertiesMatcher", 7, "^cosmic").matches(&b, today));
-        let strict = Matcher::value("ComicBookSeriesMatcher", 7, "cosmic", "", false, false);
+        assert!(v("ComicBookSeriesMatcher", 7, "comet").matches(&b, today), "casse ignorée");
+        assert!(v("ComicBookAllPropertiesMatcher", 7, "^comet").matches(&b, today));
+        let strict = Matcher::value("ComicBookSeriesMatcher", 7, "comet", "", false, false);
         assert!(!strict.matches(&b, today), "casse respectée si demandé");
         let q = SmartQuery { matchers: vec![v("ComicBookSeriesMatcher", 7, "(?<=x)y")], ..Default::default() };
         assert_eq!(q.unsupported(), ["Series : expression régulière invalide « (?<=x)y »"]);
@@ -1160,15 +1160,15 @@ mod tests {
     fn all_properties_option() {
         let b = book();
         let today = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
-        assert!(all_props("All", "starlin").matches(&b, today));
-        assert!(all_props("Writer", "starlin").matches(&b, today));
-        assert!(!all_props("Series", "starlin").matches(&b, today), "auteur hors des champs « Série »");
-        assert!(all_props("Series", "cosmic").matches(&b, today));
-        assert!(!all_props("Writer", "cosmic").matches(&b, today));
+        assert!(all_props("All", "stelling").matches(&b, today));
+        assert!(all_props("Writer", "stelling").matches(&b, today));
+        assert!(!all_props("Series", "stelling").matches(&b, today), "auteur hors des champs « Série »");
+        assert!(all_props("Series", "comet").matches(&b, today));
+        assert!(!all_props("Writer", "comet").matches(&b, today));
         assert!(all_props("Descriptive", "mort").matches(&b, today), "personnages");
         assert!(all_props("File", "thalor rising").matches(&b, today));
-        assert!(!all_props("Catalog", "cosmic").matches(&b, today));
-        assert!(v("ComicBookAllPropertiesMatcher", 1, "starlin").matches(&b, today), "sans <Option> : tout");
+        assert!(!all_props("Catalog", "comet").matches(&b, today));
+        assert!(v("ComicBookAllPropertiesMatcher", 1, "stelling").matches(&b, today), "sans <Option> : tout");
         let q = SmartQuery { matchers: vec![all_props("Futur", "x")], ..Default::default() };
         assert_eq!(q.unsupported(), ["toutes les propriétés (option « Futur »)"]);
         assert!(SmartQuery { matchers: vec![all_props("Writer", "x")], ..Default::default() }.unsupported().is_empty());
@@ -1181,13 +1181,13 @@ mod tests {
         let q = SmartQuery {
             mode: Mode::And,
             matchers: vec![
-                v("ComicBookSeriesMatcher", 1, "cosmic"),
+                v("ComicBookSeriesMatcher", 1, "comet"),
                 Matcher::group(
                     Mode::Or,
                     false,
                     vec![v("ComicBookYearMatcher", 0, "1990"), v("ComicBookVolumeMatcher", 0, "3")],
                 ),
-                Matcher::value("ComicBookWriterMatcher", 1, "Byrne", "", true, true),
+                Matcher::value("ComicBookWriterMatcher", 1, "Byrnes", "", true, true),
             ],
             ..Default::default()
         };
@@ -1213,27 +1213,27 @@ mod tests {
             ..Default::default()
         };
         let books = vec![
-            mk("a", "Blacksad", "1", "Yes", "X:/Blacksad 1.cbz"),
-            mk("b", "Blacksad", "2", "Yes", "X:/Blacksad 2.cbz"),
-            mk("c", "Thorgal", "1", "Yes", "X:/Thorgal 1.cbz"),
-            mk("d", "Thorgal", "2", "No", "X:/Thorgal 2.cbz"),
-            mk("e", "The Blacksad", "2", "Yes", "X:/autre/Blacksad 2.cbz"),
-            mk("f", "Lanfeust", "1", "No", "X:/Lanfeust 1.cbz"),
-            mk("g", "Lanfeust", "9", "No", "X:/Lanfeust 1.cbz"),
+            mk("a", "Blackmoor", "1", "Yes", "X:/Blackmoor 1.cbz"),
+            mk("b", "Blackmoor", "2", "Yes", "X:/Blackmoor 2.cbz"),
+            mk("c", "Thormund", "1", "Yes", "X:/Thormund 1.cbz"),
+            mk("d", "Thormund", "2", "No", "X:/Thormund 2.cbz"),
+            mk("e", "The Blackmoor", "2", "Yes", "X:/autre/Blackmoor 2.cbz"),
+            mk("f", "Lanvoral", "1", "No", "X:/Lanvoral 1.cbz"),
+            mk("g", "Lanvoral", "9", "No", "X:/Lanvoral 1.cbz"),
             // Casse différente : pas des doublons pour ComicRack (empreinte sensible à la casse).
-            mk("h", "BLACKSAD", "1", "Yes", "x:/BLACKSAD 1.cbz"),
-            mk("i", "Thorgal", "3", "Yes", "x:/thorgal 1.cbz"),
+            mk("h", "BLACKMOOR", "1", "Yes", "x:/BLACKMOOR 1.cbz"),
+            mk("i", "Thormund", "3", "Yes", "x:/thormund 1.cbz"),
         ];
         let q = |kind: &str, op: i32| SmartQuery { matchers: vec![v(kind, op, "")], ..Default::default() };
-        // Toute la série « Oui » : Blacksad (a, b) ; « The Blacksad » est une autre série.
+        // Toute la série « Oui » : Blackmoor (a, b) ; « The Blackmoor » est une autre série.
         assert_eq!(q("SmartListSeriesAllCompleteMatcher", 0).select(&books, 0..7), [0, 1, 4]);
         let all = 0..books.len();
         assert_eq!(
             q("SmartListSeriesAllCompleteMatcher", 2).select(&books, 0..7),
             [2, 3],
-            "Thorgal : mélange → inconnu"
+            "Thormund : mélange → inconnu"
         );
-        // Doublons : Blacksad 2 (« The » ignoré) par les infos, Lanfeust par le chemin.
+        // Doublons : Blackmoor 2 (« The » ignoré) par les infos, Lanvoral par le chemin.
         assert_eq!(q("ComicBookDuplicateMatcher", 0).select(&books, all), [1, 4, 5, 6]);
         assert_eq!(q("ComicBookDuplicateMatcher", 1).select(&books, 0..7).len(), 7, "désactivé : tous");
     }

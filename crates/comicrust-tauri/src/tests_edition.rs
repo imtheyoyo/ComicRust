@@ -95,7 +95,7 @@ fn bd(racine: &Path) {
         Some(&info("Thalor", "1", "Marvel", "<GTIN>978-1</GTIN><Notes>gardée</Notes>")),
     );
     cbz_de_test(&racine.join("Thalor 02.cbz"), c, 3, Some(&info("Thalor", "2", "Marvel", "")));
-    cbz_de_test(&racine.join("Asterix 01.cbz"), c, 2, Some(&info("Astérix", "1", "Dargaud", "")));
+    cbz_de_test(&racine.join("Asteron 01.cbz"), c, 2, Some(&info("Astéron", "1", "Dargaud", "")));
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn modifier_ecrit_la_base_et_le_comicinfo_des_champs_touches_seulement() {
     // Plusieurs livres : seul le champ envoyé est écrit (les numéros, différents, restent).
     let dm = DemandeModification {
         ids: vec![t1.clone(), t2.clone()],
-        champs: vec![modif("writer", "Jim Starlin, Ron Lim"), modif("Rating", "4,5")],
+        champs: vec![modif("writer", "Jim Stelling, Ron Linck"), modif("Rating", "4,5")],
         pages: None,
         ecrire_dans_fichier: true,
         confirme: false,
@@ -171,19 +171,19 @@ fn modifier_ecrit_la_base_et_le_comicinfo_des_champs_touches_seulement() {
     assert_eq!(m, attendu, "bibliotheque-modifiee");
     let d1 = b.detail(&t1).unwrap();
     let d2 = b.detail(&t2).unwrap();
-    assert_eq!(d1.scenariste.as_deref(), Some("Jim Starlin, Ron Lim"));
+    assert_eq!(d1.scenariste.as_deref(), Some("Jim Stelling, Ron Linck"));
     assert_eq!((d1.numero.as_deref(), d2.numero.as_deref()), (Some("1"), Some("2")));
     assert_eq!(d1.note, Some(4.5));
     // Relu depuis la base (redémarrage) : écrit, et les infos sont « écrites dans le fichier ».
     let b2 = Biblio::nouvelle(d.path().join("data"));
     b2.ouvrir().unwrap();
     let f = b2.livre(&t1).unwrap();
-    assert_eq!(f.writer.as_deref(), Some("Jim Starlin, Ron Lim"));
+    assert_eq!(f.writer.as_deref(), Some("Jim Stelling, Ron Linck"));
     assert_ne!(f.comic_info_is_dirty, Some(true), "fichier écrit : plus « à mettre à jour »");
 
     // ComicInfo.xml du CBZ : champs modifiés, les autres gardés (élément inconnu compris).
     let (xml, noms) = comic_info(&racine.join("Thalor 01.cbz"));
-    assert!(xml.contains("<Writer>Jim Starlin, Ron Lim</Writer>"), "{xml}");
+    assert!(xml.contains("<Writer>Jim Stelling, Ron Linck</Writer>"), "{xml}");
     assert!(xml.contains("<Series>Thalor</Series>") && xml.contains("<Number>1</Number>"), "{xml}");
     assert!(xml.contains("<GTIN>978-1</GTIN>") && xml.contains("<Notes>gardée</Notes>"), "{xml}");
     assert!(!xml.contains("<Rating>"), "la note est propre à la bibliothèque : {xml}");
@@ -273,17 +273,17 @@ fn suggestions_depuis_la_bibliotheque() {
     let t2 = id_par_fichier(&b, "Thalor 02.cbz");
     let dm = DemandeModification {
         ids: vec![t2],
-        champs: vec![modif("Writer", "Jim Starlin, Ron Lim")],
+        champs: vec![modif("Writer", "Jim Stelling, Ron Linck")],
         pages: None,
         ecrire_dans_fichier: false,
         confirme: false,
     };
     e.appliquer_modifications(&dm, &|_| {}).unwrap();
-    let p = e.proposer_valeurs("Writer", "Jim Starlin, ro", false, None).unwrap();
-    assert_eq!(p.iter().map(|x| x.valeur.as_str()).collect::<Vec<_>>(), ["Ron Lim"]);
-    assert_eq!(p[0].texte, "Jim Starlin, Ron Lim");
+    let p = e.proposer_valeurs("Writer", "Jim Stelling, ro", false, None).unwrap();
+    assert_eq!(p.iter().map(|x| x.valeur.as_str()).collect::<Vec<_>>(), ["Ron Linck"]);
+    assert_eq!(p[0].texte, "Jim Stelling, Ron Linck");
     let p = e.proposer_valeurs("Writer", "li", false, None).unwrap();
-    assert_eq!(p.iter().map(|x| x.valeur.as_str()).collect::<Vec<_>>(), ["Jim Starlin", "Ron Lim"], "contient");
+    assert_eq!(p.iter().map(|x| x.valeur.as_str()).collect::<Vec<_>>(), ["Jim Stelling", "Ron Linck"], "contient");
     let p = e.proposer_valeurs("Publisher", "", true, None).unwrap();
     assert_eq!(p.iter().map(|x| x.valeur.as_str()).collect::<Vec<_>>(), ["Dargaud", "Marvel"]);
     assert!(e.proposer_valeurs("Publisher", "Marvel", false, None).unwrap().is_empty(), "déjà complet");
@@ -366,13 +366,13 @@ fn renommage_apercu_collisions_puis_application() {
     let racine = d.path().join("BD");
     bd(&racine);
     let c = [10, 10, 10, 255];
-    // Doublon de Thalor #2 (même destination) et Astérix déjà au bon nom.
+    // Doublon de Thalor #2 (même destination) et Astéron déjà au bon nom.
     cbz_de_test(&racine.join("Copie thalor.cbz"), c, 1, Some(&info("Thalor", "2", "Marvel", "")));
     let (b, e) = autonome(&d.path().join("data"), &racine);
     let t1 = id_par_fichier(&b, "Thalor 01.cbz");
     let t2 = id_par_fichier(&b, "Thalor 02.cbz");
     let copie = id_par_fichier(&b, "Copie thalor.cbz");
-    let ast = id_par_fichier(&b, "Asterix 01.cbz");
+    let ast = id_par_fichier(&b, "Asteron 01.cbz");
     let ids = vec![t1.clone(), t2.clone(), copie.clone(), ast.clone()];
     let cible = d.path().join("Rangé");
     let dem = |apercu| DemandeRenommage {
@@ -384,7 +384,7 @@ fn renommage_apercu_collisions_puis_application() {
     };
     // Une destination déjà prise sur le disque.
     std::fs::create_dir_all(cible.join("Dargaud")).unwrap();
-    std::fs::write(cible.join("Dargaud").join("Astérix #001.cbz"), b"occupe").unwrap();
+    std::fs::write(cible.join("Dargaud").join("Astéron #001.cbz"), b"occupe").unwrap();
     let r = e.renommer_deplacer(&dem(true), &|_| {}).unwrap();
     assert!(r.bilan.is_none());
     let l = |id: &str| r.lignes.iter().find(|x| x.id == *id).unwrap().clone();
@@ -402,7 +402,7 @@ fn renommage_apercu_collisions_puis_application() {
     assert!(!racine.join("Thalor 01.cbz").exists() && cible.join("Marvel").join("Thalor #001.cbz").is_file());
     assert!(racine.join("Copie thalor.cbz").exists(), "conflit : pas déplacé");
     assert_eq!(
-        std::fs::read(cible.join("Dargaud").join("Astérix #001.cbz")).unwrap(),
+        std::fs::read(cible.join("Dargaud").join("Astéron #001.cbz")).unwrap(),
         b"occupe",
         "jamais d'écrasement"
     );
@@ -441,7 +441,7 @@ fn renommage_apercu_collisions_puis_application() {
 #[test]
 fn conversion_cbr_et_cb7_en_cbz() {
     let echantillons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recette/echantillons");
-    let cbr = echantillons.join("Silver Surfer 04 (1987).cbr");
+    let cbr = echantillons.join("Silver Sailor 04 (1987).cbr");
     let cb7 = echantillons.join("Warrick 09 (1976).cb7");
     if !cbr.is_file() || !cb7.is_file() {
         eprintln!("échantillons absents : test de conversion ignoré");
@@ -450,16 +450,16 @@ fn conversion_cbr_et_cb7_en_cbz() {
     let d = tempfile::tempdir().unwrap();
     let racine = d.path().join("BD");
     bd(&racine);
-    std::fs::copy(&cbr, racine.join("Silver Surfer 04 (1987).cbr")).unwrap();
+    std::fs::copy(&cbr, racine.join("Silver Sailor 04 (1987).cbr")).unwrap();
     std::fs::copy(&cb7, racine.join("Warrick 09 (1976).cb7")).unwrap();
     let (b, e) = autonome(&d.path().join("data"), &racine);
-    let ss = id_par_fichier(&b, "Silver Surfer 04 (1987).cbr");
+    let ss = id_par_fichier(&b, "Silver Sailor 04 (1987).cbr");
     let wl = id_par_fichier(&b, "Warrick 09 (1976).cb7");
     let t1 = id_par_fichier(&b, "Thalor 01.cbz");
     // Le CBR reçoit d'abord une série dans la base : elle va dans le ComicInfo.xml du CBZ.
     let dm = DemandeModification {
         ids: vec![ss.clone()],
-        champs: vec![modif("Series", "Silver Surfer"), modif("Number", "4")],
+        champs: vec![modif("Series", "Silver Sailor"), modif("Number", "4")],
         pages: None,
         ecrire_dans_fichier: true,
         confirme: false,
@@ -473,12 +473,12 @@ fn conversion_cbr_et_cb7_en_cbz() {
     let st = |id: &str| r.livres.iter().find(|l| l.id == *id).unwrap().clone();
     assert_eq!(st(&t1).statut, Statut::Ignore);
     assert_eq!(st(&ss).statut, Statut::Ok);
-    let cbz = racine.join("Silver Surfer 04 (1987).cbz");
-    assert!(cbz.is_file() && !racine.join("Silver Surfer 04 (1987).cbr").exists());
-    assert!(racine.join(DOSSIER_ORIGINAUX).join("Silver Surfer 04 (1987).cbr").is_file(), "original rangé");
+    let cbz = racine.join("Silver Sailor 04 (1987).cbz");
+    assert!(cbz.is_file() && !racine.join("Silver Sailor 04 (1987).cbr").exists());
+    assert!(racine.join(DOSSIER_ORIGINAUX).join("Silver Sailor 04 (1987).cbr").is_file(), "original rangé");
     assert!(racine.join("Warrick 09 (1976).cbz").is_file());
     let (xml, _) = comic_info(&cbz);
-    assert!(xml.contains("<Series>Silver Surfer</Series>"), "{xml}");
+    assert!(xml.contains("<Series>Silver Sailor</Series>"), "{xml}");
     // La fiche pointe sur le CBZ (base et bibliothèque affichée).
     assert!(b.livre(&ss).unwrap().file.as_deref().unwrap().ends_with(".cbz"));
     assert!(b.livre(&ss).unwrap().page_count.unwrap_or(0) > 0);
@@ -500,7 +500,7 @@ fn comicdb_xml_lecture_seule_pour_les_fiches() {
         &xml,
         format!(
             "<ComicDatabase><Books><Book Id=\"11111111-0000-0000-0000-000000000001\" File=\"{}\">\
-             <Series>Thalor</Series><Number>1</Number><Writer>Jim Starlin</Writer></Book></Books></ComicDatabase>",
+             <Series>Thalor</Series><Number>1</Number><Writer>Jim Stelling</Writer></Book></Books></ComicDatabase>",
             fichier.display()
         ),
     )
@@ -547,7 +547,7 @@ fn comicdb_xml_lecture_seule_pour_les_fiches() {
     assert_eq!(e.ecrire_infos_fichiers(std::slice::from_ref(&id), false, &|_| {}).unwrap_err(), LECTURE_SEULE_XML);
     assert_eq!(std::fs::read(&fichier).unwrap(), avant, "CBZ intact");
     let (x, _) = comic_info(&fichier);
-    assert!(!x.contains("<Writer>Jim Starlin</Writer>"), "{x}");
+    assert!(!x.contains("<Writer>Jim Stelling</Writer>"), "{x}");
     assert!(std::fs::read_to_string(&xml).unwrap().contains("<Series>Thalor</Series>"), "ComicDb.xml intact");
     assert_eq!(Cible::LectureSeule("x".into()).fichiers_modifiables().unwrap_err(), "x");
 }
@@ -575,7 +575,7 @@ fn valeurs_multiples_jamais_ecrites_litteralement() {
     let racine = d.path().join("BD");
     bd(&racine);
     let (b, e) = autonome(&d.path().join("data"), &racine);
-    let ids = vec![id_par_fichier(&b, "Thalor 01.cbz"), id_par_fichier(&b, "Asterix 01.cbz")];
+    let ids = vec![id_par_fichier(&b, "Thalor 01.cbz"), id_par_fichier(&b, "Asteron 01.cbz")];
     let err = verifier_champs(&[modif("Series", VALEURS_MULTIPLES), modif("Writer", " (valeurs multiples) ")]);
     assert_eq!(err.len(), 2, "{err:?}");
     let dm = DemandeModification {
@@ -587,14 +587,14 @@ fn valeurs_multiples_jamais_ecrites_litteralement() {
     };
     assert!(e.appliquer_modifications(&dm, &|_| {}).unwrap_err().contains("rien n'est enregistré"));
     assert_eq!(b.livre(&ids[0]).unwrap().series.as_deref(), Some("Thalor"));
-    assert_eq!(b.livre(&ids[1]).unwrap().series.as_deref(), Some("Astérix"));
+    assert_eq!(b.livre(&ids[1]).unwrap().series.as_deref(), Some("Astéron"));
     // Plusieurs livres : un seul champ envoyé, les autres (valeurs différentes) restent intacts.
     let dm = DemandeModification { champs: vec![modif("Genre", "BD")], ..dm };
     assert!(e.appliquer_modifications(&dm, &|_| {}).unwrap().complet);
     assert_eq!(b.livre(&ids[0]).unwrap().series.as_deref(), Some("Thalor"));
-    assert_eq!(b.livre(&ids[1]).unwrap().series.as_deref(), Some("Astérix"));
-    let (xml, _) = comic_info(&racine.join("Asterix 01.cbz"));
-    assert!(xml.contains("<Series>Astérix</Series>") && xml.contains("<Genre>BD</Genre>"), "{xml}");
+    assert_eq!(b.livre(&ids[1]).unwrap().series.as_deref(), Some("Astéron"));
+    let (xml, _) = comic_info(&racine.join("Asteron 01.cbz"));
+    assert!(xml.contains("<Series>Astéron</Series>") && xml.contains("<Genre>BD</Genre>"), "{xml}");
 }
 
 /// Revue de l'étape 3 : l'analyse des dossiers et une opération d'édition s'excluent (un fichier
@@ -670,7 +670,7 @@ fn arret_du_lot_entre_deux_livres() {
 /// pointe bien sur le CBZ (sinon la fiche pointerait sur un fichier disparu).
 #[test]
 fn conversion_original_garde_si_fiche_non_suivie() {
-    let cbr = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recette/echantillons/Silver Surfer 04 (1987).cbr");
+    let cbr = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recette/echantillons/Silver Sailor 04 (1987).cbr");
     if !cbr.is_file() {
         eprintln!("échantillon absent : test ignoré");
         return;
@@ -678,11 +678,11 @@ fn conversion_original_garde_si_fiche_non_suivie() {
     let d = tempfile::tempdir().unwrap();
     let racine = d.path().join("BD");
     bd(&racine);
-    let original = racine.join("Silver Surfer 04 (1987).cbr");
+    let original = racine.join("Silver Sailor 04 (1987).cbr");
     std::fs::copy(&cbr, &original).unwrap();
     let data = d.path().join("data");
     let (b, e) = autonome(&data, &racine);
-    let ss = id_par_fichier(&b, "Silver Surfer 04 (1987).cbr");
+    let ss = id_par_fichier(&b, "Silver Sailor 04 (1987).cbr");
     // La fiche disparaît de la base (retirée ailleurs) : la mise à jour échouera.
     let cfg = comicrust_core::store::StoreConfig::Sqlite(data.join(comicrust_core::store::SQLITE_FILE_NAME));
     Store::open_existing(&cfg).unwrap().delete(std::slice::from_ref(&ss)).unwrap();
@@ -690,7 +690,7 @@ fn conversion_original_garde_si_fiche_non_suivie() {
     assert_eq!(r.livres[0].statut, Statut::Erreur, "{}", r.rapport);
     assert!(original.is_file(), "original resté à sa place : {}", r.rapport);
     assert!(!racine.join(DOSSIER_ORIGINAUX).exists());
-    assert!(racine.join("Silver Surfer 04 (1987).cbz").is_file(), "le CBZ, lui, est créé");
+    assert!(racine.join("Silver Sailor 04 (1987).cbz").is_file(), "le CBZ, lui, est créé");
 }
 
 /// « Ouvrir le dossier du fichier » : commandes par système, livre sans fichier, dossier absent.
@@ -987,7 +987,7 @@ fn mysql_comicrack_lecture_et_ecriture() {
     assert_eq!(f.lecture_seule.as_deref(), Some(LECTURE_SEULE_COMICRACK));
     let dm = DemandeModification {
         ids: vec![id.to_string()],
-        champs: vec![modif("Series", "Thalor Quest"), modif("Writer", "Jim Starlin")],
+        champs: vec![modif("Series", "Thalor Quest"), modif("Writer", "Jim Stelling")],
         pages: None,
         ecrire_dans_fichier: true,
         confirme: false,
@@ -1017,7 +1017,7 @@ fn mysql_comicrack_lecture_et_ecriture() {
     assert!(r.complet, "{}", r.rapport);
     let (xml, compteur) = data_de(&mut conn);
     assert!(compteur > 10, "compteur global de ComicRack attribué : {compteur}");
-    assert!(xml.contains("<Series>Thalor Quest</Series>") && xml.contains("<Writer>Jim Starlin</Writer>"), "{xml}");
+    assert!(xml.contains("<Series>Thalor Quest</Series>") && xml.contains("<Writer>Jim Stelling</Writer>"), "{xml}");
     assert!(
         xml.contains("<MyExtra a=\"1\">inconnu</MyExtra>") && xml.contains("<Saturation>0.2</Saturation>"),
         "{xml}"

@@ -61,7 +61,7 @@ fn sample_form() -> Value {
             {"type": "secret", "key": "cle", "label": "Clé"},
         ],
         "buttons": ["OK", "Annuler"],
-        "values": {"nom": "Yoyo", "max": "70", "langue": "en", "cle": "fuite"},
+        "values": {"nom": "Lecteur", "max": "70", "langue": "en", "cle": "fuite"},
     })
 }
 
@@ -73,7 +73,7 @@ fn formulaire_description_et_valeurs_initiales() {
     let keys: Vec<&str> = f.value_controls().iter().map(|c| c.key.as_str()).collect();
     assert_eq!(keys, ["nom", "debug", "max", "langue", "champs", "exceptions", "regles", "dossier", "modele", "cle"]);
     let v = f.initial_values();
-    assert_eq!(v["nom"], "Yoyo");
+    assert_eq!(v["nom"], "Lecteur");
     assert_eq!(v["max"], 70, "texte converti en entier");
     assert_eq!(v["langue"], "en");
     // Ordre des choix gardé, valeur inconnue ignorée.
@@ -271,7 +271,7 @@ fn fiches_coller_indications_et_libelles() {
     assert_eq!(f.label_width, Some(60.0), "bornée");
     let ControlKind::Text { paste, hints, hint_none, .. } = &f.control("lien").unwrap().kind else { panic!() };
     assert!(*paste);
-    assert_eq!(text_hint(hints, hint_none, " https://x/BD-Blacksad-21.html "), Some((true, "album")));
+    assert_eq!(text_hint(hints, hint_none, " https://x/BD-Blackmoor-21.html "), Some((true, "album")));
     assert_eq!(text_hint(hints, hint_none, "serie-59-BD.html"), Some((true, "série")));
     assert_eq!(text_hint(hints, hint_none, "autre"), Some((false, "inconnu")));
     assert_eq!(text_hint(hints, hint_none, "  "), None);
@@ -365,7 +365,7 @@ def formulaire(books):
     ]
     out = []
     for _ in range(4):
-        r = comicrust.form("Réglages", controls, values={"nom": "Yoyo", "cle": "jamais envoyée"})
+        r = comicrust.form("Réglages", controls, values={"nom": "Lecteur", "cle": "jamais envoyée"})
         out.append(r)
     return out
 
@@ -447,7 +447,7 @@ fn formulaire_avec_python() {
     assert_eq!(v["dossier"], "");
     assert_eq!(out[1][0], "nouveau");
     assert_eq!(out[1][1]["cle"], "NOUVELLE");
-    assert_eq!(out[1][1]["nom"], "Yoyo", "valeurs initiales du script");
+    assert_eq!(out[1][1]["nom"], "Lecteur", "valeurs initiales du script");
     assert!(out[2].is_null() && out[3].is_null());
     let forms = host.forms.lock().unwrap();
     assert_eq!(forms.len(), 4);

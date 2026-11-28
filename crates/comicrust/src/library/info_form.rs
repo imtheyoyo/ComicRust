@@ -453,7 +453,7 @@ mod tests {
         let mut a = book("a");
         a.series = Some("Thalor".into());
         a.number = Some("1".into());
-        a.writer = Some("Jim Starlin".into());
+        a.writer = Some("Jim Stelling".into());
         a.rating = Some(4.5);
         a.released = Some("2024-05-17T00:00:00+02:00".into());
         a.manga = Some("Unknown".into());
@@ -539,13 +539,13 @@ mod tests {
         f.get_mut("Number").unwrap().revert();
         assert!(!f.dirty());
 
-        f.set("Writer", "Jim Starlin, Ron Lim");
+        f.set("Writer", "Jim Stelling, Ron Linck");
         let e = f.edits();
         let ids: Vec<&str> = e.iter().map(|x| x.book_id.as_str()).collect();
         assert_eq!(ids, ["a", "b"]);
         assert!(e.iter().all(|x| x.field == "Writer"));
         // Même texte que l'origine : plus modifié.
-        f.set("Writer", "Jim Starlin");
+        f.set("Writer", "Jim Stelling");
         assert!(!f.dirty());
     }
 
@@ -621,14 +621,14 @@ mod tests {
     #[test]
     fn suggestions_come_from_the_library() {
         let mut a = book("a");
-        a.writer = Some("Jim Starlin, Ron Lim".into());
+        a.writer = Some("Jim Stelling, Ron Linck".into());
         a.publisher = Some("Marvel".into());
         let mut b = book("b");
-        b.writer = Some("jim starlin, Jason Aaron".into());
+        b.writer = Some("jim stelling, Jason Arrow".into());
         b.publisher = Some("Dargaud".into());
         let db = ComicDatabase::from_books(vec![a, b]);
         let w = suggestions(&db, edit::field("Writer").unwrap());
-        assert_eq!(w, ["Jason Aaron", "Jim Starlin", "Ron Lim"]);
+        assert_eq!(w, ["Jason Arrow", "Jim Stelling", "Ron Linck"]);
         assert_eq!(suggestions(&db, edit::field("Publisher").unwrap()), ["Dargaud", "Marvel"]);
         let age = suggestions(&db, edit::field("AgeRating").unwrap());
         assert!(age.contains(&"Teen".to_string()) && !age.contains(&"Unknown".to_string()));
@@ -639,16 +639,16 @@ mod tests {
 
     #[test]
     fn completion_of_the_value_being_typed() {
-        let all: Vec<String> = ["Jason Aaron", "Jim Starlin", "Ron Lim"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(current_token("Jim Starlin, ro", true), "ro");
-        assert_eq!(current_token("Jim Starlin, ro", false), "Jim Starlin, ro");
-        assert_eq!(matching("ro", &all, 10), ["Ron Lim", "Jason Aaron"], "commence par, puis contient");
-        assert_eq!(matching("li", &all, 10), ["Jim Starlin", "Ron Lim"], "contient");
-        assert_eq!(matching("j", &all, 1), ["Jason Aaron"], "au plus max");
+        let all: Vec<String> = ["Jason Arrow", "Jim Stelling", "Ron Linck"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(current_token("Jim Stelling, ro", true), "ro");
+        assert_eq!(current_token("Jim Stelling, ro", false), "Jim Stelling, ro");
+        assert_eq!(matching("ro", &all, 10), ["Ron Linck", "Jason Arrow"], "commence par, puis contient");
+        assert_eq!(matching("li", &all, 10), ["Jim Stelling", "Ron Linck"], "contient");
+        assert_eq!(matching("j", &all, 1), ["Jason Arrow"], "au plus max");
         assert!(matching("", &all, 10).is_empty());
-        assert!(matching("ron lim", &all, 10).is_empty(), "déjà complet");
-        assert_eq!(accept("Jim Starlin, ro", true, "Ron Lim"), "Jim Starlin, Ron Lim");
-        assert_eq!(accept("ro", true, "Ron Lim"), "Ron Lim");
+        assert!(matching("ron linck", &all, 10).is_empty(), "déjà complet");
+        assert_eq!(accept("Jim Stelling, ro", true, "Ron Linck"), "Jim Stelling, Ron Linck");
+        assert_eq!(accept("ro", true, "Ron Linck"), "Ron Linck");
         assert_eq!(accept("Mar", false, "Marvel"), "Marvel");
     }
 }

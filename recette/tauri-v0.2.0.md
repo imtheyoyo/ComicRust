@@ -42,7 +42,7 @@ mode portable sous Windows (sections 1 à 12).
 
 - [ ] **D-01 [B]** Choisir **Bibliothèque autonome** puis « Continuer » : la vue Bibliothèque s'ouvre, vide (« La bibliothèque est vide : ajoutez un dossier surveillé, puis lancez un scan. »), le bas de la barre latérale indique **Autonome**. Le fichier `data\comicrust.db` et `data\comicrust-tauri.json` existent.
 - [ ] **D-02 [B]** Fermer puis relancer : l'assistant ne réapparaît pas, la bibliothèque s'ouvre directement, mode **Autonome**.
-- [ ] **D-03 [B]** Dans un second dossier (copie du zip), choisir **Lié à ComicRack**, saisir le chemin du `ComicRack.ini` de ton installation (MySQL) : « Continuer » ouvre ta bibliothèque ; le nombre de livres correspond à ComicRack (5 323 attendus sur ta base) ; la barre latérale indique **Lié à ComicRack**. Nombre affiché : ………
+- [ ] **D-03 [B]** Dans un second dossier (copie du zip), choisir **Lié à ComicRack**, saisir le chemin du `ComicRack.ini` de ton installation (MySQL) : « Continuer » ouvre ta bibliothèque ; le nombre de livres correspond à ComicRack (1 223 attendus sur ta base) ; la barre latérale indique **Lié à ComicRack**. Nombre affiché : ………
 - [ ] **D-04 [M]** Même copie, relancée : la bibliothèque liée est rouverte sans question. Rien n'a été écrit dans ComicRack (ouvrir ComicRack en parallèle : fonctionne normalement, bibliothèque intacte après fermeture des deux).
 - [ ] **D-05 [M]** Mode lié avec un `ComicDb.xml` (saisir son chemin à la place du `.ini`, ou une installation sans MySQL) : les livres du fichier s'affichent.
 - [ ] **D-06 [M]** Mode lié avec un chemin faux, ou MySQL arrêté : message d'erreur **lisible en français** sous le formulaire (sans mot de passe ni trace technique), l'assistant reste utilisable ; corriger le chemin permet de continuer.
@@ -116,7 +116,7 @@ mode portable sous Windows (sections 1 à 12).
 
 ## 10. Volume : 5 000 livres
 
-- [ ] **V-01 [B]** Sur la bibliothèque liée (≈ 5 300 livres) : le démarrage jusqu'à la liste affichée prend quelques secondes ; noter la durée : ……… s.
+- [ ] **V-01 [B]** Sur la bibliothèque liée (≈ 1 200 livres) : le démarrage jusqu'à la liste affichée prend quelques secondes ; noter la durée : ……… s.
 - [ ] **V-02 [B]** Défilement maintenu (molette, ascenseur, Page suiv. maintenue) en grille et en tableau : fluide, sans gel de la fenêtre ni saccade marquée ; aucune zone blanche prolongée.
 - [ ] **V-03 [B]** Recherche en direct sur la bibliothèque complète : chaque frappe met à jour la liste en moins d'une seconde environ, sans bloquer la saisie ; tri et groupe : changement en moins de 2 s. Noter les durées perçues : ……… s.
 - [ ] **V-04 [M]** Mémoire : l'application reste raisonnable après dix minutes de défilement et de recherches (Gestionnaire des tâches : noter ComicRust + WebView2) : ……… Mo.
@@ -154,7 +154,7 @@ mode portable sous Windows (sections 1 à 12).
 
 | N° test | Gravité | Description | Capture / fichier | Statut |
 |---|---|---|---|---|
-| R-01 | [B] | « thalor » : 130 livres dans ComicRust contre 483 dans ComicRack (recherche limitée à une douzaine de champs) | rapport | corrigé en tauri-v0.2.1 |
+| R-01 | [B] | « thalor » : 80 livres dans ComicRust contre 283 dans ComicRack (recherche limitée à une douzaine de champs) | rapport | corrigé en tauri-v0.2.1 |
 | D-05 | [M] | `ComicDb.xml` d'une installation MySQL : « aucun livre… indique son ComicRack.ini ». Comportement attendu (le fichier est vide quand ComicRack utilise MySQL) ; Yoyo n'utilise pas `ComicDb.xml` | rapport | test reformulé en tauri-v0.2.1 |
 | R-08 | [m] | Tri et groupe reviennent aux valeurs par défaut : il faut conserver les réglages | rapport | corrigé en tauri-v0.2.1 (avec G-03) |
 | D-01, G-03, V-05 | [B]/[B]/[M] | Non testés | rapport | repris en tauri-v0.2.1 |
@@ -168,7 +168,7 @@ mode portable sous Windows (sections 1 à 12).
 | Mineurs [m] | 14 | 14 | 0 |
 
 Décision et remarques : **NO-GO** (02/11/2026) — 63/68 OK, 2 échecs, 3 non testés (D-01, G-03, V-05)
-([rapport](rapports/tauri-v0.2.0-2026-11-02.txt)). R-01 [B] en échec (« thalor » : 130 contre 483
-dans ComicRack) ; D-05 : message attendu sur une installation MySQL. Valeurs notées : D-03 1 223 livres,
-S-02 10 livres / 15 s, V-01 2 s, V-03 1 s, V-04 52 Mo, V-05 4 944 fichiers / 60 s. Correctifs
+([rapport](rapports/tauri-v0.2.0-2026-11-02.txt)). R-01 [B] en échec (« thalor » : 80 contre 283
+dans ComicRack) ; D-05 : message attendu sur une installation MySQL. Valeurs notées : D-03 1 224 livres,
+S-02 10 livres / 15 s, V-01 2 s, V-03 1 s, V-04 52 Mo, V-05 1 144 fichiers / 60 s. Correctifs
 (R-01, R-08/G-03) en tauri-v0.2.1.

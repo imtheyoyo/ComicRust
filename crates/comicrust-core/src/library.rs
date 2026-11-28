@@ -551,21 +551,21 @@ mod tests {
 
     #[test]
     fn normalize() {
-        assert_eq!(normalize_series("The Avengers Vol. 3"), "avengers");
+        assert_eq!(normalize_series("The Aventuriers Vol. 3"), "aventuriers");
         assert_eq!(normalize_series("Thalor and the Gauntlet"), "thalorgauntlet");
     }
 
     #[test]
     fn resolve_list() {
         let db = r#"<ComicDatabase Id="x"><Books>
-  <Book Id="AAA" File="F:\BD\Iron Man 055.cbz"><Series>Iron Man</Series><Number>55</Number><Volume>1968</Volume></Book>
-  <Book Id="BBB" File="F:\BD\cm25.cbz"><Series>Captain Marvel</Series><Number>025</Number><Unknown>ignoré</Unknown></Book>
+  <Book Id="AAA" File="F:\BD\Iron Mask 055.cbz"><Series>Iron Mask</Series><Number>55</Number><Volume>1968</Volume></Book>
+  <Book Id="BBB" File="F:\BD\cm25.cbz"><Series>Captain Mirage</Series><Number>025</Number><Unknown>ignoré</Unknown></Book>
 </Books></ComicDatabase>"#;
         let lib = Library::from_xml(db).unwrap();
         let cbl = ReadingList::from_xml(
             r#"<ReadingList><Name>T</Name><Books>
-  <Book Series="The Iron Man" Number="55" Volume="1968"/>
-  <Book Series="Captain Marvel" Number="25"/>
+  <Book Series="The Iron Mask" Number="55" Volume="1968"/>
+  <Book Series="Captain Mirage" Number="25"/>
   <Book Series="Warrick" Number="9"/>
 </Books></ReadingList>"#,
         )
@@ -575,13 +575,13 @@ mod tests {
         // GUID d'abord (sans casse), puis volume départageant deux livres de même numéro.
         let lib2 = Library::from_xml(
             r#"<ComicDatabase><Books>
-  <Book Id="V1"><Series>Thor</Series><Number>1</Number><Volume>1966</Volume></Book>
-  <Book Id="V2"><Series>Thor</Series><Number>1</Number><Volume>1998</Volume></Book>
+  <Book Id="V1"><Series>Thrym</Series><Number>1</Number><Volume>1966</Volume></Book>
+  <Book Id="V2"><Series>Thrym</Series><Number>1</Number><Volume>1998</Volume></Book>
 </Books></ComicDatabase>"#,
         )
         .unwrap();
         let cbl2 = ReadingList::from_xml(
-            r#"<ReadingList><Name>T</Name><Books><Book Series="Thor" Number="1" Volume="1998"/><Book Series="X" Number="9"><Id>v1</Id></Book></Books></ReadingList>"#,
+            r#"<ReadingList><Name>T</Name><Books><Book Series="Thrym" Number="1" Volume="1998"/><Book Series="X" Number="9"><Id>v1</Id></Book></Books></ReadingList>"#,
         )
         .unwrap();
         let r2: Vec<_> = lib2.resolve(&cbl2).iter().map(|b| b.map(|b| b.id.as_str())).collect();

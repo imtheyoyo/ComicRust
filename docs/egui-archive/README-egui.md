@@ -177,9 +177,9 @@ Documentation : [`docs/scripts.md`](docs/scripts.md) (en-têtes `#@Name`/`#@Hook
 
 ```powershell
 comicrust-cli info    "F:\BD\Thalor Quest 01.cbr"
-comicrust-cli render  "F:\BD\Silver Surfer 03.pdf" 1 page1.png
+comicrust-cli render  "F:\BD\Silver Sailor 03.pdf" 1 page1.png
 comicrust-cli cbl     Thalor.cbl
-comicrust-cli convert "F:\BD\Silver Surfer 04.cbr"     # crée le .cbz à côté
+comicrust-cli convert "F:\BD\Silver Sailor 04.cbr"     # crée le .cbz à côté
 comicrust-cli missing "F:\BD" Thalor.cbl            # ou un ComicDB.xml à la place du dossier
 ```
 

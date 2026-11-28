@@ -894,7 +894,7 @@ mod tests {
         use std::time::{Duration, Instant};
         let ctx = Context::default();
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Akira 02.cbz");
+        let path = dir.path().join("Akemi 02.cbz");
         let mut w = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
         for (i, n) in ["p1.png", "p2.png", "p3.png"].iter().enumerate() {
             w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
@@ -904,7 +904,7 @@ mod tests {
             w.write_all(&png).unwrap();
         }
         w.finish().unwrap();
-        let book = LibraryBook { id: "akira".into(), ..Default::default() };
+        let book = LibraryBook { id: "akemi".into(), ..Default::default() };
         let mut t = PagesTab::new(&ctx, &book, path.clone());
         let wait = |t: &mut PagesTab, done: &dyn Fn(&PagesTab) -> bool| {
             let start = Instant::now();
@@ -926,7 +926,7 @@ mod tests {
         // « Appliquer » : libéré, écrit, rechargé.
         t.release();
         assert!(t.released() && t.thumbs.is_empty());
-        let record = r#"<ComicBook Id="akira"><Series>Akira</Series><Number>2</Number></ComicBook>"#;
+        let record = r#"<ComicBook Id="akemi"><Series>Akemi</Series><Number>2</Number></ComicBook>"#;
         let outcome = comicrust_core::writer::write_comic_info(&path, record).unwrap();
         assert_eq!(outcome, comicrust_core::writer::Outcome::Written);
         t.reload(&ctx);

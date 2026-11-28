@@ -5,10 +5,10 @@ Décision proposée : NO-GO (1 bloquant(s) en échec).
 ÉCHECS (4)
 - R-02 [Bloquant] Lire quelques pages d'un livre dans ComicRack, puis le fermer : dans ComicRust, la barre de lecture orange de ce livre avance et le bouton « 📖 Lire (page …) » de sa fiche propose la nouvelle page.
   Note : ⚠ Erreur
-         Impossible d'ouvrir \\NAS\BD\COMET_COLLECTION\Partie_04\COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013).cbz
+         Impossible d'ouvrir \\NAS\BD\COMET_COLLECTION\Partie_04\COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013).cbz
          E/S : Le fichier spécifié est introuvable. (os error 2)
 
-         Le fichier a été renommé en : COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013).cbz.tmp
+         Le fichier a été renommé en : COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013).cbz.tmp
          L'erreur ne s'est ensuite pas reproduite.
 - R-03 [Majeur] Ajouter un livre à la bibliothèque de ComicRack : il apparaît dans ComicRust (« 1 ajouté »).
   Note : Parfois il faut fermer ComicRack pour que cela s'affiche.

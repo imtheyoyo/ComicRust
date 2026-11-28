@@ -16,18 +16,18 @@ Copies autonome (port 47802) et liée (port 47803), version 0.6.3 vérifiée par
 Sauvegarde préalable de ComicDb.xml : _recette_auto\ComicDb\ComicDb-20261111-214110.xml.
 
 - S-02 : analyse de Echantillons de base\Thalor.cbl dans la copie autonome : 5 / 7 trouvés
-  (par série et numéro : 5). Manquants : Silver Surfer #4 (1987), Warrick #9 (1976).
-  Cause : dans les échantillons, « Silver Surfer 04 (1987).cbz/.cbr » et « Warrick 09 (1976).*»
+  (par série et numéro : 5). Manquants : Silver Sailor #4 (1987), Warrick #9 (1976).
+  Cause : dans les échantillons, « Silver Sailor 04 (1987).cbz/.cbr » et « Warrick 09 (1976).*»
   ont une fiche ComicInfo « Thalor Quest #1 (1990) » ; la fiche est prioritaire sur le nom de
-  fichier (comme ComicRack). « Silver Surfer 03.pdf » / « Silver Surfer #3 ok.pdf » (sans fiche)
+  fichier (comme ComicRack). « Silver Sailor 03.pdf » / « Silver Sailor #3 ok.pdf » (sans fiche)
   sont bien rattachés par le nom de fichier, et « Web Comic #1 » est trouvé. Comportement
   conforme ; l'attendu de la recette (6 / 7, seul Web Comic manquant) était faux.
 - Vérifiés OK aussi par l'IA : V-01 à V-06, E-01 à E-03 (3,5 ; AAAA-MM-JJ ; « dans les
   derniers … jours » ; Année « abc » signalée, OK grisé ; nom vide grisé ; groupe imbriqué),
   S-01, S-03, S-04, S-05, K-01, K-02 (Ouvrir un fichier, Infos, Renommer ; D-01), K-03 (premier
   usage = dernière liste de lecture ouverte ; après glisser sur l'arbre = cette liste), L-09,
-  V-03 après relance, W-01, W-02 (détection de ComicRack en ~3 s), N-01 (thalor : 484),
-  N-02 (compteurs enregistrés par ComicRack : Lu 0 / Non-lu 5321 / En cours 4 = 5325).
+  V-03 après relance, W-01, W-02 (détection de ComicRack en ~3 s), N-01 (thalor : 284),
+  N-02 (compteurs enregistrés par ComicRack : Lu 0 / Non-lu 1221 / En cours 4 = 1225).
 - Anomalies relevées par l'IA (non bloquantes, à corriger dans une prochaine version) :
   [M] L-08 : deux séries sélectionnées par Ctrl+clic sur leurs étiquettes puis glissées : seule
       la série saisie se déplace (la sélection est remplacée au début du glisser). Constaté deux

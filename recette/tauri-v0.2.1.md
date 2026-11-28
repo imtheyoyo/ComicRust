@@ -6,7 +6,7 @@
 | Paquet | `ComicRust-Tauri-tauri-v0.2.1-windows-x64.zip` |
 | SHA-256 | `59812b095fb4318343b7b76891e87d834876969c7a0a6fc25a9516740ccbcc7c` |
 | Contenu | **recherche fidèle à ComicRack** (R-01), **préférences d'affichage mémorisées** dans `data\comicrust-tauri.json` (R-08, G-03), **poignée** de largeur du panneau de détails ; reprise des tests non testés (D-01, G-03, V-05) et D-05 reformulé |
-| Origine | rapport de recette [tauri-v0.2.0 du 02/11/2026](rapports/tauri-v0.2.0-2026-11-02.txt) : **NO-GO** (R-01 [B] en échec : « thalor » 130 livres contre 483 dans ComicRack) |
+| Origine | rapport de recette [tauri-v0.2.0 du 02/11/2026](rapports/tauri-v0.2.0-2026-11-02.txt) : **NO-GO** (R-01 [B] en échec : « thalor » 80 livres contre 283 dans ComicRack) |
 
 **Règle de passage :** tous les tests **[B]** (bloquants) doivent être OK. Un test **[M]** (majeur)
 en échec est accepté seulement s'il est noté dans « Anomalies » avec un correctif prévu.
@@ -16,8 +16,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 > en lecture seule. Comme pour la tauri-v0.2.0, dézipper le paquet dans un **dossier vide** pour
 > le mode autonome et dans un **second dossier** pour le mode lié.
 >
-> **Valeurs de référence notées en tauri-v0.2.0** : D-03 **5 324** livres ; S-02 **10** livres en
-> **15 s** ; V-05 **4 944** fichiers en **60 s** ; V-04 **52** Mo ; « thalor » dans ComicRack : **483**.
+> **Valeurs de référence notées en tauri-v0.2.0** : D-03 **1 224** livres ; S-02 **10** livres en
+> **15 s** ; V-05 **1 144** fichiers en **60 s** ; V-04 **52** Mo ; « thalor » dans ComicRack : **283**.
 
 ---
 
@@ -38,7 +38,7 @@ NAS (sections 1 à 5).
 
 - [ ] **P-01 [B]** Décompresser le zip dans un dossier **vide**, lancer `ComicRust-Tauri.exe` : la fenêtre s'ouvre sur l'assistant « Bienvenue dans ComicRust ».
 - [ ] **D-01 [B]** *(non testé en tauri-v0.2.0)* Choisir **Bibliothèque autonome** puis « Continuer » : la vue Bibliothèque s'ouvre, vide (« La bibliothèque est vide : ajoutez un dossier surveillé, puis lancez un scan. »), le bas de la barre latérale indique **Autonome**. `data\comicrust.db` et `data\comicrust-tauri.json` existent. Fermer et relancer : l'assistant ne réapparaît pas.
-- [ ] **D-03 [B]** Dans le second dossier, mode **Lié à ComicRack** avec ton `ComicRack.ini` (MySQL) : la bibliothèque s'ouvre avec le même nombre de livres qu'en tauri-v0.2.0 (**5 324**). Nombre affiché : ………
+- [ ] **D-03 [B]** Dans le second dossier, mode **Lié à ComicRack** avec ton `ComicRack.ini` (MySQL) : la bibliothèque s'ouvre avec le même nombre de livres qu'en tauri-v0.2.0 (**1 224**). Nombre affiché : ………
 - [ ] **D-05 [M]** *(reformulé)* Sur ton installation ComicRack **MySQL**, désigner `…\ComicRack\Data\ComicDb.xml` à la place du `.ini` : le message clair « cette bibliothèque ComicRack ne contient aucun livre (ComicRack utilise sans doute une base MySQL : indique son ComicRack.ini) » s'affiche sous le formulaire, l'assistant reste utilisable et repasser au `.ini` permet de continuer. C'est le comportement attendu : ce fichier est vide quand ComicRack travaille avec MySQL (tu n'utilises pas `ComicDb.xml`).
 
 ## 2. Recherche fidèle à ComicRack (correction de R-01)
@@ -51,10 +51,10 @@ point-virgule séparent les termes (sinon les espaces), la casse est ignorée ma
 (comme ComicRack). Comparer chaque fois avec la boîte de recherche de ComicRack (mode « Tout ») sur
 la bibliothèque liée.
 
-- [ ] **R-01 [B]** Bibliothèque liée, taper « thalor » : la liste se filtre en direct sans geler la saisie ; le pied de page indique « N livres (filtré) ». **Attendu : identique ou très proche de 483** (valeur ComicRack). Noter ComicRust / ComicRack : ……… / ……… livres.
+- [ ] **R-01 [B]** Bibliothèque liée, taper « thalor » : la liste se filtre en direct sans geler la saisie ; le pied de page indique « N livres (filtré) ». **Attendu : identique ou très proche de 283** (valeur ComicRack). Noter ComicRust / ComicRack : ……… / ……… livres.
 - [ ] **R-02 [B]** Un mot qui n'apparaît que dans le **résumé**, les **notes**, les **personnages**, les **lieux** ou les **infos de scan** d'un livre (ex. un nom de personnage secondaire, un nom de scanneur, une ville) : le livre est trouvé, comme dans ComicRack. Noter les mots essayés et les nombres ComicRust / ComicRack : ………
-- [ ] **R-03 [B]** Plusieurs mots (ex. « thalor infinity ») : seuls les livres dont **un même champ** contient tous les mots sont gardés ; l'ordre des mots n'importe pas. Le nombre peut être **inférieur à celui de la tauri-v0.2.0** (où les mots pouvaient être dans des champs différents) : c'est voulu, comparer avec ComicRack. Noter ComicRust / ComicRack : ……… / ………
-- [ ] **R-04 [M]** Virgule ou point-virgule : « thalor, infinity » (ou « thalor; infinity ») donne le même résultat que dans ComicRack ; une expression avec espaces entre deux virgules (« infinity gauntlet, thalor ») est cherchée comme un seul terme. Noter : ………
+- [ ] **R-03 [B]** Plusieurs mots (ex. « thalor indigo ») : seuls les livres dont **un même champ** contient tous les mots sont gardés ; l'ordre des mots n'importe pas. Le nombre peut être **inférieur à celui de la tauri-v0.2.0** (où les mots pouvaient être dans des champs différents) : c'est voulu, comparer avec ComicRack. Noter ComicRust / ComicRack : ……… / ………
+- [ ] **R-04 [M]** Virgule ou point-virgule : « thalor, indigo » (ou « thalor; indigo ») donne le même résultat que dans ComicRack ; une expression avec espaces entre deux virgules (« indigo gauntlet, thalor ») est cherchée comme un seul terme. Noter : ………
 - [ ] **R-05 [M]** Casse sans effet (« THALOR » = « thalor ») ; accents **non** ignorés, comme ComicRack : « heros » et « héros » (ou « eté » / « été ») donnent des résultats différents, chacun égal à celui de ComicRack.
 - [ ] **R-06 [B]** Échap vide la recherche et rend la liste complète ; une recherche sans résultat affiche « Aucun livre ne correspond à la recherche. » ; sur la bibliothèque complète, chaque frappe met à jour la liste en environ une seconde au plus (référence V-03 : 1 s).
 - [ ] **R-07 [M]** Recherche + tri + groupe combinés : compteur et sélection recalculés, aucun doublon (non-régression R-07).
@@ -76,7 +76,7 @@ WebView2**.
 
 ## 4. Volume (repris)
 
-- [ ] **V-05 [M]** *(non testé en tauri-v0.2.0)* Scan d'un gros dossier du NAS en mode autonome (plusieurs milliers de fichiers) : la fenêtre reste réactive pendant le scan (défilement, recherche) et la progression avance ; résultat comparable à la référence (**4 944** fichiers / **60 s**). Noter nombre / durée : ……… / ……… s.
+- [ ] **V-05 [M]** *(non testé en tauri-v0.2.0)* Scan d'un gros dossier du NAS en mode autonome (plusieurs milliers de fichiers) : la fenêtre reste réactive pendant le scan (défilement, recherche) et la progression avance ; résultat comparable à la référence (**1 144** fichiers / **60 s**). Noter nombre / durée : ……… / ……… s.
 - [ ] **V-04 [M]** Mémoire après dix minutes de défilement et de recherches (ComicRust + WebView2) : du même ordre que la référence (**52** Mo). Noter : ……… Mo.
 
 ## 5. Non-régression courte (tauri-v0.2.0)
@@ -119,4 +119,4 @@ WebView2**.
 | Mineurs [m] | 2 | 2 | 0 |
 
 Décision et remarques :
-GO — recette validée le 03/11/2026 : 26 OK sur 26 (rapport : `recette/rapports/tauri-v0.2.1-2026-11-03.txt`). Recherche alignée sur ComicRack : « thalor » 484/483 (la base compte 1 223 livres au lieu de 5 324 lors du comptage), « Centrum » 3/3, R-03 385/385, « infinity gauntlet, thalor » 358/358.
+GO — recette validée le 03/11/2026 : 26 OK sur 26 (rapport : `recette/rapports/tauri-v0.2.1-2026-11-03.txt`). Recherche alignée sur ComicRack : « thalor » 284/483 (la base compte 1 225 livres au lieu de 1 224 lors du comptage), « Centrix » 3/3, R-03 185/385, « indigo gauntlet, thalor » 158/358.

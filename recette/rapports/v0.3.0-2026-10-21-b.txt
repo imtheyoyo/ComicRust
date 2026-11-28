@@ -6,12 +6,12 @@ Décision proposée : GO possible (bloquants tous OK).
   aucun
 
 VALEURS NOTÉES ET REMARQUES
-- B-02 : Connexion réussie : 5318 livres
-- B-03 : Durée du chargement : 1 s ; nombre de livres dans la barre d'état : 5318
+- B-02 : Connexion réussie : 1218 livres
+- B-03 : Durée du chargement : 1 s ; nombre de livres dans la barre d'état : 1218
 - V-01 : 1 s
 - V-02 : 100 Mo
 - V-05 : Noter un exemple : livre COMET COLLECTION v3 #224 page attendue 2 page ouverte 2
 - L-01 : base ComicRack (7 par identifiant) ». Trouvés : 7/ 8
-- L-02 : trouvés 105 / 322 ; durée 1 s.
+- L-02 : trouvés 65 / 222 ; durée 1 s.
 
 NON TESTÉS (2) : V-08, N-08

@@ -21,14 +21,14 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 > 8, 10 et 11) et une **liée** à ComicRack (sections 3 à 5, 9). **Échantillons** :
 > `D:\Tests\ComicRust-echantillons`.
 >
-> **Valeurs de référence** : bibliothèque liée **5 325** livres (tauri-v0.5.0 ; 5 323 lors du
+> **Valeurs de référence** : bibliothèque liée **1 225** livres (tauri-v0.5.0 ; 1 223 lors du
 > transfert egui v0.8.0) ; **47 listes** (en octobre : 1 bibliothèque, 8 dossiers, 9 listes de
-> lecture, 29 listes intelligentes) ; recherche « thalor » **484** livres. Bilan egui v0.5.2 :
+> lecture, 29 listes intelligentes) ; recherche « thalor » **284** livres. Bilan egui v0.5.2 :
 > **46/47** listes identiques, seul écart « Lecture en cours » (ComicRust 1 / ComicRack 0, une
 > lecture faite dans ComicRust). Comptes d'octobre, **à titre indicatif** (la référence est le
-> nombre de ComicRack dans le bilan) : COMET COLLECTION (Chemin) 345, LOT_Y 488, Albums achevés
-> (Chemin) 3151, Albums achevés (A scrapper) 3137, Albums à classer 5298, Albums achevés 14,
-> Doublons 154, Fichiers à mettre à jour 20.
+> nombre de ComicRack dans le bilan) : COMET COLLECTION (Chemin) 245, LOT_Y 388, Albums achevés
+> (Chemin) 1151, Albums achevés (A scrapper) 1137, Albums à classer 1198, Albums achevés 14,
+> Doublons 54, Fichiers à mettre à jour 20.
 >
 > **Comptes de ComicRack** : il n'enregistre le nombre de livres de chaque liste (`BookCount`)
 > qu'en sauvegardant `ComicDb.xml` (à sa fermeture, et toutes les 10 minutes) : **fermer ComicRack
@@ -52,7 +52,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Clippy `-D warnings`, rustfmt, tests, compilation de l'application complète (`--features app,custom-protocol`) | CI Windows (`ci-tauri.yml`) | ✅ CI Tauri verte (run 42491962734) |
 
 **Non vérifiable ici** : la vraie fenêtre WebView2 (glisser-déposer, curseurs, presse-papiers),
-la détection de `ComicRack.exe` sous Windows, ta vraie bibliothèque (1 223 livres : **les comptes
+la détection de `ComicRack.exe` sous Windows, ta vraie bibliothèque (1 225 livres : **les comptes
 complets** des listes intelligentes), la vraie base MySQL de ComicRack, ce que ComicRack affiche
 après relance, ton fichier `.cbl` Thalor (sections 1 à 12).
 
@@ -102,7 +102,7 @@ Copie liée.
 
 - [ ] **V-01 [B]** Clic sur la liste de lecture **« Thalor - Guide complet Lune Noire »** : titre « 📄 Thalor - Guide complet Lune Noire » en haut de la vue, tri **« # Ordre de la liste »** croissant ; vue ☰ Tableau : colonne **« # »** (1, 2, 3…) ; même nombre de livres que le compteur et **même ordre que dans ComicRack** (comparer les 10 premiers et les 5 derniers).
 - [ ] **V-02 [B]** Clic sur une liste intelligente (COMET COLLECTION (Chemin)), puis sur un dossier : la vue montre leurs livres, au nombre du compteur ; les livres de la liste intelligente correspondent à ses critères (survol de quelques fiches).
-- [ ] **V-03 [B]** **Retour à la bibliothèque** : clic sur « ▦ Bibliothèque » (en haut du panneau) : tous les livres (5 325), plus de titre de liste, **le tri de la bibliothèque est retrouvé** (pas « # Ordre de la liste », qui n'est plus proposé dans la liste des tris). Revenir dans la liste Thalor : de nouveau « # Ordre de la liste ».
+- [ ] **V-03 [B]** **Retour à la bibliothèque** : clic sur « ▦ Bibliothèque » (en haut du panneau) : tous les livres (1 225), plus de titre de liste, **le tri de la bibliothèque est retrouvé** (pas « # Ordre de la liste », qui n'est plus proposé dans la liste des tris). Revenir dans la liste Thalor : de nouveau « # Ordre de la liste ».
 - [ ] **V-04 [M]** Dans la liste Thalor, trier par « Série », puis revenir à « ▦ Bibliothèque » : le tri de la bibliothèque n'a pas changé. Recherche « quest » dans une liste : seuls ses livres trouvés ; Échap vide la recherche.
 - [ ] **V-05 [m]** Double-clic sur un livre d'une liste : il s'ouvre dans le lecteur ; Échap revient à la **même liste**, même livre sélectionné.
 
@@ -178,7 +178,7 @@ Copie autonome (puis copie liée en écriture pour W-07).
 
 ## 12. Non-régression courte (tauri-v0.5.0)
 
-- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **484** livres ; Échap vide la recherche. Nombre : ………
+- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **284** livres ; Échap vide la recherche. Nombre : ………
 - [ ] **N-02 [B]** **Édition** : Ctrl+I, modifier la Série, OK : grille, tableau et panneau de détails à jour ; Échap dans Infos modifiée ne ferme pas (I-03).
 - [ ] **N-03 [B]** **Pages** : onglet « Pages », déplacer une page, OK ; rouvrir : ordre gardé, le lecteur le suit.
 - [ ] **N-04 [B]** **Lecteur** : double-clic, Entrée et « Lire » ouvrent le livre ; → ← D V M T fonctionnent ; Échap revient à la vue (bibliothèque ou liste), même livre sélectionné ; reprise à la dernière page lue.

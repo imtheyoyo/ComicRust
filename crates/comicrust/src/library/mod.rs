@@ -893,11 +893,11 @@ mod tests {
 
     fn state() -> LibraryState {
         let db = ComicDatabase::from_books(vec![
-            book("a", "Thalor", "10", "Jim Starlin"),
-            book("b", "Thalor", "2", "Jim Starlin"),
-            book("c", "COMET COLLECTION", "224", "Jason Aaron"),
-            book("d", "Warrick", "1", "Jim Starlin"),
-            book("e", "Thalor", "1", "Jim Starlin"),
+            book("a", "Thalor", "10", "Jim Stelling"),
+            book("b", "Thalor", "2", "Jim Stelling"),
+            book("c", "COMET COLLECTION", "224", "Jason Arrow"),
+            book("d", "Warrick", "1", "Jim Stelling"),
+            book("e", "Thalor", "1", "Jim Stelling"),
         ]);
         LibraryState { status: Status::Loaded(Arc::new(db)), ..Default::default() }
     }
@@ -923,9 +923,9 @@ mod tests {
 
     #[test]
     fn info_written_clears_dirty_flag_until_comicrack_changes_the_book() {
-        let mut a = book("a", "Thalor", "1", "Jim Starlin");
+        let mut a = book("a", "Thalor", "1", "Jim Stelling");
         a.comic_info_is_dirty = Some(true);
-        let mut db = ComicDatabase::from_books(vec![a, book("b", "Thalor", "2", "Jim Starlin")]);
+        let mut db = ComicDatabase::from_books(vec![a, book("b", "Thalor", "2", "Jim Stelling")]);
         db.rows.insert("a".into(), 7);
         let mut s = LibraryState { status: Status::Loaded(Arc::new(db)), ..Default::default() };
         let mut written = HashMap::from([("a".to_string(), 7), ("b".to_string(), 3)]);
@@ -935,7 +935,7 @@ mod tests {
         assert!(!s.apply_info_written(&mut written), "déjà fait");
 
         // ComicRack modifie la fiche (nouveau compteur, de nouveau « à mettre à jour »).
-        let mut changed = book("a", "Thalor", "1", "Jim Starlin");
+        let mut changed = book("a", "Thalor", "1", "Jim Stelling");
         changed.comic_info_is_dirty = Some(true);
         s.apply_changes(comicrust_core::db::Changes {
             updated: vec![changed],
@@ -969,12 +969,12 @@ mod tests {
         let mut s = state();
         s.search = "THALOR".into();
         assert_eq!(s.view(&series()).len(), 3);
-        s.search = "jim starlin".into();
+        s.search = "jim stelling".into();
         assert_eq!(s.view(&series()).len(), 4);
         // Comme ComicRack : tous les mots doivent être dans un même champ.
-        s.search = "starlin THALOR".into();
+        s.search = "stelling THALOR".into();
         assert_eq!(s.view(&series()).len(), 0);
-        s.search = "aaron".into();
+        s.search = "arrow".into();
         assert_eq!(s.view(&series()).len(), 1);
     }
 
@@ -991,8 +991,8 @@ mod tests {
         assert_eq!(s.rows(&flat, 2).len(), 3);
         let by_writer = ViewOptions { group: GroupKey::Writer, ..series() };
         let rows = s.rows(&by_writer, 10);
-        assert_eq!(rows[0], Row::Header { title: "Jason Aaron".into(), count: 1 });
-        assert_eq!(rows[2], Row::Header { title: "Jim Starlin".into(), count: 4 });
+        assert_eq!(rows[0], Row::Header { title: "Jason Arrow".into(), count: 1 });
+        assert_eq!(rows[2], Row::Header { title: "Jim Stelling".into(), count: 4 });
     }
 
     #[test]
@@ -1159,7 +1159,7 @@ mod tests {
         let mut s = state();
         assert_eq!(s.view(&series()).len(), 5);
         let mut ch = comicrust_core::db::Changes::default();
-        ch.updated.push(book("f", "Adam Warrick", "1", "Jim Starlin"));
+        ch.updated.push(book("f", "Adam Warrick", "1", "Jim Stelling"));
         let applied = s.apply_changes(ch);
         assert_eq!(applied.added, 1);
         assert_eq!(ids(&mut s, &series())[0], "f");
@@ -1181,7 +1181,7 @@ mod tests {
         let by_writer = ViewOptions { group: GroupKey::Writer, ..series() };
         s.open_stack = None;
         let rows = s.stacked_rows(&by_writer, 5);
-        assert_eq!(rows[0], Row::Header { title: "Jason Aaron".into(), count: 1 });
-        assert!(matches!(&rows[3], Row::Stacks(v) if v.len() == 2), "Starlin : Thalor et Warrick");
+        assert_eq!(rows[0], Row::Header { title: "Jason Arrow".into(), count: 1 });
+        assert!(matches!(&rows[3], Row::Stacks(v) if v.len() == 2), "Stelling : Thalor et Warrick");
     }
 }

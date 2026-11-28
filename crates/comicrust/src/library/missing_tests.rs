@@ -88,7 +88,7 @@ fn removing_books_forgets_them_everywhere() {
 
 #[test]
 fn proposals_from_search_and_chosen_file() {
-    let mut a = book("a", r"\\NAS\BD\29 - Marvel Team-Up #55.cbz");
+    let mut a = book("a", r"\\NAS\BD\29 - Mirage Team-Up #55.cbz");
     a.file_size = Some(100);
     let s = state(vec![a, book("b", "/bd/b.cbz"), book("c", "/rangé/x.cbz")]);
     let w = s.wanted(&["a".into(), "absent".into()]);
@@ -97,7 +97,7 @@ fn proposals_from_search_and_chosen_file() {
         found: vec![
             Candidate {
                 id: "a".into(),
-                path: "/rangé/29 - Marvel Team-Up #55.cbz".into(),
+                path: "/rangé/29 - Mirage Team-Up #55.cbz".into(),
                 size: 100,
                 kind: MatchKind::NameAndSize,
                 others: 0,
@@ -122,7 +122,7 @@ fn proposals_from_search_and_chosen_file() {
     // Fichier choisi déjà dans la bibliothèque (doublon) : décoché, signalé.
     let p = chosen_proposal(&s.database().unwrap(), "b", "/rangé/x.cbz".into(), 3).unwrap();
     assert!(!p.checked && p.duplicate.is_some());
-    let p = chosen_proposal(&s.database().unwrap(), "a", "/ailleurs/29 - marvel team-up #55.CBZ".into(), 100).unwrap();
+    let p = chosen_proposal(&s.database().unwrap(), "a", "/ailleurs/29 - mirage team-up #55.CBZ".into(), 100).unwrap();
     assert_eq!((p.kind, p.checked), (MatchKind::NameAndSize, true));
     let known = s.known_files();
     assert!(known.contains(std::path::Path::new("/RANGÉ/x.cbz")) && !known.contains(std::path::Path::new("/y.cbz")));
@@ -202,14 +202,14 @@ fn comicrack_mysql_operations() {
     let b = "bbbbbbbb-0000-4000-8000-000000000002";
     let xml = |id: &str, file: &str| {
         format!(
-            r#"<ComicBook Id="{id}" File="{file}"><Series>Marvel Team-Up</Series><Number>55</Number><CurrentPage>6</CurrentPage><Rating>4</Rating><FileSize>100</FileSize><Missing>true</Missing></ComicBook>"#
+            r#"<ComicBook Id="{id}" File="{file}"><Series>Mirage Team-Up</Series><Number>55</Number><CurrentPage>6</CurrentPage><Rating>4</Rating><FileSize>100</FileSize><Missing>true</Missing></ComicBook>"#
         )
     };
-    conn.exec_drop("Insert into comics values (?, 1, ?)", (a, xml(a, r"\\NAS\Partage\BD\29 - Marvel Team-Up #55.cbz")))
+    conn.exec_drop("Insert into comics values (?, 1, ?)", (a, xml(a, r"\\NAS\Partage\BD\29 - Mirage Team-Up #55.cbz")))
         .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let kept = dir.path().join("b.cbz");
-    let new_file = dir.path().join("Rangés/29 - Marvel Team-Up #55.cbz");
+    let new_file = dir.path().join("Rangés/29 - Mirage Team-Up #55.cbz");
     std::fs::create_dir_all(new_file.parent().unwrap()).unwrap();
     std::fs::write(&new_file, b"nouveau").unwrap();
     std::fs::write(&kept, b"BD").unwrap();

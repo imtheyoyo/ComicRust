@@ -341,7 +341,7 @@ def nettoyer(books):
         assert b.title is None
         b["Title"] = "T" + b.number
         b.set("Year", b.year + 1)
-        b.writer = ["Moebius", "Jodorowsky"]
+        b.writer = ["Moerman", "Jodorov"]
     first = books[0]
     comicrust.rename_file(first, "nouveau.cbz")
     comicrust.write_info(first)
@@ -365,7 +365,7 @@ def nettoyer(books):
     assert_eq!(b0.fields["Series"], json!("Série 0"));
     assert_eq!(b0.fields["Title"], json!("T1"));
     assert_eq!(b0.fields["Year"], json!(2001));
-    assert_eq!(b0.fields["Writer"], json!("Moebius, Jodorowsky"));
+    assert_eq!(b0.fields["Writer"], json!("Moerman, Jodorov"));
     assert_eq!(b0.rename.as_deref(), Some("nouveau.cbz"));
     assert!(b0.write_info);
     assert!(!by["id-1"].write_info);

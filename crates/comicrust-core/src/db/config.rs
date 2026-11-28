@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn comicrack_ini_line() {
-        // Même forme que le ComicRack.ini de Yoyo (valeurs fictives).
+        // Même forme qu'un vrai ComicRack.ini (valeurs fictives).
         let ini = "; réglages\r\nDataSource=mysql:Server=192.168.1.20;  Port=1236;  Uid=lecteur; Pwd=P@s;s0\"rd; \
                    Database=comics_test; default command timeout=6000;\r\nOther=1\r\n";
         // Un ';' non protégé coupe la valeur : comme MySqlConnector, on lit « P@s ».
@@ -188,13 +188,14 @@ mod tests {
 
     #[test]
     fn quoted_values_and_synonyms() {
-        let cfg =
-            DbConfig::from_connection_string("mysql:Host=nas; User Id=yo; Password='a;b''c'; Initial Catalog=\"base\"")
-                .unwrap();
-        assert_eq!((cfg.host.as_str(), cfg.port, cfg.user.as_str()), ("nas", 3306, "yo"));
+        let cfg = DbConfig::from_connection_string(
+            "mysql:Host=nas; User Id=lecteur; Password='a;b''c'; Initial Catalog=\"base\"",
+        )
+        .unwrap();
+        assert_eq!((cfg.host.as_str(), cfg.port, cfg.user.as_str()), ("nas", 3306, "lecteur"));
         assert_eq!(cfg.password, "a;b'c");
         assert_eq!(cfg.database, "base");
-        assert_eq!(cfg.describe(), "yo@nas:3306/base");
+        assert_eq!(cfg.describe(), "lecteur@nas:3306/base");
     }
 
     #[test]
@@ -205,13 +206,13 @@ mod tests {
 
     #[test]
     fn ini_utf16() {
-        let text = "Langue=fr\r\nDataSource=mysql:Server=nas; Uid=yo; Pwd=x; Database=bd;\r\n";
+        let text = "Langue=fr\r\nDataSource=mysql:Server=nas; Uid=lecteur; Pwd=x; Database=bd;\r\n";
         let mut bytes = vec![0xFF, 0xFE];
         bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
         let path = std::env::temp_dir().join(format!("comicrust-ini-{}.ini", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
         let cfg = DbConfig::from_comicrack_ini(&path).unwrap();
         let _ = std::fs::remove_file(&path);
-        assert_eq!(cfg.describe(), "yo@nas:3306/bd");
+        assert_eq!(cfg.describe(), "lecteur@nas:3306/bd");
     }
 }

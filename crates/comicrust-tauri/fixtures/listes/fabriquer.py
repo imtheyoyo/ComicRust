@@ -3,11 +3,13 @@
 
 Usage : python3 -I fabriquer.py <ComicDb.xml réel de ComicRack> [dossier de sortie]
 
-Entrée : le vrai ComicDb.xml de Yoyo (livres dans MySQL : <Books /> vide, 47 listes).
+Entrée : un vrai ComicDb.xml de ComicRack (livres dans MySQL : <Books /> vide).
 Sorties (dans le dossier de ce script par défaut) :
 - ComicDb_anonyme.xml : même fichier (octets, fins de ligne CRLF, ordre, identifiants, critères)
   sans les réglages d'affichage <Display> (volumineux, sans intérêt pour les listes), avec les
-  chemins personnels remplacés (dossiers surveillés, liste noire vidée, chemins de critères) ;
+  chemins personnels remplacés (dossiers surveillés, liste noire vidée, chemins de critères),
+  les noms de listes et valeurs de critères personnels remplacés par des noms fictifs (table
+  `NOMS`, à remplir) et les effectifs (`BookCount`…) remplacés par des nombres génériques ;
 - listes_reference.txt : l'arbre attendu (« profondeur|type|nom|BookCount|identifiant »), lu par
   ElementTree, indépendamment du code Rust : référence de « arbre identique à ComicRack ».
 """
@@ -25,16 +27,31 @@ TYPES = {
 }
 
 
+# Noms personnels (listes, valeurs de critères) → noms fictifs. À remplir avant usage.
+NOMS: dict = {}
+
+
 def anonymiser(texte: str) -> str:
     # Réglages d'affichage : retirés (avec l'indentation qui les précède).
     texte = re.sub(r"\r?\n[ \t]*<Display>.*?</Display>", "", texte, flags=re.S)
     # Chemins personnels.
     texte = re.sub(r"(<WatchFolder Folder=\")[^\"]*(\")", r"\1\\\\NAS\\BD\2", texte)
     texte = re.sub(r"<BlackList>.*?</BlackList>", "<BlackList />", texte, flags=re.S)
-    texte = texte.replace("E:\\_SAUVEGARDE\\BD\\Nouveau dossier\\", "E:\\_SAUVEGARDE\\BD\\Nouveau dossier\\")
-    texte = texte.replace("Compil Thalor", "Compil Thalor")
-    texte = re.sub(r"\\\\NAS\\[^<\"]*", r"\\\\NAS\\BD", texte)
+    texte = re.sub(r"(<MatchValue>)[A-Za-z]:\\[^<]*\\([^<\\]+\\)(</MatchValue>)", r"\1E:\\BD\\\2\3", texte)
+    texte = re.sub(r"\\\\[^\\<\"]+\\[^<\"]*", r"\\\\NAS\\BD", texte)
+    # Noms de listes et valeurs de critères personnels.
+    for ancien, nouveau in NOMS.items():
+        texte = texte.replace(ancien, nouveau)
+    # Effectifs : nombres génériques.
+    texte = re.sub(r"<(BookCount|UnreadBookCount)>(\d+)</", lambda m: f"<{m[1]}>{effectif(int(m[2]))}</", texte)
     return texte
+
+
+def effectif(n: int) -> int:
+    """Remplace un effectif réel par un nombre générique (petits nombres conservés)."""
+    if n <= 120:
+        return n
+    return n - 100 if n < 1000 else n - 2000 if n < 5000 else n - 4100
 
 
 def reference(chemin: str) -> list:

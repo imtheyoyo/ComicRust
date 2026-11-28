@@ -434,16 +434,16 @@ mod tests {
     #[test]
     fn recherche_dans_resume_personnages_et_autres_champs() {
         // R-01 : « thalor » n'apparaît que dans le résumé, les personnages, etc.
-        let mk = |id: &str| LibraryBook { id: id.into(), series: Some("Avengers".into()), ..Default::default() };
+        let mk = |id: &str| LibraryBook { id: id.into(), series: Some("Aventuriers".into()), ..Default::default() };
         let mut l: Vec<LibraryBook> = (0..9).map(|i| mk(&i.to_string())).collect();
-        l[0].summary = Some("Les Vengeurs affrontent Thalor.".into());
-        l[1].characters = Some("Captain America, Thalor".into());
+        l[0].summary = Some("Les Veilleurs affrontent Thalor.".into());
+        l[1].characters = Some("Captain Albion, Thalor".into());
         l[2].notes = Some("Scanned by thalor-team".into());
         l[3].locations = Some("Titan, Thalor' ship".into());
         l[4].main_character_or_team = Some("Thalor".into());
         l[5].scan_information = Some("THALOR-DCP".into());
         l[6].review = Some("Le meilleur Thalor".into());
-        l[7].series_group = Some("Thalor Saga".into());
+        l[7].series_group = Some("Thalor Sargo".into());
         // l[8] : aucun champ ne mentionne Thalor.
         assert_eq!(cherche(&l, "thalor"), [0, 1, 2, 3, 4, 5, 6, 7]);
     }
@@ -453,7 +453,7 @@ mod tests {
         // ComicRack : « contient tous les mots » est testé champ par champ.
         let mut a = livre("a", "Thalor", "1");
         a.publisher = Some("Marvel".into());
-        let mut b = livre("b", "Avengers", "1");
+        let mut b = livre("b", "Aventuriers", "1");
         b.summary = Some("Thalor attaque la Terre (Marvel)".into());
         let l = [a, b];
         assert_eq!(cherche(&l, "thalor marvel"), [1], "mots répartis sur deux champs : non retenu");
@@ -462,15 +462,15 @@ mod tests {
 
     #[test]
     fn decoupage_virgules_et_accents() {
-        let mut a = livre("a", "Silver Surfer", "1");
-        a.summary = Some("Le Surfeur d'argent rencontre Galactus".into());
+        let mut a = livre("a", "Silver Sailor", "1");
+        a.summary = Some("Le Surfeur d'argent rencontre Galaxor".into());
         let mut b = livre("b", "Héros", "1");
         b.title = Some("Été".into());
         let l = [a, b];
-        // Avec une virgule, découpage sur la virgule seulement : « surfer » et « silver » restent ensemble.
-        assert_eq!(cherche(&l, "silver surfer, galactus"), [] as [usize; 0]);
-        assert_eq!(cherche(&l, "silver surfer"), [0]);
-        assert_eq!(cherche(&l, "argent;galactus"), [0]);
+        // Avec une virgule, découpage sur la virgule seulement : « sailor » et « silver » restent ensemble.
+        assert_eq!(cherche(&l, "silver sailor, galaxor"), [] as [usize; 0]);
+        assert_eq!(cherche(&l, "silver sailor"), [0]);
+        assert_eq!(cherche(&l, "argent;galaxor"), [0]);
         // Accents non ignorés (OrdinalIgnoreCase), casse ignorée.
         assert_eq!(cherche(&l, "ÉTÉ"), [1]);
         assert_eq!(cherche(&l, "ete"), [] as [usize; 0]);
@@ -478,9 +478,9 @@ mod tests {
 
     #[test]
     fn recherche_numero_annee_fichier() {
-        let mut a = livre("a", "Infinity Gauntlet", "3");
+        let mut a = livre("a", "Indigo Gauntlet", "3");
         a.year = Some(1991);
-        a.file = Some(r"D:\BD\Marvel\Infinity Gauntlet 003.cbz".into());
+        a.file = Some(r"D:\BD\Marvel\Indigo Gauntlet 003.cbz".into());
         let l = [a];
         assert_eq!(cherche(&l, "1991"), [0]);
         assert_eq!(cherche(&l, "bd\\marvel"), [0], "chemin complet du fichier");
@@ -534,14 +534,14 @@ mod tests {
         assert_eq!(Regroupement::Format.titre(&vide), "(sans format)");
         assert_eq!(Regroupement::EtatLecture.titre(&vide), "Non lu");
         let mut b = fiche("b");
-        b.writer = Some("  Jim Starlin ".into());
+        b.writer = Some("  Jim Stelling ".into());
         b.year = Some(1991);
-        b.story_arc = Some("Infinity Gauntlet".into());
+        b.story_arc = Some("Indigo Gauntlet".into());
         b.genre = Some("Super-héros".into());
         b.format = Some("Series".into());
-        assert_eq!(Regroupement::Scenariste.titre(&b), "Jim Starlin", "espaces retirés");
+        assert_eq!(Regroupement::Scenariste.titre(&b), "Jim Stelling", "espaces retirés");
         assert_eq!(Regroupement::Annee.titre(&b), "1991");
-        assert_eq!(Regroupement::Arc.titre(&b), "Infinity Gauntlet");
+        assert_eq!(Regroupement::Arc.titre(&b), "Indigo Gauntlet");
         assert_eq!(Regroupement::Genre.titre(&b), "Super-héros");
         assert_eq!(Regroupement::Format.titre(&b), "Series");
         // Année 0 = pas d'année ; texte blanc = absent.

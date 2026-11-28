@@ -295,8 +295,8 @@ mod tests {
         let relu = FormSpec::parse(f.as_object().unwrap()).unwrap();
         assert_eq!(relu.controls, spec.controls);
         assert_eq!(reponse_formulaire(&spec, &Value::Null), None);
-        let a = reponse_formulaire(&spec, &json!({"nom": "Yoyo"})).unwrap();
-        assert_eq!(a.values["nom"], "Yoyo");
+        let a = reponse_formulaire(&spec, &json!({"nom": "Lecteur"})).unwrap();
+        assert_eq!(a.values["nom"], "Lecteur");
         assert_eq!(a.button, "OK", "sans bouton : premier bouton du bas");
         let a = reponse_formulaire(&spec, &json!({"$bouton": "Annuler", "nom": "x"})).unwrap();
         assert_eq!(a.button, "Annuler");

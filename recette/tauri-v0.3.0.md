@@ -21,8 +21,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 > Les fichiers hors bibliothèque s'ouvrent par **« Ouvrir un fichier… »** (barre de la
 > bibliothèque) en collant leur chemin.
 >
-> **Valeurs de référence** : « thalor » **484** livres en tauri-v0.2.1 (ComicRack : 483) ; la
-> bibliothèque liée compte **5 325** livres.
+> **Valeurs de référence** : « thalor » **284** livres en tauri-v0.2.1 (ComicRack : 283) ; la
+> bibliothèque liée compte **1 225** livres.
 
 ---
 
@@ -63,11 +63,11 @@ Pour chaque fichier : la première page s'affiche en moins de 2 s, le nombre de 
 livre est dans la bibliothèque.
 
 - [ ] **F-01 [B]** `Thalor Quest 01 (1990).cbz` : 11 pages (« Page 1 / 11 »), pages dans l'ordre.
-- [ ] **F-02 [B]** `Silver Surfer 04 (1987).cbr` : 11 pages.
+- [ ] **F-02 [B]** `Silver Sailor 04 (1987).cbr` : 11 pages.
 - [ ] **F-03 [B]** `Warrick 09 (1976).cb7` : 11 pages ; `Warrick 09 (1976) - copie.7z` : idem.
-- [ ] **F-04 [M]** `Infinity Gauntlet 02 (1991).cbt` : 11 pages.
-- [ ] **F-05 [B]** `Silver Surfer 03.pdf` : 4 pages, rendu net ; en **taille réelle (4)** le texte reste net.
-- [ ] **F-06 [M]** `Captain Marvel 25 (1973).djvu` : 1 page lisible.
+- [ ] **F-04 [M]** `Indigo Gauntlet 02 (1991).cbt` : 11 pages.
+- [ ] **F-05 [B]** `Silver Sailor 03.pdf` : 4 pages, rendu net ; en **taille réelle (4)** le texte reste net.
+- [ ] **F-06 [M]** `Captain Mirage 25 (1973).djvu` : 1 page lisible.
 - [ ] **F-07 [M]** `Dossier d'images` (chemin du dossier) : 3 pages.
 - [ ] **F-08 [M]** `Faux CBR - en realite ZIP.cbr` : s'ouvre normalement (reconnu par sa signature).
 - [ ] **F-09 [B]** `Images HEIF AVIF.cbz` : 4 pages affichées (p02 et p04 en HEIC, p03 en AVIF), nettes, sans blocs de couleur parasites, miniatures comprises (T).
@@ -169,7 +169,7 @@ Sur un vrai CBZ du NAS (`\\NAS\…`), de préférence gros (> 300 pages ou > 500
 
 ## 13. Non-régression courte (tauri-v0.2.1)
 
-- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **484** livres (comme en tauri-v0.2.1) ; Échap vide la recherche. Nombre : ………
+- [ ] **N-01 [B]** Copie liée : recherche « thalor » → **284** livres (comme en tauri-v0.2.1) ; Échap vide la recherche. Nombre : ………
 - [ ] **N-02 [B]** Mémorisation de la vue : changer le tri, le groupe, la vue (Tableau) et le thème, fermer, relancer : tout revient tel quel ; ouvrir et fermer un livre ne change pas ces préférences.
 - [ ] **N-03 [M]** Grille : couvertures affichées (pas d'image cassée), défilement continu sans trou ; tableau trié par clic sur les en-têtes ; tri Série en ordre naturel (#2 avant #10).
 

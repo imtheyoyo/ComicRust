@@ -9,7 +9,7 @@ Décision proposée : NO-GO (1 bloquant(s) en échec).
   Note : Aucun fichier cbz à mettre à jour dans W-01
 
 VALEURS NOTÉES ET REMARQUES
-- W-06 : ComicRust v0.6.0 — Écrire les infos dans les fichiers — 2026-10-22 18:17 / 3 livres traités sur 3 : 1 écrits, 2 déjà à jour, 0 erreur(s) / - Serie Test Ecriture - test titre — \\NAS\BD\Albums_Prov\29 - Marvel Team-Up #55 - L'araignée #6 - Le Titan Vert.cbz : écrit / - Serie Test Ecriture — \\NAS\BD\Albums_Prov\30 - Avengers Annual #7 - Les Vengeurs - La menace finale.cbz : déjà à jour / - Serie Test Ecriture — \\NAS\BD\Albums_Prov\02 - Logan's Run (1977) #06.cbz : déjà à jour
+- W-06 : ComicRust v0.6.0 — Écrire les infos dans les fichiers — 2026-10-22 18:17 / 3 livres traités sur 3 : 1 écrits, 2 déjà à jour, 0 erreur(s) / - Serie Test Ecriture - test titre — \\NAS\BD\Albums_Prov\29 - Série A #55.cbz : écrit / - Serie Test Ecriture — \\NAS\BD\Albums_Prov\30 - Série B Annual #7.cbz : déjà à jour / - Serie Test Ecriture — \\NAS\BD\Albums_Prov\02 - Série C (1977) #06.cbz : déjà à jour
 - H-02 : oui
 - K-04 : 6
 

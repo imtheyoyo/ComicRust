@@ -25,7 +25,7 @@ const COMICDB: &str = r#"<?xml version="1.0"?>
       <Series>Thalor Quest</Series>
       <Number>1</Number>
       <Year>1990</Year>
-      <Writer>Jim Starlin</Writer>
+      <Writer>Jim Stelling</Writer>
       <PageCount>48</PageCount>
       <CurrentPage>10</CurrentPage>
       <LastPageRead>10</LastPageRead>
@@ -33,7 +33,7 @@ const COMICDB: &str = r#"<?xml version="1.0"?>
       <Added>2019-10-01T12:58:00.1234567+02:00</Added>
       <Opened>2026-01-10T20:00:00+01:00</Opened>
       <OpenCount>2</OpenCount>
-      <CustomValuesStore>note_perso=à relire,arc=Infinity</CustomValuesStore>
+      <CustomValuesStore>note_perso=à relire,arc=Indigo</CustomValuesStore>
       <CustomThumbnailKey>custom:thalor-quest.jpg</CustomThumbnailKey>
       <LastOpenedFromListId>11111111-0000-0000-0000-0000000000b1</LastOpenedFromListId>
       <NewPages>2</NewPages>
@@ -54,7 +54,7 @@ const COMICDB: &str = r#"<?xml version="1.0"?>
       <Series>Warrick</Series>
       <Number>9</Number>
       <PageCount>32</PageCount>
-      <BookOwner>Yoyo</BookOwner>
+      <BookOwner>Lecteur</BookOwner>
     </Book>
     <Book Id="" File="Z:\BD\sans id.cbz" />
   </Books>
@@ -77,9 +77,9 @@ const COMICDB: &str = r#"<?xml version="1.0"?>
         </Item>
       </Items>
     </Item>
-    <Item xsi:type="ComicSmartListItem" Id="11111111-0000-0000-0000-0000000000c1" Name="Starlin non lus" MatcherMode="And">
+    <Item xsi:type="ComicSmartListItem" Id="11111111-0000-0000-0000-0000000000c1" Name="Stelling non lus" MatcherMode="And">
       <Matchers>
-        <ComicBookMatcher xsi:type="ComicBookWriterMatcher" MatchOperator="1"><MatchValue>Starlin</MatchValue></ComicBookMatcher>
+        <ComicBookMatcher xsi:type="ComicBookWriterMatcher" MatchOperator="1"><MatchValue>Stelling</MatchValue></ComicBookMatcher>
         <ComicBookMatcher xsi:type="ComicBookGroupMatcher" MatcherMode="Or">
           <Matchers>
             <ComicBookMatcher xsi:type="ComicBookReadPercentageMatcher" MatchOperator="1"><MatchValue>0</MatchValue></ComicBookMatcher>
@@ -223,13 +223,13 @@ pub(super) fn import_scenario(cfg: &StoreConfig) {
     assert_eq!(b1.pages.page[0].image_width.as_deref(), Some("1988"));
     assert_eq!(b1.pages.page[0].key.as_deref(), Some("k0"));
     assert_eq!(b1.pages.page[2].bookmark, None);
-    assert_eq!(b1.custom_values_store.as_deref(), Some("note_perso=à relire,arc=Infinity"));
+    assert_eq!(b1.custom_values_store.as_deref(), Some("note_perso=à relire,arc=Indigo"));
     assert_eq!(b1.custom_thumbnail_key.as_deref(), Some("custom:thalor-quest.jpg"));
     assert_eq!(b1.last_opened_from_list_id.as_deref(), Some("11111111-0000-0000-0000-0000000000b1"));
     assert_eq!(b1.new_pages, Some(2));
     // B3 : fiche ComicRack + lecture de l'analyse (plus récente).
     let b3 = one(&mut s, B3);
-    assert_eq!(b3.book_owner.as_deref(), Some("Yoyo"));
+    assert_eq!(b3.book_owner.as_deref(), Some("Lecteur"));
     assert_eq!(b3.file.as_deref(), Some("Z:/BD/Warrick/Warrick 09.cbr"));
     assert_eq!((b3.current_page, b3.last_page_read, b3.open_count), (Some(5), Some(5), Some(1)));
     assert_eq!(b3.opened.as_deref(), Some("2026-09-01T18:00:00+02:00"));

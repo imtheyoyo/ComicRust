@@ -200,25 +200,25 @@ mod tests {
         let i = from_file_path(r"Z:\BD\Thalor Quest\Thalor Quest 01 (1990).cbz");
         assert_eq!((i.series.as_str(), i.number.as_str(), i.year, i.volume), ("Thalor Quest", "1", 1990, -1));
 
-        let i = from_file_path(r"Z:\BD\Iron Man v2 055 (1998) (Digital).cbr");
-        assert_eq!((i.series.as_str(), i.number.as_str(), i.year, i.volume), ("Iron Man", "55", 1998, 2));
+        let i = from_file_path(r"Z:\BD\Iron Mask v2 055 (1998) (Digital).cbr");
+        assert_eq!((i.series.as_str(), i.number.as_str(), i.year, i.volume), ("Iron Mask", "55", 1998, 2));
 
-        let i = from_file_path(r"X:\Avengers\Avengers_012_(of_40).cbz");
-        assert_eq!((i.series.as_str(), i.number.as_str(), i.count), ("Avengers", "12", 40));
+        let i = from_file_path(r"X:\Aventuriers\Aventuriers_012_(of_40).cbz");
+        assert_eq!((i.series.as_str(), i.number.as_str(), i.count), ("Aventuriers", "12", 40));
 
-        let i = from_file_path(r"X:\Spawn\Spawn Annual 3.cbz");
-        assert_eq!((i.series.as_str(), i.number.as_str(), i.format.as_str()), ("Spawn", "3", "Annual"));
+        let i = from_file_path(r"X:\Spark\Spark Annual 3.cbz");
+        assert_eq!((i.series.as_str(), i.number.as_str(), i.format.as_str()), ("Spark", "3", "Annual"));
 
         // Numéro avec décimales, nom sans espaces.
-        let i = from_file_path(r"X:\Batman\Batman.12.5.cbz");
-        assert_eq!((i.series.as_str(), i.number.as_str()), ("Batman", "12.5"));
+        let i = from_file_path(r"X:\Baltazar\Baltazar.12.5.cbz");
+        assert_eq!((i.series.as_str(), i.number.as_str()), ("Baltazar", "12.5"));
 
         // Nom réduit à un nombre : la série vient du dossier.
-        let i = from_file_path(r"X:\Blacksad [Dargaud]\03.cbz");
-        assert_eq!((i.series.as_str(), i.number.as_str()), ("Blacksad ", "3"));
+        let i = from_file_path(r"X:\Blackmoor [Dargaud]\03.cbz");
+        assert_eq!((i.series.as_str(), i.number.as_str()), ("Blackmoor ", "3"));
 
         // Nom de ta collection : numéro après « # », année avec mois.
-        let i = from_file_path(r"Z:\04\COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013).cbz");
+        let i = from_file_path(r"Z:\04\COMET COLLECTION #224 2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013).cbz");
         assert_eq!(i.series, "COMET COLLECTION");
     }
 
@@ -233,15 +233,15 @@ mod tests {
         let s = |a: &str, n: &str, v: i32| (a.to_string(), n.to_string(), v);
         assert_eq!(f(r"D:\BD\Recette102 - Ordre des pages.cbz"), s("Recette102 - Ordre des pages", "", -1));
         assert_eq!(f(r"D:\BD\Recette 102 - Ordre des pages.cbz"), s("Recette  - Ordre des pages", "102", -1));
-        assert_eq!(f(r"D:\BD\Spirou 12.cbz"), s("Spirou", "12", -1));
+        assert_eq!(f(r"D:\BD\Spiridon 12.cbz"), s("Spiridon", "12", -1));
         assert_eq!(f(r"D:\BD\Thalor v1 #20.cbz"), s("Thalor", "20", 1));
-        assert_eq!(f(r"D:\BD\XIII - 05 - Rouge total.cbz"), s("XIII -  - Rouge total", "5", -1));
+        assert_eq!(f(r"D:\BD\XLII - 05 - Bleu nuit.cbz"), s("XLII -  - Bleu nuit", "5", -1));
         assert_eq!(f(r"D:\BD\2000AD 1234.cbz"), s("2000AD", "1234", -1));
-        assert_eq!(f(r"D:\BD\Blake & Mortimer 01.cbz"), s("Blake & Mortimer", "1", -1));
+        assert_eq!(f(r"D:\BD\Blaise & Morvan 01.cbz"), s("Blaise & Morvan", "1", -1));
         // Préfixe « c… » en début de mot : toujours un numéro (comme ComicRack).
-        assert_eq!(f(r"D:\BD\Naruto ch12.cbz"), s("Naruto", "12", -1));
+        assert_eq!(f(r"D:\BD\Narumi ch12.cbz"), s("Narumi", "12", -1));
         // Avec une espace, ComicRack prend le seul nombre (`\b` essayé d'abord) : mot gardé.
-        assert_eq!(f(r"D:\BD\Naruto chapitre 7.cbz"), s("Naruto chapitre", "7", -1));
+        assert_eq!(f(r"D:\BD\Narumi chapitre 7.cbz"), s("Narumi chapitre", "7", -1));
         // Même règle pour un « c » au milieu d'un mot suivi d'un nombre : rien de tronqué.
         assert_eq!(f(r"D:\BD\Batch12.cbz").0, "Batch12");
     }
@@ -250,14 +250,14 @@ mod tests {
     #[ignore]
     fn speed() {
         let t = std::time::Instant::now();
-        for i in 0..5400 {
+        for i in 0..5000 {
             let p = format!(
-                r"\\NAS\_BD\Albums Clos\Série {}\COMET COLLECTION #{:03} 2012_05 - Thalor Rising 1-5 (Jason Aaron)(2013).cbz",
+                r"\\NAS\BD\Albums Clos\Série {}\COMET COLLECTION #{:03} 2012_05 - Thalor Rising 1-5 (Jason Arrow)(2013).cbz",
                 i / 12,
                 i
             );
             std::hint::black_box(from_file_path(&p));
         }
-        eprintln!("5400 noms en {:?}", t.elapsed());
+        eprintln!("5000 noms en {:?}", t.elapsed());
     }
 }

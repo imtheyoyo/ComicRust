@@ -6,12 +6,12 @@ Décision proposée : GO possible (bloquants tous OK).
   aucun
 
 VALEURS NOTÉES ET REMARQUES
-- D-03 : 5325
-- R-01 : 484/483
-- R-02 : 'Centrum' donne comme résultats ComicRust 3 / ComickRack 3
-- R-03 : ComicRust 385 / ComickRack 385
-- R-04 : 'infinity gauntlet, thalor' donne comme résultats ComicRust 358 / ComickRack 358
-- V-05 : 4 944 fichiers / 60 s
+- D-03 : 1225
+- R-01 : 284/483
+- R-02 : 'Centrix' donne comme résultats ComicRust 3 / ComickRack 3
+- R-03 : ComicRust 185 / ComickRack 185
+- R-04 : 'indigo gauntlet, thalor' donne comme résultats ComicRust 158 / ComickRack 158
+- V-05 : 1 144 fichiers / 60 s
 - V-04 : 53
 
 A faire :

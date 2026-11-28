@@ -5,7 +5,7 @@ pas été exécuté** (pas de Windows ni de WebView2 dans l'environnement de dé
 reportent dans la recette de la version, avec la machine utilisée.
 
 ## 1. Cadre
-- **Jeu de données** : une bibliothèque de 5 000 livres au moins (idéalement 5 323, celle de la recette), dont
+- **Jeu de données** : une bibliothèque de 5 000 livres au moins (idéalement 1 223, celle de la recette), dont
   ≥ 30 % en CBZ/CBR sur un disque réseau (NAS), quelques PDF, des séries de 100+ numéros, des listes
   intelligentes. Noter : nombre de livres, de séries, de listes, taille de `data\couvertures`.
 - **Machine** : modèle, CPU, RAM, disque (SSD/NAS), version de Windows 11, version de WebView2

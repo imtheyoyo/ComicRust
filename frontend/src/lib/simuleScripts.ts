@@ -261,7 +261,7 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
               { type: 'columns', widths: [140, null], columns: [
                 [{ type: 'image', data: couverture, caption: 'Couverture actuelle', max_width: 120, max_height: 170 }],
                 [
-                  { type: 'text', key: 'recherche', label: 'Série recherchée', required: true, default: 'Astérix', placeholder: 'Nom de la série ou lien',
+                  { type: 'text', key: 'recherche', label: 'Série recherchée', required: true, default: 'Astéron', placeholder: 'Nom de la série ou lien',
                     paste: true, hints: [['^https?://www\\.bedetheque\\.com/', '✔ Lien Bedetheque'], ['^\\d+$', '✔ Numéro d\'album']], hint_none: 'Recherche par nom',
                     help: 'Nom de la série, ou lien direct d\'un album de bedetheque.com' },
                   { type: 'radio', key: 'langue', label: 'Langue', choices: [['fr', 'Français'], ['en', 'Anglais'], ['nl', 'Néerlandais']], horizontal: true },
@@ -280,7 +280,7 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
               { type: 'multichoice', key: 'champs', label: 'Champs à remplir', required: true, height: 140,
                 choices: [['Series', 'Série'], ['Number', 'Numéro'], ['Title', 'Titre'], ['Writer', 'Scénariste'], ['Penciller', 'Dessinateur'], ['Summary', 'Résumé'], ['Web', 'Lien Web']],
                 default: ['Series', 'Number', 'Title', 'Writer'] },
-              { type: 'list_edit', key: 'exclusions', label: 'Séries à ignorer', default: ['Tintin'], choices: ['Astérix', 'Spirou', 'XIII'], unique: true },
+              { type: 'list_edit', key: 'exclusions', label: 'Séries à ignorer', default: ['Tintouin'], choices: ['Astéron', 'Spiridon', 'XLII'], unique: true },
               { type: 'table', key: 'substitutions', label: 'Substitutions', columns: [
                 { title: 'Chercher' }, { title: 'Remplacer par' }, { title: 'Casse', type: 'checkbox' }, { title: 'Champ', type: 'choice', choices: ['Titre', 'Série', 'Tous'] },
               ], default: [['Tome', 'T.', false, 'Titre']] },
@@ -323,13 +323,13 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
       }
       journal(e, 'sortie', `Options : ${JSON.stringify(options)}`);
     }
-    const series = ['Astérix', 'Astérix (édition spéciale)', 'Astérix chez les Pictes', 'Les Aventures d\'Astérix', 'Astérix et ses amis'];
+    const series = ['Astéron', 'Astéron (édition spéciale)', 'Astéron chez les Scots', 'Les Aventures d\'Astéron', 'Astéron et ses amis'];
     const rows: string[][] = [];
     for (let i = 0; i < 30; i++) {
-      rows.push([`${series[i % series.length]} — T${i + 1}`, String(1959 + i), i === 3 ? PIEGE : ['Dargaud', 'Hachette', 'Albert René'][i % 3], `${44 + (i % 5) * 4} pages`]);
+      rows.push([`${series[i % series.length]} — T${i + 1}`, String(1959 + i), i === 3 ? PIEGE : ['Dargaud', 'Hachette', 'Albert Rémy'][i % 3], `${44 + (i % 5) * 4} pages`]);
     }
     const choisi = await choix(e, {
-      title: 'Choisir l\'album', message: `Résultats pour « ${premier?.serie ?? 'Astérix'} » (${rows.length}). Double-clic pour choisir.`,
+      title: 'Choisir l\'album', message: `Résultats pour « ${premier?.serie ?? 'Astéron'} » (${rows.length}). Double-clic pour choisir.`,
       columns: ['Album', 'Année', 'Éditeur', 'Pages'], rows, on_demand: rows.map((_, i) => i), filter: true, thumb_size: 72, layout: 'cards', default: 0,
     }, (r) => imagePng(`T${r + 1}`, (r * 37) % 360));
     if (choisi === null || choisi === undefined) { journal(e, 'info', 'Aucun album choisi.'); terminer(e, 'annule'); return; }
@@ -339,7 +339,7 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
     if (editeur) {
       await attendre(e, 200);
       terminer(e, 'termine', undefined, {
-        Series: 'Astérix', Number: String(r + 1), Title: album[0].split(' — ')[0], Writer: 'René Goscinny', Penciller: 'Albert Uderzo',
+        Series: 'Astéron', Number: String(r + 1), Title: album[0].split(' — ')[0], Writer: 'René Gosselin', Penciller: 'Albert Udine',
         Summary: `Résumé simulé ${PIEGE}`, Inconnu: 'champ inconnu ignoré', $ecrireDansFichier: true,
       });
       return;
@@ -350,11 +350,11 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
       journal(e, 'sortie', `GET https://www.bedetheque.com/album-${1000 + i}.html (200)`);
       await attendre(e, 350);
       if (!l) continue;
-      modif(e, { livreId: ids[i], titre: l.titre, champ: 'Series', avant: l.serie ?? '', apres: 'Astérix', genre: 'fiche' });
-      modif(e, { livreId: ids[i], titre: l.titre, champ: 'Writer', avant: '', apres: 'René Goscinny', genre: 'fiche' });
+      modif(e, { livreId: ids[i], titre: l.titre, champ: 'Series', avant: l.serie ?? '', apres: 'Astéron', genre: 'fiche' });
+      modif(e, { livreId: ids[i], titre: l.titre, champ: 'Writer', avant: '', apres: 'René Gosselin', genre: 'fiche' });
       modif(e, { livreId: ids[i], titre: l.titre, champ: 'Summary', avant: '', apres: `Résumé ${PIEGE}`, genre: 'fiche' });
       if (i === 0) {
-        modif(e, { livreId: ids[i], titre: l.titre, champ: 'Fichier', avant: `D:\\BD\\${l.titre}.cbz`, apres: 'D:\\BD\\Astérix\\Astérix 01.cbz', genre: 'renommage',
+        modif(e, { livreId: ids[i], titre: l.titre, champ: 'Fichier', avant: `D:\\BD\\${l.titre}.cbz`, apres: 'D:\\BD\\Astéron\\Astéron 01.cbz', genre: 'renommage',
           conflit: 'un fichier du même nom existe déjà à la destination' });
       }
       if (i === 1) journal(e, 'erreur', 'Avertissement : couverture introuvable pour cet album.');

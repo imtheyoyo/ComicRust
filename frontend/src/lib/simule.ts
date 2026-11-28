@@ -38,11 +38,11 @@ function alea(graine: number) {
 }
 
 const SERIES = [
-  'Thalor', 'Les Gardiens de la Galaxie', 'Astérix', 'Blake et Mortimer', 'Lanfeust de Troy',
-  'Spirou et Fantasio', 'Batman : Année Un', 'Saga', 'Paper Girls', 'Les Cités obscures',
-  'Largo Winch', 'XIII', 'Tintin', 'Les Tuniques bleues', 'Walking Dead', 'Watchmen',
-  'Ms. Marvel', 'Usagi Yojimbo', 'Le Chat du Rabbin', 'Corto Maltese', 'Valérian', 'Persepolis',
-  'Fables', 'Hellboy', 'Sandman', 'Les Passagers du vent', 'Bone', 'Invincible', 'Monstress', 'Prophet',
+  'Thalor', 'Les Gardes de la Nébuleuse', 'Astéron', 'Blaise et Morvan', 'Lanvoral de Troy',
+  'Spiridon et Fanfaron', 'Baltazar : Année Un', 'Sargo', 'Paper Kids', 'Les Cités oubliées',
+  'Largo Vinci', 'XLII', 'Tintouin', 'Les Tuniques vertes', 'Wandering Dead', 'Watchers',
+  'Ms. Mirage', 'Usami Yojiro', 'Le Chat du Meunier', 'Corvo Maltais', 'Valéran', 'Persilia',
+  'Fabliaux', 'Hellgate', 'Sandor', 'Les Passagers de la brume', 'Bonzo', 'Invulnérable', 'Monstrella', 'Prophète X',
 ];
 const EDITEURS = ['Panini Comics', 'Dupuis', 'Dargaud', 'Delcourt', 'Glénat', 'Urban Comics', 'Casterman', 'Soleil', 'Image Comics', 'Le Lombard'];
 const GENRES = ['Science-fiction', 'Aventure', 'Super-héros', 'Fantasy', 'Policier', 'Humour', 'Drame'];

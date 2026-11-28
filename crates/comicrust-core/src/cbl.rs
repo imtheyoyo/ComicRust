@@ -54,10 +54,10 @@ mod tests {
 <ReadingList xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Name>Thalor</Name>
   <Books>
-    <Book Series="Iron Man" Number="55" Volume="1968" Year="1973">
+    <Book Series="Iron Mask" Number="55" Volume="1968" Year="1973">
       <Id>a3f1c2d4-0000-0000-0000-000000000001</Id>
     </Book>
-    <Book Series="Captain Marvel" Number="25" Volume="1968" Year="1973" />
+    <Book Series="Captain Mirage" Number="25" Volume="1968" Year="1973" />
   </Books>
   <Matchers />
 </ReadingList>"#;

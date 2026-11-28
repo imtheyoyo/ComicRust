@@ -5,7 +5,7 @@ Décision proposée : NO-GO (1 bloquant(s) en échec).
 ÉCHECS (1)
 - C-06 [Bloquant] Ta liste Thalor réelle (.cbl lunenoire) + « Dossier des BD… » → dossier BD du NAS
   Note : Aucun fichier n'est retrouvé ; la liste .cbl est générée depuis comicrack ce
-         (liste « Test liste », 8 entrées COMET COLLECTION / Compil Thalor / Spider-Man :
+         (liste « Test liste », 8 entrées COMET COLLECTION / Compil Thalor / Spinner-Man :
           voir crates/comicrust-core/tests/fixtures/liste_lecture_test.cbl)
 
 VALEURS NOTÉES ET REMARQUES
@@ -15,7 +15,7 @@ VALEURS NOTÉES ET REMARQUES
 
 NON TESTÉS (5) : R-08, T-01, T-02, T-03, T-04
 
-Analyse : fichiers nommés « COMET COLLECTION #061 1990_03---…---Silver surfer v3 34-38 (…) .cbz » ;
+Analyse : fichiers nommés « COMET COLLECTION #061 1990_03---…---Silver sailor v3 34-38 (…) .cbz » ;
 la v0.2.0 prenait le dernier nombre du nom (38). Les CBZ contiennent un ComicInfo.xml
 (Series COMET COLLECTION, Number 61, Volume 2) identique aux valeurs de la liste.
 Correctif : v0.2.1 (correspondance par ComicInfo.xml, noms « #NNN », cache, diagnostic).

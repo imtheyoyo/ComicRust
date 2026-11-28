@@ -387,7 +387,7 @@ mod tests {
         };
         let (q, reply) = next_question();
         assert_eq!(q.text, "Nom ?");
-        reply.send(Some(Value::String("Yoyo".into()))).unwrap();
+        reply.send(Some(Value::String("Lecteur".into()))).unwrap();
         // Seconde question : l'utilisateur arrête le script au lieu de répondre.
         let (q, reply) = next_question();
         assert_eq!(q.text, "Sûr ?");
@@ -398,7 +398,7 @@ mod tests {
         // Le script sort de lui-même de sa boucle (`cancelled()`) : fin normale ou arrêt.
         assert!(matches!(r.state, RunState::Cancelled | RunState::Finished), "{:?}", r.state);
         let text = r.journal_text();
-        assert!(text.contains("réponse Yoyo"), "{text}");
+        assert!(text.contains("réponse Lecteur"), "{text}");
         assert!(text.contains("confirmé True"), "valeur par défaut après l'arrêt : {text}");
     }
 
@@ -452,7 +452,7 @@ mod tests {
         let img = images.values().next().expect("image décodée");
         assert_eq!(img.size, [600, 900], "image de formulaire gardée jusqu'à 1024 px");
         let mut st = super::super::forms::FormState::new(*spec, images);
-        st.fields.insert("nom".into(), super::super::forms::Field::Text("Yoyo".into()));
+        st.fields.insert("nom".into(), super::super::forms::Field::Text("Lecteur".into()));
         reply.send(st.submit("OK")).unwrap();
         let HostEvent::Choose { spec, images, reply, .. } = next() else { panic!("liste de choix attendue") };
         assert_eq!(spec.rows.len(), 2);
@@ -467,7 +467,7 @@ mod tests {
         let r = handle.wait();
         assert!(matches!(r.state, RunState::Cancelled | RunState::Finished), "{:?}", r.state);
         let text = r.journal_text();
-        assert!(text.contains("formulaire ('OK', {'nom': 'Yoyo'})"), "{text}");
+        assert!(text.contains("formulaire ('OK', {'nom': 'Lecteur'})"), "{text}");
         assert!(text.contains("choix 1"), "{text}");
         assert!(text.contains("second None"), "{text}");
     }

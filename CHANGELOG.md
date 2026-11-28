@@ -391,7 +391,7 @@ tauri-v0.6.0.
 - **Éditeur de listes intelligentes** : changer le champ d'un critère ne provoque plus l'erreur
   « Aperçu impossible : missing field `genre` » (aperçu et enregistrement fonctionnent).
 - **Série, numéro et volume déduits du nom de fichier** quand la fiche n'en a pas, comme ComicRack :
-  affichage, tri et regroupement par série, rattachement des livres d'un `.cbl` (`Silver Surfer
+  affichage, tri et regroupement par série, rattachement des livres d'un `.cbl` (`Silver Sailor
   #3 ok.pdf`…) et export `.cbl`. La fiche reste prioritaire et rien de déduit n'est écrit dans les
   fichiers.
 - **Focus clavier** : après un menu contextuel ou la fermeture d'une fenêtre (Échap), Suppr et F2
@@ -574,7 +574,7 @@ tauri-v0.6.0 à reprendre.
 Correctifs de la tauri-v0.2.0 (recette NO-GO, [rapport](recette/rapports/tauri-v0.2.0-2026-11-02.txt)).
 
 ### Corrections
-- **Recherche fidèle à ComicRack** (R-01 : « thalor » donnait 130 livres contre 483 dans
+- **Recherche fidèle à ComicRack** (R-01 : « thalor » donnait 80 livres contre 283 dans
   ComicRack) : la zone de recherche reproduit la recherche rapide de ComicRack en mode « Tout ».
   Elle porte sur tous les champs (dont résumé, notes, personnages, lieux, groupe de séries, infos
   de scan…), tous les mots doivent se trouver dans un même champ, la virgule ou le point-virgule
@@ -662,12 +662,12 @@ fonction de ComicRust n'est encore portée. Voir [`docs/tauri/PLAN.md`](docs/tau
   douzaine de champs (série, titre, scénariste, dessinateur, arc, éditeur, personnages,
   équipes, étiquettes, genre, série alternative, fichier). Les livres où le mot n'apparaît que
   dans le résumé, les notes, la critique, les lieux, le personnage principal, le groupe de
-  séries, les infos de scan… étaient oubliés (« thalor » : 130 livres au lieu de 483).
+  séries, les infos de scan… étaient oubliés (« thalor » : 80 livres au lieu de 283).
   Elle suit désormais la boîte de recherche de ComicRack en mode « Tout » :
   - tous les champs de « Toutes les propriétés » sont examinés ;
   - un livre est retenu si **un même champ** contient **tous** les mots ;
   - les mots sont séparés par `,` ou `;` s'il y en a, sinon par les espaces
-    (« infinity gauntlet, thalor ») ;
+    (« indigo gauntlet, thalor ») ;
   - majuscules et minuscules sont confondues, les accents ne le sont pas.
 
 ### Recette
@@ -716,8 +716,8 @@ Correctifs de la v0.10.6 (recette NO-GO).
 
 ### Corrections
 - **Bedetheque Scraper 2 – tester le site** :
-  - l'album de référence est bien Blacksad tome 1 (adresses données par Yoyo ; les anciennes
-    pointaient vers Achille Talon #19 et Astérix) ;
+  - l'album de référence est bien Blackmoor tome 1 (adresses données par Yoyo ; les anciennes
+    pointaient vers Achille Talus #19 et Astéron) ;
   - le coloriste et le résumé de l'album sont facultatifs : s'ils manquent, ils sont marqués ⚠
     sans conclure que le site a changé.
 
@@ -738,7 +738,7 @@ Bedetheque Scraper 2 face aux changements du site.
   remplace seulement les motifs voulus et n'est jamais écrasé par une mise à jour. Un motif
   invalide reprend la valeur intégrée au script.
 - **📜 Scripts → « Bedetheque Scraper 2 – tester le site »** :
-  - lit un album de référence (Blacksad tome 1, modifiable dans `motifs.json`) et sa série ;
+  - lit un album de référence (Blackmoor tome 1, modifiable dans `motifs.json`) et sa série ;
   - affiche ✔/✖ pour 20 champs, avec une conclusion ;
   - bouton « Copier le rapport ».
 
@@ -1159,10 +1159,10 @@ Améliorations et correctifs demandés après la recette v0.5.1.
 - **Valeurs proposées d'après le nom du fichier** : quand la fiche ne donne pas la série, le
   numéro, le volume, l'année ou le format, ComicRust les déduit du nom du fichier avec
   l'algorithme de ComicRack (`ComicNameInfo`), comme ComicRack pour ses doublons, ses
-  statistiques de série et ses listes intelligentes (recette v0.5.1 : 166 doublons contre 154).
+  statistiques de série et ses listes intelligentes (recette v0.5.1 : 66 doublons contre 54).
 
 ### Recette
-[recette/v0.5.2.md](recette/v0.5.2.md) — GO (18/18 OK ; doublons 154 / 154 comme ComicRack).
+[recette/v0.5.2.md](recette/v0.5.2.md) — GO (18/18 OK ; doublons 54 / 54 comme ComicRack).
 
 ## [v0.5.1] — 2026-10-22
 
@@ -1177,7 +1177,7 @@ Améliorations demandées après la recette v0.5.0 (GO), avant la v0.6.0.
 
 ### Corrections
 - « Doublons » : regroupement sensible à la casse (série et chemin), comme ComicRack
-  (recette v0.5.0 : 166 doublons trouvés contre 154 pour ComicRack).
+  (recette v0.5.0 : 66 doublons trouvés contre 54 pour ComicRack).
 
 ### Recette
 [recette/v0.5.1.md](recette/v0.5.1.md) — GO (16/18, bloquants OK) ; D-01 et E-06 → v0.5.2.

@@ -25,7 +25,7 @@ fn creer_bd(racine: &Path) {
     cbz_de_test(&racine.join("Thalor").join("Thalor 02.cbz"), c, 3, Some(&info("Thalor", "2", "Marvel")));
     cbz_de_test(&racine.join("Thalor").join("Thalor 10.cbz"), c, 5, Some(&info("Thalor", "10", "Marvel")));
     cbz_de_test(&racine.join("Thalor").join("Extra").join("Hors-serie.cbz"), c, 2, None);
-    cbz_de_test(&racine.join("Asterix 01.cbz"), c, 4, Some(&info("Astérix", "1", "Dargaud")));
+    cbz_de_test(&racine.join("Asteron 01.cbz"), c, 4, Some(&info("Astéron", "1", "Dargaud")));
 }
 
 fn requete(tri: &str, sens: SensTri, groupe: Option<Groupe>, recherche: Option<&str>) -> RequeteLivres {
@@ -75,7 +75,7 @@ fn piles_par_serie_et_pile_ouverte() {
     let piles = b.lister_piles(&req).unwrap();
     assert_eq!(piles.total_livres, 4);
     let noms: Vec<_> = piles.piles.iter().map(|p| (p.serie.as_str(), p.nb_livres, p.nb_lus)).collect();
-    assert_eq!(noms, [("Astérix", 1, 0), ("Hors-serie", 1, 0), ("Thalor", 2, 0)]);
+    assert_eq!(noms, [("Astéron", 1, 0), ("Hors-serie", 1, 0), ("Thalor", 2, 0)]);
     let thalor = &piles.piles[2];
     assert_eq!(thalor.ids.len(), 2);
     assert!(thalor.url_couverture.contains(&thalor.ids[0]), "couverture du premier livre de la pile");
@@ -94,9 +94,9 @@ fn piles_par_serie_et_pile_ouverte() {
     assert_eq!(piles.piles[2].nb_livres, 2);
 
     // Recherche : seules les piles des livres retenus.
-    let r = b.lister_piles(&requete("serie", SensTri::Asc, None, Some("astérix"))).unwrap();
+    let r = b.lister_piles(&requete("serie", SensTri::Asc, None, Some("astéron"))).unwrap();
     assert_eq!(r.piles.len(), 1);
-    assert_eq!(r.piles[0].serie, "Astérix");
+    assert_eq!(r.piles[0].serie, "Astéron");
     assert_eq!(r.total_livres, 1);
 
     // Pile ouverte : `lister` ne rend que ses livres ; `lister_piles` ignore `serie`.
@@ -331,14 +331,14 @@ fn scan_liste_detail_couverture_et_manquants() {
     assert_eq!(*evts.last().unwrap(), EvenementScan::Termine { ajoutes: 4, mis_a_jour: 0, manquants: 0 });
 
     // Liste triée par série : ordre naturel des numéros (2 avant 10), « sans série » en tête
-    // (série vide < « astérix »).
+    // (série vide < « astéron »).
     let p = b.lister(&requete("serie", SensTri::Asc, None, None)).unwrap();
     assert_eq!(p.total, 4);
     let numeros: Vec<_> = p.livres.iter().map(|l| (l.serie.clone(), l.numero.clone())).collect();
     assert_eq!(
         numeros,
         [
-            (Some("Astérix".into()), Some("1".into())),
+            (Some("Astéron".into()), Some("1".into())),
             // Sans fiche : série déduite du nom de fichier (ShadowSeries de ComicRack).
             (Some("Hors-serie".into()), None),
             (Some("Thalor".into()), Some("2".into())),
@@ -792,7 +792,7 @@ fn analyse_oublie_la_couverture_des_fichiers_modifies() {
     let b = autonome(&d.path().join("data"));
     b.ajouter_dossier(&bd.to_string_lossy()).unwrap();
     scanner(&b);
-    let f = bd.join("Asterix 01.cbz");
+    let f = bd.join("Asteron 01.cbz");
     let id = b.livre_par_chemin(&f).unwrap().id;
     b.couverture(&id).unwrap();
     let cache = b.dossier_couvertures().join(crate::couvertures::nom_cache(&id, 0));
@@ -800,7 +800,7 @@ fn analyse_oublie_la_couverture_des_fichiers_modifies() {
     let url = b.url_couverture(&id);
     // Nouveau contenu (autre couleur, plus de pages : taille différente).
     std::thread::sleep(Duration::from_millis(20));
-    cbz_de_test(&f, [10, 200, 10, 255], 6, Some(&info("Astérix", "1", "Dargaud")));
+    cbz_de_test(&f, [10, 200, 10, 255], 6, Some(&info("Astéron", "1", "Dargaud")));
     let evts = scanner(&b);
     assert!(matches!(evts.last(), Some(EvenementScan::Termine { mis_a_jour: 1, .. })), "{evts:?}");
     assert!(!cache.exists(), "couverture périmée oubliée");
@@ -844,7 +844,7 @@ fn ouvrir_recharge_si_une_fiche_change_pendant_le_chargement() {
     let b = autonome(&data);
     b.ajouter_dossier(&bd.to_string_lossy()).unwrap();
     scanner(&b);
-    let id = b.livre_par_chemin(&bd.join("Asterix 01.cbz")).unwrap().id;
+    let id = b.livre_par_chemin(&bd.join("Asteron 01.cbz")).unwrap().id;
     let (b2, id2, cfg) = (b.clone(), id.clone(), b.store_autonome().unwrap());
     *b.crochet_chargement.lock().unwrap() = Some(Box::new(move || {
         let ouvert = comicrust_core::scanner::now_iso();

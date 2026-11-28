@@ -533,7 +533,7 @@ mod tests {
   <Number>1</Number>
   <Year>2013</Year>
   <Title>L'ascension</Title>
-  <Writer>Jason Aaron</Writer>
+  <Writer>Jason Arrow</Writer>
   <Manga>No</Manga>
   <Added>2019-10-01T12:58:00+02:00</Added>
   <CurrentPage>12</CurrentPage>
@@ -708,7 +708,7 @@ mod tests {
     #[test]
     fn writes_while_the_book_is_displayed() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Akira 02.cbz");
+        let path = dir.path().join("Akemi 02.cbz");
         cbz(&path, Some("<ComicInfo><Series>Ancien</Series></ComicInfo>"));
         let mut shown = providers::open_book(&path).unwrap();
         shown.render_page(0).unwrap();

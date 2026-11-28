@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Réglages réels de Library Organizer (recette ComicRust v0.10.1), anonymisés : chemins et noms personnels remplacés. -->
-<Profiles LastUsed="4_BDx">
+<Profiles LastUsed="4_LotY">
   <Profile Name="z_Ancien_Déplace vers NAS" Version="2.1">
     <FolderTemplate>{ &lt;seriesComplete(Albums Clos)&gt;}{ &lt;seriesComplete(Albums En attente)(!)&gt;}\{&lt;series&gt;}</FolderTemplate>
     <BaseFolder>\\NAS\Partage\BD</BaseFolder>
@@ -93,7 +93,7 @@
     <CopyReadPercentage>true</CopyReadPercentage>
     <ExcludeRules Operator="Any" ExcludeMode="Only" />
   </Profile>
-  <Profile Name="2_Terminées" Version="2.1">
+  <Profile Name="2_Clos" Version="2.1">
     <FolderTemplate>{ &lt;seriesComplete(Albums Clos)&gt;}\{&lt;series&gt;}</FolderTemplate>
     <BaseFolder>\\NAS\Partage\BD</BaseFolder>
     <FileTemplate>{ &lt;series&gt;}{  #&lt;number0&gt;}{  - &lt;title&gt;}{  Vol.&lt;volume0&gt;}</FileTemplate>
@@ -277,7 +277,7 @@
     <CopyReadPercentage>true</CopyReadPercentage>
     <ExcludeRules Operator="Any" ExcludeMode="Only" />
   </Profile>
-  <Profile Name="1_En cours" Version="2.1">
+  <Profile Name="1_En attente" Version="2.1">
     <FolderTemplate>{ &lt;seriesComplete(Albums En attente)(!)&gt;}\{&lt;series&gt;}</FolderTemplate>
     <BaseFolder>\\NAS\Partage\BD</BaseFolder>
     <FileTemplate>{ &lt;series&gt;}{  #&lt;number0&gt;}{  - &lt;title&gt;}{  Vol.&lt;volume0&gt;}</FileTemplate>
@@ -369,7 +369,7 @@
     <CopyReadPercentage>true</CopyReadPercentage>
     <ExcludeRules Operator="Any" ExcludeMode="Only" />
   </Profile>
-  <Profile Name="Déplace Temp" Version="2.1">
+  <Profile Name="Déplace Prov" Version="2.1">
     <FolderTemplate>Albums_Prov\{&lt;series&gt;}</FolderTemplate>
     <BaseFolder>\\NAS\Partage\BD</BaseFolder>
     <FileTemplate>{ &lt;series&gt;}{  #&lt;number0&gt;}{  - &lt;title&gt;}{  Vol.&lt;volume0&gt;}</FileTemplate>
@@ -461,7 +461,7 @@
     <CopyReadPercentage>true</CopyReadPercentage>
     <ExcludeRules Operator="Any" ExcludeMode="Only" />
   </Profile>
-  <Profile Name="4_BDx" Version="2.1">
+  <Profile Name="4_LotY" Version="2.1">
     <FolderTemplate>LOT_Y\{&lt;series&gt;}</FolderTemplate>
     <BaseFolder>\\NAS\Partage\BD</BaseFolder>
     <FileTemplate>{ &lt;series&gt;}{  #&lt;number0&gt;}{  - &lt;title&gt;}{  Vol.&lt;volume0&gt;}</FileTemplate>
@@ -553,7 +553,7 @@
     <CopyReadPercentage>true</CopyReadPercentage>
     <ExcludeRules Operator="Any" ExcludeMode="Only" />
   </Profile>
-  <Profile Name="3_Terminées - Manque tomes" Version="2.1">
+  <Profile Name="3_Clos - Manque tomes" Version="2.1">
     <FolderTemplate>{ &lt;seriesComplete(Albums Clos - Tomes Manquants)&gt;}\{&lt;series&gt;}</FolderTemplate>
     <BaseFolder>\\NAS\Partage\BD</BaseFolder>
     <FileTemplate>{ &lt;series&gt;}{  #&lt;number0&gt;}{  - &lt;title&gt;}{  Vol.&lt;volume0&gt;}</FileTemplate>

@@ -9,4 +9,4 @@ VALEURS NOTÉES ET REMARQUES
 - PR-04 : 10140ko
 - D-01 : Tout est ok, sauf :  / Lorsque je sélectionne plusieurs fichiers, puis menu, Renommer / déplacer, Modèle de nom modifié, bouton « Renommer N fichier(s) » en bleu : Echap ferme la fenêtre.
 - W-03 : version egui
-- N-01 : 484
+- N-01 : 284

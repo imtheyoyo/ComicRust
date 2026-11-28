@@ -27,7 +27,7 @@ pub const MASS_MISSING_MIN: usize = 20;
 
 /// Seuil absolu : à partir de ce nombre de livres disparus d'un coup sous un même groupe,
 /// c'est bloqué quelle que soit la proportion (2 000 livres d'une branche mergerfs sur
-/// 5 300, par exemple).
+/// 5 000, par exemple).
 pub const MASS_MISSING_ABS: usize = 200;
 
 /// Disparition massive ? `known` : livres présents avant (disparus compris) ; `gone` :
@@ -150,9 +150,9 @@ mod tests {
         assert!(!is_mass_disappearance(40, 19));
         assert!(!is_mass_disappearance(40, 20), "la moitié pile : pas bloqué");
         assert!(is_mass_disappearance(40, 21));
-        assert!(!is_mass_disappearance(5300, 199));
-        assert!(is_mass_disappearance(5300, 200), "seuil absolu");
-        assert!(is_mass_disappearance(5300, 2000));
+        assert!(!is_mass_disappearance(5000, 199));
+        assert!(is_mass_disappearance(5000, 200), "seuil absolu");
+        assert!(is_mass_disappearance(5000, 2000));
     }
 
     #[test]
@@ -163,14 +163,14 @@ mod tests {
         assert_eq!(first_level(r"Z:\", r"Z:\Séries\x.cbz"), Some("Séries"));
     }
 
-    /// Branche mergerfs absente : 2 000 livres sur 5 300 disparaissent, répartis dans des
+    /// Branche mergerfs absente : 2 000 livres sur 5 000 disparaissent, répartis dans des
     /// séries entières. Moins de la moitié du dossier : seul le seuil absolu (et les
     /// sous-dossiers vidés) le voient.
     #[test]
     fn branche_mergerfs_absente() {
         let root = r"\\NAS\BD";
         let mut g = MassGuard::new();
-        for s in 0..53 {
+        for s in 0..50 {
             for i in 0..100 {
                 let f = format!(r"\\NAS\BD\Série {s:02}\Tome {i:03}.cbz");
                 g.add_known(root, &f);
@@ -182,7 +182,7 @@ mod tests {
         assert!(g.is_blocked(root, r"\\NAS\BD\Série 00\Tome 000.cbz"));
         let b = g.blocked();
         assert_eq!(b.len(), 1, "la racine bloquée : ses sous-dossiers ne sont pas répétés ({b:?})");
-        assert_eq!((b[0].label.as_str(), b[0].known, b[0].gone), (root, 5300, 2000));
+        assert_eq!((b[0].label.as_str(), b[0].known, b[0].gone), (root, 5000, 2000));
 
         // Sous le seuil absolu au niveau de la racine, mais un dossier de premier niveau vidé.
         let mut g = MassGuard::new();

@@ -9,6 +9,6 @@ Ajoute ces améliorations que j'ai relevé :
 - Les icones dans l'interface affice des carrés.
 - Sélectionner des séries dans les listes pour pouvoir changer l'ordre de trie.
   (précision : dans une liste triée par « ordre de la liste », livres regroupés par série : sélectionner la série et la déplacer dans la liste)
-- Un livre est présent dans la base SQL mais n'existe plus physiquement (Fichier introuvable : …Marvel Team-Up #55… Il a peut-être été déplacé ou supprimé, ou le NAS n'est pas accessible..)
+- Un livre est présent dans la base SQL mais n'existe plus physiquement (Fichier introuvable : …Mirage Team-Up #55… Il a peut-être été déplacé ou supprimé, ou le NAS n'est pas accessible..)
 - Améliorer l'interface de Bedetheque Scraper 2 avec les photos des séries et des livres dans les résultats.
 - Améliorer l'interface de QuickScrape BD2, la mise en page n'est pas optimisée.

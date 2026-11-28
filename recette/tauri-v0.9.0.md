@@ -54,13 +54,13 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 3. Bedetheque Scraper 2 (repris de v0.10.1 à v0.10.7)
 
-- [ ] **B-01 [B]** Sur un album franco-belge connu (Astérix, Blacksad…) : clic droit → Scripts ▸ « Bedetheque Scraper 2 » : choix de la série / de l'album **avec couvertures** (elles arrivent une à une), la fenêtre **reste ouverte sans compte à rebours** ; puis aperçu des champs remplis ; « Appliquer ».
+- [ ] **B-01 [B]** Sur un album franco-belge connu (Astéron, Blackmoor…) : clic droit → Scripts ▸ « Bedetheque Scraper 2 » : choix de la série / de l'album **avec couvertures** (elles arrivent une à une), la fenêtre **reste ouverte sans compte à rebours** ; puis aperçu des champs remplis ; « Appliquer ».
 - [ ] **B-02 [M]** Sur 3 à 5 albums d'une même série : traitement l'un après l'autre, sans erreur ni « site bloqué » ; valeurs identiques à celles de Bedetheque Scraper 2 dans ComicRack.
 - [ ] **B-03 [M]** « Configurer BD2 » : mêmes onglets et options que dans ComicRack ; « Importer les réglages de ComicRack… » avec ton `App.Config` : tes options sont reprises.
 - [ ] **B-04 [M]** Fenêtre **Infos** d'un livre (Ctrl+I) → bouton **📜 Scripts** → Bedetheque : les champs de la fenêtre se remplissent, **rien n'est enregistré avant « OK »**.
 - [ ] **B-05 [M]** **QuickScrape BD2** : coller un lien d'album, « 👁 Aperçu du lien » (couverture, titre), « Chercher » : aperçu des champs, « Appliquer ».
-- [ ] **B-06 [M]** « Bedetheque Scraper 2 – tester le site » : rapport ✔/✖ des champs sur **Blacksad – Quelque part entre les ombres**, conclusion « Tout est trouvé ».
-- [ ] **B-07 [m]** Album Akira (Glénat cartonnés en couleur) tome 3 : fiche remplie, aucune ligne « site bloqué ».
+- [ ] **B-06 [M]** « Bedetheque Scraper 2 – tester le site » : rapport ✔/✖ des champs sur **Blackmoor – Quelque part dans la brume**, conclusion « Tout est trouvé ».
+- [ ] **B-07 [m]** Album Akemi (Glénat cartonnés en couleur) tome 3 : fiche remplie, aucune ligne « site bloqué ».
 - [ ] **B-08 [m]** Créer `data\bedetheque\motifs.json` contenant `{"version": "1.0", "motifs": {"ALBUM_EVAL": "("}}` : le script fonctionne toujours, avertissement dans le journal ; supprimer le fichier ensuite.
 
 ## 4. Library Organizer (repris de v0.10.1), sur des BD de test

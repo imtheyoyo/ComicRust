@@ -104,7 +104,7 @@ Multi-valeurs séparées par `", "`.
 
 **Règles métier visibles dans les chaînes** :
 - normalisation de série : regex `\bv(ol(ume)?)?\.?\s?\d+\b\s*` puis `[^a-z0-9]|\bthe\b|\band\b`
-  (sert à rapprocher « The Avengers Vol. 3 » et « Avengers ») ;
+  (sert à rapprocher « The Aventuriers Vol. 3 » et « Aventuriers ») ;
 - gabarit d'affichage `[{alternateseries}][ #{alternatenumber}]`, jetons `{(?<name>[a-z]+)}` ;
 - tolérance de la faute `Advertisment` à côté de `Advertisement` (type de page) ;
 - `._` : fichiers ressources macOS ignorés dans les archives ;

@@ -216,7 +216,7 @@ fn faux_front_questions_formulaire_choix_puis_arret() {
     assert_eq!(q["type"], "texte");
     assert_eq!(q["defaut"], "défaut");
     assert!(s.repondre(&run, req + 100, json!("x")).is_err(), "question inconnue");
-    s.repondre(&run, req, json!("Yoyo")).unwrap();
+    s.repondre(&run, req, json!("Lecteur")).unwrap();
     assert!(s.repondre(&run, req, json!("encore")).is_err(), "déjà répondue");
 
     // Formulaire : objet des valeurs et clé réservée « $bouton ».
@@ -228,7 +228,7 @@ fn faux_front_questions_formulaire_choix_puis_arret() {
     assert_eq!(spec["buttons"], json!(["OK", "Annuler"]));
     assert_eq!(spec["values"]["nom"], "x");
     assert_eq!(spec["controls"][0]["type"], "text");
-    s.repondre(&run, req, json!({"nom": "Yoyo2", "$bouton": "OK"})).unwrap();
+    s.repondre(&run, req, json!({"nom": "Lecteur2", "$bouton": "OK"})).unwrap();
 
     // Liste de choix.
     let (req, spec) = front.attendre(|e| match e {
@@ -252,8 +252,8 @@ fn faux_front_questions_formulaire_choix_puis_arret() {
     assert!(etat == "annule" || etat == "termine", "{etat}");
     assert!(s.repondre(&run, req, json!(false)).is_err(), "plus en attente après l'arrêt");
     let j = front.journal();
-    assert!(j.contains("réponse Yoyo"), "{j}");
-    assert!(j.contains("formulaire ('OK', {'nom': 'Yoyo2'})"), "{j}");
+    assert!(j.contains("réponse Lecteur"), "{j}");
+    assert!(j.contains("formulaire ('OK', {'nom': 'Lecteur2'})"), "{j}");
     assert!(j.contains("choix 1"), "{j}");
     assert!(j.contains("url True") && j.contains("copie True"), "{j}");
     assert_eq!(*ouvertes.lock().unwrap(), ["url https://exemple.fr/a", "copie texte"]);
@@ -267,11 +267,11 @@ fn nettoyage_sur_base_sqlite_apercu_puis_application() {
     let _py = besoin_python!();
     let d = tempfile::tempdir().unwrap();
     let data = d.path().join("data");
-    let mut a = livre("aaaaaaaa-0000-0000-0000-000000000001", "/bd/Blacksad/Blacksad T03 - Âme rouge (2005).cbz");
-    a.series = Some("  Blacksad ".into());
+    let mut a = livre("aaaaaaaa-0000-0000-0000-000000000001", "/bd/Blackmoor/Blackmoor T03 - Âme rouge (2005).cbz");
+    a.series = Some("  Blackmoor ".into());
     a.number = Some("003".into());
     let mut c = livre("aaaaaaaa-0000-0000-0000-000000000002", "/bd/propre.cbz");
-    c.series = Some("Spirou et Fantasio".into());
+    c.series = Some("Spiridon et Fanfaron".into());
     c.number = Some("1".into());
     let b = biblio_autonome(&data, &[a.clone(), c.clone()]);
     let (sortie, front) = Front::nouveau();
@@ -289,7 +289,7 @@ fn nettoyage_sur_base_sqlite_apercu_puis_application() {
     assert!(!ap.lecture_seule && ap.motif.is_none());
     assert_eq!(ap.inchanges, 0, "livre propre : rien demandé {ap:?}");
     let serie = ap.lignes.iter().find(|l| l.champ == "Series").expect("série corrigée");
-    assert_eq!((serie.avant.as_str(), serie.apres.as_str(), serie.genre), ("  Blacksad ", "Blacksad", "fiche"));
+    assert_eq!((serie.avant.as_str(), serie.apres.as_str(), serie.genre), ("  Blackmoor ", "Blackmoor", "fiche"));
     assert!(ap.lignes.iter().all(|l| l.livre_id == a.id));
     // Tout sauf le numéro.
     let cles: Vec<String> = ap.lignes.iter().filter(|l| l.champ != "Number").map(|l| l.cle.clone()).collect();
@@ -297,12 +297,12 @@ fn nettoyage_sur_base_sqlite_apercu_puis_application() {
     assert_eq!((bilan.fiches, bilan.renommages, bilan.comicinfo), (1, 0, 0), "{bilan:?}");
     assert!(bilan.erreurs.is_empty() && !bilan.arrete, "{bilan:?}");
     let f = b.livre(&a.id).unwrap();
-    assert_eq!(f.series.as_deref(), Some("Blacksad"));
+    assert_eq!(f.series.as_deref(), Some("Blackmoor"));
     assert_eq!(f.number.as_deref(), Some("003"), "ligne non cochée : non appliquée");
     // Écrit dans la base (relue).
     let cfg = StoreConfig::Sqlite(data.join(SQLITE_FILE_NAME));
     let relue = Store::open_existing(&cfg).unwrap().get(std::slice::from_ref(&a.id)).unwrap();
-    assert_eq!(relue[0].series.as_deref(), Some("Blacksad"));
+    assert_eq!(relue[0].series.as_deref(), Some("Blackmoor"));
     let tous = front.tous.lock().unwrap().clone();
     assert!(tous.iter().any(|e| matches!(e, EvenementScript::BibliothequeModifiee { ids } if ids.contains(&a.id))));
     assert!(tous.iter().any(|e| matches!(e, EvenementScript::Applique { run_id, .. } if *run_id == run)));
@@ -316,8 +316,8 @@ fn lecture_seule_comicdb_xml_apercu_visible_application_refusee() {
     let xml = d.path().join("ComicDb.xml");
     std::fs::write(
         &xml,
-        "<ComicDatabase><Books><Book Id=\"11111111-0000-0000-0000-000000000001\" File=\"/bd/Saga 012 (2013).cbz\">\
-         <Series>  Saga </Series><Number>012</Number></Book></Books></ComicDatabase>",
+        "<ComicDatabase><Books><Book Id=\"11111111-0000-0000-0000-000000000001\" File=\"/bd/Sargo 012 (2013).cbz\">\
+         <Series>  Sargo </Series><Number>012</Number></Book></Books></ComicDatabase>",
     )
     .unwrap();
     let data = d.path().join("data");
@@ -337,7 +337,7 @@ fn lecture_seule_comicdb_xml_apercu_visible_application_refusee() {
     let cles: Vec<String> = ap.lignes.iter().map(|l| l.cle.clone()).collect();
     let err = s.appliquer(&run, &cles).unwrap_err();
     assert!(err.contains("ComicDb.xml"), "{err}");
-    assert!(std::fs::read_to_string(&xml).unwrap().contains("<Series>  Saga </Series>"), "rien d'écrit");
+    assert!(std::fs::read_to_string(&xml).unwrap().contains("<Series>  Sargo </Series>"), "rien d'écrit");
 }
 
 #[test]

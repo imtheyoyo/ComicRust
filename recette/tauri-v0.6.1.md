@@ -22,7 +22,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| **97 tests** du backend `comicrust-tauri` (95 + 2 : rattachement `.cbl` de `Silver Surfer #3 ok.pdf` et `Warrick #9.cbz` sans fiche ; regroupement par série déduite, série de la fiche prioritaire) ; `scan_liste_detail_couverture_et_manquants` adapté (« Hors-serie.cbz » classé dans la série « Hors-serie ») | `cargo test -p comicrust-tauri` | ✅ 97/97 |
+| **97 tests** du backend `comicrust-tauri` (95 + 2 : rattachement `.cbl` de `Silver Sailor #3 ok.pdf` et `Warrick #9.cbz` sans fiche ; regroupement par série déduite, série de la fiche prioritaire) ; `scan_liste_detail_couverture_et_manquants` adapté (« Hors-serie.cbz » classé dans la série « Hors-serie ») | `cargo test -p comicrust-tauri` | ✅ 97/97 |
 | Front : `svelte-check` (0 erreur), test simulé du focus (Échap sur menu, Échap sur Infos, réouverture) | local, Playwright (mode simulé) | ✅ |
 | Rustfmt, Clippy `-D warnings`, compilation de l'application complète | local + CI Windows | ✅ local ; CI à la publication |
 | Cœur (`comicrust-core`) **non modifié** : `shadow_series/number/volume` existaient déjà | — | ✅ |
@@ -38,7 +38,7 @@ ton fichier `Thalor.cbl`.
 
 ## 2. Série, numéro et volume déduits du nom de fichier (autonome)
 
-- [ ] **S-01 [B]** Un livre sans série en fiche mais au nom du genre `Silver Surfer #3 ok.pdf` ou `COMET COLLECTION #009 ….cbz` s'affiche avec sa **série** et son **numéro** (plus « Sans série »). Noter un exemple : ………
+- [ ] **S-01 [B]** Un livre sans série en fiche mais au nom du genre `Silver Sailor #3 ok.pdf` ou `COMET COLLECTION #009 ….cbz` s'affiche avec sa **série** et son **numéro** (plus « Sans série »). Noter un exemple : ………
 - [ ] **S-02 [B]** Importer `Thalor.cbl` (échantillons) dans la copie autonome : **6 trouvés sur 7** (attendu par la recette C-03 : un seul manquant). Noter trouvés / manquants : ……… / ………
 - [ ] **S-03 [M]** Tri par série : les livres sans série en fiche ne sont plus tous en tête ; ils sont classés avec leur série déduite, dans l'ordre naturel des numéros.
 - [ ] **S-04 [M]** Une fiche qui a une série et un numéro **les garde** (la fiche reste prioritaire) ; ouvrir « Infos du livre » d'un livre sans série : les champs restent **vides** (rien de déduit n'est écrit dans le fichier ni dans la fiche à l'enregistrement).
@@ -53,7 +53,7 @@ ton fichier `Thalor.cbl`.
 
 ## 4. Non-régression (liée à ComicRack, ComicRack fermé)
 
-- [ ] **N-01 [B]** Arbre des listes identique à ComicRack (**47** listes), « 📋 Copier le bilan des listes » : 46/47 identiques (seul écart attendu : « Lecture en cours »). Recherche « thalor » : **484**.
+- [ ] **N-01 [B]** Arbre des listes identique à ComicRack (**47** listes), « 📋 Copier le bilan des listes » : 46/47 identiques (seul écart attendu : « Lecture en cours »). Recherche « thalor » : **284**.
 - [ ] **N-02 [B]** Créer une liste de lecture, y ajouter 3 livres par glisser-déposer, monter / descendre, retirer par Suppr, la supprimer : `ComicDb.xml` est sauvegardé (`…-origine-….xml.bak`), ComicRack relancé montre les mêmes listes.
 - [ ] **N-03 [B]** Esc dans « Renommer » avec un champ modifié : la fenêtre **ne se ferme pas** (D-01) ; sans modification elle se ferme.
 - [ ] **N-04 [M]** Les **tests de la tauri-v0.6.0 non encore rapportés** (`recette/tauri-v0.6.0.md`, sections 3 à 12) : les passer sur ce paquet et coller le rapport.

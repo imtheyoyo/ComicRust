@@ -215,13 +215,13 @@ fn decouverte_sans_avertissement() {
 #[test]
 fn nettoyage() {
     let py = need_python!();
-    let mut a = livre("a", "/bd/Blacksad/Blacksad T03 - Âme rouge (2005).cbz");
-    a.series = Some("  Blacksad ".into());
+    let mut a = livre("a", "/bd/Blackmoor/Blackmoor T03 - Âme rouge (2005).cbz");
+    a.series = Some("  Blackmoor ".into());
     a.number = Some("003".into());
-    a.writer = Some("Juan Díaz Canales ;Juanjo Guarnido,  juan díaz canales".into());
+    a.writer = Some("Juan Díaz Canavas ;Juanjo Guardiola,  juan díaz canavas".into());
     a.summary = Some("Ligne 1  \n\n\n\nLigne 2 ".into());
     a.language_iso = Some(" FR".into());
-    let mut b = livre("b", "/bd/Saga/Saga 012 (2013) (Digital).cbz");
+    let mut b = livre("b", "/bd/Sargo/Sargo 012 (2013) (Digital).cbz");
     b.number = Some("#12".into());
     b.year = Some(-1);
     b.language_iso = Some("pt-br".into());
@@ -231,7 +231,7 @@ fn nettoyage() {
     c.title = Some("Déjà là".into());
     c.language_iso = Some("pt-BR".into()); // casse BCP 47 gardée
     let mut d = livre("d", "/bd/propre.cbz");
-    d.series = Some("Spirou et Fantasio".into());
+    d.series = Some("Spiridon et Fanfaron".into());
     d.number = Some("½".into());
     let livres = vec![a, b, c, d];
 
@@ -239,15 +239,15 @@ fn nettoyage() {
     let hote = Arc::new(Hote::avec(livres.clone()));
     let r = lancer(&py, "nettoyage", RunContext::new(Hook::Books, ids(&["a", "b", "c", "d"])), hote);
     let ca = champs(&r, "a");
-    assert_eq!(ca["Series"], json!("Blacksad"));
+    assert_eq!(ca["Series"], json!("Blackmoor"));
     assert_eq!(ca["Number"], json!("3"));
-    assert_eq!(ca["Writer"], json!("Juan Díaz Canales, Juanjo Guarnido"));
+    assert_eq!(ca["Writer"], json!("Juan Díaz Canavas, Juanjo Guardiola"));
     assert_eq!(ca["Summary"], json!("Ligne 1\n\nLigne 2"));
     assert_eq!(ca["LanguageISO"], json!("fr"));
     assert_eq!(ca["Title"], json!("Âme rouge"));
     assert_eq!(ca["Year"], json!(2005));
     let cb = champs(&r, "b");
-    assert_eq!(cb["Series"], json!("Saga"));
+    assert_eq!(cb["Series"], json!("Sargo"));
     assert_eq!(cb["Number"], json!("12"));
     assert_eq!(cb["Year"], json!(2013));
     assert_eq!(cb["LanguageISO"], json!("pt-BR"));
@@ -294,7 +294,7 @@ fn ranger_fichiers() {
         p.to_string_lossy().into_owned()
     };
     let mut a = livre("a", &f("a.cbz"));
-    a.series = Some("Saga".into());
+    a.series = Some("Sargo".into());
     a.number = Some("1".into());
     a.year = Some(2012);
     a.publisher = Some("Image".into());
@@ -327,8 +327,8 @@ fn ranger_fichiers() {
         })
         .collect();
     assert_eq!(renommages.len(), 4, "{renommages:?}\n{}", r.journal_text());
-    assert_eq!(renommages["a"], sortie.join("Image").join("Saga").join("Saga #001 (2012).cbz"));
-    assert_eq!(renommages["b"], sortie.join("Image").join("Saga").join("Saga #001 (2012) (2).cbz"));
+    assert_eq!(renommages["a"], sortie.join("Image").join("Sargo").join("Sargo #001 (2012).cbz"));
+    assert_eq!(renommages["b"], sortie.join("Image").join("Sargo").join("Sargo #001 (2012) (2).cbz"));
     assert_eq!(renommages["c"], occupe.with_file_name("AC-DC - Live v2 #003 (2).cbr"));
     assert_eq!(
         renommages["d"],
@@ -343,10 +343,10 @@ fn ranger_fichiers() {
     assert_eq!(std::fs::read(&occupe).unwrap(), b"autre");
 
     // Modèle par défaut, dossier actuel : un fichier déjà bien nommé ne bouge pas.
-    let bien = entree_dir.join("Saga v2 #7 (2015).cbz");
+    let bien = entree_dir.join("Sargo v2 #7 (2015).cbz");
     std::fs::write(&bien, b"x").unwrap();
     let mut g = livre("g", &bien.to_string_lossy());
-    g.series = Some("Saga".into());
+    g.series = Some("Sargo".into());
     g.volume = Some(2);
     g.number = Some("7".into());
     g.year = Some(2015);
@@ -357,25 +357,25 @@ fn ranger_fichiers() {
 }
 
 /// Sans dossier racine, avec sous-dossier par série : un second passage ne renomme rien
-/// (pas de `Batman/Batman/…`) ; chemins Windows normalisés (`\\`, lecteur, partage).
+/// (pas de `Baltazar/Baltazar/…`) ; chemins Windows normalisés (`\\`, lecteur, partage).
 #[test]
 fn ranger_fichiers_second_passage() {
     let py = need_python!();
     let tmp = tempfile::tempdir().unwrap();
     let bd = tmp.path().join("BD");
     std::fs::create_dir_all(&bd).unwrap();
-    let source = bd.join("batman 1.cbz");
+    let source = bd.join("baltazar 1.cbz");
     std::fs::write(&source, b"x").unwrap();
-    let batman = |id: &str, file: &str| {
+    let baltazar = |id: &str, file: &str| {
         let mut b = livre(id, file);
-        b.series = Some("Batman".into());
+        b.series = Some("Baltazar".into());
         b.number = Some("1".into());
         b.publisher = Some("DC".into());
         b
     };
     let reglages = |sous: &str| json!({"racine": "", "sous_dossiers": sous});
     let premier = |sous: &str, file: &str| {
-        let hote = Arc::new(Hote::avec(vec![batman("a", file)]).reglages(reglages(sous)));
+        let hote = Arc::new(Hote::avec(vec![baltazar("a", file)]).reglages(reglages(sous)));
         let r = lancer(&py, "ranger-fichiers", RunContext::new(Hook::Books, ids(&["a"])), hote);
         r.changes
             .iter()
@@ -385,26 +385,26 @@ fn ranger_fichiers_second_passage() {
             })
             .unwrap_or_default()
     };
-    // Premier passage : rangé dans BD/Batman/.
+    // Premier passage : rangé dans BD/Baltazar/.
     let cible = premier("série", &source.to_string_lossy());
-    assert_eq!(PathBuf::from(&cible), bd.join("Batman").join("Batman #1.cbz"));
+    assert_eq!(PathBuf::from(&cible), bd.join("Baltazar").join("Baltazar #1.cbz"));
     // Second passage (fichier déplacé) : rien à faire.
-    std::fs::create_dir_all(bd.join("Batman")).unwrap();
+    std::fs::create_dir_all(bd.join("Baltazar")).unwrap();
     std::fs::rename(&source, &cible).unwrap();
     assert_eq!(premier("série", &cible), "", "second passage sans renommage");
-    // Éditeur/série : BD/Batman → BD/DC/Batman, puis stable.
+    // Éditeur/série : BD/Baltazar → BD/DC/Baltazar, puis stable.
     let cible2 = premier("éditeur/série", &cible);
-    assert_eq!(PathBuf::from(&cible2), bd.join("DC").join("Batman").join("Batman #1.cbz"));
+    assert_eq!(PathBuf::from(&cible2), bd.join("DC").join("Baltazar").join("Baltazar #1.cbz"));
     assert_eq!(premier("éditeur/série", &cible2), "");
     // Chemins Windows (fichiers absents : seul le calcul est vérifié).
-    assert_eq!(premier("série", r"D:\BD\Batman\Batman #1.cbz"), "");
-    assert_eq!(premier("série", r"d:\bd\BATMAN\Batman #1.cbz"), "", "casse ignorée sous Windows");
-    assert_eq!(premier("série", "D:/BD//batman 1.cbz"), r"D:\BD\Batman\Batman #1.cbz");
+    assert_eq!(premier("série", r"D:\BD\Baltazar\Baltazar #1.cbz"), "");
+    assert_eq!(premier("série", r"d:\bd\BALTAZAR\Baltazar #1.cbz"), "", "casse ignorée sous Windows");
+    assert_eq!(premier("série", "D:/BD//baltazar 1.cbz"), r"D:\BD\Baltazar\Baltazar #1.cbz");
     // Partage réseau : pas sous Windows (le script cherche si la destination existe, ce
     // qui interrogerait le réseau).
     if !cfg!(windows) {
-        assert_eq!(premier("série", r"\\NAS\BD\x.cbz"), r"\\NAS\BD\Batman\Batman #1.cbz");
-        assert_eq!(premier("éditeur/série", r"\\NAS\BD\DC\x.cbz"), r"\\NAS\BD\DC\Batman\Batman #1.cbz");
+        assert_eq!(premier("série", r"\\NAS\BD\x.cbz"), r"\\NAS\BD\Baltazar\Baltazar #1.cbz");
+        assert_eq!(premier("éditeur/série", r"\\NAS\BD\DC\x.cbz"), r"\\NAS\BD\DC\Baltazar\Baltazar #1.cbz");
     }
 }
 
@@ -446,13 +446,13 @@ fn reponse_comic_vine(chemin: &str, q: &HashMap<String, String>) -> Value {
     };
     match chemin {
         "/api/volumes/" => match q.get("filter").map(String::as_str) {
-            Some("name:Saga") => cv(json!([
-                volume(1001, "Saga of the Swamp Thing", "1982", "DC Comics", 45),
-                volume(43461, "Saga", "2012", "Image", 54),
+            Some("name:Sargo") => cv(json!([
+                volume(1001, "Sargo of the Swamp Thing", "1982", "DC Comics", 45),
+                volume(43461, "Sargo", "2012", "Image", 54),
             ])),
-            Some("name:Batman") => cv(json!([
-                volume(796, "Batman", "1940", "DC Comics", 716),
-                volume(42721, "Batman", "2011", "DC Comics", 52),
+            Some("name:Baltazar") => cv(json!([
+                volume(796, "Baltazar", "1940", "DC Comics", 716),
+                volume(42721, "Baltazar", "2011", "DC Comics", 52),
             ])),
             _ => cv(json!([])),
         },
@@ -477,13 +477,13 @@ fn reponse_comic_vine(chemin: &str, q: &HashMap<String, String>) -> Value {
             "character_credits": [{"id": 5, "name": "Alana"}, {"id": 6, "name": "Marko"}],
             "team_credits": [], "location_credits": [{"id": 7, "name": "Cleave"}],
             "story_arc_credits": [],
-            "site_detail_url": "https://comicvine.gamespot.com/saga-1-chapter-one/4000-325486/",
-            "volume": {"id": 43461, "name": "Saga"}
+            "site_detail_url": "https://comicvine.gamespot.com/sargo-1-chapter-one/4000-325486/",
+            "volume": {"id": 43461, "name": "Sargo"}
         })),
         "/api/issue/4000-330000/" => cv(json!({
             "id": 330000, "issue_number": "2", "name": null, "cover_date": "2012-04-30",
             "description": null, "deck": "La suite.", "person_credits": [],
-            "site_detail_url": "https://comicvine.gamespot.com/saga-2/4000-330000/"
+            "site_detail_url": "https://comicvine.gamespot.com/sargo-2/4000-330000/"
         })),
         "/api/issue/4000-290000/" => cv(json!({
             "id": 290000, "issue_number": "1", "name": "Knightmares", "cover_date": "2011-11-01",
@@ -491,7 +491,7 @@ fn reponse_comic_vine(chemin: &str, q: &HashMap<String, String>) -> Value {
             "person_credits": [{"id": 8, "name": "Scott Snyder", "role": "writer"},
                                {"id": 9, "name": "Greg Capullo", "role": "penciler"},
                                {"id": 10, "name": "FCO Plascencia", "role": "colorist"}],
-            "site_detail_url": "https://comicvine.gamespot.com/batman-1/4000-290000/"
+            "site_detail_url": "https://comicvine.gamespot.com/baltazar-1/4000-290000/"
         })),
         _ => json!({"error": "Object Not Found", "status_code": 101, "results": []}),
     }
@@ -546,26 +546,26 @@ fn serveur_comic_vine() -> (String, Arc<Mutex<Vec<Requete>>>) {
 fn comic_vine() {
     let py = need_python!();
     let (url, releve) = serveur_comic_vine();
-    let mut saga1 = livre("s1", "/bd/Saga/Saga 001.cbz");
-    saga1.series = Some("Saga".into());
-    saga1.number = Some("001".into());
-    saga1.year = Some(2012);
-    saga1.title = Some("Chapitre un".into()); // déjà rempli : gardé (mode « compléter »)
-    let mut saga2 = saga1.clone();
-    saga2.id = "s2".into();
-    saga2.number = Some("2".into());
-    saga2.title = None;
-    let mut batman = livre("b1", "/bd/Batman 01.cbz");
-    batman.series = Some("Batman".into());
-    batman.number = Some("1".into());
+    let mut sargo1 = livre("s1", "/bd/Sargo/Sargo 001.cbz");
+    sargo1.series = Some("Sargo".into());
+    sargo1.number = Some("001".into());
+    sargo1.year = Some(2012);
+    sargo1.title = Some("Chapitre un".into()); // déjà rempli : gardé (mode « compléter »)
+    let mut sargo2 = sargo1.clone();
+    sargo2.id = "s2".into();
+    sargo2.number = Some("2".into());
+    sargo2.title = None;
+    let mut baltazar = livre("b1", "/bd/Baltazar 01.cbz");
+    baltazar.series = Some("Baltazar".into());
+    baltazar.number = Some("1".into());
     let mut inconnu = livre("x", "/bd/Inconnue 3.cbz");
     inconnu.series = Some("Inconnue".into());
     inconnu.number = Some("3".into());
 
     let hote = Arc::new(
-        Hote::avec(vec![saga1, saga2, batman, inconnu])
+        Hote::avec(vec![sargo1, sargo2, baltazar, inconnu])
             .reglages(json!({"api_key": "CLE-SECRETE", "url_base": url, "delai": 0, "ecrire_fichier": true}))
-            // « Batman » : deux séries de même nom, sans année → question.
+            // « Baltazar » : deux séries de même nom, sans année → question.
             .reponses(vec![json!("~(2011)")]),
     );
     let r = lancer(&py, "comic-vine", RunContext::new(Hook::Books, ids(&["s1", "s2", "b1", "x"])), hote.clone());
@@ -586,7 +586,7 @@ fn comic_vine() {
     assert_eq!(s1["Count"], json!(54));
     assert_eq!(s1["Month"], json!(3));
     assert!(!s1.contains_key("Year"), "année déjà remplie");
-    assert_eq!(s1["Web"], json!("https://comicvine.gamespot.com/saga-1-chapter-one/4000-325486/"));
+    assert_eq!(s1["Web"], json!("https://comicvine.gamespot.com/sargo-1-chapter-one/4000-325486/"));
     let s2 = champs(&r, "s2");
     assert_eq!(s2["Summary"], json!("La suite."));
     assert!(!s2.contains_key("Title"));
@@ -607,13 +607,13 @@ fn comic_vine() {
         .collect();
     assert_eq!(ecrits, vec!["s1", "s2", "b1"]);
 
-    // Une seule question (Batman), avec « ignorer » en dernier choix.
+    // Une seule question (Baltazar), avec « ignorer » en dernier choix.
     let questions = hote.questions.lock().unwrap();
     assert_eq!(questions.len(), 1, "{questions:?}");
     assert_eq!(questions[0].choices.len(), 3);
     assert_eq!(questions[0].choices[2], "(ignorer ce livre)");
 
-    // Requêtes : clé, format, User-Agent ; la série Saga n'est cherchée qu'une fois.
+    // Requêtes : clé, format, User-Agent ; la série Sargo n'est cherchée qu'une fois.
     let releve = releve.lock().unwrap();
     let chemins: Vec<&str> = releve.iter().map(|(p, _, _)| p.as_str()).collect();
     assert_eq!(chemins.iter().filter(|p| **p == "/api/volumes/").count(), 3, "{chemins:?}");
@@ -631,8 +631,8 @@ fn comic_vine() {
 #[test]
 fn comic_vine_sans_cle() {
     let py = need_python!();
-    let mut b = livre("a", "/bd/Saga 001.cbz");
-    b.series = Some("Saga".into());
+    let mut b = livre("a", "/bd/Sargo 001.cbz");
+    b.series = Some("Sargo".into());
     let hote = Arc::new(Hote::avec(vec![b]));
     let r = lancer(&py, "comic-vine", RunContext::new(Hook::Books, ids(&["a"])), hote.clone());
     assert!(r.changes.is_empty());
@@ -674,8 +674,8 @@ fn comic_vine_reglages_cle_secrete() {
 #[test]
 fn comic_vine_erreur_sans_cle() {
     let py = need_python!();
-    let mut b = livre("a", "/bd/Saga 001.cbz");
-    b.series = Some("Saga".into());
+    let mut b = livre("a", "/bd/Sargo 001.cbz");
+    b.series = Some("Sargo".into());
     b.number = Some("1".into());
     let hote = Arc::new(
         Hote::avec(vec![b]).reglages(json!({"api_key": "CLE/SECRETE+1", "url_base": "sans-schema/", "delai": 0})),
@@ -696,8 +696,8 @@ fn comic_vine_erreur_sans_cle() {
 fn automatisme_nouveaux() {
     let py = need_python!();
     let a = livre("a", "/bd/Thalor Quest 01 (1990).cbr");
-    let mut b = livre("b", "/bd/Saga 003.cbz");
-    b.series = Some("Saga".into());
+    let mut b = livre("b", "/bd/Sargo 003.cbz");
+    b.series = Some("Sargo".into());
     b.tags = Some("À LIRE, favori".into());
 
     // Désactivé par défaut par son en-tête (`#@Enabled false`) : ComicRust ne le lance pas
