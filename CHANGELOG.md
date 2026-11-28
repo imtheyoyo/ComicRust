@@ -5,6 +5,27 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.5] — 2026-11-28
+
+Version de fiabilité et de maintenance, sans nouvelle fonction.
+
+### Corrections
+- **Mise à jour** : une recherche manuelle lancée pendant la vérification automatique du démarrage ne peut
+  plus laisser l'interface sur « Recherche… » (l'annonce de la recherche partait parfois après son résultat).
+
+### Maintenance
+- **Dépendances à jour** (Tauri 2.12.7, Svelte 5.59, Vite 8.4, bibliothèques d'archives et réseau…), en
+  restant sur des versions compatibles.
+- **Contrôle de sécurité** des dépendances à chaque poussée (`cargo deny` : vulnérabilités connues,
+  licences compatibles avec la GPL, provenance).
+- **Intégration continue unique** sous Windows et Linux, avec un vrai serveur MySQL pour les tests de la
+  base : les tests MySQL tournent désormais sur la branche de développement, plus seulement sur `main`.
+- **Ancienne interface egui** retirée de l'arbre du dépôt (elle reste dans la branche `egui-archive`) ;
+  dépendance inutilisée retirée du cœur.
+
+### Recette
+[`recette/tauri-v1.0.5.md`](recette/tauri-v1.0.5.md).
+
 ## [tauri-v1.0.4] — 2026-11-28
 
 ### Corrections
