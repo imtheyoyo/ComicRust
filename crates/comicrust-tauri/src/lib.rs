@@ -45,6 +45,7 @@ pub mod listes_cbl;
 pub mod listes_criteres;
 pub mod maj;
 pub mod manquants;
+pub mod memoire;
 pub mod pages_livre;
 pub mod plantage;
 pub mod portable;

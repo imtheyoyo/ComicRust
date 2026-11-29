@@ -60,13 +60,16 @@ webview2-com = { version = "0.39", optional = true }
 windows = { version = "0.62", optional = true }
 # Mise à jour : attente de la fin de l'ancienne instance (`--attendre-pid`). Instance unique par
 # dossier `data\` (module `portable`) : mutex nommé, canal nommé (fichier transmis par un 2e
-# lancement) et passage au premier plan.
+# lancement) et passage au premier plan. Mesure de la mémoire (`memoire`, commande
+# `diagnostic_memoire`) : instantané des processus et compteurs de mémoire.
 windows-sys = { version = "0.61", optional = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
     "Win32_System_Pipes",
+    "Win32_System_ProcessStatus",
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ] }

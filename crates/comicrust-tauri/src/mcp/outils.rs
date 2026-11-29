@@ -45,8 +45,9 @@ const COMMANDES_LECTURE: &[&str] = &[
     "lire_criteres",
     "apercu_criteres",
     "analyser_cbl",
-    // Diagnostic : rapports de plantage non vus.
+    // Diagnostic : rapports de plantage non vus, mesure de la mémoire (docs/tauri/memoire.md).
     "lire_plantage",
+    "diagnostic_memoire",
     // Mise à jour des scripts : vérification seulement (lit GitHub, n'écrit rien).
     "scripts_maj_verifier",
 ];
