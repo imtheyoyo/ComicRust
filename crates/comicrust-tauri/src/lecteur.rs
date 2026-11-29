@@ -10,7 +10,16 @@
 //!   fiche, avec `supprimee` et `rotation` : le front masque les pages supprimées et applique la
 //!   rotation (l'image servie n'est pas tournée), comme la version egui à l'affichage.
 //! - Un **fil par livre ouvert** détient le fournisseur de pages (PDFium n'est pas transférable
-//!   entre fils) ; les pages demandées passent avant le préchargement (±N pages lues).
+//!   entre fils). Il traite une demande à la fois, dans cet ordre de priorité ([`FileDemandes`]) :
+//!   1. les **pages affichées** (largeur supérieure à [`LARGEUR_MINIATURE`], ou taille d'origine),
+//!      la dernière demandée d'abord (navigation rapide : la page à l'écran passe devant) ;
+//!   2. les **miniatures** (bandeau du lecteur, vignettes de l'onglet Pages), dans l'ordre de leur
+//!      demande (de gauche à droite : la zone visible du bandeau d'abord) ;
+//!   3. le préchargement (±N pages lues autour de la dernière page affichée).
+//!
+//!   Avant (jusqu'à tauri-v1.0.5), toutes les demandes étaient servies « la dernière d'abord » :
+//!   à l'ouverture avec le bandeau visible, les ~20 miniatures passaient devant la page affichée
+//!   et la miniature de la page courante sortait en dernier (504 sur un NAS lent).
 //! - Les fournisseurs du cœur ne gardent **aucune poignée** sur le fichier entre deux lectures
 //!   (`providers/on_demand.rs`) ; si le fichier a été réécrit, le livre est rouvert avant la
 //!   lecture suivante (comme `loader.rs::refresh`).
@@ -64,10 +73,18 @@ pub const DELAI_PAGE: Duration = Duration::from_secs(25);
 pub const DELAI_LIBERATION: Duration = Duration::from_secs(10);
 /// Bornes du paramètre `l=` (largeur maximale demandée, en pixels).
 pub const LARGEUR: (u32, u32) = (16, 16384);
-/// Largeur demandée en dessous de laquelle une page est une **miniature** (bandeau du lecteur,
-/// `l=256`) : elle ne déclenche pas de préchargement (sinon chaque miniature remplacerait le
-/// préchargement des pages lues par celui de miniatures voisines).
+/// Largeur demandée jusqu'à laquelle (incluse) une page est une **miniature** : bandeau du lecteur
+/// (`l=256`, `LARGEUR_MINIATURE` de `frontend/src/lib/lecteur.ts`) et vignettes de l'onglet Pages
+/// (`l=192`). Les pages affichées sont demandées à un multiple de 512 (`largeurDemandee` du front)
+/// ou en taille d'origine (`l` absent) : jamais en dessous de ce seuil. Une miniature ne déclenche
+/// pas de préchargement (sinon chaque miniature remplacerait le préchargement des pages lues par
+/// celui de miniatures voisines) et passe après les pages affichées ([`FileDemandes`]).
 pub const LARGEUR_MINIATURE: u32 = 384;
+
+/// La largeur demandée est celle d'une miniature (voir [`LARGEUR_MINIATURE`]).
+pub fn est_miniature(largeur: Option<u32>) -> bool {
+    largeur.is_some_and(|l| l <= LARGEUR_MINIATURE)
+}
 /// Qualité JPEG des pages réencodées.
 const QUALITE_JPEG: u8 = 90;
 
@@ -439,6 +456,46 @@ enum Commande {
     Recharger,
 }
 
+/// Demande de page en attente dans le fil : (numéro de page, largeur, réponse).
+type Demande<R> = (usize, Option<u32>, R);
+
+/// Demandes de pages en attente du fil d'un livre, rangées par priorité :
+/// 1. pages affichées, **la dernière demandée d'abord** (la page à l'écran après une navigation
+///    rapide passe devant celles qu'on a déjà quittées) ;
+/// 2. miniatures ([`est_miniature`]), **dans l'ordre de leur demande** (le bandeau les demande de
+///    gauche à droite, zone visible d'abord ; la plus ancienne attend depuis le plus longtemps).
+///
+/// Le préchargement, lui, n'est pas ici : il ne passe qu'une fois cette file vide. Générique pour
+/// être testée sans fil ni fichier (`R` : la réponse à donner).
+pub(crate) struct FileDemandes<R> {
+    affichees: VecDeque<Demande<R>>,
+    miniatures: VecDeque<Demande<R>>,
+}
+
+impl<R> FileDemandes<R> {
+    pub(crate) fn nouvelle() -> Self {
+        FileDemandes { affichees: VecDeque::new(), miniatures: VecDeque::new() }
+    }
+
+    /// Range une nouvelle demande selon sa largeur.
+    pub(crate) fn ajouter(&mut self, index: usize, largeur: Option<u32>, reponse: R) {
+        if est_miniature(largeur) {
+            self.miniatures.push_back((index, largeur, reponse));
+        } else {
+            self.affichees.push_front((index, largeur, reponse));
+        }
+    }
+
+    /// Demande à traiter maintenant (pages affichées d'abord, puis miniatures).
+    pub(crate) fn suivante(&mut self) -> Option<Demande<R>> {
+        self.affichees.pop_front().or_else(|| self.miniatures.pop_front())
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.affichees.is_empty() && self.miniatures.is_empty()
+    }
+}
+
 /// Ce que le fil renvoie après l'ouverture.
 struct Ouverture {
     format: BookFormat,
@@ -558,12 +615,12 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
     let mut livre: Option<Box<dyn PageProvider>> = Some(livre);
     let mut liberations: Vec<Sender<()>> = Vec::new();
     let mut recharger = false;
-    let mut urgentes: VecDeque<(usize, Option<u32>, Arc<Reponse>)> = VecDeque::new();
+    let mut urgentes: FileDemandes<Arc<Reponse>> = FileDemandes::nouvelle();
     let mut prechargements: VecDeque<(usize, Option<u32>)> = VecDeque::new();
     let cle = |i: usize, l: Option<u32>| (ctx.jeton.clone(), i, l);
     let cache = || ctx.cache.lock().unwrap_or_else(|e| e.into_inner());
     let voisines = |i: usize, l: Option<u32>, file: &mut VecDeque<(usize, Option<u32>)>| {
-        if l.is_some_and(|l| l <= LARGEUR_MINIATURE) {
+        if est_miniature(l) {
             return; // miniature : la position de lecture n'a pas changé
         }
         // Nouvelle position : les anciens préchargements ne servent plus.
@@ -580,12 +637,12 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
         }
     };
     let ranger = |c: Commande,
-                  urgentes: &mut VecDeque<(usize, Option<u32>, Arc<Reponse>)>,
+                  urgentes: &mut FileDemandes<Arc<Reponse>>,
                   pre: &mut VecDeque<(usize, Option<u32>)>,
                   liberations: &mut Vec<Sender<()>>,
                   recharger: &mut bool| match c {
-        // La dernière demande est la plus urgente (page affichée).
-        Commande::Page { index, largeur, reponse } => urgentes.push_front((index, largeur, reponse)),
+        // Pages affichées d'abord (la dernière demandée en tête), puis miniatures dans l'ordre.
+        Commande::Page { index, largeur, reponse } => urgentes.ajouter(index, largeur, reponse),
         Commande::Voisines { index, largeur } => voisines(index, largeur, pre),
         Commande::Liberer(ack) => {
             pre.clear();
@@ -599,7 +656,7 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
     // préchargement commencé juste après la réservation (`Lecteur::liberer` réserve avant
     // d'envoyer `Liberer`) bloquerait le fil dans `attendre_libre` et l'écriture attendrait
     // l'accusé de réception jusqu'à `DELAI_LIBERATION`. `false` : livre fermé.
-    let attendre_ecriture = |urgentes: &mut VecDeque<(usize, Option<u32>, Arc<Reponse>)>,
+    let attendre_ecriture = |urgentes: &mut FileDemandes<Arc<Reponse>>,
                              pre: &mut VecDeque<(usize, Option<u32>)>,
                              liberations: &mut Vec<Sender<()>>,
                              recharger: &mut bool,
@@ -658,7 +715,7 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
                 livre = None;
             }
         }
-        let (index, largeur, reponse) = match urgentes.pop_front() {
+        let (index, largeur, reponse) = match urgentes.suivante() {
             Some((i, l, r)) => {
                 if r.deja_repondu() {
                     continue; // abandonnée (délai) : rien à produire pour elle

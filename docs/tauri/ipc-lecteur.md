@@ -86,10 +86,26 @@ Le front construit l'URL avec `${urlBase}/${index}?l=${largeurMax}` (pas de reco
   ou adresse invalide, `500` fichier illisible / réécrit avec d'autres pages, `504` page pas prête
   après **25 s** (NAS muet ; le travail continue et remplit le cache s'il aboutit). Erreurs : texte,
   `no-store`.
-- **Préchargement** : après chaque page servie, les 3 pages lues suivantes et la précédente (pages
-  supprimées sautées) sont préparées en arrière-plan, à la même largeur. Les pages demandées passent
-  toujours avant (la plus récente d'abord). Une **miniature** (`l` ≤ 384, bandeau du lecteur à
-  `l=256`) ne déclenche pas de préchargement.
+- **Ordre de service** : le fil du livre lit une page à la fois. Une **miniature** est une demande
+  avec `l` ≤ 384 (`LARGEUR_MINIATURE` : bandeau du lecteur à `l=256`, vignettes de l'onglet Pages à
+  `l=192`) ; les pages affichées sont demandées à un multiple de 512 ou en taille d'origine. Ordre :
+  1. **pages affichées**, la plus récente d'abord (navigation rapide : la page à l'écran passe
+     devant celles déjà quittées) ;
+  2. **miniatures**, dans l'ordre de leur demande (le bandeau les demande de gauche à droite, zone
+     visible d'abord ; la miniature de la page courante est chargée sans attendre, `loading="eager"`) ;
+  3. préchargement.
+
+  Une demande déjà répondue (504 après le délai) est abandonnée sans être lue. Jusqu'à
+  tauri-v1.0.5, tout passait « la plus récente d'abord » : à l'ouverture avec le bandeau visible, la
+  page affichée et les premières miniatures sortaient en dernier (plusieurs secondes, 504 sur un NAS
+  lent).
+- **Nouvelle tentative (front)** : une miniature en erreur (504 ou autre) est redemandée après 1 s,
+  3 s puis 8 s (paramètre `t=<n>` ajouté à l'URL, ignoré par le backend : seule la clé `l` compte,
+  et le cache est commun), puis abandonnée. Les pages affichées ne sont pas redemandées
+  (« Page illisible »).
+- **Préchargement** : après chaque page affichée servie, les 3 pages lues suivantes et la précédente
+  (pages supprimées sautées) sont préparées en arrière-plan, à la même largeur, une fois toutes les
+  demandes servies. Une miniature ne déclenche pas de préchargement.
 - **Cache mémoire borné** : 256 Mo et 48 pages au plus, tous livres confondus (le moins récemment
   utilisé part en premier) ; pages d'un livre retirées à sa fermeture.
 - **Fichier jamais gardé ouvert** : les fournisseurs du cœur ouvrent le fichier le temps d'une
