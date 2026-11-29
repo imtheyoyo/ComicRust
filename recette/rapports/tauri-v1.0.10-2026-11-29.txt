@@ -17,4 +17,4 @@ N-02 [B]   OK  — copie liée en lecture seule (bandeau présent)
 Observations : aucune.
 
 Bilan : [B] 3/3 OK, [m] 2/2 OK.
-Décision : en attente du GO de Yoyo.
+Décision : GO de Yoyo (29/11/2026).
