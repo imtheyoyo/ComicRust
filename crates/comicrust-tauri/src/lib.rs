@@ -59,6 +59,8 @@ pub mod transfert;
 pub mod tri;
 
 #[cfg(test)]
+mod tests_accessibilite;
+#[cfg(test)]
 mod tests_biblio;
 #[cfg(test)]
 mod tests_connexion;

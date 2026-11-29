@@ -58,7 +58,8 @@ select[size] option:checked, select[multiple] option:checked {
   color: var(--cr-accent-texte, #fff);
   background: var(--cr-accent) linear-gradient(0deg, var(--cr-accent), var(--cr-accent));
 }
-button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--cr-focus); outline-offset: 1px; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible,
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--cr-focus); outline-offset: 1px; }
 dialog {
   color: var(--cr-texte);
   background: var(--cr-fond-panneau);
@@ -81,22 +82,36 @@ body.rectangle-selection, body.rectangle-selection * { user-select: none !import
 
 /* Accessibilité (étape 10, audit de parité) : sans toucher aux variables --cr-* du thème. */
 
-/* Mouvement réduit : plus d'animations ni de transitions (barre de progression comprise). */
+/* Mouvement réduit (Windows : Paramètres ▸ Accessibilité ▸ Effets visuels ▸ « Effets d'animation »
+   désactivé) : plus d'animations ni de transitions, quelle que soit la feuille qui les déclare (thème,
+   composant, lecteur) ; défilement instantané. Les thèmes livrés ne déclarent que des variables. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }
 
-/* Contraste forcé de Windows : le système impose ses couleurs ; on garantit seulement des
-   bordures et un contour de focus visibles (couleurs système, jamais celles du thème). */
+/* Contraste élevé de Windows (forced-colors) : le système impose ses couleurs ; on garantit des
+   bordures et un contour de focus visibles et des états lisibles (couleurs système, jamais celles du
+   thème). Les composants complètent pour leurs sélections (Highlight / HighlightText). Les images
+   (couvertures, pages) ne sont pas modifiées par le système. */
 @media (forced-colors: active) {
   button, select, textarea, input, dialog { border: 1px solid ButtonText; }
   button:disabled { opacity: 1; color: GrayText; border-color: GrayText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  /* Bouton bascule enfoncé : marqué par la couleur de sélection, pas seulement par le thème. */
+  button[aria-pressed='true'] { background: Highlight; color: HighlightText; border-color: Highlight; }
+  /* Onglets : l'onglet choisi est marqué par un trait épais (en plus d'aria-selected). */
+  [role='tab'][aria-selected='true'] { border-bottom: 3px solid Highlight; }
+  /* Option choisie d'une liste native : couleurs système (le dégradé du thème serait effacé). */
+  select[size] option:checked, select[multiple] option:checked { background: Highlight; color: HighlightText; }
+  dialog::backdrop { background: Canvas; opacity: 0.6; }
+  hr { border-color: CanvasText; }
   .barre-progression { forced-color-adjust: none; border-color: ButtonText; background: Canvas; }
   .barre-progression > div { background: Highlight; }
 }

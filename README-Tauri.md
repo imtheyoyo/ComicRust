@@ -112,6 +112,21 @@ Sans argument valide, l'outil affiche cette aide. Il n'utilise ni la bibliothèq
 (`--mcp`, port 47802) : une IA peut voir la fenêtre et la piloter. C'est un outil de **test et de
 débogage** ; `ComicRust-Tauri.exe` n'embarque pas ce serveur. Voir `MCP-tauri.md`.
 
+## Dépannage
+
+- **ComicRust s'est fermé tout seul** : au lancement suivant, une fenêtre montre le rapport de plantage.
+  « Copier » ou « Ouvrir le rapport », relisez-le (il peut citer le chemin d'un fichier), puis
+  « Signaler le problème (GitHub) » et collez-le dans le signalement. Le journal est
+  `data\plantage.txt` : les plantages, les erreurs internes non bloquantes et les erreurs de
+  l'interface y sont ajoutés (200 Ko au plus, les plus récents sont gardés). Il ne contient ni fiche,
+  ni liste, ni réglage ; votre dossier personnel y est remplacé par `%USERPROFILE%`. Vous pouvez le
+  supprimer sans risque.
+- **Informations à joindre** : « À propos / Aide » → « Copier les informations de diagnostic ».
+- **Fenêtre blanche ou très lente** : supprimez `data\webview2` (cache de l'interface, recréé au
+  lancement suivant) ; vérifiez que le runtime WebView2 de Microsoft est à jour.
+- **Contraste élevé, animations** : ComicRust suit les réglages d'accessibilité de Windows (thèmes de
+  contraste, « Afficher les animations » désactivé) ; voir `docs/tauri/accessibilite.md` dans le dépôt.
+
 ## Limites connues de cette version
 
 - La version egui (`ComicRust.exe`) est archivée : la version Tauri a repris toutes ses fonctions (audit de parité :

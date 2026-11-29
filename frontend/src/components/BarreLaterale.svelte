@@ -42,7 +42,7 @@
 {#if !listesVisibles}
   <!-- Panneau des listes masqué : colonne étroite, les fonctions restent accessibles. -->
   <nav class="laterale rail" aria-label="Navigation principale" data-testid="barre-reduite">
-    <button class="entree" class:actif={section === 'bibliotheque' && !manquants.affiche} onclick={() => onsection('bibliotheque')}
+    <button class="entree" class:actif={section === 'bibliotheque' && !manquants.affiche} aria-current={section === 'bibliotheque' ? 'page' : undefined} onclick={() => onsection('bibliotheque')}
       title="Bibliothèque ({nbLivres.toLocaleString('fr-FR')} livres)" aria-label="Bibliothèque"><span class="glyphe" aria-hidden="true">▦</span></button>
     <button class="entree" onclick={() => onbasculerlistes?.()} title="Afficher les listes (Ctrl+Maj+L)" aria-label="Afficher les listes" data-testid="afficher-listes"><span class="glyphe" aria-hidden="true">📂</span></button>
     <div class="bas">
@@ -98,4 +98,9 @@
   .nom { flex: 1; }
   .compte { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
   .mode { padding: 8px 10px 0; color: var(--cr-texte-discret); font-size: 12px; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .entree.actif, .entree.actif:hover:not(:disabled) { background: Highlight; color: HighlightText; }
+  }
 </style>

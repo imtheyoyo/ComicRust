@@ -461,7 +461,7 @@
       {#if estPerso}
         <form class="nouvelle" onsubmit={(e) => { e.preventDefault(); void ajouterPerso(); }}>
           <input type="text" bind:value={nouvelleCle} placeholder="Nom de la nouvelle valeur" disabled={!modifiable} aria-label="Nom de la nouvelle valeur personnalisée" />
-          <button type="submit" disabled={!modifiable || !nouvelleCle.trim()}>➕ Ajouter</button>
+          <button type="submit" disabled={!modifiable || !nouvelleCle.trim()}><span aria-hidden="true">➕</span> Ajouter</button>
         </form>
       {/if}
     </div>
@@ -485,7 +485,7 @@
     <div class="rang">
       {#if fiche && !fiche.multiple && onvoisin}
         {@const indice = sale ? ' (les modifications sont enregistrées)' : ''}
-        <button disabled={!peutOk || !avoisin?.(-1)} onclick={() => void enregistrer(-1)} title="Livre précédent de la vue{indice}">◀ Précédent</button>
+        <button disabled={!peutOk || !avoisin?.(-1)} onclick={() => void enregistrer(-1)} title="Livre précédent de la vue{indice}"><span aria-hidden="true">◀</span> Précédent</button>
         <button disabled={!peutOk || !avoisin?.(1)} onclick={() => void enregistrer(1)} title="Livre suivant de la vue{indice}">Suivant ▶</button>
         <span class="separateur"></span>
       {/if}
@@ -510,7 +510,7 @@
       <span class="espace"></span>
       {#if fiche && !fiche.multiple && scriptsEditeur.length}
         <button disabled={!modifiable || scriptEnCours} onclick={ouvrirMenuScripts} aria-haspopup="menu"
-          title={scriptEnCours ? 'Script en cours' : 'Lancer un script qui remplit les champs (rien n\'est enregistré avant OK)'} data-testid="infos-scripts">📜 Scripts ▾</button>
+          title={scriptEnCours ? 'Script en cours' : 'Lancer un script qui remplit les champs (rien n\'est enregistré avant OK)'} data-testid="infos-scripts"><span aria-hidden="true">📜</span> Scripts<span aria-hidden="true"> ▾</span></button>
       {/if}
       <button class="principal" disabled={!peutOk} title={peutOk ? 'Enregistrer et fermer (Ctrl+Entrée)' : raisonBlocage}
         onclick={() => void enregistrer('fermer')} data-testid="infos-ok">OK</button>
@@ -585,4 +585,9 @@
   .petite { display: inline-block; width: 120px; }
   button.principal { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); min-width: 80px; font-weight: 600; }
   button.principal:hover:not(:disabled) { background: var(--cr-accent); filter: brightness(1.1); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .onglets button.actif { background: Highlight; color: HighlightText; border-color: Highlight; }
+  }
 </style>

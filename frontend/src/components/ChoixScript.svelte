@@ -225,7 +225,7 @@
 
   <footer>
     {#if reste !== null}<span class="delai" role="status">Choix automatique dans {reste} s (toute action l'arrête)</span>{/if}
-    <button type="button" class="arret" onclick={onarreter}>⏹ Arrêter le script</button>
+    <button type="button" class="arret" onclick={onarreter}><span aria-hidden="true">⏹</span> Arrêter le script</button>
     <span class="espace"></span>
     <button type="button" onclick={() => repondre(null)} data-testid="choix-annuler">Annuler</button>
     <button type="button" class="principal" disabled={!peutValider} onclick={valider} data-testid="choix-valider">Choisir{multi ? ` (${choisis.size})` : ''}</button>

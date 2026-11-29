@@ -55,12 +55,12 @@
 {#if type === 'copier'}
   <button type="button" onclick={() => void copier()} disabled={etat === 'occupe'}
     title="Liste des livres affichés (série, numéro, fichier), pour comparer avec ComicRack" data-testid="copier-livres">
-    📋 Copier les livres
+    <span aria-hidden="true">📋</span> Copier les livres
   </button>
 {:else}
   <button type="button" onclick={() => void relire()} disabled={etat === 'occupe'}
     title="Relire toute la bibliothèque depuis sa source" data-testid="relire">
-    ⟳ Relire
+    <span aria-hidden="true">⟳</span> Relire
   </button>
 {/if}
 {#if message}<span class={etat === 'erreur' ? 'erreur' : 'ok'} role={etat === 'erreur' ? 'alert' : 'status'} data-testid="{type}-message">{message}</span>{/if}

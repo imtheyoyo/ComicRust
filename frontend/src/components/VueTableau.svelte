@@ -342,4 +342,12 @@
   .mini { width: 26px; height: 34px; background: var(--cr-fond-survol); border-radius: 2px; overflow: hidden; display: block; }
   .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .squelette { display: block; height: 12px; width: 50%; background: var(--cr-fond-survol); border-radius: var(--cr-rayon); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .zone:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+    .ligne.selectionne { background: Highlight; color: HighlightText; }
+    .ligne.selectionne * { color: HighlightText; }
+    .ligne.courant:not(.selectionne) { outline: 1px dashed CanvasText; outline-offset: -2px; }
+  }
 </style>

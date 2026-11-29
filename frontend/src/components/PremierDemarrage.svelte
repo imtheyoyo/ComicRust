@@ -266,4 +266,9 @@
   .principal:disabled { opacity: 0.5; cursor: default; }
   .principal:focus-visible { outline: 2px solid var(--cr-accent); outline-offset: 2px; }
   code { font-family: ui-monospace, Consolas, monospace; background: var(--cr-fond-survol); padding: 1px 5px; border-radius: 3px; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .choix.actif { border: 3px solid Highlight; }
+  }
 </style>

@@ -609,7 +609,7 @@
     <div class="outils" role="toolbar" aria-label="Pages choisies">
       <button disabled={!editable || !peutAvant} onclick={() => void op.decaler(-1)} title="Une place vers le début (Alt+←)" aria-label="Déplacer vers le début d'une place" data-testid="pages-avant">◀</button>
       <button disabled={!editable || !peutApres} onclick={() => void op.decaler(1)} title="Une place vers la fin (Alt+→)" aria-label="Déplacer vers la fin d'une place" data-testid="pages-apres">▶</button>
-      <button disabled={!editable || !peutAvant} onclick={() => void op.debut()} title="Mettre au début (Ctrl+Alt+T)" data-testid="pages-debut">⇤ Au début</button>
+      <button disabled={!editable || !peutAvant} onclick={() => void op.debut()} title="Mettre au début (Ctrl+Alt+T)" data-testid="pages-debut"><span aria-hidden="true">⇤</span> Au début</button>
       <button disabled={!editable || !peutApres} onclick={() => void op.fin()} title="Mettre à la fin (Ctrl+Alt+B)" data-testid="pages-fin">À la fin ⇥</button>
       <span class="separateur"></span>
       <label class="champ">Type
@@ -819,4 +819,13 @@
   .image-apercu img { max-width: 100cqw; max-height: 100cqh; object-fit: contain; box-shadow: var(--cr-ombre); }
   .image-apercu.quart img { max-width: 100cqh; max-height: 100cqw; }
   .image-apercu img.supprimee { opacity: 0.4; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    button.actif { background: Highlight; color: HighlightText; border-color: Highlight; }
+    .case.choisie, .ligne.choisie { background: Highlight; color: HighlightText; border-color: Highlight; }
+    .case.choisie *, .ligne.choisie * { color: HighlightText; }
+    .case.curseur, .ligne.curseur { outline: 2px dashed CanvasText; }
+    .trait { background: Highlight; }
+  }
 </style>

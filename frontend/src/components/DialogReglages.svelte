@@ -539,4 +539,11 @@
   .avis strong { color: var(--cr-avertissement); }
   .avis ul { margin: 4px 0 0; padding-left: 20px; }
   .themes .ok { margin: 8px 0 0; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .theme.choisi { border: 2px solid Highlight; }
+    /* Aperçu des couleurs d'un thème : montré tel quel (c'est son rôle). */
+    .pastille { forced-color-adjust: none; }
+  }
 </style>

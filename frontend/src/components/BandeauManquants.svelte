@@ -16,10 +16,10 @@
 
 <div class="bandeau" data-testid="bandeau-manquants">
   <div class="ligne">
-    <button type="button" onclick={() => manquants.retourBibliotheque()} data-testid="manquants-toute">✖ Toute la bibliothèque</button>
-    <button type="button" onclick={() => void manquants.verifier()} disabled={!!v} data-testid="manquants-verifier">🔄 Vérifier à nouveau</button>
-    <button type="button" onclick={() => manquants.demanderDossier([])} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison} data-testid="manquants-dossier">🔍 Rechercher dans un dossier…</button>
-    <button type="button" onclick={onretirer} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison ?? 'Retire les fiches (jamais les fichiers) : la sélection, ou tous les livres affichés'} data-testid="manquants-retirer">🗑 Retirer…</button>
+    <button type="button" onclick={() => manquants.retourBibliotheque()} data-testid="manquants-toute"><span aria-hidden="true">✖</span> Toute la bibliothèque</button>
+    <button type="button" onclick={() => void manquants.verifier()} disabled={!!v} data-testid="manquants-verifier"><span aria-hidden="true">🔄</span> Vérifier à nouveau</button>
+    <button type="button" onclick={() => manquants.demanderDossier([])} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison} data-testid="manquants-dossier"><span aria-hidden="true">🔍</span> Rechercher dans un dossier…</button>
+    <button type="button" onclick={onretirer} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison ?? 'Retire les fiches (jamais les fichiers) : la sélection, ou tous les livres affichés'} data-testid="manquants-retirer"><span aria-hidden="true">🗑</span> Retirer…</button>
     {#if v}
       <span class="avancement" role="status" aria-live="polite" data-testid="manquants-avancement">
         Vérification {v.fait.toLocaleString('fr-FR')} / {v.total.toLocaleString('fr-FR')}

@@ -226,4 +226,12 @@
     font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
   }
   .groupe:hover { filter: brightness(1.15); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .cellule.selectionne .couverture { outline: 3px solid Highlight; }
+    .cellule.selectionne .titre { background: Highlight; color: HighlightText; }
+    .cellule.courant:not(.selectionne) .couverture { outline: 2px dashed CanvasText; }
+    .zone:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
 </style>
