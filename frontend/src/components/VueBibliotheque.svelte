@@ -402,6 +402,8 @@
   function changer(patch: Partial<typeof bib.params>, garderPiles = false): Promise<void> {
     Object.assign(bib.params, patch);
     sel.vider();
+    // Message de la vue précédente (« Fiche sans fichier… », erreur d'action) : effacé (recette tauri-v1.0.9).
+    erreurAction = '';
     if (!garderPiles) {
       selPiles.vider();
       memoPiles = null;
@@ -430,15 +432,29 @@
    *  livre est ouvert : avant la tauri-v0.8.0, le second s'ouvrait pendant l'enregistrement du
    *  premier, et le Détail du premier, resélectionné tout de suite, montrait l'ancienne page
    *  (recette tauri-v0.7.3, C-05). */
+  /** « Fiche sans fichier : rien à lire. » : message passager, effacé après quelques secondes s'il
+   *  est toujours affiché (recette tauri-v1.0.9 : il restait dans la barre d'état). */
+  const MESSAGE_SANS_FICHIER = 'Fiche sans fichier : rien à lire.';
+  let minuterieSansFichier: ReturnType<typeof setTimeout> | undefined;
+  function signalerSansFichier() {
+    erreurAction = MESSAGE_SANS_FICHIER;
+    clearTimeout(minuterieSansFichier);
+    minuterieSansFichier = setTimeout(() => {
+      if (erreurAction === MESSAGE_SANS_FICHIER) erreurAction = '';
+    }, 5000);
+  }
+
   async function ouvrir(i: number, deja?: LivreResume) {
     const l = deja ?? bib.livre(i);
     if (!l) return;
     sel.unique(i);
     // Fiche sans fichier (fiche ComicRack seule) : rien à lire (recette tauri-v1.0.8).
     if (!l.fichier) {
-      erreurAction = 'Fiche sans fichier : rien à lire.';
+      signalerSansFichier();
       return;
     }
+    // Un livre s'ouvre : l'ancien message ne le concerne plus (recette tauri-v1.0.9).
+    erreurAction = '';
     const n = ++ouverture;
     // Livres manquants : le fichier est examiné avant l'ouverture (fenêtre « Fichier introuvable »).
     if (!(await manquants.peutOuvrir(l.id)) || n !== ouverture) return;
@@ -713,8 +729,8 @@
       { id: 'conversion', libelle: plusieurs ? 'Convertir les CBR / CB7 / CBT en CBZ…' : 'Convertir en CBZ',
         desactive: !!raisonFichiers(), aide: raisonFichiers() ?? 'Seuls les CBR, CB7 et CBT se convertissent' },
       { id: 'renommer', libelle: 'Renommer / déplacer…', desactive: !!raisonFichiers(), aide: raisonFichiers() },
-      { id: 'dossier', libelle: 'Ouvrir le dossier du fichier', separe: true, desactive: plusieurs,
-        aide: plusieurs ? 'Un seul livre à la fois' : 'Montre le fichier dans l\'Explorateur de Windows' },
+      { id: 'dossier', libelle: 'Ouvrir le dossier du fichier', separe: true, desactive: plusieurs || sansFichier,
+        aide: plusieurs ? 'Un seul livre à la fois' : sansFichier ? 'Fiche sans fichier : aucun dossier à ouvrir' : 'Montre le fichier dans l\'Explorateur de Windows' },
       ...entreesScriptsMenu(nbSel || (sel.curseur >= 0 ? 1 : 0)),
       ...entreesListes,
       ...entreesManquants(),

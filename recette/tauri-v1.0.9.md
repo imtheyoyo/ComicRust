@@ -65,4 +65,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | [M] majeurs | 2 | 2 | 0 |
 | [m] mineurs | 2 | 2 | 0 |
 
-**Décision :** en attente du GO de Yoyo — rapport : [rapports/tauri-v1.0.9-2026-11-29.txt](rapports/tauri-v1.0.9-2026-11-29.txt)
+**Décision :** **GO** du 29/11/2026 (7/7 OK) ; les 2 observations mineures sont corrigées en tauri-v1.0.10 — rapport : [rapports/tauri-v1.0.9-2026-11-29.txt](rapports/tauri-v1.0.9-2026-11-29.txt)

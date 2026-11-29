@@ -5,6 +5,16 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.10] — 2026-11-29
+
+### Corrections
+- **Fiches sans fichier** : le message « Fiche sans fichier : rien à lire. » s'efface tout seul après quelques
+  secondes, et dès qu'un autre livre s'ouvre ou que la vue change (recherche, liste, tri).
+- **Menu contextuel** : « Ouvrir le dossier du fichier » est désactivé pour une fiche sans fichier.
+
+### Recette
+[`recette/tauri-v1.0.10.md`](recette/tauri-v1.0.10.md).
+
 ## [tauri-v1.0.9] — 2026-11-29
 
 ### Corrections

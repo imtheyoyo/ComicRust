@@ -13,6 +13,8 @@ fn versions() {
     assert_eq!(parse_version("1.2"), Some((1, 2, 0)));
     assert!(is_newer("tauri-v0.10.0", "tauri-v0.9.9"));
     assert!(is_newer("tauri-v0.10.0", "0.9.9"));
+    // Recette tauri-v1.0.10 : deux chiffres en correctif, comparaison numérique (et non alphabétique).
+    assert!(is_newer("tauri-v1.0.10", "1.0.9") && !is_newer("tauri-v1.0.9", "1.0.10"));
     assert!(is_newer("tauri-v0.8.0-beta", "0.7.3"));
     assert!(!is_newer("tauri-v0.7.3", "0.7.3"));
     assert!(!is_newer("nightly", "0.2.1"));

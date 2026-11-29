@@ -24,4 +24,4 @@ Observations (aucune bloquante) :
 - [m] « Ouvrir le dossier du fichier » reste actif dans le menu contextuel d'une fiche sans fichier (antérieur).
 
 Bilan : [B] 3/3 OK, [M] 2/2 OK, [m] 2/2 OK.
-Décision : en attente du GO de Yoyo.
+Décision : GO (29/11/2026) ; correction des 2 observations demandée par Yoyo (tauri-v1.0.10).
