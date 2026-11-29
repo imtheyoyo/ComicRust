@@ -86,26 +86,45 @@ Le front construit l'URL avec `${urlBase}/${index}?l=${largeurMax}` (pas de reco
   ou adresse invalide, `500` fichier illisible / réécrit avec d'autres pages, `504` page pas prête
   après **25 s** (NAS muet ; le travail continue et remplit le cache s'il aboutit). Erreurs : texte,
   `no-store`.
+- `p=1` : page **préchargée** par le front (planches voisines décodées hors écran) ; servie après la
+  page affichée. N'entre pas dans la clé du cache (seule `l` compte) : la page préchargée sert la page
+  affichée ensuite. Les autres clés (`t=`) sont ignorées.
 - **Ordre de service** : le fil du livre lit une page à la fois. Une **miniature** est une demande
   avec `l` ≤ 384 (`LARGEUR_MINIATURE` : bandeau du lecteur à `l=256`, vignettes de l'onglet Pages à
-  `l=192`) ; les pages affichées sont demandées à un multiple de 512 ou en taille d'origine. Ordre :
-  1. **pages affichées**, la plus récente d'abord (navigation rapide : la page à l'écran passe
-     devant celles déjà quittées) ;
-  2. **miniatures**, dans l'ordre de leur demande (le bandeau les demande de gauche à droite, zone
+  `l=192`) ; les pages affichées sont demandées à un multiple de 512 ou en taille d'origine, sans
+  `p=1`. Ordre :
+  1. **page affichée** : la plus récente d'abord, parmi les pages affichées demandées depuis la
+     dernière servie (navigation rapide : la page à l'écran passe devant tout le reste) ;
+  2. **préchargements du front** (`p=1`), dans l'ordre de leur demande (page suivante d'abord) ;
+  3. **pages quittées** : pages affichées demandées avant la dernière servie (ou servie depuis le
+     cache), la plus récente d'abord ; c'est aussi le rang de l'autre page d'une planche double,
+     servie aussitôt après ;
+  4. **miniatures**, dans l'ordre de leur demande (le bandeau les demande de gauche à droite, zone
      visible d'abord ; la miniature de la page courante est chargée sans attendre, `loading="eager"`) ;
-  3. préchargement.
+  5. **préchargements dépassés** : chaque page affichée demandée (ou servie depuis le cache) relègue
+     ici les préchargements du front encore en attente (ils entouraient une page quittée) ;
+  6. préchargement du fil.
 
   Une demande déjà répondue (504 après le délai) est abandonnée sans être lue. Jusqu'à
   tauri-v1.0.5, tout passait « la plus récente d'abord » : à l'ouverture avec le bandeau visible, la
   page affichée et les premières miniatures sortaient en dernier (plusieurs secondes, 504 sur un NAS
-  lent).
+  lent). En tauri-v1.0.6, les préchargements du front (même largeur, sans marqueur) passaient pour
+  des pages affichées : après 6 appuis rapides sur →, la page 6 sortait après 9, 8 et 7.
+- **Préchargement côté front** : les planches voisines (3 après, 1 avant ; aucune en défilement
+  continu) sont demandées avec `p=1`, **seulement une fois la planche à l'écran arrivée** (chargée
+  ou en erreur) : pendant une navigation rapide, les préchargements d'une planche quittée sont
+  retirés avant d'être demandés. La page affichée reprend l'URL de son préchargement s'il est déjà
+  arrivé (image déjà dans la WebView et décodée : page suivante instantanée) ; sinon elle fait sa
+  propre requête sans `p=1`, servie avant le préchargement encore en cours. L'échec d'un
+  préchargement ne marque pas la page « illisible ».
 - **Nouvelle tentative (front)** : une miniature en erreur (504 ou autre) est redemandée après 1 s,
   3 s puis 8 s (paramètre `t=<n>` ajouté à l'URL, ignoré par le backend : seule la clé `l` compte,
   et le cache est commun), puis abandonnée. Les pages affichées ne sont pas redemandées
   (« Page illisible »).
-- **Préchargement** : après chaque page affichée servie, les 3 pages lues suivantes et la précédente
-  (pages supprimées sautées) sont préparées en arrière-plan, à la même largeur, une fois toutes les
-  demandes servies. Une miniature ne déclenche pas de préchargement.
+- **Préchargement du fil** : après chaque page affichée servie (rang 1, ou depuis le cache), les 3
+  pages lues suivantes et la précédente (pages supprimées sautées) sont préparées en arrière-plan, à
+  la même largeur, une fois toutes les demandes servies. Une miniature, une page quittée ou un
+  préchargement du front ne déplacent pas ce préchargement.
 - **Cache mémoire borné** : 256 Mo et 48 pages au plus, tous livres confondus (le moins récemment
   utilisé part en premier) ; pages d'un livre retirées à sa fermeture.
 - **Fichier jamais gardé ouvert** : les fournisseurs du cœur ouvrent le fichier le temps d'une
