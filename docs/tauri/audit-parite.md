@@ -75,9 +75,9 @@ Audit du 14/11/2026 (étape 10 du plan). Préfixes de preuve : **E** = `crates/c
 
 ### Édition : ✅ (Infos 5 onglets, Pages, ComicInfo, conversion) ; ➕ renommer/déplacer.
 
-### Couvertures, performance : ✅ protocoles `cr-couv`/`cr-page` ; grilles virtualisées ; 🟡 mémoire WebView2 non mesurée.
-### Accessibilité : rôles ARIA, focus rendu, `:focus-visible` ✅ ; 🟡 pas de `prefers-reduced-motion`/`forced-colors` ; pas de test NVDA.
-### Portable, diagnostic : ✅ rien hors `data\` ; ❌ rapport de plantage `data\plantage.txt` ; ✅ MCP.
+### Couvertures, performance : ✅ protocoles `cr-couv`/`cr-page` ; grilles virtualisées ; 🟡 mémoire WebView2 : mesure en place (`diagnostic_memoire`, lecture seule, MCP ; protocole et seuils : `memoire.md`), mesure réelle à faire en recette.
+### Accessibilité : rôles ARIA, focus rendu, `:focus-visible` ✅ ; ✅ `prefers-reduced-motion` et `forced-colors` (sélections en `Highlight`, états lisibles) ; ✅ vérification statique des boutons-icônes et images (`tests_accessibilite.rs`) ; 🟡 protocole NVDA écrit (`accessibilite.md`), à dérouler en recette ; lecteur sans bloc `forced-colors` propre.
+### Portable, diagnostic : ✅ rien hors `data\` ; ✅ rapport de plantage `data\plantage.txt` (journal borné, tous les fils, erreurs JavaScript, fenêtre au lancement suivant ; `ipc-fenetre.md`) ; ✅ MCP.
 
 ## 2. Piles réordonnables (« Ordre de la liste » + « Empiler par série »)
 
@@ -114,7 +114,7 @@ propre à Tauri (S) · 13 Mesures de performance et mémoire sur 1 223 livres (t
 **[m]** 14 Réglages « Suivre ComicRack » et reprise de lecture · 15 Thème « Comme Windows » · 16 Panneau
 Listes masquable · 17 Colonnes du tableau + redimensionnement · 18 « Copier les livres », « Relire » ·
 19 En-têtes de groupe en mode empilé · 20 Retirer la section « Séries » (maquette) · 21 `L` loupe/liste ·
-22 `prefers-reduced-motion`/`forced-colors` · 23 Placeholder de recherche périmé.
+22 ~~`prefers-reduced-motion`/`forced-colors`~~ (fait) · 23 Placeholder de recherche périmé.
 
 ## 4. Écarts proposés « acceptés »
 `.cbl` ouvert comme liste éphémère (remplacé par l'import) ; dossiers « surveillés » = analyse manuelle et
