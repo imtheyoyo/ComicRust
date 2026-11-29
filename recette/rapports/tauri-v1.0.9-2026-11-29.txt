@@ -1,0 +1,27 @@
+Recette ComicRust Tauri tauri-v1.0.9 — 29/11/2026
+Déroulée par Claude via le MCP (copie liée et copie autonome en 1.0.9) ; plantage simulé et relance de la
+copie autonome par prise en main du PC.
+
+P-01 [B]   OK  — 1.0.9 dans les deux copies ; aucun fichier .pdb dans le dossier de la copie autonome
+PI-01 [m]  OK  — copie liée, vue en piles : les 9 piles visibles dont la couverture est une fiche sans fichier
+               affichent « Fichier absent » (dessin et texte de remplacement), aucune « Couverture indisponible »
+PL-01 [M]  OK  — COMICRUST_SIMULER_PLANTAGE=1 : « Build : 1.0.9 (eafd882) », section « Adresses (module+RVA) »,
+               plus aucune ligne « <unknown> » ni pile standard ; fenêtre au lancement suivant avec
+               Ouvrir le rapport / Copier / Signaler le problème (GitHub) / Fermer
+SF-01 [M]  OK  — fiche sans fichier : « Lire » grisé dans le panneau de détails et dans le menu contextuel
+               (bulle « Fiche sans fichier : rien à lire ») ; double-clic et Entrée : message
+               « Fiche sans fichier : rien à lire. », le lecteur ne s'ouvre pas
+SF-02 [m]  OK  — série dont les numéros suivants sont des fiches sans fichier : en fin de livre, dans la pile,
+               « Dernier livre de la liste. » (les 6 fiches sautées) ; hors piles, les 10 fiches sont sautées et
+               le livre suivant qui a un fichier (série suivante) s'ouvre
+N-01 [B]   OK  — bibliothèque, listes, piles, recherche, lecteur CBZ (copie liée), PDF simple et double (copie
+               autonome), couvertures, édition d'une fiche (Mois modifié, appliqué, rétabli), scripts à jour
+N-02 [B]   OK  — copie liée en lecture seule (bandeau, « Marquer comme lu » et écritures grisés)
+
+Observations (aucune bloquante) :
+- [m] Le message « Fiche sans fichier : rien à lire. » reste dans la barre d'état après un changement de
+  recherche ou l'ouverture d'un autre livre (il ne s'efface qu'à la prochaine action du menu).
+- [m] « Ouvrir le dossier du fichier » reste actif dans le menu contextuel d'une fiche sans fichier (antérieur).
+
+Bilan : [B] 3/3 OK, [M] 2/2 OK, [m] 2/2 OK.
+Décision : en attente du GO de Yoyo.
