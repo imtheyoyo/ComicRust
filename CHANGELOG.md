@@ -5,6 +5,27 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.8] — 2026-11-29
+
+### Corrections
+- **Lecteur** : le cache des pages est entièrement vidé à la fermeture d'un livre (une page terminée juste après
+  la fermeture y restait).
+- **Rapport de plantage** : chaque trame de la pile d'appels est notée `module+0x…` avec un identifiant de build,
+  au lieu de `<unknown>` ; les symboles (`.pdb`) sont publiés à part dans chaque release
+  (`…-symboles-pdb.zip`) pour retrouver les noms de fonctions. La mise à jour intégrée ne télécharge jamais ce
+  fichier.
+- **Livres sans fichier** (fiches ComicRack seules) : une couverture neutre « Fichier absent » remplace l'icône
+  d'image cassée dans la grille, les piles, le tableau, le panneau de détails et la fenêtre Infos.
+- **Clavier** : les gestionnaires de touches ne lèvent plus d'erreur sur un événement dont la cible n'est pas un
+  élément.
+
+### Maintenance
+- `cargo deny` : exception justifiée pour RUSTSEC-2026-0620 (curve25519-dalek, moteur AVX-512 compilé seulement
+  en Rust nightly ; ComicRust est compilé en stable).
+
+### Recette
+[`recette/tauri-v1.0.8.md`](recette/tauri-v1.0.8.md).
+
 ## [tauri-v1.0.7] — 2026-11-29
 
 ### Nouveautés

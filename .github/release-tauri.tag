@@ -1,1 +1,1 @@
-tauri-v1.0.7
+tauri-v1.0.8

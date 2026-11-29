@@ -38,6 +38,11 @@ ignore = [
     # chrono : avis « non maintenu », sans faille connue ni remplaçant direct (utilisé aussi par
     # pdfium-render). Dates simples seulement (ouverture des livres, journaux).
     { id = "RUSTSEC-2026-0543", reason = "chrono non maintenu : aucune faille, pas de remplaçant direct" },
+    # curve25519-dalek 4.1.3 (tiré par mysql_common, authentification ed25519 de MariaDB) : le défaut ne
+    # touche que le moteur AVX-512, compilé en 4.0–4.1.3 uniquement avec Rust nightly ; l'avis indique que
+    # compiler en stable suffit, ce que font la CI et la release. Exception validée par Yoyo le 29/11/2026,
+    # à retirer dès qu'une version corrigée compatible du pilote MySQL est disponible.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek : moteur AVX-512 nightly seulement ; ComicRust est compilé en stable" },
 ]
 
 # ───────────────────────────────── Licences ─────────────────────────────────
