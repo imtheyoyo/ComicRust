@@ -43,7 +43,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 ## 4. Livres sans fichier
 
 - [x] **CO-01 [M]** Copie liée : les fiches sans fichier affichent une couverture neutre (« Fichier absent ») au lieu d'une image cassée, dans la grille, les piles, le tableau, le panneau de détails et la fenêtre Infos.
-- [ ] **CO-02 [m]** Même vérification en thème de contraste Windows.
+- [x] **CO-02 [m]** Même vérification en thème de contraste Windows.
 
 ## 5. Clavier
 
@@ -75,6 +75,6 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 |---|---|---|---|
 | [B] bloquants | 5 | 5 | 0 |
 | [M] majeurs | 3 | 3 | 0 |
-| [m] mineurs | 2 | 1 | 0 (CO-02 à faire par Yoyo) |
+| [m] mineurs | 2 | 2 | 0 |
 
-**Décision :** en attente de CO-02 et du GO de Yoyo — rapport : [rapports/tauri-v1.0.8-2026-11-29.txt](rapports/tauri-v1.0.8-2026-11-29.txt)
+**Décision :** **GO** du 29/11/2026 (10/10 OK ; CO-02 validé par Yoyo) ; les 3 observations mineures sont corrigées en tauri-v1.0.9 — rapport : [rapports/tauri-v1.0.8-2026-11-29.txt](rapports/tauri-v1.0.8-2026-11-29.txt)

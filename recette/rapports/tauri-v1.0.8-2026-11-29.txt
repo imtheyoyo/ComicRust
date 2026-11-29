@@ -17,7 +17,7 @@ PL-02 [m]  OK  — symbolisation avec le zip de symboles (llvm-symbolizer, PDB �
 CO-01 [M]  OK  — fiche sans fichier : couverture neutre « Fichier absent » dans la grille, le tableau, le panneau
                de détails et la fenêtre Infos (alt « Fichier absent ») ; plus d'image cassée
                (pile : couverture neutre, mais libellé « Couverture indisponible » — voir observations)
-CO-02 [m]  à faire par Yoyo (thème de contraste Windows)
+CO-02 [m]  OK  — thème de contraste de Windows (Yoyo)
 CL-01 [M]  OK  — Suppr, Ctrl+Maj+L, Flèche droite simulés sur document et window, bibliothèque et lecteur :
                aucun nouvel incident dans le rapport de plantage, aucune erreur dans la console
 CL-02 [B]  OK  — lecteur (→, D, M, T, Échap), « / » donne le focus à la recherche, Ctrl+I ouvre Infos,
@@ -34,5 +34,5 @@ Observations (aucune bloquante) :
   quand 2 cadres système sont résolus ; la section Adresses, elle, est complète et symbolisable.
 - [m] Le bouton « Lire » reste actif pour une fiche sans fichier (antérieur).
 
-Bilan : [B] 5/5 OK, [M] 3/3 OK, [m] 1/2 OK (CO-02 en attente de Yoyo).
-Décision : en attente (GO de Yoyo après CO-02).
+Bilan : [B] 5/5 OK, [M] 3/3 OK, [m] 2/2 OK.
+Décision : GO (29/11/2026) ; correction des 3 observations demandée par Yoyo (tauri-v1.0.9).
