@@ -169,7 +169,7 @@
                   {#if c.etat === 'modifie' && !c.nouvelleVersion}
                     <span id="avert-{c.chemin}" class="discret petit">Vous avez modifié ce fichier ; aucune nouvelle version n'est publiée. Cochez-le seulement pour revenir à la version d'origine (votre version sera sauvegardée).</span>
                   {:else if c.etat === 'modifie'}
-                    <span id="avert-{c.chemin}" class="avertissement">⚠ Vous avez modifié ce fichier : si vous le cochez, votre version sera sauvegardée puis remplacée.</span>
+                    <span id="avert-{c.chemin}" class="avertissement"><span aria-hidden="true">⚠</span> Vous avez modifié ce fichier : si vous le cochez, votre version sera sauvegardée puis remplacée.</span>
                   {:else if c.etat === 'supprime'}
                     <span id="avert-{c.chemin}" class="discret petit">Vous aviez supprimé ce fichier : cochez-le pour le réinstaller{c.nouvelleVersion ? ' (une nouvelle version est publiée)' : ''}.</span>
                   {/if}
@@ -202,11 +202,11 @@
       {#if etat}
         <div class="python">
           {#if etat.python.erreur}
-            <p class="erreur" role="alert" data-testid="python-erreur">⚠ {etat.python.erreur}</p>
+            <p class="erreur" role="alert" data-testid="python-erreur"><span aria-hidden="true">⚠</span> {etat.python.erreur}</p>
           {:else}
             <p class="discret petit" data-testid="python-chemin">Python : {etat.python.chemin ?? 'trouvé'}</p>
           {/if}
-          <button onclick={() => void scripts.recharger()} data-testid="recharger-scripts">⟳ Recharger</button>
+          <button onclick={() => void scripts.recharger()} data-testid="recharger-scripts"><span aria-hidden="true">⟳</span> Recharger</button>
         </div>
         {#if !etat.ecritureAutorisee}
           <p class="note" role="note">🔒 {etat.motifLectureSeule ?? 'Bibliothèque en lecture seule'} — les scripts peuvent montrer un aperçu mais rien ne sera appliqué.</p>
@@ -215,7 +215,7 @@
           <input type="checkbox" checked={etat.auto} onchange={(e) => void scripts.basculerAuto(e.currentTarget.checked)} data-testid="scripts-auto" />
           Exécuter les scripts automatiques
         </label>
-        {#each etat.avertissements as a, k (k)}<p class="avertissement">⚠ {a}</p>{/each}
+        {#each etat.avertissements as a, k (k)}<p class="avertissement"><span aria-hidden="true">⚠</span> {a}</p>{/each}
 
         {#if etat.scripts.length === 0}
           <p class="discret">Aucun script : place des fichiers .py dans le dossier « scripts » de ComicRust{etat.dossier ? ` (${etat.dossier})` : ''}, puis « Recharger ».</p>
@@ -346,4 +346,9 @@
   .boutons { align-items: center; }
   button.principal { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
   button.principal:hover:not(:disabled) { background: var(--cr-accent); filter: brightness(1.1); }
+  /* Contraste élevé de Windows (forced-colors) : l'état d'un fichier reste lisible par son cadre. */
+  @media (forced-colors: active) {
+    .etat { border: 1px solid CanvasText; forced-color-adjust: none; color: CanvasText; background: Canvas; }
+    button.principal { background: Highlight; color: HighlightText; border-color: Highlight; }
+  }
 </style>

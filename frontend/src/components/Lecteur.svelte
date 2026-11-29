@@ -1155,4 +1155,9 @@
   .cadre-miniature img { position: absolute; left: 50%; top: 50%; width: 58px; height: 84px; object-fit: contain; }
   .cadre-miniature img.quart { width: 84px; height: 58px; }
   .miniature.courante { border-color: var(--cr-accent); outline: 2px solid var(--cr-accent); color: var(--cr-texte); }
+  /* Contraste élevé de Windows (forced-colors) : états actifs et page courante en couleurs système. */
+  @media (forced-colors: active) {
+    .barre button.actif { background: Highlight; color: HighlightText; border-color: Highlight; }
+    .miniature.courante { outline-color: Highlight; border-color: Highlight; }
+  }
 </style>

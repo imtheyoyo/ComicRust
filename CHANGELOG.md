@@ -5,6 +5,32 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.7] — 2026-11-29
+
+### Nouveautés
+- **Rapport de plantage** : en cas de plantage, d'incident dans un fil de travail ou d'erreur de l'interface,
+  un rapport est ajouté à `data\plantage.txt` (taille bornée, dossier personnel masqué, rien n'est envoyé).
+  Au lancement suivant, une fenêtre propose d'ouvrir ou de copier le rapport et de signaler le problème sur
+  GitHub.
+- **Accessibilité** : animations coupées quand Windows le demande, prise en charge des thèmes de contraste
+  élevé de Windows (sélection, focus, étoiles, jauges, boutons actifs), noms accessibles des boutons-icônes ;
+  protocole de test avec le lecteur d'écran NVDA (`docs/tauri/accessibilite.md`).
+- **Mesure de la mémoire** de l'application et de WebView2 (commande de diagnostic, utilisable par le pilotage
+  MCP ; protocole dans `docs/tauri/memoire.md`).
+- **README** : résumé en anglais.
+
+### Corrections
+- **Lecteur** : pendant une navigation rapide, la page atteinte s'affiche avant les pages préchargées et les
+  pages déjà quittées ; la page suivante reste instantanée.
+- **Mise à jour des scripts** : messages clairs (aucun lot publié, GitHub injoignable, code d'erreur, fichier
+  différent du manifeste juste après une publication avec le conseil de réessayer dans quelques minutes) ;
+  phrase « Les scripts d'exemple sont à jour » quand il n'y a rien à installer.
+- **Bedetheque Scraper 2** : le journal affiche « État de la série : … » au lieu du libellé trompeur
+  « Série en cours   non trouvé ».
+
+### Recette
+[`recette/tauri-v1.0.7.md`](recette/tauri-v1.0.7.md).
+
 ## [tauri-v1.0.6] — 2026-11-29
 
 ### Nouveautés
