@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.6 (miniatures du lecteur, mise à jour des scripts depuis GitHub) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.6-windows-x64.zip` |
-| SHA-256 | *(rempli après la publication)* |
+| SHA-256 | `f896fdd1e736184af9d7f4b3019947b8c47ef8775ed6e789f35361c995eb6032` |
 | Contenu | Miniatures du lecteur servies dans l'ordre et redemandées ; mise à jour des scripts d'exemple depuis GitHub ; scripts d'exemple et échantillons corrigés après l'anonymisation |
 | Origine | [recette tauri-v1.0.5](tauri-v1.0.5.md) : **GO** du 29/11/2026, 3 anomalies ; demande de Yoyo du 29/11/2026 (mise à jour des scripts) |
 
