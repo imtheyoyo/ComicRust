@@ -1,0 +1,20 @@
+Recette ComicRust Tauri tauri-v1.0.10 — 29/11/2026
+Déroulée par Claude via le MCP (copie liée et copie autonome), mise à jour intégrée comprise.
+
+P-01 [B]   OK  — mise à jour intégrée depuis la 1.0.9 dans les deux copies (1.0.10 détectée, installée,
+               redémarrage) → 1.0.10 / 1.0.10
+SF-01 [m]  OK  — copie liée, fiche sans fichier : « Fiche sans fichier : rien à lire. » affiché puis effacé seul
+               (présent à 4 s, effacé à 5 s) ; effacé immédiatement par le retour aux piles, par un changement
+               de recherche et par l'ouverture d'un autre livre (qui a son fichier)
+SF-02 [m]  OK  — clic droit sur une fiche sans fichier : « Ouvrir le dossier du fichier » grisé, bulle
+               « Fiche sans fichier : aucun dossier à ouvrir » ; actif sur un livre qui a son fichier
+N-01 [B]   OK  — piles et couvertures « Fichier absent » (9 visibles), « Lire » grisé, lecture enchaînée
+               (fiches sans fichier sautées, « Dernier livre de la liste. »), lecteur CBZ (copie liée),
+               PDF simple et double (copie autonome), édition d'une fiche (Mois modifié puis rétabli) ;
+               aucune erreur JavaScript dans les deux copies
+N-02 [B]   OK  — copie liée en lecture seule (bandeau présent)
+
+Observations : aucune.
+
+Bilan : [B] 3/3 OK, [m] 2/2 OK.
+Décision : en attente du GO de Yoyo.

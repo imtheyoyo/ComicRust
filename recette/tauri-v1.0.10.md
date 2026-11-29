@@ -24,17 +24,17 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 1. Installation
 
-- [ ] **P-01 [B]** Depuis la 1.0.9 : mise à jour intégrée → Version **1.0.10** (deux copies). Noter : ……… / ………
+- [x] **P-01 [B]** Depuis la 1.0.9 : mise à jour intégrée → Version **1.0.10** (deux copies). Noter : 1.0.10 / 1.0.10
 
 ## 2. Fiches sans fichier
 
-- [ ] **SF-01 [m]** Copie liée : double-clic sur une fiche sans fichier → message « Fiche sans fichier : rien à lire. », effacé seul après environ 5 secondes ; effacé aussi tout de suite par un changement de recherche ou l'ouverture d'un autre livre.
-- [ ] **SF-02 [m]** Clic droit sur une fiche sans fichier : « Ouvrir le dossier du fichier » grisé (bulle « Fiche sans fichier : aucun dossier à ouvrir ») ; actif pour un livre qui a son fichier.
+- [x] **SF-01 [m]** Copie liée : double-clic sur une fiche sans fichier → message « Fiche sans fichier : rien à lire. », effacé seul après environ 5 secondes ; effacé aussi tout de suite par un changement de recherche ou l'ouverture d'un autre livre.
+- [x] **SF-02 [m]** Clic droit sur une fiche sans fichier : « Ouvrir le dossier du fichier » grisé (bulle « Fiche sans fichier : aucun dossier à ouvrir ») ; actif pour un livre qui a son fichier.
 
 ## 3. Non-régression (abrégée)
 
-- [ ] **N-01 [B]** Bibliothèque, listes, piles, lecteur (simple, double, PDF), couvertures « Fichier absent », « Lire » grisé et lecture enchaînée des fiches sans fichier, édition d'une fiche : fonctionnement inchangé.
-- [ ] **N-02 [B]** Copie liée à ComicRack en lecture seule : la bibliothèque s'ouvre, rien n'est modifiable.
+- [x] **N-01 [B]** Bibliothèque, listes, piles, lecteur (simple, double, PDF), couvertures « Fichier absent », « Lire » grisé et lecture enchaînée des fiches sans fichier, édition d'une fiche : fonctionnement inchangé.
+- [x] **N-02 [B]** Copie liée à ComicRack en lecture seule : la bibliothèque s'ouvre, rien n'est modifiable.
 
 ## Limites connues (acceptées pour cette version)
 
@@ -44,14 +44,14 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| | | | |
+| — | — | Aucune anomalie | — |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 3 | | |
-| [M] majeurs | 0 | | |
-| [m] mineurs | 2 | | |
+| [B] bloquants | 3 | 3 | 0 |
+| [M] majeurs | 0 | 0 | 0 |
+| [m] mineurs | 2 | 2 | 0 |
 
-**Décision :** ……… (GO / NO-GO)
+**Décision :** en attente du GO de Yoyo — rapport : [rapports/tauri-v1.0.10-2026-11-29.txt](rapports/tauri-v1.0.10-2026-11-29.txt)
