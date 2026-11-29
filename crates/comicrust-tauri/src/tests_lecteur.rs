@@ -84,11 +84,16 @@ fn fiche(id: &str, fichier: &Path) -> LibraryBook {
 
 #[test]
 fn uri_et_url_de_base() {
-    assert_eq!(analyser_uri("/abc123/4", Some("l=1200")), Some(("abc123".into(), 4, Some(1200))));
-    assert_eq!(analyser_uri("/abc123/0", None), Some(("abc123".into(), 0, None)));
-    assert_eq!(analyser_uri("abc/2/", Some("x=1&l=99999")), Some(("abc".into(), 2, Some(16384))));
-    assert_eq!(analyser_uri("/abc/2", Some("l=0")), Some(("abc".into(), 2, None)));
-    assert_eq!(analyser_uri("/abc/2", Some("l=850.4")), Some(("abc".into(), 2, Some(850))));
+    assert_eq!(analyser_uri("/abc123/4", Some("l=1200")), Some(("abc123".into(), 4, Some(1200).into())));
+    assert_eq!(analyser_uri("/abc123/0", None), Some(("abc123".into(), 0, None.into())));
+    assert_eq!(analyser_uri("abc/2/", Some("x=1&l=99999")), Some(("abc".into(), 2, Some(16384).into())));
+    assert_eq!(analyser_uri("/abc/2", Some("l=0")), Some(("abc".into(), 2, None.into())));
+    assert_eq!(analyser_uri("/abc/2", Some("l=850.4")), Some(("abc".into(), 2, Some(850).into())));
+    // Préchargement du front : `p=1` (la largeur, seule clé du cache, est inchangée).
+    let pre = ParametresPage { largeur: Some(2048), prechargement: true };
+    assert_eq!(analyser_uri("/abc/7", Some("l=2048&p=1")), Some(("abc".into(), 7, pre)));
+    assert_eq!(analyser_uri("/abc/7", Some("p=1&l=2048&t=2")), Some(("abc".into(), 7, pre)));
+    assert_eq!(analyser_uri("/abc/7", Some("l=2048&p=0")), Some(("abc".into(), 7, Some(2048).into())));
     assert_eq!(analyser_uri("/abc", None), None);
     assert_eq!(analyser_uri("/abc/x", None), None);
     assert_eq!(analyser_uri("/a.b/1", None), None, "jeton alphanumérique seulement");
@@ -745,11 +750,121 @@ fn file_demandes_pages_affichees_puis_miniatures_dans_l_ordre() {
     f.ajouter(4, Some(192), "vignette 4");
     f.ajouter(3, None, "origine 3");
     let mut ordre = Vec::new();
-    while let Some((_, _, r)) = f.suivante() {
+    while let Some((_, (_, _, r))) = f.suivante() {
         ordre.push(r);
     }
     assert!(f.is_empty());
     assert_eq!(ordre, ["origine 3", "grande 2", "grande 1", "mini 0", "mini 1", "mini 2", "mini 3", "vignette 4"]);
+}
+
+/// Recette tauri-v1.0.6 (« le préchargement passe devant la page affichée pendant une navigation
+/// rapide ») : le fil produit la page 4 ; le front a demandé les préchargements autour d'elle
+/// (5, 6, 7, 3), puis l'utilisateur est passé par la page 5 pour s'arrêter sur la 6, dont le front
+/// précharge les voisines (7, 8, 9, 5). La page 6 sort la première ; puis ses préchargements, dans
+/// l'ordre ; puis la page quittée 5 ; puis la miniature ; enfin les préchargements dépassés.
+/// Avant le correctif, tout ce qui n'était pas une miniature passait « le dernier demandé d'abord » :
+/// 5, 9, 8, 7, puis seulement la page 6.
+#[test]
+fn file_demandes_page_affichee_avant_prechargements_et_pages_quittees() {
+    let pre = |l| ParametresPage { largeur: Some(l), prechargement: true };
+    let mut f = FileDemandes::nouvelle();
+    f.ajouter(4, Some(2048), "affichée 4");
+    assert_eq!(f.suivante(), Some((Rang::Affichee, (4, Some(2048), "affichée 4"))));
+    for (i, r) in [(5, "pré 5 (autour de 4)"), (6, "pré 6 (autour de 4)"), (7, "pré 7 (autour de 4)"), (3, "pré 3")]
+    {
+        f.ajouter(i, pre(2048), r);
+    }
+    f.ajouter(0, Some(256), "mini 0");
+    f.ajouter(5, Some(2048), "affichée 5");
+    f.ajouter(6, Some(2048), "affichée 6");
+    for (i, r) in [(7, "pré 7"), (8, "pré 8"), (9, "pré 9"), (5, "pré 5")] {
+        f.ajouter(i, pre(2048), r);
+    }
+    let mut ordre = Vec::new();
+    while let Some((rang, (_, _, r))) = f.suivante() {
+        ordre.push((rang, r));
+    }
+    use Rang::*;
+    assert_eq!(
+        ordre,
+        [
+            (Affichee, "affichée 6"),
+            (Prechargement, "pré 7"),
+            (Prechargement, "pré 8"),
+            (Prechargement, "pré 9"),
+            (Prechargement, "pré 5"),
+            (Quittee, "affichée 5"),
+            (Miniature, "mini 0"),
+            (PrechargementDepasse, "pré 5 (autour de 4)"),
+            (PrechargementDepasse, "pré 6 (autour de 4)"),
+            (PrechargementDepasse, "pré 7 (autour de 4)"),
+            (PrechargementDepasse, "pré 3"),
+        ]
+    );
+    // Planche double (6-7) : la page 6 sortie en premier, la 7 (demandée juste avant) suit aussitôt,
+    // devant les miniatures ; une page affichée servie du cache rend aussi les autres « quittées ».
+    f.ajouter(1, Some(256), "mini 1");
+    f.ajouter(7, Some(2048), "affichée 7");
+    f.ajouter(6, Some(2048), "affichée 6");
+    assert_eq!(f.suivante(), Some((Affichee, (6, Some(2048), "affichée 6"))));
+    assert_eq!(f.suivante(), Some((Quittee, (7, Some(2048), "affichée 7"))));
+    f.ajouter(8, Some(2048), "affichée 8");
+    f.ajouter(9, pre(2048), "pré 9");
+    f.affichee_servie_du_cache();
+    assert_eq!(f.suivante(), Some((Quittee, (8, Some(2048), "affichée 8"))));
+    assert_eq!(f.suivante(), Some((Miniature, (1, Some(256), "mini 1"))));
+    assert_eq!(f.suivante(), Some((PrechargementDepasse, (9, Some(2048), "pré 9"))));
+    assert!(f.is_empty());
+}
+
+/// Même cas de bout en bout, fil occupé par une écriture en cours (comme un NAS lent) : la page
+/// affichée sort avant les préchargements du front (`p=1`) demandés après elle, avant la page
+/// quittée et avant ceux, dépassés, demandés autour de l'ancienne page. Un préchargement remplit
+/// le cache de la page affichée (même clé : `p=1` n'en fait pas partie).
+#[test]
+fn page_affichee_avant_les_prechargements_du_front() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("Rapide.cbz");
+    cbz_tailles(&f, 12);
+    let l = Lecteur::nouveau(d.path().join("data"), Biblio::nouvelle(d.path().join("data")));
+    let o = l.ouvrir_fichier(&f.to_string_lossy()).unwrap();
+    let (tx, rx) = mpsc::channel::<(usize, bool, u16)>();
+    let demander = |index: usize, largeur: u32, prechargement: bool| {
+        let tx = tx.clone();
+        let p = ParametresPage { largeur: Some(largeur), prechargement };
+        l.servir(&o.jeton, index, p, move |r| tx.send((index, prechargement, r.statut)).unwrap());
+    };
+    // Fil occupé : une miniature le bloque sur l'écriture réservée.
+    let reservation = crate::liberation::reserver([f.as_path()]);
+    demander(11, 256, false);
+    std::thread::sleep(Duration::from_millis(200));
+    // Préchargements autour de la page 0, puis navigation rapide 3 → 5, puis préchargements
+    // autour de la page 5 (front sans attente du chargement de la page affichée).
+    demander(1, 1024, true);
+    demander(2, 1024, true);
+    demander(0, 256, false);
+    demander(3, 1024, false);
+    demander(5, 1024, false);
+    for i in [6, 7, 4] {
+        demander(i, 1024, true);
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    drop(reservation);
+    let ordre: Vec<(usize, bool)> = (0..9)
+        .map(|_| {
+            let (i, p, statut) = rx.recv_timeout(Duration::from_secs(20)).expect("réponse attendue");
+            assert_eq!(statut, 200);
+            (i, p)
+        })
+        .collect();
+    assert_eq!(
+        ordre,
+        [(11, false), (5, false), (6, true), (7, true), (4, true), (3, false), (0, false), (1, true), (2, true)],
+        "page affichée, ses préchargements, page quittée, miniature, préchargements dépassés"
+    );
+    // Page préchargée : la page affichée la trouve dans le cache (même clé).
+    assert!(l.cache.lock().unwrap().contient(&(o.jeton.clone(), 6, Some(1024))));
+    l.fermer_livre(&o.jeton).unwrap();
 }
 
 /// Recette tauri-v1.0.5 (miniatures vides) : le fil, occupé (ici par une écriture en cours qui le

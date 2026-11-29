@@ -104,6 +104,21 @@ export function urlAvecTentative(url: string, tentative: number): string {
   return tentative > 0 && url.includes('?') ? `${url}&t=${tentative}` : url;
 }
 
+/** URL d'une page **préchargée** (planches voisines décodées hors écran) : paramètre `p=1` ajouté.
+ *  Le backend la sert après la page affichée (recette tauri-v1.0.6 : pendant une navigation rapide,
+ *  les préchargements, demandés à la même largeur, passaient devant la page à l'écran) ; `p` n'entre
+ *  pas dans la clé du cache, la page préchargée sert donc la page affichée. Une URL distincte évite
+ *  aussi que la WebView fusionne la page affichée avec un préchargement encore en cours (elle
+ *  attendrait alors à son rang). Sans effet pour les URL sans requête (images du mode simulé). */
+export function urlPrechargement(url: string): string {
+  return url.includes('?') ? `${url}&p=1` : url;
+}
+
+/** URL de page sans le marqueur de préchargement (`p=1`) : clé des pages affichées chargées. */
+export function urlSansPrechargement(url: string): string {
+  return url.replace(/&p=1(?=&|$)/, '');
+}
+
 /** Largeur demandée au backend (`?l=`) : arrondie au multiple de 512 supérieur pour que la page
  *  préchargée et la page affichée aient la même URL (cache). 0 = taille d'origine. */
 export function largeurDemandee(largeurZone: number, zoom: number, ajustement: Ajustement, ratioPixels: number): number {

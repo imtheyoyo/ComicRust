@@ -11,15 +11,22 @@
 //!   rotation (l'image servie n'est pas tournée), comme la version egui à l'affichage.
 //! - Un **fil par livre ouvert** détient le fournisseur de pages (PDFium n'est pas transférable
 //!   entre fils). Il traite une demande à la fois, dans cet ordre de priorité ([`FileDemandes`]) :
-//!   1. les **pages affichées** (largeur supérieure à [`LARGEUR_MINIATURE`], ou taille d'origine),
-//!      la dernière demandée d'abord (navigation rapide : la page à l'écran passe devant) ;
-//!   2. les **miniatures** (bandeau du lecteur, vignettes de l'onglet Pages), dans l'ordre de leur
+//!   1. la **page affichée** (largeur supérieure à [`LARGEUR_MINIATURE`], ou taille d'origine,
+//!      sans `p=1`) : la dernière demandée d'abord, parmi celles demandées depuis la dernière page
+//!      affichée servie (navigation rapide : la page à l'écran passe devant tout le reste) ;
+//!   2. les **préchargements du front** (`p=1`, [`ParametresPage`]), dans l'ordre de leur demande ;
+//!   3. les **pages quittées** (pages affichées demandées avant la dernière servie) ;
+//!   4. les **miniatures** (bandeau du lecteur, vignettes de l'onglet Pages), dans l'ordre de leur
 //!      demande (de gauche à droite : la zone visible du bandeau d'abord) ;
-//!   3. le préchargement (±N pages lues autour de la dernière page affichée).
+//!   5. les préchargements du front **dépassés** (une page affichée a été demandée depuis) ;
+//!   6. le préchargement du fil (±N pages lues autour de la dernière page affichée).
 //!
 //!   Avant (jusqu'à tauri-v1.0.5), toutes les demandes étaient servies « la dernière d'abord » :
 //!   à l'ouverture avec le bandeau visible, les ~20 miniatures passaient devant la page affichée
-//!   et la miniature de la page courante sortait en dernier (504 sur un NAS lent).
+//!   et la miniature de la page courante sortait en dernier (504 sur un NAS lent). En tauri-v1.0.6,
+//!   les préchargements du front (même largeur que la page affichée) passaient pour des pages
+//!   affichées : pendant une navigation rapide, la page à l'écran attendait derrière eux et derrière
+//!   les pages déjà quittées (recette 1.0.6 : page 6 servie après 9, 8 et 7).
 //! - Les fournisseurs du cœur ne gardent **aucune poignée** sur le fichier entre deux lectures
 //!   (`providers/on_demand.rs`) ; si le fichier a été réécrit, le livre est rouvert avant la
 //!   lecture suivante (comme `loader.rs::refresh`).
@@ -196,24 +203,44 @@ pub fn origine_cors(origine: Option<&str>) -> Option<&'static str> {
     })
 }
 
-/// Jeton, index et largeur maximale d'une requête `cr-page` (`/<jeton>/<index>`, `l=<largeur>`).
-/// `None` si le chemin est mal formé. `l` absent, nul ou illisible : taille d'origine.
-pub fn analyser_uri(chemin: &str, requete: Option<&str>) -> Option<(String, usize, Option<u32>)> {
+/// Paramètres d'une requête `cr-page` qui décident de la page produite et de sa priorité.
+///
+/// `prechargement` (`p=1` dans l'URL) marque une page que le front **précharge** (planches
+/// voisines décodées hors écran) : elle ne passe pas devant la page affichée. Il n'entre pas dans
+/// la clé du cache (seule `largeur` compte) : une page préchargée sert la page affichée ensuite.
+/// `From<Option<u32>>` : une largeur seule désigne une page affichée (ou une miniature).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ParametresPage {
+    /// Largeur maximale (`l=`) ; `None` : taille d'origine.
+    pub largeur: Option<u32>,
+    /// Préchargement du front (`p=1`).
+    pub prechargement: bool,
+}
+
+impl From<Option<u32>> for ParametresPage {
+    fn from(largeur: Option<u32>) -> Self {
+        ParametresPage { largeur, prechargement: false }
+    }
+}
+
+/// Jeton, index et paramètres d'une requête `cr-page` (`/<jeton>/<index>`, `l=<largeur>`,
+/// `p=1`). `None` si le chemin est mal formé. `l` absent, nul ou illisible : taille d'origine.
+/// Les autres clés (`t=` des nouvelles tentatives) sont ignorées.
+pub fn analyser_uri(chemin: &str, requete: Option<&str>) -> Option<(String, usize, ParametresPage)> {
     let mut morceaux = chemin.trim_matches('/').split('/');
     let jeton = morceaux.next().filter(|j| !j.is_empty() && j.chars().all(|c| c.is_ascii_alphanumeric()))?;
     let index = morceaux.next()?.parse::<usize>().ok()?;
     if morceaux.next().is_some() {
         return None;
     }
-    let largeur = requete
-        .unwrap_or("")
-        .split('&')
-        .filter_map(|p| p.split_once('='))
+    let cles = || requete.unwrap_or("").split('&').filter_map(|p| p.split_once('='));
+    let largeur = cles()
         .find(|(k, _)| *k == "l")
         .and_then(|(_, v)| v.parse::<f64>().ok())
         .filter(|v| v.is_finite() && *v >= 1.0)
         .map(|v| (v.round() as u32).clamp(LARGEUR.0, LARGEUR.1));
-    Some((jeton.to_string(), index, largeur))
+    let prechargement = cles().any(|(k, v)| k == "p" && v == "1");
+    Some((jeton.to_string(), index, ParametresPage { largeur, prechargement }))
 }
 
 // ───────────────────────────── Cache borné ─────────────────────────────
@@ -446,8 +473,8 @@ fn lancer_veilleur(attentes: Weak<Attentes>) {
 
 enum Commande {
     /// Page demandée par la WebView.
-    Page { index: usize, largeur: Option<u32>, reponse: Arc<Reponse> },
-    /// Page servie depuis le cache : préchargement autour d'elle.
+    Page { index: usize, parametres: ParametresPage, reponse: Arc<Reponse> },
+    /// Page affichée servie depuis le cache : préchargement autour d'elle.
     Voisines { index: usize, largeur: Option<u32> },
     /// Écriture du fichier imminente : lâcher le fournisseur (après la lecture en cours),
     /// oublier les préchargements, puis accuser réception.
@@ -459,40 +486,115 @@ enum Commande {
 /// Demande de page en attente dans le fil : (numéro de page, largeur, réponse).
 type Demande<R> = (usize, Option<u32>, R);
 
-/// Demandes de pages en attente du fil d'un livre, rangées par priorité :
-/// 1. pages affichées, **la dernière demandée d'abord** (la page à l'écran après une navigation
-///    rapide passe devant celles qu'on a déjà quittées) ;
-/// 2. miniatures ([`est_miniature`]), **dans l'ordre de leur demande** (le bandeau les demande de
-///    gauche à droite, zone visible d'abord ; la plus ancienne attend depuis le plus longtemps).
+/// Rang d'une demande sortie de [`FileDemandes`], du plus prioritaire au moins prioritaire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rang {
+    /// Page affichée demandée après la dernière page affichée servie : la page à l'écran. Seule
+    /// celle-ci déplace le préchargement du fil.
+    Affichee,
+    /// Page préchargée par le front (`p=1`) depuis la dernière page affichée demandée.
+    Prechargement,
+    /// Page affichée demandée **avant** la dernière page affichée servie : page quittée pendant
+    /// une navigation rapide (ou l'autre page d'une planche double, servie juste après).
+    Quittee,
+    /// Miniature ([`est_miniature`]).
+    Miniature,
+    /// Préchargement du front devenu inutile : une page affichée a été demandée depuis.
+    PrechargementDepasse,
+}
+
+/// Demandes de pages en attente du fil d'un livre, rangées par priorité ([`Rang`]) :
+/// 1. la **page affichée** : la dernière demandée d'abord, parmi celles demandées depuis la
+///    dernière page affichée servie ;
+/// 2. les **préchargements du front** (`p=1`), dans l'ordre de leur demande (la page suivante
+///    d'abord) ;
+/// 3. les **pages quittées** (pages affichées demandées avant la dernière servie), la plus récente
+///    d'abord ;
+/// 4. les **miniatures**, dans l'ordre de leur demande (le bandeau les demande de gauche à droite,
+///    zone visible d'abord ; la plus ancienne attend depuis le plus longtemps) ;
+/// 5. les **préchargements dépassés** : chaque page affichée demandée (ou servie depuis le cache)
+///    y relègue les préchargements du front en attente, qui entouraient une page déjà quittée.
 ///
-/// Le préchargement, lui, n'est pas ici : il ne passe qu'une fois cette file vide. Générique pour
-/// être testée sans fil ni fichier (`R` : la réponse à donner).
+/// Recette tauri-v1.0.6 : les préchargements du front passaient pour des pages affichées (même
+/// largeur) et la page à l'écran attendait derrière eux et derrière les pages quittées.
+///
+/// Le préchargement du fil, lui, n'est pas ici : il ne passe qu'une fois cette file vide.
+/// Générique pour être testée sans fil ni fichier (`R` : la réponse à donner).
 pub(crate) struct FileDemandes<R> {
-    affichees: VecDeque<Demande<R>>,
+    /// Numéro de la dernière page affichée demandée ou servie depuis le cache.
+    numero: u64,
+    /// Numéro de la dernière page affichée sortie de la file (ou servie depuis le cache) : les
+    /// pages affichées demandées avant elle sont des pages quittées.
+    derniere_servie: u64,
+    /// Pages affichées avec leur numéro, la plus récente en tête.
+    affichees: VecDeque<(u64, Demande<R>)>,
+    prechargements: VecDeque<Demande<R>>,
     miniatures: VecDeque<Demande<R>>,
+    depasses: VecDeque<Demande<R>>,
 }
 
 impl<R> FileDemandes<R> {
     pub(crate) fn nouvelle() -> Self {
-        FileDemandes { affichees: VecDeque::new(), miniatures: VecDeque::new() }
-    }
-
-    /// Range une nouvelle demande selon sa largeur.
-    pub(crate) fn ajouter(&mut self, index: usize, largeur: Option<u32>, reponse: R) {
-        if est_miniature(largeur) {
-            self.miniatures.push_back((index, largeur, reponse));
-        } else {
-            self.affichees.push_front((index, largeur, reponse));
+        FileDemandes {
+            numero: 0,
+            derniere_servie: 0,
+            affichees: VecDeque::new(),
+            prechargements: VecDeque::new(),
+            miniatures: VecDeque::new(),
+            depasses: VecDeque::new(),
         }
     }
 
-    /// Demande à traiter maintenant (pages affichées d'abord, puis miniatures).
-    pub(crate) fn suivante(&mut self) -> Option<Demande<R>> {
-        self.affichees.pop_front().or_else(|| self.miniatures.pop_front())
+    /// Range une nouvelle demande selon sa largeur et son marquage `p=1`.
+    pub(crate) fn ajouter(&mut self, index: usize, parametres: impl Into<ParametresPage>, reponse: R) {
+        let ParametresPage { largeur, prechargement } = parametres.into();
+        if est_miniature(largeur) {
+            self.miniatures.push_back((index, largeur, reponse));
+        } else if prechargement {
+            self.prechargements.push_back((index, largeur, reponse));
+        } else {
+            self.numero += 1;
+            self.affichees.push_front((self.numero, (index, largeur, reponse)));
+            self.releguer_prechargements();
+        }
+    }
+
+    /// Une page affichée vient d'être servie depuis le cache, sans passer par la file : les pages
+    /// affichées encore en attente sont quittées, les préchargements du front dépassés.
+    pub(crate) fn affichee_servie_du_cache(&mut self) {
+        self.numero += 1;
+        self.derniere_servie = self.numero;
+        self.releguer_prechargements();
+    }
+
+    fn releguer_prechargements(&mut self) {
+        self.depasses.extend(self.prechargements.drain(..));
+    }
+
+    /// Demande à traiter maintenant, avec son rang.
+    pub(crate) fn suivante(&mut self) -> Option<(Rang, Demande<R>)> {
+        if self.affichees.front().is_some_and(|(n, _)| *n > self.derniere_servie) {
+            let (n, d) = self.affichees.pop_front().expect("page affichée en tête");
+            self.derniere_servie = n;
+            return Some((Rang::Affichee, d));
+        }
+        if let Some(d) = self.prechargements.pop_front() {
+            return Some((Rang::Prechargement, d));
+        }
+        if let Some((_, d)) = self.affichees.pop_front() {
+            return Some((Rang::Quittee, d));
+        }
+        if let Some(d) = self.miniatures.pop_front() {
+            return Some((Rang::Miniature, d));
+        }
+        self.depasses.pop_front().map(|d| (Rang::PrechargementDepasse, d))
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.affichees.is_empty() && self.miniatures.is_empty()
+        self.affichees.is_empty()
+            && self.prechargements.is_empty()
+            && self.miniatures.is_empty()
+            && self.depasses.is_empty()
     }
 }
 
@@ -641,9 +743,15 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
                   pre: &mut VecDeque<(usize, Option<u32>)>,
                   liberations: &mut Vec<Sender<()>>,
                   recharger: &mut bool| match c {
-        // Pages affichées d'abord (la dernière demandée en tête), puis miniatures dans l'ordre.
-        Commande::Page { index, largeur, reponse } => urgentes.ajouter(index, largeur, reponse),
-        Commande::Voisines { index, largeur } => voisines(index, largeur, pre),
+        // Page affichée d'abord, puis préchargements du front, pages quittées, miniatures dans
+        // l'ordre, préchargements dépassés ([`FileDemandes`]).
+        Commande::Page { index, parametres, reponse } => urgentes.ajouter(index, parametres, reponse),
+        Commande::Voisines { index, largeur } => {
+            if !est_miniature(largeur) {
+                urgentes.affichee_servie_du_cache();
+            }
+            voisines(index, largeur, pre)
+        }
         Commande::Liberer(ack) => {
             pre.clear();
             *recharger = false;
@@ -715,15 +823,17 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
                 livre = None;
             }
         }
-        let (index, largeur, reponse) = match urgentes.suivante() {
-            Some((i, l, r)) => {
+        // `courante` : page à l'écran, autour de laquelle le fil précharge ensuite (pas une page
+        // quittée ni un préchargement du front : le préchargement du fil reste autour d'elle).
+        let (index, largeur, reponse, courante) = match urgentes.suivante() {
+            Some((rang, (i, l, r))) => {
                 if r.deja_repondu() {
                     continue; // abandonnée (délai) : rien à produire pour elle
                 }
-                (i, l, Some(r))
+                (i, l, Some(r), rang == Rang::Affichee)
             }
             None => match prechargements.pop_front() {
-                Some((i, l)) => (i, l, None),
+                Some((i, l)) => (i, l, None, false),
                 None => continue,
             },
         };
@@ -754,7 +864,7 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
                 Ok(p) => ReponsePage::page(p),
                 Err((statut, message)) => ReponsePage::erreur(*statut, message),
             });
-            if resultat.is_ok() {
+            if resultat.is_ok() && courante {
                 voisines(index, largeur, &mut prechargements);
             }
         }
@@ -1116,13 +1226,16 @@ impl Lecteur {
     /// Sert une page au protocole `cr-page`. Le cache est consulté tout de suite (réponse
     /// immédiate) ; sinon la demande passe au fil du livre, et une réponse 504 part après le
     /// délai si la page n'est pas prête. `repondre` est appelé exactement une fois.
+    /// `parametres` : largeur seule (`Some(l)` / `None`) ou [`ParametresPage`] d'[`analyser_uri`].
     pub fn servir(
         &self,
         jeton: &str,
         index: usize,
-        largeur: Option<u32>,
+        parametres: impl Into<ParametresPage>,
         repondre: impl FnOnce(ReponsePage) + Send + 'static,
     ) {
+        let parametres = parametres.into();
+        let largeur = parametres.largeur;
         let tx = {
             let mut g = self.verrou();
             match g.get_mut(jeton) {
@@ -1136,7 +1249,10 @@ impl Lecteur {
         };
         let deja = self.cache.lock().unwrap_or_else(|e| e.into_inner()).prendre(&(jeton.to_string(), index, largeur));
         if let Some(p) = deja {
-            let _ = tx.send(Commande::Voisines { index, largeur });
+            // Un préchargement du front servi du cache ne change pas la page à l'écran.
+            if !parametres.prechargement {
+                let _ = tx.send(Commande::Voisines { index, largeur });
+            }
             return repondre(ReponsePage::page(&p));
         }
         let reponse = Reponse::nouvelle(repondre);
@@ -1146,7 +1262,7 @@ impl Lecteur {
             .unwrap_or_else(|e| e.into_inner())
             .push((Instant::now() + self.delai_page, reponse.clone()));
         self.attentes.cv.notify_one();
-        if tx.send(Commande::Page { index, largeur, reponse: reponse.clone() }).is_err() {
+        if tx.send(Commande::Page { index, parametres, reponse: reponse.clone() }).is_err() {
             reponse.repondre(ReponsePage::erreur(500, "le fil du livre s'est arrêté"));
         }
     }

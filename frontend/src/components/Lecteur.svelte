@@ -15,7 +15,7 @@
   import DialogInfos from './DialogInfos.svelte';
   import {
     borneZoom, debutPlanche, DELAIS_REESSAI_MINIATURE, DIMENSIONS_DEFAUT, dimensionsAffichees, echelleAjustement,
-    LARGEUR_MINIATURE, largeurDemandee, libelleTaille, urlAvecTentative, pagesVisibles, planche, positionDe, precedente, RACCOURCIS_LECTEUR, suivante, type ContexteNavigation, type Dimensions,
+    LARGEUR_MINIATURE, largeurDemandee, libelleTaille, urlAvecTentative, urlPrechargement, urlSansPrechargement, pagesVisibles, planche, positionDe, precedente, RACCOURCIS_LECTEUR, suivante, type ContexteNavigation, type Dimensions,
   } from '../lib/lecteur';
   import { enregistrerReglagesLecteur, reglagesLecteur } from '../lib/prefs';
   import { definirLivreOuvert, pleinEcranFenetreActif, signalerLecteur } from '../lib/fenetre';
@@ -113,6 +113,20 @@
     largeurDemandee(largeurFenetre, zoom, ajustement, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1),
   );
   const url = (index: number, l = largeurL) => (livre ? urlPage(livre, index, l) : '');
+  /** Pages affichées dont l'image est arrivée (chargée ou en erreur), par URL sans `p=1` : les
+   *  préchargements attendent que la planche à l'écran soit là (voir `precharges`). */
+  const affichagesPrets = new SvelteSet<string>();
+  /** Préchargements arrivés (URL avec `p=1`). Non réactif : lu quand une page est affichée. */
+  const prechargesArrives = new Set<string>();
+  /** URL d'une page affichée : celle de son préchargement s'il est **déjà arrivé** (image prise
+   *  dans le cache de la WebView, déjà décodée : page suivante instantanée) ; sinon l'URL sans
+   *  `p=1`, nouvelle requête que le backend sert avant tout préchargement (un préchargement encore
+   *  en cours garderait sa priorité basse). */
+  function urlAffichee(index: number, l: number): string {
+    const u = url(index, l);
+    const p = urlPrechargement(u);
+    return p !== u && prechargesArrives.has(p) ? p : u;
+  }
 
   // Modes page : planche ramenée à une hauteur commune, puis ajustée (viewer.rs).
   const disposition = $derived.by(() => {
@@ -552,10 +566,20 @@
   }
 
   // ── Préchargement : planches voisines décodées hors écran ──
+  // Demandés avec `p=1` (`urlPrechargement`) et seulement une fois la planche à l'écran arrivée :
+  // pendant une navigation rapide, rien ne passe devant la page affichée, et les préchargements
+  // d'une planche quittée sont retirés avant d'avoir été demandés (recette tauri-v1.0.6).
+  const planchePrete = $derived(
+    positions.every((k) => {
+      const index = visibles[k];
+      return index === undefined || pagesEnErreur.has(index) || affichagesPrets.has(url(index));
+    }),
+  );
   const precharges = $derived.by(() => {
     if (!livre || visibles.length === 0) return [] as number[];
     const liste: number[] = [];
     if (mode === 'defilement') return liste; // la colonne charge déjà ses voisines
+    if (!planchePrete) return liste;
     let p: number | null = position;
     for (let k = 0; k < PRECHARGE_APRES && p !== null; k++) {
       p = suivante(ctx, p);
@@ -569,11 +593,17 @@
     return liste;
   });
 
-  /** Suit le chargement d'une image : dimensions réelles (détection des pages doubles) et erreurs. */
-  function suivreImage(index: number) {
+  /** Suit le chargement d'une image : dimensions réelles (détection des pages doubles) et erreurs.
+   *  `prechargement` : image de préchargement (`p=1`) ; son échec ne marque pas la page illisible
+   *  (la page affichée fera sa propre requête). */
+  function suivreImage(index: number, prechargement = false) {
     return (img: HTMLImageElement) => {
       const charge = () => {
         if (img.naturalWidth > 0) {
+          // Attribut tel qu'écrit (pas l'URL normalisée de `img.src`) : c'est la clé des ensembles.
+          const src = img.getAttribute('src') ?? '';
+          if (prechargement) prechargesArrives.add(src);
+          else affichagesPrets.add(urlSansPrechargement(src));
           const d = { largeur: img.naturalWidth, hauteur: img.naturalHeight };
           const avant = dimsChargees.get(index);
           if (!avant || avant.largeur !== d.largeur || avant.hauteur !== d.hauteur) {
@@ -588,7 +618,11 @@
           pagesEnErreur.delete(index);
         }
       };
-      const echec = () => pagesEnErreur.add(index);
+      const echec = () => {
+        if (prechargement) return;
+        affichagesPrets.add(urlSansPrechargement(img.getAttribute('src') ?? ''));
+        pagesEnErreur.add(index);
+      };
       if (img.complete && img.naturalWidth > 0) charge();
       img.addEventListener('load', charge);
       img.addEventListener('error', echec);
@@ -764,7 +798,7 @@
   {@const r = rotation(index)}
   {@const quart = ((r % 180) + 180) % 180 === 90}
   <img
-    src={url(index, l)}
+    src={urlAffichee(index, l)}
     alt="Page {index + 1}"
     draggable="false"
     decoding="async"
@@ -858,7 +892,7 @@
 
     <div class="prechargement" aria-hidden="true">
       {#each precharges as index (index)}
-        <img src={url(index)} alt="" decoding="async" {@attach suivreImage(index)} {@attach decoder} />
+        <img src={urlPrechargement(url(index))} alt="" decoding="async" {@attach suivreImage(index, true)} {@attach decoder} />
       {/each}
     </div>
 
