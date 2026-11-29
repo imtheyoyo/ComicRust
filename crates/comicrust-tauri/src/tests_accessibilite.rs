@@ -220,3 +220,32 @@ fn feuille_globale_mouvement_reduit_et_contraste() {
     assert!(css.contains("@media (forced-colors: active)"));
     assert!(css.contains("Highlight") && css.contains(":focus-visible"));
 }
+
+/// Recette tauri-v1.0.7 : chaque `<img>` de couverture (`urlCouverture`) porte l'action
+/// `use:couverture` (`frontend/src/lib/couverture.ts`) : une réponse 404 de `cr-couv` (livre sans
+/// fichier) affiche une couverture neutre au lieu de l'icône d'image cassée.
+#[test]
+fn couvertures_avec_repli_neutre() {
+    let mut fichiers = Vec::new();
+    fichiers_svelte(&dossier_front(), &mut fichiers);
+    let mut vues = 0;
+    let mut erreurs = Vec::new();
+    for f in &fichiers {
+        let source = std::fs::read_to_string(f).unwrap();
+        let mut depart = 0;
+        while let Some(i) = source[depart..].find("<img").map(|i| i + depart) {
+            let fin = fin_balise(&source, i).unwrap_or(source.len());
+            let balise = &source[i..fin];
+            if balise.contains("urlCouverture") {
+                vues += 1;
+                if !balise.contains("use:couverture") {
+                    let ligne = source[..i].matches('\n').count() + 1;
+                    erreurs.push(format!("{}:{ligne}", f.display()));
+                }
+            }
+            depart = fin.max(i + 4);
+        }
+    }
+    assert!(vues >= 6, "couvertures introuvables ({vues})");
+    assert!(erreurs.is_empty(), "couverture sans `use:couverture` (icône d'image cassée) :\n{}", erreurs.join("\n"));
+}

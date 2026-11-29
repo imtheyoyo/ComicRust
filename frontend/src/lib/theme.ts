@@ -1,5 +1,6 @@
 import { chargerTheme, messageErreur } from './api';
 import { enregistrerPreference, preferences } from './prefs';
+import { rafraichirCouverturesAbsentes } from './couverture';
 
 export const THEME_DEFAUT = 'moderne-clair';
 
@@ -146,6 +147,8 @@ export async function appliquerTheme(id: string, opts: OptionsTheme = {}): Promi
     injecterCss(reponse.css);
   }
   cssApplique = reponse.css;
+  // Couvertures neutres (livres sans fichier) redessinées aux couleurs du nouveau thème.
+  rafraichirCouverturesAbsentes();
   avertissementsCourants = reponse.avertissements;
   idApplique = choisi;
   // Un repli n'est jamais enregistré : le choix de l'utilisateur reste celui des préférences.

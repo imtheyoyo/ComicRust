@@ -1,5 +1,6 @@
 <script lang="ts">
   // Panneau de détails du livre sélectionné : résumé immédiat, puis détail complet (detail_livre).
+  import { couverture } from '../lib/couverture';
   import { detailLivre, type LivreDetail, type LivreResume, messageErreur } from '../lib/api';
   import { manquants } from '../lib/manquants.svelte';
 
@@ -105,7 +106,7 @@
       <p class="vide" data-testid="details-piles-vide">Sélectionnez une pile pour afficher ses détails.</p>
     {:else if piles.pile}
       {@const p = piles.pile}
-      <div class="couv"><img src={p.urlCouverture} alt="Couverture de la série {p.serie}" draggable="false" /></div>
+      <div class="couv"><img src={p.urlCouverture} alt="Couverture de la série {p.serie}" draggable="false" use:couverture={{ titre: p.serie }} /></div>
       <h2>{p.serie}</h2>
       <div class="etat" data-testid="details-pile">
         <span class="lecture">{pluriel(p.nbLivres, 'livre')}, {pluriel(p.nbLus, 'lu')}</span>
@@ -132,7 +133,7 @@
   {:else if !livre}
     <p class="vide">Sélectionnez un livre pour afficher ses détails.</p>
   {:else}
-    <div class="couv"><img src={livre.urlCouverture} alt="Couverture de {livre.titre}" draggable="false" /></div>
+    <div class="couv"><img src={livre.urlCouverture} alt="Couverture de {livre.titre}" draggable="false" use:couverture={{ titre: livre.titre, sansFichier: !livre.fichier }} /></div>
     <h2>{livre.titre}</h2>
     <div class="etat">
       {#if lecture}

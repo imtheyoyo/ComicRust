@@ -924,7 +924,7 @@ impl Biblio {
     fn plan_couverture(&self, id: &str) -> Result<(PathBuf, String, Option<PathBuf>, usize), String> {
         let base = self.base()?;
         let b = base.get(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
-        Ok((self.dossier_couvertures(), b.id.clone(), b.file.as_deref().map(PathBuf::from), b.front_cover_image()))
+        Ok((self.dossier_couvertures(), b.id.clone(), non_vide(&b.file).map(PathBuf::from), b.front_cover_image()))
     }
 
     /// Couverture d'un livre (JPEG), avec délai maximal ; bloquant.
@@ -955,6 +955,12 @@ impl Biblio {
             if let Some(octets) = couvertures::depuis_le_cache(&cache, &id, image) {
                 return repondre.donner(Some(octets));
             }
+            // Livre sans fichier (fiche ComicRack seule) : 404 tout de suite, sans passer par la
+            // production ni le cache des échecs ; le front affiche une couverture neutre
+            // (`frontend/src/lib/couverture.ts`).
+            if fichier.is_none() {
+                return repondre.donner(None);
+            }
             let negatif = bib.negatif.clone();
             bib.pool.executer(move |perime| {
                 if perime {
@@ -977,7 +983,7 @@ impl Biblio {
         });
     }
 
-    fn echec_recent(&self, id: &str) -> bool {
+    pub(crate) fn echec_recent(&self, id: &str) -> bool {
         let mut n = self.negatif.lock().unwrap_or_else(|e| e.into_inner());
         match n.get(id) {
             Some(t) if t.elapsed() < DUREE_ECHEC => true,

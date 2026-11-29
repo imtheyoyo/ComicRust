@@ -855,3 +855,32 @@ fn ouvrir_recharge_si_une_fiche_change_pendant_le_chargement() {
     let l = b.livre(&id).unwrap();
     assert_eq!((l.current_page, l.last_page_read), (Some(2), Some(3)), "lecture gardée après le rechargement");
 }
+
+/// Recette tauri-v1.0.7 : un livre sans fichier (fiche ComicRack seule) reçoit une réponse 404
+/// claire du protocole `cr-couv` (le front affiche alors une couverture neutre), sans mémoriser
+/// d'échec ; le résumé envoyé au front n'a pas de `fichier`.
+#[test]
+fn couverture_d_un_livre_sans_fichier_404() {
+    let d = tempfile::tempdir().unwrap();
+    let xml = d.path().join("ComicDb.xml");
+    std::fs::write(
+        &xml,
+        "<ComicDatabase><Books>\
+         <Book Id=\"11111111-0000-0000-0000-000000000001\"><Series>Thalor</Series><Number>3</Number></Book>\
+         <Book Id=\"11111111-0000-0000-0000-000000000002\" File=\"  \"><Series>Thalor</Series><Number>4</Number></Book>\
+         </Books></ComicDatabase>",
+    )
+    .unwrap();
+    let b = Biblio::nouvelle(d.path().join("data"));
+    let choix = ChoixPremierDemarrage { mode: Mode::Comicrack, chemin_ini: Some(xml.to_string_lossy().into()) };
+    b.configurer(&choix).unwrap();
+    let p = b.lister(&requete("serie", SensTri::Asc, None, None)).unwrap();
+    assert_eq!(p.total, 2);
+    for l in &p.livres {
+        assert_eq!(l.fichier, None, "livre sans fichier : pas de chemin envoyé au front");
+        let (tx, rx) = mpsc::channel();
+        b.servir(&l.id, move |o| tx.send(o).unwrap());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), None, "404 pour {}", l.id);
+        assert!(!b.echec_recent(&l.id), "aucun échec mémorisé pour un livre sans fichier");
+    }
+}

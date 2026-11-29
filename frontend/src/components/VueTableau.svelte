@@ -1,5 +1,6 @@
 <script lang="ts">
   // Tableau virtualisé (lignes de hauteur fixe) : mêmes données paginées que la grille.
+  import { couverture } from '../lib/couverture';
   import { cibleDans } from '../lib/cible';
   import type { ClefTri } from '../lib/api';
   import type { Bibliotheque } from '../lib/bibliotheque.svelte';
@@ -257,7 +258,7 @@
       >
         {#if l}
           {#if avecRang}<span class="cellule num discret" role="gridcell">{l.rang ?? ''}</span>{/if}
-          <span class="mini" role="gridcell"><img src={l.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" /></span>
+          <span class="mini" role="gridcell"><img src={l.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} /></span>
           {#if bib.debutGroupe(i) && !(bib.params.groupe === 'serie' && colonnes.some((c) => c.id === 'serie'))}
             <!-- En-tête du groupe (autre regroupement que la série, ou colonne Série masquée) : étiquette au-dessus de
                  la première ligne ; clic = tout le groupe, on peut la glisser aussitôt. -->

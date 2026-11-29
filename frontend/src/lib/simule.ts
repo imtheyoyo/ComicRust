@@ -112,6 +112,16 @@ function genererLivres(n: number): LivreInterne[] {
       note: Math.floor(r() * 11) / 2,
     });
   }
+  // Dernier livre : fiche ComicRack seule (aucun fichier, 0 page). Sa couverture échoue comme la
+  // réponse 404 de `cr-couv` : la vue montre la couverture neutre « Fichier absent »
+  // (lib/couverture.ts, recette tauri-v1.0.7).
+  const d = livres[livres.length - 1];
+  if (d) {
+    Object.assign(d, {
+      titre: 'Fiche sans fichier', pages: 0, lu: false, fichier: '', fichierPresent: false,
+      urlCouverture: 'data:image/png;base64,AAAA',
+    });
+  }
   return livres;
 }
 
@@ -203,7 +213,7 @@ function ordonnerPile(q: RequeteLivres): LivreInterne[] {
 const resume = (l: LivreInterne, g?: RequeteLivres['groupe']): LivreResume => ({
   id: l.id, titre: l.titre, serie: l.serie, numero: l.numero, editeur: l.editeur,
   annee: l.annee, pages: l.pages, lu: l.lu, urlCouverture: l.urlCouverture,
-  mois: l.mois, scenariste: l.scenariste, note: l.note || undefined, fichier: l.fichier,
+  mois: l.mois, scenariste: l.scenariste, note: l.note || undefined, fichier: l.fichier || undefined,
   ajoute: `2024-${String(1 + (l.ajout % 12)).padStart(2, '0')}-${String(1 + (l.ajout % 28)).padStart(2, '0')}T10:00:00`,
   avancement: avancementDe(l) || undefined,
   ...(g && g !== 'aucun' ? { groupe: groupeDe(l, g) } : {}),

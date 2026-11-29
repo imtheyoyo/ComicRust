@@ -7,6 +7,7 @@
   // - OK : enregistre puis ferme (rien à enregistrer : ferme) ; Appliquer : enregistre, garde la
   //   fenêtre et relit les fiches (un OK ensuite n'écrit donc rien de plus) ; Annuler : ferme.
   // Aucune logique métier ici : valeurs, validation et suggestions viennent du backend.
+  import { couverture } from '../lib/couverture';
   import { onDestroy, onMount, tick } from 'svelte';
   import {
     ajouterValeurPerso, appliquerModifications, annulerOperation, CLE_ECRIRE_DANS_FICHIER, ecouter, lireFiches, messageErreur, verifierChamps,
@@ -362,7 +363,7 @@
       <div class="couvertures" class:pile={livres.length > 1} aria-hidden="true">
         {#each livres.slice(0, 3).reverse() as l, k (l.id)}
           {@const rang = Math.min(3, livres.length) - 1 - k}
-          <img src={l.urlCouverture} alt="" draggable="false" style:--decalage="{rang * 12}px" style:z-index={3 - rang} />
+          <img src={l.urlCouverture} alt="" draggable="false" use:couverture={{ titre: l.titre, sansFichier: !l.fichier }} style:--decalage="{rang * 12}px" style:z-index={3 - rang} />
         {/each}
       </div>
       <div class="identite">

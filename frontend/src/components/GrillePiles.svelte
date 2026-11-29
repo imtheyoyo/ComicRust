@@ -5,6 +5,7 @@
   // ouvre la pile courante ; glisser des piles vers une liste ajoute tous leurs livres, et entre deux
   // piles (liste de lecture triée dans l'ordre de la liste) les réordonne ; Alt+↑/↓ les monte / descend. Grille
   // virtualisée comme GrilleCouvertures ; les piles viennent de lister_piles (une seule réponse).
+  import { couverture } from '../lib/couverture';
   import { untrack } from 'svelte';
   import type { Pile } from '../lib/api';
   import { cibleClavier } from '../lib/navigation';
@@ -245,7 +246,7 @@
           {#if p.nbLivres > 2}<span class="fond" style:left="{2 * DECALAGE}px" style:bottom="{2 * DECALAGE}px"></span>{/if}
           {#if pile}<span class="fond" style:left="{DECALAGE}px" style:bottom="{DECALAGE}px"></span>{/if}
           <span class="devant" class:seule={!pile}>
-            <img src={p.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" />
+            <img src={p.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: p.serie }} />
             {#if pile}<span class="nombre" data-testid="nombre-pile">{p.nbLivres}</span>{/if}
             <span
               class="lecture"

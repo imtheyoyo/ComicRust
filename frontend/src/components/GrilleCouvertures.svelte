@@ -1,6 +1,7 @@
 <script lang="ts">
   // Grille virtualisée : seules les lignes visibles (+ marge) sont dans le DOM ; les données sont
   // chargées par pages via la Bibliotheque (lister_livres debut/nombre).
+  import { couverture } from '../lib/couverture';
   import type { Bibliotheque } from '../lib/bibliotheque.svelte';
   import { cibleClavier } from '../lib/navigation';
   import { modificateurs, type Modificateurs, type Selection } from '../lib/selection.svelte';
@@ -155,7 +156,7 @@
       >
         <div class="couverture" style:height="{hautCouverture}px">
           {#if l}
-            <img src={l.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" />
+            <img src={l.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} />
             {#if l.lu}<span class="lu" title="Lu">✓</span>{/if}
             {#if l.manquant}<span class="manquant" title="Fichier introuvable" data-testid="badge-manquant">⚠ manquant</span>{/if}
             {#if bib.debutGroupe(i)}
