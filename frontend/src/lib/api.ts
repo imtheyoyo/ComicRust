@@ -1506,13 +1506,27 @@ export interface LancementInitial {
   genre: GenreChemin;
 }
 
-/** Rapport de plantage de la session précédente (`data\plantage.txt`). */
+/** Rapports non vus du journal `data\plantage.txt` (sessions précédentes). */
 export interface RapportPlantage {
-  /** Texte complet, à copier dans le rapport de recette. */
+  /** Rapports écrits depuis la dernière fois qu'ils ont été vus (à copier dans un signalement). */
   texte: string;
-  /** Version, date, fil et message (premières lignes). */
+  /** En-tête, fil et message du dernier plantage (ou du dernier incident). */
   resume: string;
   fichier: string;
+  /** Au moins un plantage (l'application s'est arrêtée) : fenêtre montrée au lancement. */
+  plantage: boolean;
+  /** Nombre de rapports non vus (plantages, paniques de fils, erreurs JavaScript). */
+  incidents: number;
+}
+
+/** Erreur JavaScript non rattrapée, ajoutée au journal par `noter_erreur_js`. */
+export interface ErreurJs {
+  genre: 'erreur' | 'promesse';
+  message: string;
+  source: string;
+  ligne: number;
+  colonne: number;
+  pile: string;
 }
 
 /** Titre de la fenêtre : « <titre> — ComicRust » ; `null` : « ComicRust ». */
@@ -1523,8 +1537,35 @@ export const lancementInitial = () => appeler<LancementInitial | null>('lancemen
 export const fichiersTransmis = () => appeler<LancementInitial[]>('fichiers_transmis');
 export const classerChemin = (chemin: string) => appeler<GenreChemin>('classer_chemin', { chemin });
 export const lirePlantage = () => appeler<RapportPlantage | null>('lire_plantage');
-/** Le rapport a été vu : le backend supprime `data\plantage.txt`. */
+/** Les rapports ont été vus : le backend les marque (le journal est gardé). */
 export const acquitterPlantage = () => appeler<void>('acquitter_plantage');
+/** Ajoute une erreur JavaScript au journal (`false` : ignorée par la limitation du débit). */
+export const noterErreurJs = (erreur: ErreurJs) => appeler<boolean>('noter_erreur_js', { erreur });
+/** « Ouvrir le rapport » : `data\plantage.txt` dans l'éditeur de texte du système. */
+export const ouvrirRapportPlantage = () => appeler<void>('ouvrir_rapport_plantage');
+/** Page des signalements du dépôt (ouverte par `maj_ouvrir_page`, préfixe autorisé). */
+export const PAGE_SIGNALEMENTS = 'https://github.com/imtheyoyo/ComicRust/issues';
+
+/** Mémoire d'un processus (octets). */
+export interface MemoireProcessus { pid: number; nom: string; workingSet: number; octetsPrives: number }
+export interface EtatCache { entrees: number; octets: number }
+/** Réponse de `diagnostic_memoire` (lecture seule, aussi appelable par le pilotage MCP) :
+ *  docs/tauri/memoire.md. */
+export interface DiagnosticMemoire {
+  horodatage: string;
+  systeme: string;
+  mesureDisponible: boolean;
+  principal?: MemoireProcessus;
+  enfants: MemoireProcessus[];
+  workingSetEnfants: number;
+  octetsPrivesEnfants: number;
+  workingSetTotal: number;
+  octetsPrivesTotal: number;
+  nbLivres?: number;
+  cachePages: EtatCache;
+  couvertures: EtatCache;
+}
+export const diagnosticMemoire = () => appeler<DiagnosticMemoire>('diagnostic_memoire');
 
 // ───────────────────────────── Livres manquants (lot L3, docs/tauri/ipc-manquants.md) ─────────────────────────────
 

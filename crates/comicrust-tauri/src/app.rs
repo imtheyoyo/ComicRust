@@ -1277,6 +1277,8 @@ pub fn run() {
             cmd_fenetre::classer_chemin,
             cmd_fenetre::lire_plantage,
             cmd_fenetre::acquitter_plantage,
+            cmd_fenetre::noter_erreur_js,
+            cmd_fenetre::ouvrir_rapport_plantage,
             crate::cmd_lecture_etat::marquer_lecture,
             crate::cmd_jauges::jauges_listes,
             crate::cmd_vue::rangs_vue,
