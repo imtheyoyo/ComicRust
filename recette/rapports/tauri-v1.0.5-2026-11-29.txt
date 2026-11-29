@@ -1,0 +1,20 @@
+Recette ComicRust Tauri tauri-v1.0.5 — 29/11/2026
+Déroulée par Claude via le MCP (copies autonome et liée en 1.0.5) ; CL-01 et le glisser-déposer de FE-01 par Yoyo.
+
+P-01 [B]   OK  — 1.0.5 dans les deux copies (mise à jour intégrée depuis la 1.0.4)
+MA-01 [B]  OK  — « Tu as la dernière version » en 0,5 s, trois fois
+PDF-01 [B] OK  — couverture, pages, miniatures d'un PDF
+FM-01 [B]  OK  — CBZ, CBR (RAR5), CB7, CBT : pages servies
+FE-01 [M]  OK  — plein écran F11, menus contextuels (Claude) ; glisser-déposer (Yoyo)
+SC-01 [M]  OK  — Bedetheque Scraper 2 – tester le site : tout est trouvé
+CL-01 [m]  OK  — comicrust-cli info (Yoyo)
+MC-01 [m]  OK  — variante MCP utilisée pour toute la recette
+N-01 [B]   OK  — recherche, listes, marquer lu / non lu
+N-02 [B]   OK  — copie liée en lecture seule : bandeau, entrées grisées avec la raison
+
+Anomalies (corrigées en tauri-v1.0.6) :
+- [M] Lecteur : miniatures du bas vides plusieurs secondes (page affichée et miniatures courantes servies en dernier ; vides pour de bon si le délai de 25 s expire). Trouvée par Yoyo.
+- [m] Scripts d'exemple : album de référence de « tester le site » et exemples de titres publics modifiés à tort par l'anonymisation.
+- [m] Échantillons de recette : ancien titre encore dessiné dans les images des archives.
+
+Bilan : 10/10 OK. Décision : GO (Yoyo, 29/11/2026).

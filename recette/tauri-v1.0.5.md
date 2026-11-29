@@ -58,14 +58,18 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| | | | |
+| Lecteur (trouvé par Yoyo) | [M] | Miniatures du bas vides plusieurs secondes : la page affichée et les miniatures courantes sont servies en dernier (dernière demande d'abord) ; une miniature reste vide si le délai de 25 s expire | tauri-v1.0.6 |
+| SC-01 | [m] | Album de référence de « tester le site » et exemples des scripts modifiés à tort par l'anonymisation (titres publics) | tauri-v1.0.6 |
+| FM-01 | [m] | Ancien titre encore dessiné dans les images des échantillons de recette | tauri-v1.0.6 |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 6 | | |
-| [M] majeurs | 2 | | |
-| [m] mineurs | 2 | | |
+| [B] bloquants | 6 | 6 | 0 |
+| [M] majeurs | 2 | 2 | 0 |
+| [m] mineurs | 2 | 2 | 0 |
 
-**Décision :** ……… (GO / NO-GO)
+Recette du 29/11/2026 ([rapport](rapports/tauri-v1.0.5-2026-11-29.txt)) par Claude via le MCP (CL-01 et glisser-déposer par Yoyo) : 10/10 OK, 3 anomalies corrigées en tauri-v1.0.6.
+
+**Décision : GO** confirmé par Yoyo le 29/11/2026.
