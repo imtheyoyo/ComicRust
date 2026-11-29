@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.11.29",
+  "version": "2026.11.29.1",
   "versionMinimaleApplication": "1.0.5",
   "fichiers": [
     {
@@ -40,8 +40,8 @@
     },
     {
       "chemin": "exemples/bedetheque_scraper2.py",
-      "sha256": "94c0d5215a0d2576aeda4c88b4b00eef95407d7ebdf33b97501e7be5171d36e2",
-      "taille": 166831
+      "sha256": "5fde759873311b5b21e6aac554b1e1a9d67e34300581cf9d0d7066dd3a9663ba",
+      "taille": 167248
     },
     {
       "chemin": "exemples/comic_vine.py",

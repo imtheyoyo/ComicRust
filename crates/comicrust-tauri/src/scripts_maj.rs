@@ -339,6 +339,11 @@ pub struct ChangementScript {
     pub taille: u64,
     /// Coché par défaut.
     pub coche: bool,
+    /// La version publiée diffère de celle livrée à l'origine (vraie mise à jour) : toujours vrai
+    /// pour `miseAJour` et `nouveau`, faux pour `retire` ; pour `modifie` et `supprime`, faux
+    /// seulement si l'empreinte livrée est connue et égale à la publiée (rien de nouveau : le fichier
+    /// peut seulement être remis dans sa version d'origine).
+    pub nouvelle_version: bool,
 }
 
 /// Résultat de `scripts_maj_verifier`.
@@ -357,6 +362,9 @@ pub struct VerifScripts {
     pub a_jour: usize,
     /// Mises à jour et nouveaux fichiers (cochés par défaut).
     pub disponibles: usize,
+    /// Rien de nouveau à installer : aucun changement avec `nouvelle_version` (il peut rester des
+    /// fichiers seulement signalés : retirés du lot, modifiés ou supprimés sans nouvelle version).
+    pub scripts_a_jour: bool,
     /// Changements, triés par catégorie puis par chemin.
     pub changements: Vec<ChangementScript>,
 }
@@ -367,6 +375,8 @@ struct Ligne {
     etat: EtatFichier,
     chemin: String,
     fichier: Option<FichierManifeste>,
+    /// Voir [`ChangementScript::nouvelle_version`].
+    nouvelle_version: bool,
 }
 
 /// Classe les fichiers du lot publié par rapport à `scripts\` et au suivi local.
@@ -378,6 +388,16 @@ fn classer(app_dir: &Path, distant: &Manifeste) -> Vec<Ligne> {
     // Empreinte « livrée » d'un fichier : suivi local, sinon manifeste local (premier usage).
     let livree = |k: &str, h: &str| {
         suivi.get(&cle_suivi(k)).is_some_and(|(x, _)| x == h) || local_par_cle.get(k).is_some_and(|f| f.sha256 == h)
+    };
+    // Empreinte d'origine d'un fichier (pour `nouvelle_version`) : le suivi ; sinon le manifeste
+    // local, sauf s'il est déjà celui du lot publié (écrit par une installation précédente, il
+    // décrit alors la version publiée et non celle sur laquelle l'utilisateur a travaillé).
+    let local_d_origine = local.as_ref().is_some_and(|m| m.version != distant.version);
+    let livree_origine = |k: &str| -> Option<String> {
+        suivi
+            .get(&cle_suivi(k))
+            .map(|(h, _)| h.clone())
+            .or_else(|| local_d_origine.then(|| local_par_cle.get(k).map(|f| f.sha256.clone())).flatten())
     };
     let mut lignes = Vec::new();
     for f in &distant.fichiers {
@@ -395,7 +415,14 @@ fn classer(app_dir: &Path, distant: &Manifeste) -> Vec<Ligne> {
             Err(_) if suivi.contains_key(&cle_suivi(&k)) => EtatFichier::Supprime,
             Err(_) => EtatFichier::Nouveau,
         };
-        lignes.push(Ligne { etat, chemin: f.chemin.clone(), fichier: Some(f.clone()) });
+        let nouvelle_version = match etat {
+            EtatFichier::AJour | EtatFichier::Retire => false,
+            EtatFichier::MiseAJour | EtatFichier::Nouveau => true,
+            // Version publiée = version livrée : rien de nouveau (livrée inconnue : par prudence,
+            // considérée comme nouvelle).
+            EtatFichier::Modifie | EtatFichier::Supprime => livree_origine(&k).is_none_or(|h| h != f.sha256),
+        };
+        lignes.push(Ligne { etat, chemin: f.chemin.clone(), fichier: Some(f.clone()), nouvelle_version });
     }
     // Retirés du lot : livrés (suivi ou manifeste local), encore présents, absents du lot publié.
     let distants = distant.par_cle();
@@ -414,7 +441,7 @@ fn classer(app_dir: &Path, distant: &Manifeste) -> Vec<Ligne> {
             && verifier_chemin(&c).is_ok()
             && fichier_ordinaire(&scripts.join(&c))
         {
-            lignes.push(Ligne { etat: EtatFichier::Retire, chemin: c, fichier: None });
+            lignes.push(Ligne { etat: EtatFichier::Retire, chemin: c, fichier: None, nouvelle_version: false });
         }
     }
     lignes.sort_by(|a, b| a.etat.cmp(&b.etat).then_with(|| a.chemin.cmp(&b.chemin)));
@@ -459,6 +486,7 @@ pub fn verifier_avec(app_dir: &Path, distant: &Manifeste, version_app: &str) -> 
             coche: l.etat.coche_par_defaut(),
             chemin: l.chemin,
             etat: l.etat,
+            nouvelle_version: l.nouvelle_version,
         })
         .collect();
     Ok(VerifScripts {
@@ -469,6 +497,7 @@ pub fn verifier_avec(app_dir: &Path, distant: &Manifeste, version_app: &str) -> 
         lot_plus_ancien: ancien,
         a_jour,
         disponibles: changements.iter().filter(|c| c.coche).count(),
+        scripts_a_jour: !changements.iter().any(|c| c.nouvelle_version),
         changements,
     })
 }
@@ -664,14 +693,70 @@ mod reseau {
     use std::sync::atomic::{AtomicBool, Ordering as Ord_};
     use std::sync::Arc;
 
+    use maj::ErreurReseau;
+
+    /// Conseil ajouté aux refus qui peuvent venir du cache de GitHub juste après une publication.
+    ///
+    /// raw.githubusercontent.com est servi par un cache (Fastly, `Cache-Control: max-age=300`) :
+    /// pendant quelques minutes après une publication, le manifeste et les fichiers peuvent venir de
+    /// versions différentes. Ni un paramètre de requête unique (`?t=…`) ni l'en-tête
+    /// `Cache-Control: no-cache` ne contournent ce cache (vérifié : réponse `X-Cache: HIT` avec le
+    /// même `Source-Age`) ; le refus est donc gardé (la vérification d'empreinte protège
+    /// l'installation) et le message explique d'attendre.
+    pub const CONSEIL_PUBLICATION: &str = "si une nouvelle version des scripts vient d'être publiée sur GitHub, \
+        son cache peut encore servir l'ancienne pendant quelques minutes : réessaie dans quelques minutes";
+
+    /// Message d'un échec de téléchargement du manifeste publié.
+    pub fn message_erreur_manifeste(e: &ErreurReseau) -> String {
+        match e {
+            ErreurReseau::Statut(404) => {
+                "Aucun lot de scripts publié à cette adresse (manifeste introuvable, code 404)".into()
+            }
+            ErreurReseau::Statut(code) => {
+                format!("GitHub a répondu une erreur (code {code}) : réessaie plus tard")
+            }
+            ErreurReseau::Injoignable(d) => format!("GitHub injoignable : vérifie la connexion ({d})"),
+            ErreurReseau::TropGros(_) => "manifeste des scripts trop gros : refusé".into(),
+            ErreurReseau::Autre(d) => format!("manifeste des scripts impossible à télécharger ({d})"),
+        }
+    }
+
+    /// Message d'un échec de téléchargement d'un fichier du lot (`chemin`).
+    pub fn message_erreur_fichier(chemin: &str, e: &ErreurReseau) -> String {
+        match e {
+            // Plus long qu'annoncé : le fichier publié ne correspond pas au manifeste lu.
+            ErreurReseau::TropGros(_) => message_non_conforme(chemin, "taille différente"),
+            ErreurReseau::Statut(404) => format!(
+                "« {chemin} » : introuvable sur GitHub (code 404) alors que le manifeste publié l'annonce ; \
+                 {CONSEIL_PUBLICATION}"
+            ),
+            ErreurReseau::Statut(code) => {
+                format!("« {chemin} » : GitHub a répondu une erreur (code {code}) : réessaie plus tard")
+            }
+            ErreurReseau::Injoignable(d) => {
+                format!("« {chemin} » : GitHub injoignable pendant le téléchargement : vérifie la connexion ({d})")
+            }
+            ErreurReseau::Autre(d) => format!("« {chemin} » : téléchargement impossible ({d})"),
+        }
+    }
+
+    /// Fichier téléchargé qui ne correspond pas au manifeste publié (taille ou empreinte). Le plus
+    /// souvent : cache de GitHub juste après une publication ; sinon, fichier abîmé en route.
+    pub fn message_non_conforme(chemin: &str, motif: &str) -> String {
+        format!(
+            "« {chemin} » : le fichier téléchargé ne correspond pas au manifeste publié ({motif}) : installation \
+             refusée par sécurité ; {CONSEIL_PUBLICATION}"
+        )
+    }
+
     /// Télécharge et valide le manifeste publié.
     pub fn telecharger_manifeste(base: &str) -> Result<(Manifeste, Vec<u8>), String> {
         if !url_base_valide(base) {
             return Err("adresse des scripts refusée (HTTPS obligatoire)".into());
         }
         let url = url_fichier(base, FICHIER_MANIFESTE);
-        let octets = maj::telecharger_octets(&url, TAILLE_MAX_MANIFESTE, None)
-            .map_err(|e| format!("GitHub injoignable ou manifeste des scripts absent : {e}"))?;
+        let octets =
+            maj::telecharger_octets(&url, TAILLE_MAX_MANIFESTE, None).map_err(|e| message_erreur_manifeste(&e))?;
         Ok((Manifeste::analyser(&octets)?, octets))
     }
 
@@ -739,12 +824,12 @@ mod reseau {
                 let f = l.fichier.as_ref().ok_or("fichier sans description")?;
                 let url = url_fichier(base, &f.chemin);
                 let octets = maj::telecharger_octets(&url, f.taille, Some(maj::delai_corps(f.taille)))
-                    .map_err(|e| format!("« {} » : téléchargement impossible : {e}", f.chemin))?;
-                if octets.len() as u64 != f.taille || hex(&octets) != f.sha256 {
-                    return Err(format!(
-                        "« {} » : fichier téléchargé différent de celui annoncé (taille ou empreinte SHA-256)",
-                        f.chemin
-                    ));
+                    .map_err(|e| message_erreur_fichier(&f.chemin, &e))?;
+                if octets.len() as u64 != f.taille {
+                    return Err(message_non_conforme(&f.chemin, "taille différente"));
+                }
+                if hex(&octets) != f.sha256 {
+                    return Err(message_non_conforme(&f.chemin, "empreinte SHA-256 différente"));
                 }
                 let dest = prep.join(&f.chemin);
                 if let Some(p) = dest.parent() {
@@ -756,7 +841,7 @@ mod reseau {
         };
         if let Err(e) = telecharger() {
             nettoyer();
-            return Err(format!("{e} : rien n'a été modifié"));
+            return Err(format!("{e}. Rien n'a été modifié."));
         }
         // 2. Sauvegarde des fichiers modifiés localement (copies, dans `data\`).
         // Dossier propre à cette installation (jamais celui d'une sauvegarde précédente).

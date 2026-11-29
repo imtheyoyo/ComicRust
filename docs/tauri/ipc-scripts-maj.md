@@ -10,8 +10,8 @@ l'utilisateur : `docs/scripts.md` (« Mettre à jour les scripts d'exemple seuls
 
 - `scripts_maj_verifier() -> VerifScripts` (`async`, **lecture seule**, autorisée par `invoke` du serveur
   MCP) : télécharge le manifeste publié et classe les fichiers. Rejetée si GitHub est injoignable, si le
-  manifeste est invalide (chemin douteux, format plus récent…) ou si la version minimale de l'application
-  n'est pas atteinte.
+  manifeste est absent ou invalide (chemin douteux, format plus récent…) ou si la version minimale de
+  l'application n'est pas atteinte (messages : voir « Messages d'erreur »).
 - `scripts_maj_installer(chemins: string[]) -> ResultatMajScripts` (`async`) : installe les fichiers
   choisis du lot publié (manifeste relu, classement refait), tout ou rien, puis relit le dossier des
   scripts (comme `scripts_recharger`). Rejetée pendant une installation de ComicRust (`maj_installer`),
@@ -30,6 +30,7 @@ type ChangementScript = {
   etat: EtatFichierScript;
   taille: number;     // taille publiée en octets (0 pour « retire »)
   coche: boolean;     // coché par défaut : miseAJour et nouveau
+  nouvelleVersion: boolean; // version publiée ≠ version livrée à l'origine (voir « Classement »)
 };
 
 type VerifScripts = {
@@ -40,6 +41,7 @@ type VerifScripts = {
   lotPlusAncien: boolean;             // lot publié < lot installé : changements vide
   aJour: number;                      // fichiers identiques (non listés)
   disponibles: number;                // changements cochés par défaut
+  scriptsAJour: boolean;              // aucun changement avec nouvelleVersion : « Les scripts d'exemple sont à jour. »
   changements: ChangementScript[];    // tout sauf aJour ; tri : catégorie (ordre ci-dessus) puis chemin
 };
 
@@ -66,6 +68,15 @@ Pour chaque fichier du lot publié, comparé au fichier de `scripts\` :
 | `supprime` | absent localement mais noté comme livré | non |
 | `retire` | livré (suivi ou manifeste local), encore présent, absent du lot publié : jamais modifié | — |
 
+`nouvelleVersion` : toujours vrai pour `miseAJour` et `nouveau`, faux pour `retire`. Pour `modifie` et
+`supprime`, il compare la version publiée à l'empreinte d'origine du fichier : celle du suivi
+(`data\scripts-livres.txt`), sinon celle du manifeste local s'il décrit un autre lot que le lot publié
+(après une installation, le manifeste local est le lot publié et ne dit plus rien de l'origine). Empreinte
+d'origine inconnue : vrai, par prudence. `scriptsAJour` est vrai quand aucun changement n'a
+`nouvelleVersion` : il ne reste que des fichiers seulement signalés (retirés du lot, exemples modifiés ou
+supprimés dont la version publiée est celle d'origine) ; l'onglet affiche alors « Les scripts d'exemple
+sont à jour. » au-dessus de ces fichiers.
+
 ## Manifeste (`scripts-exemples/manifeste.json`, copié dans `scripts\`)
 
 ```json
@@ -86,6 +97,27 @@ Pour chaque fichier du lot publié, comparé au fichier de `scripts\` :
   régénération : `cargo test -p comicrust-tauri --lib regenerer_manifeste_scripts -- --ignored` (version
   du lot = date du jour). `.gitattributes` empêche toute conversion de fin de ligne de `scripts-exemples/`
   (checkout Windows de la CI et de la release : empreintes identiques).
+
+## Messages d'erreur
+
+En tête du message, une phrase compréhensible ; le détail technique éventuel reste entre parenthèses.
+
+| Cas | Message |
+|---|---|
+| manifeste : code 404 | « Aucun lot de scripts publié à cette adresse (manifeste introuvable, code 404) » |
+| manifeste : autre code HTTP | « GitHub a répondu une erreur (code N) : réessaie plus tard » |
+| réseau, DNS, délai, coupure, TLS | « GitHub injoignable : vérifie la connexion (détail) » |
+| fichier : taille ou empreinte ≠ manifeste | « « chemin » : le fichier téléchargé ne correspond pas au manifeste publié (taille différente / empreinte SHA-256 différente) : installation refusée par sécurité ; si une nouvelle version des scripts vient d'être publiée sur GitHub, son cache peut encore servir l'ancienne pendant quelques minutes : réessaie dans quelques minutes. Rien n'a été modifié. » |
+| fichier : code 404 | « « chemin » : introuvable sur GitHub (code 404) alors que le manifeste publié l'annonce ; si une nouvelle version… réessaie dans quelques minutes. Rien n'a été modifié. » |
+
+**Cache de raw.githubusercontent.com.** Les fichiers sont servis par un cache (Fastly,
+`Cache-Control: max-age=300`) : juste après une publication, le manifeste et un fichier peuvent venir de
+deux versions différentes pendant quelques minutes. Le refus est voulu (la taille et le SHA-256 protègent
+l'installation). Le cache n'est pas contourné : vérifié le 29/11/2026, un paramètre de requête unique
+(`?t=…`) et l'en-tête `Cache-Control: no-cache` (ou `Pragma: no-cache`) reçoivent la même réponse en
+cache (`X-Cache: HIT`, même `Source-Age`). Seule une adresse figée par commit
+(`…/ComicRust/<sha>/scripts-exemples/…`, obtenue par l'API GitHub) donnerait un lot cohérent : non retenu
+(appel d'API supplémentaire, limité sans authentification).
 
 ## Source et garde-fous
 
@@ -113,4 +145,5 @@ Pour chaque fichier du lot publié, comparé au fichier de `scripts\` :
 - Démarrage : si « Vérifier les mises à jour au démarrage » est coché (réglage de `maj`), le front appelle
   `scripts_maj_verifier` en silence ; s'il y a des mises à jour (`disponibles > 0`), un bandeau propose
   « Voir… » (ouvre l'onglet) ou « Plus tard ». Erreurs silencieuses.
-- Mode simulé (`frontend/src/lib/simuleScriptsMaj.ts`) : `?scriptsMaj=ajour|echec|version|ancien|echecInstall`.
+- Mode simulé (`frontend/src/lib/simuleScriptsMaj.ts`) :
+  `?scriptsMaj=ajour|vide|echec|introuvable|version|ancien|echecInstall`.

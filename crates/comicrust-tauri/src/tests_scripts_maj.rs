@@ -159,6 +159,8 @@ struct Lot {
     faux: BTreeMap<String, Vec<u8>>,
     /// Manifeste servi tel quel (chemins malveillants…).
     manifeste_brut: Option<String>,
+    /// Chemins servis avec un code HTTP d'erreur (404, 503…) au lieu de leur contenu.
+    statuts: BTreeMap<String, u16>,
 }
 
 impl Lot {
@@ -206,17 +208,18 @@ fn serveur(lot: Lot) -> String {
             }
             let texte = String::from_utf8_lossy(&req);
             let chemin = texte.split_whitespace().nth(1).unwrap_or("/").to_string();
-            let corps = chemin.strip_prefix("/s/").and_then(|c| {
-                let c = c.replace("%20", " ");
+            let rel = chemin.strip_prefix("/s/").map(|c| c.replace("%20", " "));
+            let corps = rel.as_ref().and_then(|c| {
                 if c == FICHIER_MANIFESTE {
                     Some(lot.json().into_bytes())
                 } else {
-                    lot.faux.get(&c).or_else(|| lot.fichiers.get(&c)).cloned()
+                    lot.faux.get(c).or_else(|| lot.fichiers.get(c)).cloned()
                 }
             });
-            let (statut, corps) = match corps {
-                Some(c) => (200, c),
-                None => (404, b"absent".to_vec()),
+            let (statut, corps) = match (rel.as_ref().and_then(|c| lot.statuts.get(c)), corps) {
+                (Some(code), _) => (*code, b"erreur".to_vec()),
+                (None, Some(c)) => (200, c),
+                (None, None) => (404, b"absent".to_vec()),
             };
             let tete = format!("HTTP/1.1 {statut} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", corps.len());
             let _ = flux.write_all(tete.as_bytes());
@@ -299,7 +302,7 @@ fn deja_a_jour() {
     let app = installation(tmp.path(), &lot);
     let v = service(&app, &serveur(lot)).verifier().unwrap();
     assert!(v.changements.is_empty(), "{:?}", v.changements);
-    assert_eq!((v.a_jour, v.disponibles, v.lot_plus_ancien), (5, 0, false));
+    assert_eq!((v.a_jour, v.disponibles, v.lot_plus_ancien, v.scripts_a_jour), (5, 0, false, true));
     assert_eq!(v.version_lot_installee.as_deref(), Some("2026.11.29"));
 }
 
@@ -325,6 +328,10 @@ fn classement_puis_installation() {
         ]
     );
     assert_eq!((v.a_jour, v.disponibles, v.version_lot.as_str()), (2, 2, "2026.12.01"));
+    assert!(!v.scripts_a_jour);
+    // b.py modifié : la version publiée (b 2) diffère de la livrée (b 1) ; vieux.py : signalé seulement.
+    let nouv: Vec<bool> = v.changements.iter().map(|c| c.nouvelle_version).collect();
+    assert_eq!(nouv, [true, true, true, false]);
 
     // Installation des fichiers cochés par défaut.
     let coches: Vec<String> = v.changements.iter().filter(|c| c.coche).map(|c| c.chemin.clone()).collect();
@@ -351,6 +358,8 @@ fn classement_puis_installation() {
             ("exemples/vieux.py".to_string(), EtatFichier::Retire, false),
         ]
     );
+    // b.py a encore une nouvelle version publiée : pas « à jour ».
+    assert!(!v.scripts_a_jour);
     // Un fichier retiré ne s'installe jamais (et n'est pas supprimé).
     assert!(ms.installer(&["exemples/vieux.py".into()]).unwrap_err().contains("retiré"));
     assert!(ms.installer(&["exemples/inconnu.py".into()]).unwrap_err().contains("ne fait pas partie"));
@@ -367,6 +376,30 @@ fn classement_puis_installation() {
     assert_eq!(std::fs::read(dossier.join("exemples/b.py")).unwrap(), b"b perso");
     let v = ms.verifier().unwrap();
     assert_eq!(etats(&v), [("exemples/vieux.py".to_string(), EtatFichier::Retire, false)]);
+    // Seul un fichier retiré du lot reste signalé : les scripts sont à jour.
+    assert!(v.scripts_a_jour);
+}
+
+/// Exemple modifié (ou supprimé) par l'utilisateur alors que la version publiée est celle livrée :
+/// signalé (on peut le remettre d'origine) mais rien de nouveau, les scripts sont « à jour ».
+#[test]
+fn modifie_sans_nouvelle_version_reste_a_jour() {
+    let tmp = tempfile::tempdir().unwrap();
+    let lot = Lot::nouveau("2026.11.29", V1);
+    let app = installation(tmp.path(), &lot);
+    maj::assurer_manifeste_scripts(&app);
+    std::fs::write(app.join("scripts/exemples/b.py"), b"b perso").unwrap();
+    std::fs::remove_file(app.join("scripts/exemples/c.py")).unwrap();
+    let v = service(&app, &serveur(lot)).verifier().unwrap();
+    assert_eq!(
+        etats(&v),
+        [
+            ("exemples/b.py".to_string(), EtatFichier::Modifie, false),
+            ("exemples/c.py".to_string(), EtatFichier::Supprime, false),
+        ]
+    );
+    assert!(v.changements.iter().all(|c| !c.nouvelle_version));
+    assert!(v.scripts_a_jour && v.disponibles == 0);
 }
 
 /// Premier usage d'une installation 1.0.5 (sans manifeste local ni suivi) : les fichiers
@@ -427,8 +460,48 @@ fn empreinte_fausse_ne_modifie_rien() {
     let ms = service(&app, &serveur(lot));
     let tout = ["exemples/a.py", "exemples/b.py", "exemples/neuf/d.py"].map(String::from);
     let e = ms.installer(&tout).unwrap_err();
-    assert!(e.contains("empreinte") && e.contains("rien n'a été modifié"), "{e}");
+    assert!(e.contains("ne correspond pas au manifeste publié") && e.contains("empreinte"), "{e}");
+    assert!(e.contains("réessaie dans quelques minutes") && e.contains("Rien n'a été modifié"), "{e}");
     assert_eq!(instantane(&app), avant);
+}
+
+/// Juste après une publication, le cache de GitHub peut servir un fichier d'une autre version que
+/// le manifeste (plus gros ou plus petit qu'annoncé) : refus, message « réessaie dans quelques
+/// minutes », rien n'est modifié.
+#[test]
+fn taille_differente_cache_de_publication() {
+    for contenu in [&b"d 2 avec beaucoup plus de texte"[..], &b"d"[..]] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = installation(tmp.path(), &Lot::nouveau("2026.11.29", V1));
+        maj::assurer_manifeste_scripts(&app);
+        let avant = instantane(&app);
+        let mut lot = lot_v2();
+        lot.faux.insert("exemples/neuf/d.py".into(), contenu.to_vec());
+        let e = service(&app, &serveur(lot)).installer(&["exemples/neuf/d.py".into()]).unwrap_err();
+        assert!(e.starts_with("« exemples/neuf/d.py » : le fichier téléchargé ne correspond pas"), "{e}");
+        assert!(e.contains("taille différente") && e.contains("réessaie dans quelques minutes"), "{e}");
+        assert!(e.contains("Rien n'a été modifié") && !e.contains("plus gros que prévu"), "{e}");
+        assert_eq!(instantane(&app), avant);
+    }
+}
+
+/// Manifeste absent (404) ou erreur du serveur : messages en français, sans « http status ».
+#[test]
+fn manifeste_introuvable_ou_erreur_serveur() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = installation(tmp.path(), &Lot::nouveau("2026.11.29", V1));
+    for (code, attendu) in [
+        (404, "Aucun lot de scripts publié à cette adresse (manifeste introuvable"),
+        (503, "GitHub a répondu une erreur (code 503)"),
+    ] {
+        let mut lot = lot_v2();
+        lot.statuts.insert(FICHIER_MANIFESTE.into(), code);
+        let ms = service(&app, &serveur(lot));
+        for e in [ms.verifier().unwrap_err(), ms.installer(&["exemples/a.py".into()]).unwrap_err()] {
+            assert!(e.starts_with(attendu), "{e}");
+            assert!(!e.contains("http status"), "{e}");
+        }
+    }
 }
 
 /// Manifeste publié avec un chemin malveillant : refusé en entier, rien n'est écrit.
@@ -482,8 +555,9 @@ fn serveur_injoignable() {
     let app = installation(tmp.path(), &Lot::nouveau("2026.11.29", V1));
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let ms = service(&app, &format!("http://127.0.0.1:{port}/s/"));
-    assert!(ms.verifier().unwrap_err().contains("injoignable"));
-    assert!(ms.installer(&["exemples/a.py".into()]).unwrap_err().contains("injoignable"));
+    for e in [ms.verifier().unwrap_err(), ms.installer(&["exemples/a.py".into()]).unwrap_err()] {
+        assert!(e.starts_with("GitHub injoignable : vérifie la connexion ("), "{e}");
+    }
     // Adresse non HTTPS refusée avant toute connexion.
     let ms = service(&app, "http://exemple.invalid/s/");
     assert!(ms.verifier().unwrap_err().contains("HTTPS"));
@@ -493,7 +567,8 @@ fn serveur_injoignable() {
     lot.manifeste_brut = Some(lot_v2().manifeste().en_json());
     let avant = instantane(&app);
     let e = service(&app, &serveur(lot)).installer(&["exemples/neuf/d.py".into()]).unwrap_err();
-    assert!(e.contains("téléchargement impossible"), "{e}");
+    assert!(e.contains("introuvable sur GitHub (code 404)") && e.contains("réessaie dans quelques minutes"), "{e}");
+    assert!(e.contains("Rien n'a été modifié") && !e.contains("http status"), "{e}");
     assert_eq!(instantane(&app), avant);
 }
 
@@ -558,18 +633,21 @@ fn contrat_json() {
         lot_plus_ancien: false,
         a_jour: 1,
         disponibles: 1,
+        scripts_a_jour: false,
         changements: vec![ChangementScript {
             chemin: "a.py".into(),
             etat: EtatFichier::MiseAJour,
             taille: 3,
             coche: true,
+            nouvelle_version: true,
         }],
     };
     assert_eq!(
         serde_json::to_value(&v).unwrap(),
         serde_json::json!({"versionLot": "2026.12.01", "versionLotInstallee": null, "versionMinimale": "1.0.6",
             "versionApplication": "1.0.6", "lotPlusAncien": false, "aJour": 1, "disponibles": 1,
-            "changements": [{"chemin": "a.py", "etat": "miseAJour", "taille": 3, "coche": true}]})
+            "scriptsAJour": false,
+            "changements": [{"chemin": "a.py", "etat": "miseAJour", "taille": 3, "coche": true, "nouvelleVersion": true}]})
     );
     let noms: Vec<_> =
         [EtatFichier::AJour, EtatFichier::Nouveau, EtatFichier::Modifie, EtatFichier::Supprime, EtatFichier::Retire]

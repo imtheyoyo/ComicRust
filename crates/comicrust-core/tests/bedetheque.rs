@@ -634,6 +634,14 @@ fn recherche_choix_et_fiche_complete() {
     assert!(!hote.messages.lock().unwrap().iter().any(|m| m.contains("changé de structure")), "pages normales");
     let rapport = std::fs::read_to_string(journaux.path().join("BD2_Rename_Log.txt")).unwrap();
     assert!(rapport.contains("** Traité **"), "{rapport}");
+    // État de la série : libellé juste (l'original écrivait « Série en cours   non trouvé »).
+    assert!(rapport.contains("> État de la série : Série en cours"), "{rapport}");
+    assert!(rapport.contains("> État de la série : Série finie"), "{rapport}");
+    assert!(
+        !rapport.contains("Série en cours   non trouvé") && !rapport.contains("Série finie   non trouvé"),
+        "{rapport}"
+    );
+    assert!(r.journal_text().contains("État de la série : Série en cours"), "{}", r.journal_text());
     assert!(journaux.path().join("BD2_Debug_Log.txt").is_file());
 }
 

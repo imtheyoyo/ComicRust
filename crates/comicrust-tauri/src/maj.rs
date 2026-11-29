@@ -964,36 +964,84 @@ mod reseau {
     /// ses fichiers de release par une 302 vers release-assets.githubusercontent.com, et
     /// certains proxys tronquent ce corps vide, ce qui fait échouer la lecture.
     fn get(url: &str, delai_corps: Option<Duration>) -> Result<ureq::http::Response<ureq::Body>, String> {
+        get_detaille(url, delai_corps).map_err(|e| e.to_string())
+    }
+
+    /// Cause d'un échec de téléchargement, pour un message adapté (mise à jour des scripts).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum ErreurReseau {
+        /// Le serveur a répondu un code HTTP d'erreur (404, 500…).
+        Statut(u16),
+        /// Serveur injoignable : DNS, connexion refusée, délai dépassé, coupure, TLS… (détail technique).
+        Injoignable(String),
+        /// Réponse plus longue que la taille attendue (`max` octets) : refusée.
+        TropGros(u64),
+        /// Autre refus (redirection non HTTPS, trop de redirections…).
+        Autre(String),
+    }
+
+    impl std::fmt::Display for ErreurReseau {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                ErreurReseau::Statut(code) => write!(f, "http status: {code}"),
+                ErreurReseau::Injoignable(d) | ErreurReseau::Autre(d) => f.write_str(d),
+                ErreurReseau::TropGros(max) => write!(f, "fichier plus gros que prévu (plus de {max} octets) : refusé"),
+            }
+        }
+    }
+
+    impl From<ureq::Error> for ErreurReseau {
+        fn from(e: ureq::Error) -> Self {
+            match e {
+                ureq::Error::StatusCode(code) => ErreurReseau::Statut(code),
+                ureq::Error::RedirectFailed
+                | ureq::Error::TooManyRedirects
+                | ureq::Error::RequireHttpsOnly(_)
+                | ureq::Error::BadUri(_) => ErreurReseau::Autre(e.to_string()),
+                // DNS, connexion, délais, coupure, TLS, proxy : le réseau ne permet pas d'atteindre le serveur.
+                autre => ErreurReseau::Injoignable(autre.to_string()),
+            }
+        }
+    }
+
+    /// Comme `get`, avec la cause de l'échec.
+    fn get_detaille(
+        url: &str,
+        delai_corps: Option<Duration>,
+    ) -> Result<ureq::http::Response<ureq::Body>, ErreurReseau> {
         let mut url = url.to_string();
         for _ in 0..6 {
-            let resp = agent(&url, delai_corps).get(&url).call().map_err(|e| e.to_string())?;
+            let resp = agent(&url, delai_corps).get(&url).call()?;
             if !resp.status().is_redirection() {
                 return Ok(resp);
             }
-            let location =
-                resp.headers().get("location").and_then(|v| v.to_str().ok()).ok_or("redirection sans adresse")?;
+            let location = resp
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| ErreurReseau::Autre("redirection sans adresse".into()))?;
             let suivante = suivre(&url, location);
             if !redirection_permise(&url, &suivante) {
-                return Err(format!("redirection refusée (HTTPS obligatoire) : {suivante}"));
+                return Err(ErreurReseau::Autre(format!("redirection refusée (HTTPS obligatoire) : {suivante}")));
             }
             url = suivante;
         }
-        Err("trop de redirections".into())
+        Err(ErreurReseau::Autre("trop de redirections".into()))
     }
 
     /// Télécharge un petit fichier (scripts, manifeste) en mémoire : `max` octets au plus (au-delà,
     /// refus), redirections HTTPS seulement (voir [`redirection_permise`]). `delai_corps` : comme
     /// pour `get` (`None` : délai global d'une petite requête).
-    pub fn telecharger_octets(url: &str, max: u64, delai_corps: Option<Duration>) -> Result<Vec<u8>, String> {
-        let resp = get(url, delai_corps)?;
+    pub fn telecharger_octets(url: &str, max: u64, delai_corps: Option<Duration>) -> Result<Vec<u8>, ErreurReseau> {
+        let resp = get_detaille(url, delai_corps)?;
         let mut octets = Vec::new();
         resp.into_body()
             .into_reader()
             .take(max.saturating_add(1))
             .read_to_end(&mut octets)
-            .map_err(|e| format!("téléchargement interrompu : {e}"))?;
+            .map_err(|e| ErreurReseau::Injoignable(format!("téléchargement interrompu : {e}")))?;
         if octets.len() as u64 > max {
-            return Err(format!("fichier plus gros que prévu (plus de {max} octets) : refusé"));
+            return Err(ErreurReseau::TropGros(max));
         }
         Ok(octets)
     }

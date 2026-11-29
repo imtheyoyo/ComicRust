@@ -1413,6 +1413,9 @@ export interface ChangementScript {
   taille: number;
   /** Coché par défaut (mises à jour et nouveaux fichiers). */
   coche: boolean;
+  /** La version publiée diffère de celle livrée à l'origine (faux pour « retire », et pour un
+   *  fichier modifié ou supprimé dont la version publiée est celle d'origine). */
+  nouvelleVersion: boolean;
 }
 
 export interface VerifScripts {
@@ -1424,6 +1427,8 @@ export interface VerifScripts {
   lotPlusAncien: boolean;
   aJour: number;
   disponibles: number;
+  /** Rien de nouveau à installer (il peut rester des fichiers seulement signalés). */
+  scriptsAJour: boolean;
   changements: ChangementScript[];
 }
 

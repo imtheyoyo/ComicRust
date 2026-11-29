@@ -71,7 +71,10 @@ disponibles au lancement ; rien n'est installé sans passer par cet onglet.
   l'avez pas modifié : coché) ; **nouveau fichier** (coché) ; **modifié localement** (votre
   empreinte diffère de celle livrée : décoché, avec l'avertissement « votre version sera
   sauvegardée ») ; **supprimé par vous** (décoché : cochez-le pour le réinstaller) ; **retiré
-  du lot** (n'est plus publié : simplement signalé, jamais supprimé).
+  du lot** (n'est plus publié : simplement signalé, jamais supprimé). S'il ne reste rien de
+  nouveau à installer (seulement des fichiers retirés du lot, ou des exemples modifiés ou
+  supprimés dont la version publiée est celle d'origine), l'onglet affiche « Les scripts
+  d'exemple sont à jour. » au-dessus de ces fichiers signalés.
 - « **Mettre à jour** » télécharge les fichiers cochés, vérifie la taille et l'empreinte de
   chacun, puis les remplace **tout ou rien** (préparation dans `data\maj-scripts\` ; à la
   moindre erreur, rien n'est modifié). Un fichier modifié coché est d'abord **sauvegardé** dans
@@ -80,8 +83,12 @@ disponibles au lancement ; rien n'est installé sans passer par cet onglet.
 - Vos propres scripts (fichiers qui ne font pas partie du lot) ne sont jamais lus ni modifiés.
   Rien n'est écrit hors de `scripts\` et `data\` ; un chemin douteux dans le manifeste (`..`,
   chemin absolu…) le fait refuser en entier, et un lien symbolique n'est jamais suivi.
-- Refus lisibles : GitHub injoignable ; lot qui demande une version plus récente de ComicRust
-  (mettez d'abord l'application à jour) ; script ou mise à jour de ComicRust en cours. Si le
+- Refus lisibles : GitHub injoignable (vérifiez la connexion) ; aucun lot publié à l'adresse
+  (manifeste introuvable) ; erreur de GitHub (code HTTP) ; lot qui demande une version plus
+  récente de ComicRust (mettez d'abord l'application à jour) ; script ou mise à jour de
+  ComicRust en cours. Juste après une publication, le cache de GitHub peut servir quelques
+  minutes un fichier qui ne correspond pas encore au manifeste : l'installation est refusée
+  (rien n'est modifié) et le message invite à réessayer dans quelques minutes. Si le
   lot publié est plus ancien que celui installé (version de ComicRust plus récente que la
   branche principale), rien n'est proposé.
 - Le suivi des fichiers livrés est commun avec la mise à jour de l'application

@@ -2187,8 +2187,13 @@ def parseSerieInfo(f, serieUrl, lDirect):
     if C("CBStatus"):
         nameRegex = SERIE_STATUS.search(Entete)
         fin = checkWebChar(nameRegex.group(1).strip()) if nameRegex else ""
+        # L'original écrivait l'état suivi de Trans(25) (« non trouvé ») : « Série en cours   non
+        # trouvé », trompeur. Le portage écrit « État de la série : Série en cours », et « non
+        # trouvé » seulement si l'état est absent de la page.
         if fin:
-            log_BD(fin, Trans(25), 1)
+            log_BD(_t("État de la série : ", "Series status: ") + fin, "", 1)
+        else:
+            log_BD(_t("État de la série :", "Series status:"), Trans(25).strip(), 1)
         debuglog("Parution: " + fin)
         if "finie" in fin or numero == "one shot":
             f.SeriesComplete = "Yes"

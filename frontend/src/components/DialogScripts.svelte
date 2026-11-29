@@ -146,6 +146,10 @@
         {:else if v.changements.length === 0}
           <p class="ok" role="status" data-testid="maj-scripts-a-jour">Les scripts d'exemple sont à jour ({v.aJour} fichier(s)).</p>
         {:else}
+          {#if v.scriptsAJour}
+            <p class="ok" role="status" data-testid="maj-scripts-a-jour">Les scripts d'exemple sont à jour.</p>
+            <p class="discret petit">Aucune nouvelle version n'est publiée. Fichiers seulement signalés :</p>
+          {/if}
           <ul class="liste" aria-label="Changements des scripts" data-testid="maj-scripts-liste">
             {#each v.changements as c (c.chemin)}
               <li class="changement">
@@ -162,10 +166,12 @@
                     <span class="nom-fichier">{c.chemin}</span>
                     <span class="discret petit">{enKo(c.taille)}</span>
                   </label>
-                  {#if c.etat === 'modifie'}
+                  {#if c.etat === 'modifie' && !c.nouvelleVersion}
+                    <span id="avert-{c.chemin}" class="discret petit">Vous avez modifié ce fichier ; aucune nouvelle version n'est publiée. Cochez-le seulement pour revenir à la version d'origine (votre version sera sauvegardée).</span>
+                  {:else if c.etat === 'modifie'}
                     <span id="avert-{c.chemin}" class="avertissement">⚠ Vous avez modifié ce fichier : si vous le cochez, votre version sera sauvegardée puis remplacée.</span>
                   {:else if c.etat === 'supprime'}
-                    <span id="avert-{c.chemin}" class="discret petit">Vous aviez supprimé ce fichier : cochez-le pour le réinstaller.</span>
+                    <span id="avert-{c.chemin}" class="discret petit">Vous aviez supprimé ce fichier : cochez-le pour le réinstaller{c.nouvelleVersion ? ' (une nouvelle version est publiée)' : ''}.</span>
                   {/if}
                 {/if}
               </li>
