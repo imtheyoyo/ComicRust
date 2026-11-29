@@ -18,9 +18,9 @@ PL-01 [B]  OK  — COMICRUST_SIMULER_PLANTAGE=1 : arrêt, rapport écrit (versio
                fenêtre au lancement suivant avec Ouvrir le rapport / Copier / Signaler le problème (GitHub) / Fermer ;
                après Fermer, fichier conservé et fenêtre absente au lancement suivant
 PL-02 [M]  OK  — erreur JavaScript ajoutée au rapport (pas de plantage, 1 incident), aucune fenêtre au lancement suivant
-AC-01 [M]  à faire (Yoyo)
-AC-02 [M]  à faire (Yoyo)
-AC-03 [m]  à faire (Yoyo, NVDA)
+AC-01 [M]  OK  — animations désactivées (Yoyo)
+AC-02 [M]  OK  — thème de contraste de Windows (Yoyo)
+AC-03 [m]  non testé (NVDA, facultatif)
 ME-01 [M]  OK  — copie liée (grosse bibliothèque, ~5 000 livres), processus principal + 6 processus WebView2
                (octets privés totaux, médiane de 3) : M1 repos 348 Mo (principal 78) ; M2 après défilement complet
                476 Mo (+128) ; M3 après 3 livres 318 Mo ; M4 (+7 min) 358 Mo.
