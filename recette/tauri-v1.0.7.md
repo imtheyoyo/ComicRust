@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.7 (finitions, rapport de plantage, accessibilité, mesure de la mémoire) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.7-windows-x64.zip` |
-| SHA-256 | *(rempli après la publication)* |
+| SHA-256 | `784ee28f4be4c22a3707a6b206df845693f9f702f8418e8aa85bd06063b43cc0` |
 | Contenu | Messages clairs de la mise à jour des scripts ; page affichée avant le préchargement ; journal Bedetheque corrigé ; rapport de plantage `data\plantage.txt` ; accessibilité (mouvement réduit, contraste élevé, noms accessibles) ; mesure de la mémoire (`diagnostic_memoire`) ; résumé anglais du README |
 | Origine | [recette tauri-v1.0.6](tauri-v1.0.6.md) : **GO** du 29/11/2026, 4 observations ; GO de Yoyo du 29/11/2026 (observations, libellé Bedetheque, résumé anglais, audit de parité) |
 
