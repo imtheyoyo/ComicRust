@@ -1,0 +1,29 @@
+Recette ComicRust Tauri tauri-v1.0.6 — 29/11/2026
+Déroulée par Claude via le MCP (copie liée et copie autonome en 1.0.6). Lot de scripts de recette publié
+dans la branche jetable recette-scripts-106 (variable COMICRUST_SCRIPTS_URL, fichier recette-scripts.cmd).
+
+P-01 [B]   OK  — 1.0.6 dans les deux copies ; scripts\manifeste.json livré
+MI-01 [B]  OK  — album de 51 pages : page affichée en 0,4 s, puis miniatures de gauche à droite (~0,25 s chacune), aucune vide
+MI-02 [M]  OK  — page suivante instantanée (préchargement)
+MI-03 [m]  OK  — vignettes de l'onglet Pages ; bandeau inversé en mode manga
+SM-01 [B]  OK  — « Mise à jour disponible » (nettoyage.py, coché), « Nouveau fichier » (bonjour_recette.py), « Retiré du lot » (lib/LISEZMOI.txt, sans case)
+SM-02 [B]  OK  — 2 fichiers installés, scripts rechargés (« Bonjour (recette 1.0.6) » listé), fichier retiré conservé
+SM-03 [B]  OK  — comic_vine.py modifié à la main : « Modifié localement », décoché, avertissement ; coché puis installé → version locale sauvegardée dans data\sauvegardes\scripts\2026-11-29_09-34-59\
+SM-04 [M]  OK  — nouvelle recherche : plus rien à installer (bouton grisé), seul le fichier retiré reste signalé
+SM-05 [M]  OK  — copie liée (main sans manifeste) : « GitHub injoignable ou manifeste des scripts absent », rien modifié
+SM-06 [m]  OK  — bandeau « Mises à jour des scripts d'exemple disponibles (2) » au lancement, bouton « Voir… »
+SC-01 [M]  OK  — tester le site : série de référence Blacksad, tout est trouvé
+EC-01 [m]  OK  — CBZ, faux CBR, CBR, CB7, CBT, DjVu : couverture « THALOR QUEST », pages lisibles
+N-01 [B]   OK  — bibliothèque, recherche, lecteur double page, PDF
+N-02 [B]   OK  — copie liée en lecture seule : « Consultation seulement »
+
+Observations (mineures, aucune bloquante) :
+- Juste après une publication, le cache de raw.githubusercontent.com a servi l'ancien manifeste avec le nouveau fichier :
+  installation refusée proprement (« fichier plus gros que prévu… rien n'a été modifié ») ; réussie 4 minutes plus tard.
+  Le message pourrait conseiller de réessayer dans quelques minutes.
+- SM-04 : pas de phrase « Les scripts sont à jour » quand il ne reste qu'un fichier « Retiré du lot ».
+- SM-05 : le message affiche « http status: 404 » brut.
+- MI-02 : en appuyant très vite plusieurs fois sur →, les pages suivantes préchargées par l'interface passent encore
+  devant la page affichée (~2,5 s sur des pages très lourdes) ; comportement antérieur à la 1.0.6.
+
+Bilan : 14/14 OK. Décision : en attente du GO de Yoyo.

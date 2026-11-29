@@ -75,8 +75,10 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 7 | | |
-| [M] majeurs | 4 | | |
-| [m] mineurs | 3 | | |
+| [B] bloquants | 7 | 7 | 0 |
+| [M] majeurs | 4 | 4 | 0 |
+| [m] mineurs | 3 | 3 | 0 |
+
+Recette du 29/11/2026 ([rapport](rapports/tauri-v1.0.6-2026-11-29.txt)) par Claude via le MCP : 14/14 OK, 4 observations mineures.
 
 **Décision :** ……… (GO / NO-GO)
