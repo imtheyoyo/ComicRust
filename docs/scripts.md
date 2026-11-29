@@ -174,7 +174,7 @@ de la ligne survolée ou choisie d'abord), pendant que l'on lit la liste :
 - erreurs (v1.0.2) : une **seule** fenêtre d'erreur de lecture par exécution (réseau
   coupé), les suivantes vont au journal ; un livre qui provoque une erreur imprévue est
   compté « ignoré » (détail dans `BD2_Debug_Log.txt`) et les livres suivants sont traités ;
-  recherche avec un nom encodé (« Tik & Tondo », « Sillon #1 »).
+  recherche avec un nom encodé (« Tif & Tondu », « Sillage #1 »).
 
 Réglages ajoutés (onglet Préférences, cadre « Fenêtres de choix (ComicRust) ») : hauteur
 des couvertures (`TailleVignettes`, 150 px), couvertures des séries oui/non
@@ -247,7 +247,7 @@ mise en page, des champs ne sont plus trouvés. Trois aides :
   (expression qui ne compile pas, groupes `(…)` / `(?P<nom>…)` ou `%s` manquants) garde sa
   valeur de secours, les autres sont pris. Ce fichier est remplacé par chaque mise à jour.
 - **« Bedetheque Scraper 2 – tester le site »** (menu Scripts, hook `Library`) : lit
-  l'album de référence (Blackmoor tome 1, `"reference"` de motifs.json), son résumé, puis sa
+  l'album de référence (Blacksad tome 1, `"reference"` de motifs.json), son résumé, puis sa
   série (après la pause `TIMEOUTS` entre deux albums) et affiche un rapport ✔/✖ par champ
   (titre, série, numéro, scénariste, dessinateur, coloriste, éditeur, dépôt légal, format,
   ISBN, évaluation, résumé, couverture ; nom, genre, parution, langue, résumé, liste et
@@ -298,7 +298,7 @@ celle de la fenêtre « Renommer ») :
 | `<counter(1)(1)(3)>` | compteur : début, pas, chiffres |
 | `<AddedDate(dd/MM/yy)>`, `<ReleasedDate(D)>` | date au format .NET (culture française) |
 | `<Custom(clé)>` | valeur personnalisée |
-| `{texte<?series(Baltazar)>}`, `{texte<?series(!^Bat)>}` | conditionnel : préfixe+suffixe si égal / si l'expression correspond |
+| `{texte<?series(Batman)>}`, `{texte<?series(!^Bat)>}` | conditionnel : préfixe+suffixe si égal / si l'expression correspond |
 | `{texte<!series>}`, `{texte<!series(X)>}` | inversé : si vide / si différent |
 | `\` (modèle de dossier) | sous-dossier |
 

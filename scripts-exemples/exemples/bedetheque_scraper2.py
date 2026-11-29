@@ -371,12 +371,12 @@ MOTIFS_INTEGRES = {
 # (motif, options) ou (motif, options, True) pour un gabarit → toujours trois valeurs.
 MOTIFS_INTEGRES = {nom: (v[0], v[1], len(v) > 2 and bool(v[2])) for nom, v in MOTIFS_INTEGRES.items()}
 
-# Album de référence de « Bedetheque Scraper 2 – tester le site » (et sa série) : Blackmoor
+# Album de référence de « Bedetheque Scraper 2 – tester le site » (et sa série) : Blacksad
 # tome 1, album célèbre dont la fiche est complète et stable. Adresses relatives au site
 # (``url_base`` respecté), modifiables dans motifs.json (« reference »).
 REFERENCE_INTEGREE = {
-    "album": "BD-Blackmoor-Tome-1-Quelque-part-dans-la-brume-15161.html",
-    "serie": "serie-500-BD-Blackmoor.html",
+    "album": "BD-Blacksad-Tome-1-Quelque-part-entre-les-ombres-15161.html",
+    "serie": "serie-500-BD-Blacksad.html",
 }
 
 # Options des gabarits (compilés à chaque recherche) et motifs en service.
@@ -1875,7 +1875,7 @@ def SetSerieId(f, serie, num, nBooksIn):
         debuglog("Nom de Série pour recherche = " + S.dlgNameClean)
         # RechWhere : 0 = tout le site, 7 = toute la bédéthèque, 9 = revues, 10 = séries
         # Texte encodé (« & », « # », « + », lettres accentuées restantes) : collé tel quel,
-        # « Tik & Tondo » cherchait « tif » et « Sillon #1 » perdait la suite de l'adresse.
+        # « Tif & Tondu » cherchait « tif » et « Sillage #1 » perdait la suite de l'adresse.
         urlN = ("/search/tout?RechTexte=" + urllib.parse.quote(remove_accents(S.dlgNameClean.lower().strip()), safe="")
                 + "&RechWhere=7")
         debuglog(Trans(113), _hote_site() + urlN)
@@ -2091,7 +2091,7 @@ def _cle_serie(url):
 
 
 # Lien vers la série dans une page d'album : seulement dans l'entête de l'album (titre
-# « <h1><a href="…/serie-59-BD-Blackmoor.html"> ») ou, à défaut, l'encart « Série » : un lien de
+# « <h1><a href="…/serie-59-BD-Blacksad.html"> ») ou, à défaut, l'encart « Série » : un lien de
 # série ailleurs dans la page (menu, publicité, autre série) n'est jamais suivi.
 LIEN_SERIE_ENTETE = re.compile(r'bdt-ah-top.{0,2000}?<h1>(.*?)</h1>', re.I | re.S)
 LIEN_SERIE_ENCART = re.compile(r'<dt>S.rie</dt><dd>(.*?)</dd>', re.I | re.S)
@@ -2990,7 +2990,7 @@ def _scrape_lien(f, lien):
 
 # Liens reconnus par QuickScrape (aperçu sous le champ) : mêmes distinctions que
 # QuickScrapeBD2 de l'original (« /serie- », « /revue- », sinon page d'album), complets ou
-# relatifs (« serie-59-BD-Blackmoor.html »).
+# relatifs (« serie-59-BD-Blacksad.html »).
 LIEN_SERIE = r"(?i)(^|/)serie-\d+[^/]*\.html(#.*)?$"
 LIEN_REVUE = r"(?i)(^|/)revue-[^/]+\.html(#.*)?$"
 LIEN_ALBUM = r"(?i)(^|/)BD-[^/]*-\d+\.html(#.*)?$"
@@ -3094,12 +3094,12 @@ def DirectScrape(f=None, i=0, n=1):
             ui.group(Trans(102), lien_ctl),
             ui.group(_t("Liens acceptés (complets ou sans « https://www.bedetheque.com/ »)",
                         "Accepted links (full or without “https://www.bedetheque.com/”)"), [
-                ui.label(_t("Album : …/BD-Blackmoor-Tome-1-Quelque-part-dans-la-brume-21.html",
-                            "Book: …/BD-Blackmoor-Tome-1-Quelque-part-dans-la-brume-21.html"), style="weak"),
-                ui.label(_t("Série : …/serie-59-BD-Blackmoor.html (l'album est ensuite choisi dans la liste)",
-                            "Series: …/serie-59-BD-Blackmoor.html (the book is then picked from the list)"),
+                ui.label(_t("Album : …/BD-Blacksad-Tome-1-Quelque-part-entre-les-ombres-21.html",
+                            "Book: …/BD-Blacksad-Tome-1-Quelque-part-entre-les-ombres-21.html"), style="weak"),
+                ui.label(_t("Série : …/serie-59-BD-Blacksad.html (l'album est ensuite choisi dans la liste)",
+                            "Series: …/serie-59-BD-Blacksad.html (the book is then picked from the list)"),
                          style="weak"),
-                ui.label(_t("Revue : …/revue-Spiridon.html", "Magazine: …/revue-Spiridon.html"), style="weak"),
+                ui.label(_t("Revue : …/revue-Spirou.html", "Magazine: …/revue-Spirou.html"), style="weak"),
             ]),
             ui.group(_t("Options pour ce passage", "Options for this run"), [
                 ui.checkbox("vides", _t("Ne remplir que les champs vides", "Only fill empty fields")),
@@ -3594,7 +3594,7 @@ def tester_site():
 #@Hook Library
 #@Key TesterBD2
 #@Image bd2/bd2.png
-#@Description Lit un album de référence (Blackmoor tome 1, modifiable dans motifs.json) et sa série sur
+#@Description Lit un album de référence (Blacksad tome 1, modifiable dans motifs.json) et sa série sur
 #@Description www.bedetheque.com et vérifie que chaque champ est encore trouvé : rapport ✔/✖ à copier
 #@Description pour signaler un changement du site. Ne modifie aucun livre.
 def TesterBD2(books):

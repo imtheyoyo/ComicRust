@@ -6,14 +6,14 @@ Sur les livres sélectionnés (ou toute la bibliothèque) :
 - espaces en trop retirés dans les champs texte (« Les  Tuniques bleues » → « Les
   Tuniques bleues ») ;
 - listes de noms (auteurs, genres, personnages, étiquettes…) remises en forme :
-  « Gosselin ;Udine,  Gosselin » → « Gosselin, Udine » (doublons retirés) ;
+  « Goscinny ;Uderzo,  Goscinny » → « Goscinny, Uderzo » (doublons retirés) ;
 - numéro normalisé : « 001 » → « 1 », « #12 » → « 12 », « T03 » → « 3 » ; « 1.5 »,
   « ½ », « 12a » et « -1 » sont gardés tels quels (à part les zéros de tête) ;
 - série, numéro, année et titre vides complétés depuis le nom du fichier quand il est
-  clair (« Blackmoor T03 - Âme rouge (2005).cbz ») ;
+  clair (« Blacksad T03 - Âme rouge (2005).cbz ») ;
 - en option, casse des séries écrites TOUT EN MAJUSCULES ou tout en minuscules
   (« LES TUNIQUES BLEUES » → « Les Tuniques Bleues ») ; une série en casse mixte
-  (« iZombie », « X-Gens ») n'est jamais touchée.
+  (« iZombie », « X-Men ») n'est jamais touchée.
 
 Rien n'est écrit tout de suite : ComicRust montre l'aperçu des modifications et
 l'utilisateur les accepte ou non. Aucun fichier n'est modifié ni supprimé (les fiches
@@ -141,7 +141,7 @@ ROMAIN = re.compile(r"(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})")
 
 def casse_titre(texte):
     """Casse de titre pour un texte tout en MAJUSCULES ou tout en minuscules ; un texte en
-    casse mixte est rendu tel quel (« iZombie », « X-Gens », « Spiridon et Fanfaron »)."""
+    casse mixte est rendu tel quel (« iZombie », « X-Men », « Spirou et Fantasio »)."""
     if not texte or (texte != texte.upper() and texte != texte.lower()):
         return texte
     mots = texte.split(" ")
@@ -154,7 +154,7 @@ def casse_titre(texte):
         if i > 0 and bas in PETITS_MOTS:
             sortie.append(bas)
             continue
-        # Morceaux séparés par - ou ' : « SPINNER-MAN » → « Spinner-Man », « L'INCARNAT » → « L'Incarnat ».
+        # Morceaux séparés par - ou ' : « SPIDER-MAN » → « Spider-Man », « L'INCAL » → « L'Incal ».
         morceaux = re.split(r"([-'’])", bas)
         for j in range(0, len(morceaux), 2):
             p = morceaux[j]
@@ -181,8 +181,8 @@ def analyser_nom(chemin):
     absentes si rien de sûr). Les groupes entre parenthèses ou crochets (« (2012) »,
     « (Digital) », « [Team] ») sont écartés ; une année entre parenthèses est retenue.
 
-    >>> analyser_nom("Blackmoor T03 - Âme rouge (2005).cbz")
-    {'year': 2005, 'series': 'Blackmoor', 'number': '3', 'title': 'Âme rouge'}
+    >>> analyser_nom("Blacksad T03 - Âme rouge (2005).cbz")
+    {'year': 2005, 'series': 'Blacksad', 'number': '3', 'title': 'Âme rouge'}
     """
     info = {}
     if not chemin:

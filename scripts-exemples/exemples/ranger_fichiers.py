@@ -18,7 +18,7 @@ premier livre de la bibliothèque (ou sur un livre d'exemple) :
   dossier actuel, simple renommage) ;
 - **sous-dossiers** : aucun, par série, ou par éditeur puis série. Sans dossier racine,
   un fichier déjà dans le bon sous-dossier n'y est pas remis une seconde fois (pas de
-  ``Baltazar/Baltazar/…`` au deuxième passage).
+  ``Batman/Batman/…`` au deuxième passage).
 
 Chemins : écrits sous la forme normalisée de Windows (``D:/BD/…`` ou partage réseau
 ``//serveur/partage/…``, mais avec des barres obliques inversées seulement, ni ``.`` ni ``..``) quand le fichier ou la racine est un
@@ -115,8 +115,8 @@ AIDE_MODELE = (
 class _LivreExemple(object):
     """Livre fictif pour l'exemple de l'aide (et l'aperçu si la bibliothèque est vide)."""
 
-    file = "Blackmoor - T01 - Quelque part dans la brume.cbz"
-    _champs = {"Series": "Blackmoor", "Volume": 1, "Number": "1", "Year": 2000, "Title": "Quelque part dans la brume",
+    file = "Blacksad - T01 - Quelque part entre les ombres.cbz"
+    _champs = {"Series": "Blacksad", "Volume": 1, "Number": "1", "Year": 2000, "Title": "Quelque part entre les ombres",
                "Publisher": "Dargaud"}
 
     def to_dict(self):
@@ -329,14 +329,14 @@ def _composants(dossier, p):
 
 def _sans_dossiers_deja_la(dossier, dossiers, p):
     """``dossier`` sans les derniers dossiers qui sont déjà ceux que le script va ajouter
-    (``dossiers``) : ``BD\\Baltazar`` + [Baltazar] → ``BD`` ; ``BD\\DC\\Baltazar`` ou
-    ``BD\\DC`` + [DC, Baltazar] → ``BD`` ; ``BD\\Baltazar`` + [DC, Baltazar] → ``BD``. Deux
+    (``dossiers``) : ``BD\\Batman`` + [Batman] → ``BD`` ; ``BD\\DC\\Batman`` ou
+    ``BD\\DC`` + [DC, Batman] → ``BD`` ; ``BD\\Batman`` + [DC, Batman] → ``BD``. Deux
     passages du script donnent donc le même chemin."""
     racine, comp = _composants(dossier, p)
     cle = lambda t: [p.normcase(x) for x in t]
     n = min(len(dossiers), len(comp))
-    # Fichier dans les premiers dossiers ajoutés (BD\DC\Baltazar, BD\DC), sinon dans les
-    # derniers (BD\Baltazar).
+    # Fichier dans les premiers dossiers ajoutés (BD\DC\Batman, BD\DC), sinon dans les
+    # derniers (BD\Batman).
     k = next((k for k in range(n, 0, -1) if cle(comp[len(comp) - k:]) == cle(dossiers[:k])), 0)
     if not k:
         k = next((k for k in range(n, 0, -1) if cle(comp[len(comp) - k:]) == cle(dossiers[len(dossiers) - k:])), 0)
@@ -410,7 +410,7 @@ def ranger(books):
             dossier = p.normpath(racine)
         else:
             # Dossier actuel, sans les sous-dossiers que le modèle va de toute façon ajouter
-            # (fichier déjà rangé : pas de « Baltazar/Baltazar/… »).
+            # (fichier déjà rangé : pas de « Batman/Batman/… »).
             dossier = _sans_dossiers_deja_la(p.dirname(source_n), morceaux[:-1], p)
         ext = p.splitext(source)[1]
         cible = p.normpath(p.join(dossier, *morceaux) + ext)
