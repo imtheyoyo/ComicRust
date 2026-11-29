@@ -76,7 +76,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
 | [B] bloquants | 7 | | |
-| [M] majeurs | 5 | | |
+| [M] majeurs | 4 | | |
 | [m] mineurs | 3 | | |
 
 **Décision :** ……… (GO / NO-GO)
