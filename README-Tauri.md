@@ -81,6 +81,10 @@ les fiches, renomment ou rangent les fichiers, ou se déclenchent tout seuls. Le
 utilisé : rien à installer. Dans le clic droit des livres et des piles, les scripts sont regroupés
 dans le sous-menu **« Scripts ▸ »** (survol, clic ou Flèche droite). Les exemples (nettoyage des
 séries, Comic Vine, Bedetheque, rangement…) sont dans `scripts\exemples\`. Documentation complète : `scripts.md`.
+Les exemples se mettent à jour seuls depuis GitHub, sans changer de version de ComicRust :
+**Gérer les scripts… ▸ Mises à jour** (empreintes SHA-256 vérifiées, remplacement tout ou rien ; un
+exemple que vous avez modifié n'est remplacé que si vous le cochez, après sauvegarde dans
+`data\sauvegardes\scripts\`).
 
 ## Thèmes
 

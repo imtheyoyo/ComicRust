@@ -1397,6 +1397,54 @@ export const SECRET_MASQUE = '••••';
  *  secret n'est pas défini ou illisible). Jamais renvoyée au backend (qui l'ignorerait). */
 export const CLE_SECRETS = '$secrets';
 
+// ───────────────────────────── Mise à jour des scripts (tauri-v1.0.6) ─────────────────────────────
+// Contrat : docs/tauri/ipc-scripts-maj.md. Le backend lit le lot publié sur GitHub, classe les
+// fichiers, télécharge, contrôle le SHA-256 et remplace tout ou rien ; ici on affiche et on transmet
+// les cases cochées.
+
+/** Classement d'un fichier du lot. */
+export type EtatFichierScript = 'aJour' | 'miseAJour' | 'nouveau' | 'modifie' | 'supprime' | 'retire';
+
+export interface ChangementScript {
+  /** Chemin relatif au dossier scripts\ (séparateurs /). */
+  chemin: string;
+  etat: EtatFichierScript;
+  /** Taille publiée en octets (0 pour un fichier retiré). */
+  taille: number;
+  /** Coché par défaut (mises à jour et nouveaux fichiers). */
+  coche: boolean;
+}
+
+export interface VerifScripts {
+  versionLot: string;
+  versionLotInstallee: string | null;
+  versionMinimale: string;
+  versionApplication: string;
+  /** Lot publié plus ancien que le lot installé : rien n'est proposé. */
+  lotPlusAncien: boolean;
+  aJour: number;
+  disponibles: number;
+  changements: ChangementScript[];
+}
+
+export interface BilanScriptsMaj {
+  versionLot: string;
+  installes: string[];
+  sauvegardes: string[];
+  dossierSauvegarde?: string;
+}
+
+export interface ResultatMajScripts {
+  bilan: BilanScriptsMaj;
+  /** État des scripts relu après l'installation. */
+  etat: EtatScripts;
+}
+
+/** Compare les scripts installés au lot publié (lecture seule). */
+export const scriptsMajVerifier = () => appeler<VerifScripts>('scripts_maj_verifier');
+/** Installe les fichiers choisis (tout ou rien) ; les fichiers modifiés localement sont sauvegardés. */
+export const scriptsMajInstaller = (chemins: string[]) => appeler<ResultatMajScripts>('scripts_maj_installer', { chemins });
+
 // ───── Piles réordonnables (lot L1) : liste de lecture triée « Ordre de la liste », vue empilée ─────
 /** Déplace des piles (séries) en bloc à la frontière `insertion` entre piles (0 : avant la première). */
 export const deplacerPilesListe = (id: string, requete: RequeteLivres, series: string[], insertion: number) =>

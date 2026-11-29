@@ -107,7 +107,7 @@ jusqu'à 10 s que l'ancienne ait libéré le port MCP et le profil WebView2.
 | `wait` | pause |
 | `get_logs` | console de la page et erreurs JavaScript (depuis le chargement) |
 | `eval_js` | évalue du JavaScript dans la page (sans restriction : débogage) |
-| `invoke` | commande du backend **en lecture seule** (`infos`, `lister_livres`, `detail_livre`, `arbre_listes`…) |
+| `invoke` | commande du backend **en lecture seule** (`infos`, `lister_livres`, `detail_livre`, `arbre_listes`, `scripts_maj_verifier`…) |
 | `reload_page` | recharge l'interface web |
 
 Les noms et arguments sont ceux de la version egui ; seules les unités diffèrent (pixels CSS ici,

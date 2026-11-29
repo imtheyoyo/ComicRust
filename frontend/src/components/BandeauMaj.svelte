@@ -1,8 +1,11 @@
 <script lang="ts">
   // Bandeau discret en haut de la fenêtre quand une nouvelle version est disponible (comme
   // `update_banner` de la version egui) : Installer, Nouveautés…, Plus tard (jusqu'au prochain
-  // lancement), Ignorer cette version (mémorisé par le backend).
+  // lancement), Ignorer cette version (mémorisé par le backend). Second bandeau (tauri-v1.0.6) :
+  // mises à jour des scripts d'exemple trouvées par la vérification au démarrage (rien n'est
+  // installé sans passer par « Gérer les scripts… ▸ Mises à jour »).
   import { miseAJour } from '../lib/maj.svelte';
+  import { majScripts } from '../lib/scriptsMaj.svelte';
 
   const installable = $derived(!!miseAJour.etat?.installable && !!miseAJour.release?.aPaquet);
 
@@ -24,6 +27,16 @@
       <button type="button" onclick={() => miseAJour.ouvrir()} data-testid="bandeau-maj-nouveautes">Nouveautés…</button>
       <button type="button" onclick={() => (miseAJour.plusTard = true)} title="Masquer jusqu'au prochain lancement" data-testid="bandeau-maj-plus-tard">Plus tard</button>
       <button type="button" onclick={() => void miseAJour.ignorer()} title="Ne plus proposer cette version" data-testid="bandeau-maj-ignorer">Ignorer cette version</button>
+    </span>
+  </div>
+{/if}
+
+{#if majScripts.bandeau && majScripts.verif}
+  <div class="bandeau" role="status" aria-label="Mises à jour des scripts" data-testid="bandeau-scripts-maj">
+    <span class="texte"><span aria-hidden="true">⬆</span> Mises à jour des scripts d'exemple disponibles ({majScripts.verif.disponibles})</span>
+    <span class="boutons">
+      <button type="button" class="principal" onclick={() => majScripts.ouvrir()} data-testid="bandeau-scripts-maj-voir">Voir…</button>
+      <button type="button" onclick={() => (majScripts.bandeau = false)} title="Masquer jusqu'au prochain lancement" data-testid="bandeau-scripts-maj-plus-tard">Plus tard</button>
     </span>
   </div>
 {/if}

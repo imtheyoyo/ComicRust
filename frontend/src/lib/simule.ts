@@ -13,6 +13,7 @@ import { creerMajSimulee } from './simuleMaj';
 import { creerScanSimule } from './simuleScan';
 import { COMMANDES_REGLAGES, creerReglagesSimules } from './simuleReglages';
 import { creerScriptsSimules } from './simuleScripts';
+import { creerScriptsMajSimulee } from './simuleScriptsMaj';
 import { creerManquantsSimules } from './simuleManquants';
 import { creerLectureEtatSimulee } from './simuleLectureEtat';
 import { COMMANDES_THEMES, creerThemesSimules, themesRefuses } from './simuleThemes';
@@ -400,6 +401,9 @@ const scriptsSimules = creerScriptsSimules({
   },
 });
 
+// Mise à jour des scripts (tauri-v1.0.6) : voir simuleScriptsMaj.ts.
+const scriptsMajSimulee = creerScriptsMajSimulee({ pause, etatScripts: () => scriptsSimules.appeler('scripts_lister', {}) });
+
 // Livres manquants (lot L3) : voir simuleManquants.ts.
 const mq = creerManquantsSimules({
   livres: LIVRES,
@@ -454,6 +458,7 @@ async function appelerSimuleBrut(commande: string, args: Record<string, unknown>
   if (COMMANDES_REGLAGES.includes(commande)) return reglagesSimules.appeler(commande, args);
   if (COMMANDES_FENETRE.includes(commande)) return fenetreSimulee.appeler(commande, args);
   if (COMMANDES_RECENTS.includes(commande)) return recentsSimules.appeler(commande, args);
+  if (commande.startsWith('scripts_maj_')) return scriptsMajSimulee.appeler(commande, args);
   if (commande.startsWith('script')) {
     const rs = scriptsSimules.appeler(commande, args);
     if (rs !== undefined) return rs;

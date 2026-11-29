@@ -54,6 +54,45 @@ Mise à jour intégrée et scripts :
 Le plus simple reste de copier un exemple à la racine de `scripts\` sous un autre nom
 avant de le modifier (pensez à changer son `#@Key`).
 
+### Mettre à jour les scripts d'exemple seuls (depuis la 1.0.6)
+
+Les exemples peuvent être corrigés (site Bedetheque qui change, nouvel exemple…) sans attendre
+une nouvelle version de ComicRust : **📜 Scripts ▸ Gérer les scripts… ▸ onglet « Mises à
+jour » ▸ « Rechercher des mises à jour des scripts »**. Si « Vérifier les mises à jour au
+démarrage » est coché (Réglages), un bandeau signale aussi les mises à jour de scripts
+disponibles au lancement ; rien n'est installé sans passer par cet onglet.
+
+- ComicRust lit le **manifeste** publié sur GitHub (`scripts-exemples/manifeste.json` de la
+  branche principale, qui n'avance qu'après la recette d'une version) : liste des fichiers
+  livrés avec leur empreinte SHA-256 et leur taille, version du lot (`AAAA.MM.JJ`) et version
+  minimale de ComicRust. Une copie est livrée dans `scripts\manifeste.json` (ne pas le
+  modifier : il indique le lot installé).
+- Chaque fichier est classé : **à jour** (non affiché) ; **mise à jour disponible** (vous ne
+  l'avez pas modifié : coché) ; **nouveau fichier** (coché) ; **modifié localement** (votre
+  empreinte diffère de celle livrée : décoché, avec l'avertissement « votre version sera
+  sauvegardée ») ; **supprimé par vous** (décoché : cochez-le pour le réinstaller) ; **retiré
+  du lot** (n'est plus publié : simplement signalé, jamais supprimé).
+- « **Mettre à jour** » télécharge les fichiers cochés, vérifie la taille et l'empreinte de
+  chacun, puis les remplace **tout ou rien** (préparation dans `data\maj-scripts\` ; à la
+  moindre erreur, rien n'est modifié). Un fichier modifié coché est d'abord **sauvegardé** dans
+  `data\sauvegardes\scripts\<date>_<heure>\` (même arborescence que `scripts\`), dossier
+  indiqué dans le bilan. Les scripts sont ensuite rechargés.
+- Vos propres scripts (fichiers qui ne font pas partie du lot) ne sont jamais lus ni modifiés.
+  Rien n'est écrit hors de `scripts\` et `data\` ; un chemin douteux dans le manifeste (`..`,
+  chemin absolu…) le fait refuser en entier, et un lien symbolique n'est jamais suivi.
+- Refus lisibles : GitHub injoignable ; lot qui demande une version plus récente de ComicRust
+  (mettez d'abord l'application à jour) ; script ou mise à jour de ComicRust en cours. Si le
+  lot publié est plus ancien que celui installé (version de ComicRust plus récente que la
+  branche principale), rien n'est proposé.
+- Le suivi des fichiers livrés est commun avec la mise à jour de l'application
+  (`data\scripts-livres.txt`) : un exemple mis à jour ici est ensuite reconnu comme « non
+  modifié » par la mise à jour de ComicRust, et inversement.
+
+Pour les développeurs : après toute modification de `scripts-exemples/`, régénérer le
+manifeste avec `cargo test -p comicrust-tauri --lib regenerer_manifeste_scripts -- --ignored`
+(la version du lot devient la date du jour) ; un test refuse un manifeste qui ne correspond plus
+aux fichiers. Contrat IPC : `docs/tauri/ipc-scripts-maj.md`.
+
 | Script | Menu / déclenchement | Rôle | Réglages (bouton « Réglages ») |
 |---|---|---|---|
 | `nettoyage.py` | **Nettoyer les fiches** (`Books`, `Library`) | Espaces en trop ; listes d'auteurs, genres, personnages, étiquettes remises en forme (séparateur « , », doublons retirés) ; numéro normalisé (`001` → `1`, `#12` → `12`, `T03` → `3` ; `1.5`, `½`, `12a` gardés) ; série, numéro, année, titre vides complétés depuis le nom du fichier ; en option, casse des séries écrites TOUT EN MAJUSCULES ou tout en minuscules (une casse mixte comme « iZombie » n'est jamais touchée). | numéro, complément depuis le nom, casse des séries |

@@ -4,12 +4,14 @@
   // automatiques » (désactivée par défaut), Recharger, liste des scripts (nom, description, hooks,
   // actif), configuration (hook ConfigScript) ou réglages enregistrés (secrets masqués : un
   // réglage secret est toujours un champ mot de passe, même non défini, avec un bouton pour
-  // afficher la saisie), et journal des automatismes (événement scripts:auto).
+  // afficher la saisie), journal des automatismes (événement scripts:auto) et, depuis tauri-v1.0.6,
+  // onglet « Mises à jour » des scripts d'exemple (docs/tauri/ipc-scripts-maj.md).
   import {
     CLE_SECRETS, imageScriptSure, messageErreur, scriptReglagesEcrire, scriptReglagesLire, SECRET_MASQUE, type HookScript, type InfoScript,
   } from '../lib/api';
   import { modale } from '../lib/modale';
   import { scripts } from '../lib/scripts.svelte';
+  import { enKo, LIBELLES_ETAT, majScripts } from '../lib/scriptsMaj.svelte';
 
   const HOOKS: Record<HookScript, string> = {
     Books: 'Livres choisis', Library: 'Bibliothèque', Editor: 'Fenêtre Infos', ConfigScript: 'Configuration',
@@ -28,6 +30,8 @@
   let dialogue = $state<HTMLDialogElement>();
 
   const etat = $derived(scripts.etat);
+  /** Script du menu en cours (la mise à jour des scripts attend sa fin ; le backend le vérifie aussi). */
+  const scriptEnCours = $derived(!!(scripts.execution?.enCours || scripts.execution?.application || scripts.etat?.executionEnCours));
 
   /** Réglages rendus par le backend → état du formulaire (liste des clés secrètes retirée). */
   function etatReglages(s: InfoScript, brutes: Record<string, unknown> | null | undefined, message = ''): Reglages {
@@ -103,10 +107,82 @@
       onclick={() => (scripts.ongletGestion = 'scripts')}>Scripts</button>
     <button role="tab" id="onglet-journal" aria-selected={scripts.ongletGestion === 'journal'} aria-controls="panneau-gestion" class:actif={scripts.ongletGestion === 'journal'}
       onclick={() => (scripts.ongletGestion = 'journal')} data-testid="onglet-journal-auto">Journal des automatismes{scripts.journalAuto.length ? ` (${scripts.journalAuto.length})` : ''}</button>
+    <button role="tab" id="onglet-maj-scripts" aria-selected={scripts.ongletGestion === 'maj'} aria-controls="panneau-gestion" class:actif={scripts.ongletGestion === 'maj'}
+      onclick={() => (scripts.ongletGestion = 'maj')} data-testid="onglet-maj-scripts">Mises à jour{majScripts.verif?.disponibles ? ` (${majScripts.verif.disponibles})` : ''}</button>
   </div>
 
-  <div id="panneau-gestion" role="tabpanel" aria-labelledby={scripts.ongletGestion === 'scripts' ? 'onglet-scripts' : 'onglet-journal'} class="panneau">
-    {#if scripts.ongletGestion === 'journal'}
+  <div id="panneau-gestion" role="tabpanel" aria-labelledby={scripts.ongletGestion === 'scripts' ? 'onglet-scripts' : scripts.ongletGestion === 'journal' ? 'onglet-journal' : 'onglet-maj-scripts'} class="panneau">
+    {#if scripts.ongletGestion === 'maj'}
+      {@const v = majScripts.verif}
+      <p class="discret petit">
+        Compare les scripts d'exemple installés à ceux publiés sur GitHub (branche principale du projet). Vos propres scripts ne sont jamais touchés ;
+        un exemple que vous avez modifié n'est remplacé que si vous le cochez, et votre version est alors sauvegardée.
+      </p>
+      <div class="python">
+        <span class="discret petit" data-testid="maj-scripts-versions">
+          {#if v}Lot publié : {v.versionLot} — lot installé : {v.versionLotInstallee ?? 'inconnu'}{/if}
+        </span>
+        <button onclick={() => void majScripts.verifier()} disabled={majScripts.occupe} aria-busy={majScripts.recherche} data-testid="maj-scripts-rechercher">
+          {majScripts.recherche ? 'Recherche…' : 'Rechercher des mises à jour des scripts'}
+        </button>
+      </div>
+      {#if majScripts.erreur}<p class="erreur" role="alert" data-testid="maj-scripts-erreur">{majScripts.erreur}</p>{/if}
+      {#if majScripts.bilan}
+        {@const b = majScripts.bilan}
+        <div class="note" role="status" data-testid="maj-scripts-bilan">
+          {#if b.installes.length}
+            <p>✔ {b.installes.length} fichier(s) installé(s) (lot {b.versionLot}). Les scripts ont été rechargés.</p>
+          {:else}
+            <p>Aucun fichier à installer.</p>
+          {/if}
+          {#if b.sauvegardes.length}
+            <p class="petit">Vos versions modifiées ({b.sauvegardes.join(', ')}) ont été sauvegardées dans : <span class="chemin">{b.dossierSauvegarde}</span></p>
+          {/if}
+        </div>
+      {/if}
+      {#if v}
+        {#if v.lotPlusAncien}
+          <p class="note" role="status">Les scripts installés (lot {v.versionLotInstallee}) sont plus récents que ceux publiés : rien à mettre à jour.</p>
+        {:else if v.changements.length === 0}
+          <p class="ok" role="status" data-testid="maj-scripts-a-jour">Les scripts d'exemple sont à jour ({v.aJour} fichier(s)).</p>
+        {:else}
+          <ul class="liste" aria-label="Changements des scripts" data-testid="maj-scripts-liste">
+            {#each v.changements as c (c.chemin)}
+              <li class="changement">
+                {#if c.etat === 'retire'}
+                  <span class="nom-fichier"><span class="etat retire">{LIBELLES_ETAT[c.etat]}</span> {c.chemin}</span>
+                  <span class="discret petit">N'est plus publié. Le fichier est conservé : supprimez-le vous-même s'il ne vous sert plus.</span>
+                {:else}
+                  <label class="case">
+                    <input type="checkbox" checked={majScripts.coches.has(c.chemin)} disabled={majScripts.occupe}
+                      onchange={(e) => majScripts.basculer(c.chemin, e.currentTarget.checked)}
+                      aria-describedby={c.etat === 'modifie' || c.etat === 'supprime' ? `avert-${c.chemin}` : undefined}
+                      data-testid="maj-scripts-case-{c.chemin}" />
+                    <span class="etat {c.etat}">{LIBELLES_ETAT[c.etat]}</span>
+                    <span class="nom-fichier">{c.chemin}</span>
+                    <span class="discret petit">{enKo(c.taille)}</span>
+                  </label>
+                  {#if c.etat === 'modifie'}
+                    <span id="avert-{c.chemin}" class="avertissement">⚠ Vous avez modifié ce fichier : si vous le cochez, votre version sera sauvegardée puis remplacée.</span>
+                  {:else if c.etat === 'supprime'}
+                    <span id="avert-{c.chemin}" class="discret petit">Vous aviez supprimé ce fichier : cochez-le pour le réinstaller.</span>
+                  {/if}
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          <div class="boutons">
+            {#if majScripts.modifiesCoches}
+              <span class="avertissement">{majScripts.modifiesCoches} fichier(s) modifié(s) : votre version sera sauvegardée.</span>
+            {/if}
+            <button class="principal" onclick={() => void majScripts.installer()} aria-busy={majScripts.installation}
+              disabled={majScripts.occupe || scriptEnCours || majScripts.installables().every((c) => !majScripts.coches.has(c.chemin))}
+              title={scriptEnCours ? 'Un script est en cours : attendre sa fin.' : 'Télécharger et installer les fichiers cochés (tout ou rien)'}
+              data-testid="maj-scripts-installer">{majScripts.installation ? 'Mise à jour…' : 'Mettre à jour'}</button>
+          </div>
+        {/if}
+      {/if}
+    {:else if scripts.ongletGestion === 'journal'}
       <p class="discret petit">Exécutions automatiques (livre ouvert, nouveaux livres…) depuis le lancement de ComicRust.</p>
       <div class="journal-auto" role="log" aria-label="Journal des automatismes" data-testid="journal-auto">
         {#each scripts.journalAuto as l (l.n)}
@@ -254,6 +330,14 @@
   .plein { grid-column: 1 / -1; }
   .boutons { display: flex; justify-content: flex-end; gap: 8px; }
   .pied { display: flex; justify-content: flex-end; }
+  .changement { gap: 2px; }
+  .nom-fichier { overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .etat { font-size: 11px; padding: 1px 7px; border: 1px solid var(--cr-bordure); border-radius: 999px; white-space: nowrap; }
+  .etat.miseAJour, .etat.nouveau { border-color: var(--cr-accent); }
+  .etat.modifie { border-color: var(--cr-erreur); color: var(--cr-erreur); }
+  .etat.retire { color: var(--cr-texte-discret); }
+  .chemin { overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+  .boutons { align-items: center; }
   button.principal { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
   button.principal:hover:not(:disabled) { background: var(--cr-accent); filter: brightness(1.1); }
 </style>
