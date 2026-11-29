@@ -81,4 +81,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 Recette du 29/11/2026 ([rapport](rapports/tauri-v1.0.6-2026-11-29.txt)) par Claude via le MCP : 14/14 OK, 4 observations mineures.
 
-**Décision :** ……… (GO / NO-GO)
+**Décision : GO** confirmé par Yoyo le 29/11/2026.

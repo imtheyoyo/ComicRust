@@ -26,4 +26,4 @@ Observations (mineures, aucune bloquante) :
 - MI-02 : en appuyant très vite plusieurs fois sur →, les pages suivantes préchargées par l'interface passent encore
   devant la page affichée (~2,5 s sur des pages très lourdes) ; comportement antérieur à la 1.0.6.
 
-Bilan : 14/14 OK. Décision : en attente du GO de Yoyo.
+Bilan : 14/14 OK. Décision : GO (Yoyo, 29/11/2026).
