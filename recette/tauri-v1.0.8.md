@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.8 (corrections des observations de la 1.0.7) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.8-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.8-symboles-pdb.zip`, à part) |
-| SHA-256 | *(rempli après la publication)* |
+| SHA-256 | `c1b3709babd3a7ce91ba44bb31d99d4f49aec354af620165440568012deb1028` |
 | Contenu | Cache des pages vidé à la fermeture ; rapport de plantage avec adresses `module+0x…`, identifiant de build et symboles publiés à part ; couverture neutre pour les livres sans fichier ; gestionnaires de touches robustes ; exception `cargo deny` RUSTSEC-2026-0620 validée |
 | Origine | [recette tauri-v1.0.7](tauri-v1.0.7.md) : **GO** du 29/11/2026, 4 observations mineures ; GO de Yoyo du 29/11/2026 pour leur correction |
 
