@@ -29,9 +29,15 @@ sera repris dans la recette de la version qui le demande.
   pleines `Highlight`, vides `GrayText` ; jauges des listes : couleurs gardées (`forced-color-adjust: none`,
   contraste 4,5:1 du thème) avec un liseré système, leur sens est dans le nom accessible et l'infobulle.
   Les aperçus de couleurs d'un thème (réglages) gardent leurs couleurs.
-- **Reste à faire (fichiers d'un autre lot)** : le lecteur (`Lecteur.svelte`) n'a pas encore de bloc
-  `forced-colors` propre (barre d'outils, pages choisies) ; l'onglet « Mises à jour » de « Gérer les
-  scripts… » n'a pas été revu.
+- **Lecteur** (`Lecteur.svelte`, depuis la 1.0.7) : boutons actifs de la barre d'outils en
+  `Highlight` / `HighlightText`, miniature de la page courante cerclée de `Highlight`.
+- **Onglet « Mises à jour » de « Gérer les scripts… »** (`DialogScripts.svelte`, depuis la 1.0.7) :
+  état de chaque fichier (nouveau, modifié, retiré…) encadré en `CanvasText` sur `Canvas`, bouton
+  principal (« Mettre à jour ») en `Highlight`.
+- **Couvertures absentes** (livre sans fichier, couverture illisible : `lib/couverture.ts`) : cadre
+  neutre dessiné avec les couleurs système (`Canvas`, `CanvasText`, `GrayText`) quand le contraste
+  élevé est actif, le système ne modifiant pas les images ; texte alternatif « Fichier absent ».
+- **Reste à faire** : rien de connu ; signaler tout élément illisible en contraste élevé.
 
 ## 2. Préparation du test NVDA
 - NVDA 2024.x ou plus récent (<https://www.nvaccess.org>), voix française, mode de navigation activé.
