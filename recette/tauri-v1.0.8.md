@@ -29,31 +29,31 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 1. Installation
 
-- [ ] **P-01 [B]** Depuis la 1.0.7 : Réglages ▸ « Rechercher une mise à jour… » ; « Installer » puis « Redémarrer » → Version **1.0.8** (deux copies) ; la mise à jour a pris le zip de l'application, pas celui des symboles. Noter : ……… / ………
+- [x] **P-01 [B]** Depuis la 1.0.7 : Réglages ▸ « Rechercher une mise à jour… » ; « Installer » puis « Redémarrer » → Version **1.0.8** (deux copies) ; la mise à jour a pris le zip de l'application, pas celui des symboles. Noter : 1.0.8 / 1.0.8
 
 ## 2. Cache des pages
 
-- [ ] **CA-01 [M]** Ouvrir plusieurs livres, feuilleter vite, tout fermer : `diagnostic_memoire` (MCP) indique `cachePages.entrees = 0`.
+- [x] **CA-01 [M]** Ouvrir plusieurs livres, feuilleter vite, tout fermer : `diagnostic_memoire` (MCP) indique `cachePages.entrees = 0`.
 
 ## 3. Rapport de plantage
 
-- [ ] **PL-01 [B]** Lancement avec `COMICRUST_SIMULER_PLANTAGE=1` : le rapport contient `Build : 1.0.8 (…)` et des adresses `ComicRust-Tauri.exe+0x…` ; plus de pile entièrement `<unknown>` ; fenêtre au lancement suivant inchangée.
-- [ ] **PL-02 [m]** Avec le zip de symboles : une adresse du rapport symbolisée (`llvm-symbolizer --obj=ComicRust-Tauri.exe --relative-address 0x…`) pointe vers le code du plantage simulé.
+- [x] **PL-01 [B]** Lancement avec `COMICRUST_SIMULER_PLANTAGE=1` : le rapport contient `Build : 1.0.8 (…)` et des adresses `ComicRust-Tauri.exe+0x…` ; plus de pile entièrement `<unknown>` ; fenêtre au lancement suivant inchangée.
+- [x] **PL-02 [m]** Avec le zip de symboles : une adresse du rapport symbolisée (`llvm-symbolizer --obj=ComicRust-Tauri.exe --relative-address 0x…`) pointe vers le code du plantage simulé.
 
 ## 4. Livres sans fichier
 
-- [ ] **CO-01 [M]** Copie liée : les fiches sans fichier affichent une couverture neutre (« Fichier absent ») au lieu d'une image cassée, dans la grille, les piles, le tableau, le panneau de détails et la fenêtre Infos.
+- [x] **CO-01 [M]** Copie liée : les fiches sans fichier affichent une couverture neutre (« Fichier absent ») au lieu d'une image cassée, dans la grille, les piles, le tableau, le panneau de détails et la fenêtre Infos.
 - [ ] **CO-02 [m]** Même vérification en thème de contraste Windows.
 
 ## 5. Clavier
 
-- [ ] **CL-01 [M]** Touches simulées sur `document` (Suppr, Ctrl+Maj+L) dans la bibliothèque et dans le lecteur : aucune erreur JavaScript ajoutée au rapport de plantage.
-- [ ] **CL-02 [B]** Raccourcis réels inchangés : lecteur (flèches, D, M, T, Échap), recherche `/`, Suppr dans une liste, Ctrl+I.
+- [x] **CL-01 [M]** Touches simulées sur `document` (Suppr, Ctrl+Maj+L) dans la bibliothèque et dans le lecteur : aucune erreur JavaScript ajoutée au rapport de plantage.
+- [x] **CL-02 [B]** Raccourcis réels inchangés : lecteur (flèches, D, M, T, Échap), recherche `/`, Suppr dans une liste, Ctrl+I.
 
 ## 6. Non-régression (abrégée)
 
-- [ ] **N-01 [B]** Bibliothèque, listes, lecteur (simple, double, PDF), édition d'une fiche, scripts, mise à jour des scripts : fonctionnement inchangé.
-- [ ] **N-02 [B]** Copie liée à ComicRack en lecture seule : la bibliothèque s'ouvre, rien n'est modifiable.
+- [x] **N-01 [B]** Bibliothèque, listes, lecteur (simple, double, PDF), édition d'une fiche, scripts, mise à jour des scripts : fonctionnement inchangé.
+- [x] **N-02 [B]** Copie liée à ComicRack en lecture seule : la bibliothèque s'ouvre, rien n'est modifiable.
 
 ## Limites connues (acceptées pour cette version)
 
@@ -65,14 +65,16 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| | | | |
+| CO-01 | [m] | Pile dont la couverture est une fiche sans fichier : libellé « Couverture indisponible » au lieu de « Fichier absent » | Version suivante |
+| PL-01 | [m] | Pile standard encore imprimée avec des lignes `<unknown>` (la section Adresses est complète) | Version suivante |
+| — | [m] | Bouton « Lire » actif pour une fiche sans fichier (antérieur) | Version suivante |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 5 | | |
-| [M] majeurs | 3 | | |
-| [m] mineurs | 2 | | |
+| [B] bloquants | 5 | 5 | 0 |
+| [M] majeurs | 3 | 3 | 0 |
+| [m] mineurs | 2 | 1 | 0 (CO-02 à faire par Yoyo) |
 
-**Décision :** ……… (GO / NO-GO)
+**Décision :** en attente de CO-02 et du GO de Yoyo — rapport : [rapports/tauri-v1.0.8-2026-11-29.txt](rapports/tauri-v1.0.8-2026-11-29.txt)

@@ -1,0 +1,38 @@
+Recette ComicRust Tauri tauri-v1.0.8 — 29/11/2026
+Déroulée par Claude via le MCP (copie liée et copie autonome en 1.0.8) ; relance de la copie autonome
+par prise en main du PC (fichier de lancement de recette pour le plantage simulé). CO-02 reste à Yoyo.
+
+P-01 [B]   OK  — 1.0.8 dans les deux copies ; aucun fichier .pdb dans le dossier de la copie mise à jour
+               (la mise à jour a pris le zip de l'application)
+CA-01 [M]  OK  — deux livres ouverts (2 puis 11 entrées dans le cache), feuilletés, fermés :
+               diagnostic_memoire → cachePages { entrees: 0, octets: 0 }
+PL-01 [B]  OK  — COMICRUST_SIMULER_PLANTAGE=1 : rapport avec « Build : 1.0.8 (4ab856b) », fil main, emplacement
+               app.rs:1059:9, section « Adresses (module+RVA) » (ComicRust-Tauri-mcp.exe+0x…) ;
+               fenêtre au lancement suivant : Build 1.0.8, rapport complet avec les adresses, boutons
+               Ouvrir le rapport / Copier / Signaler le problème (GitHub) / Fermer
+PL-02 [m]  OK  — symbolisation avec le zip de symboles (llvm-symbolizer, PDB à côté de l'exe) :
+               0xc46004 → plantage_pile::plateforme::pile (plantage_pile.rs:174),
+               0xa20347 → plantage::installer (plantage.rs:311), …, 0xc4f6b1 → app::run (app.rs:1059),
+               soit le plantage simulé
+CO-01 [M]  OK  — fiche sans fichier : couverture neutre « Fichier absent » dans la grille, le tableau, le panneau
+               de détails et la fenêtre Infos (alt « Fichier absent ») ; plus d'image cassée
+               (pile : couverture neutre, mais libellé « Couverture indisponible » — voir observations)
+CO-02 [m]  à faire par Yoyo (thème de contraste Windows)
+CL-01 [M]  OK  — Suppr, Ctrl+Maj+L, Flèche droite simulés sur document et window, bibliothèque et lecteur :
+               aucun nouvel incident dans le rapport de plantage, aucune erreur dans la console
+CL-02 [B]  OK  — lecteur (→, D, M, T, Échap), « / » donne le focus à la recherche, Ctrl+I ouvre Infos,
+               Suppr dans une liste de lecture retire le livre (« 1 livre retiré », comme ComicRack ;
+               livre remis dans la liste ensuite)
+N-01 [B]   OK  — bibliothèque, listes, lecteur simple/double/PDF, édition d'une fiche (Mois modifié, appliqué,
+               affiché dans le panneau, puis rétabli), mise à jour des scripts (« à jour », lot 2026.11.29.1)
+N-02 [B]   OK  — copie liée en lecture seule (bandeau, entrées grisées)
+
+Observations (aucune bloquante) :
+- [m] Piles : une pile dont la couverture est une fiche sans fichier affiche « Couverture indisponible » au lieu
+  de « Fichier absent » (repli neutre correct, seul le libellé diffère).
+- [m] Rapport de plantage : la pile de la bibliothèque standard est encore imprimée avec des lignes « <unknown> »
+  quand 2 cadres système sont résolus ; la section Adresses, elle, est complète et symbolisable.
+- [m] Le bouton « Lire » reste actif pour une fiche sans fichier (antérieur).
+
+Bilan : [B] 5/5 OK, [M] 3/3 OK, [m] 1/2 OK (CO-02 en attente de Yoyo).
+Décision : en attente (GO de Yoyo après CO-02).
