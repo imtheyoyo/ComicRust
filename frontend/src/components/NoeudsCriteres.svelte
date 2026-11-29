@@ -120,8 +120,8 @@
     {/if}
   {/each}
   <div class="ajouts">
-    <button type="button" onclick={() => noeuds.push(critereVide())} title="Nouveau critère" data-testid="ajouter-critere">➕ Critère</button>
-    <button type="button" onclick={() => noeuds.push(groupeVide())} title="Nouveau groupe de critères" data-testid="ajouter-groupe">➕ Groupe</button>
+    <button type="button" onclick={() => noeuds.push(critereVide())} title="Nouveau critère" data-testid="ajouter-critere"><span aria-hidden="true">➕</span> Critère</button>
+    <button type="button" onclick={() => noeuds.push(groupeVide())} title="Nouveau groupe de critères" data-testid="ajouter-groupe"><span aria-hidden="true">➕</span> Groupe</button>
   </div>
 </div>
 

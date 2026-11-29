@@ -153,7 +153,7 @@
       {:else}
         <p class="discret">Aucune erreur.</p>
       {/if}
-      <button onclick={() => void copierBilan()} data-testid="copier-bilan">📋 Copier le bilan</button>
+      <button onclick={() => void copierBilan()} data-testid="copier-bilan"><span aria-hidden="true">📋</span> Copier le bilan</button>
       {#if copie}<p class="discret" role="status">{copie}</p>{/if}
     </section>
   {/if}

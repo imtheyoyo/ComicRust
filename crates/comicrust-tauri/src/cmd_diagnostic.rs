@@ -1,10 +1,13 @@
 //! Commandes IPC du lot L7 « Réglages, aide et configuration » (`docs/tauri/ipc-reglages-aide.md`) :
 //! fenêtre « À propos / Aide », diagnostic copiable, description de la bibliothèque pour l'assistant
-//! rejouable, « Relire » et « Copier les livres ». Compilé avec la feature `app` seulement ; la
-//! logique (testée sans Tauri) est dans `diagnostic.rs`.
+//! rejouable, « Relire », « Copier les livres » et mesure de la mémoire (`diagnostic_memoire`).
+//! Compilé avec la feature `app` seulement ; la logique (testée sans Tauri) est dans `diagnostic.rs`
+//! et `memoire.rs`.
 
 use crate::biblio::{Biblio, EtatBiblio, RequeteLivres, SourceBiblio};
 use crate::diagnostic::{self, ConfigurationBiblio, InfosDiagnostic, SessionDiagnostic};
+use crate::lecteur::Lecteur;
+use crate::memoire::{self, DiagnosticMemoire, EtatCache};
 use comicrust_core::store::StoreConfig;
 
 /// Ce que la session sait de la bibliothèque ouverte (mode, source, nombre de livres).
@@ -54,4 +57,14 @@ pub fn rapport_livres(
     titre: String,
 ) -> Result<String, String> {
     diagnostic::rapport_livres(&biblio, &requete, &titre)
+}
+
+/// Mesure de la mémoire (lecture seule, autorisée au pilotage MCP) : processus principal et
+/// processus WebView2 enfants, nombre de livres, cache des pages et des couvertures. Protocole :
+/// `docs/tauri/memoire.md`.
+#[tauri::command(async)]
+pub fn diagnostic_memoire(biblio: tauri::State<'_, Biblio>, lecteur: tauri::State<'_, Lecteur>) -> DiagnosticMemoire {
+    let (octets, entrees) = lecteur.etat_cache();
+    let nb_livres = session(&biblio).nb_livres;
+    memoire::diagnostic(biblio.data(), nb_livres, EtatCache { entrees, octets: octets as u64 })
 }

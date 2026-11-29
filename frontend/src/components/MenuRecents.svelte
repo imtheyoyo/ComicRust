@@ -62,7 +62,7 @@
   aria-expanded={!!position}
   title="Derniers fichiers ouverts (15 au plus)"
   data-testid="menu-recents"
->🕘 Récents ▾</button>
+><span aria-hidden="true">🕘</span> Récents<span aria-hidden="true"> ▾</span></button>
 
 {#if position}
   <MenuContextuel x={position.x} y={position.y} {entrees} onchoix={choisir} onfermer={fermer} />

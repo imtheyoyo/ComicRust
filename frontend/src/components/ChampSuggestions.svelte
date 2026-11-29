@@ -132,4 +132,9 @@
   .liste li { padding: 4px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .liste li:hover { background: var(--cr-fond-survol); }
   .liste li.choisie { background: var(--cr-accent); color: var(--cr-accent-texte); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .liste li.choisie { background: Highlight; color: HighlightText; }
+  }
 </style>

@@ -13,6 +13,7 @@ interface rapide, portable et entièrement en français.
 
 ## Sommaire
 
+- [English summary](#english-summary)
 - [Origine](#origine)
 - [Fonctionnalités](#fonctionnalités)
 - [Captures d'écran](#captures-décran)
@@ -20,6 +21,37 @@ interface rapide, portable et entièrement en français.
 - [Compiler depuis les sources](#compiler-depuis-les-sources)
 - [Organisation du dépôt](#organisation-du-dépôt)
 - [Crédits et licence](#crédits-et-licence)
+
+## English summary
+
+**ComicRust** is a comic book reader and library manager for Windows, written in **Rust**. It is a
+modern reimplementation of [ComicRack Community Edition](https://github.com/maforget/ComicRackCE):
+ComicRack CE was reverse-engineered, its core (archive formats, ComicInfo, library, smart lists,
+search, scripts) was ported to Rust (`comicrust-core`), and the current application uses **Tauri 2**
+with a **Svelte 5 / TypeScript** interface. The interface and documentation are in French.
+
+**Main features**
+- Cover grid or table view, series stacks, grouping and sorting, quick search, watched folders,
+  missing-book tracking.
+- Folders, reading lists and smart lists compatible with ComicRack; `.cbl` import and export.
+- Reader for CBZ, CBR, CB7, CBT, PDF, DjVu and image folders: single or double page, continuous
+  scrolling, manga mode, zoom, magnifier, full screen, resume where you left off.
+- ComicInfo editing (one or many books), page types, writing info into files, CBZ conversion,
+  rename / move by pattern, Python scripts (embedded Python; Comic Vine, Bedetheque… samples).
+- **Standalone** library (SQLite, or MySQL / MariaDB) or **linked to an existing ComicRack library**
+  (`ComicDb.xml` or ComicRack's MySQL database, read-only by default).
+- Portable (everything stays in `data\`), CSS themes, built-in updater (SHA-256 checked),
+  `comicrust-cli` command-line tool.
+
+**Installation**: download `ComicRust-Tauri-<version>-windows-x64.zip` from the
+[releases](https://github.com/imtheyoyo/ComicRust/releases) (`tauri-vX.Y.Z` tags), unzip it into a
+writable folder and run `ComicRust-Tauri.exe`. Requires Windows 11 x64 (or an up-to-date Windows 10)
+with the WebView2 runtime; there is no installer (delete the folder to uninstall).
+
+**Licence and credits**: GPL-2.0-or-later, like ComicRack Community Edition. The comics shown in the
+screenshots are [**Pepper&Carrot**](https://www.peppercarrot.com) episodes by **David Revoy**,
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); see
+[`docs/captures/CREDITS.md`](docs/captures/CREDITS.md).
 
 ## Origine
 

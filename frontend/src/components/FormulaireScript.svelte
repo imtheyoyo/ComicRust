@@ -84,7 +84,7 @@
   </div>
   {#if essaye && nbErreurs > 0}<p class="resume-erreurs" role="alert">{nbErreurs} champ(s) à corriger avant de continuer.</p>{/if}
   <footer>
-    <button type="button" class="arret" onclick={onarreter} title="Arrêter le script">⏹ Arrêter le script</button>
+    <button type="button" class="arret" onclick={onarreter} title="Arrêter le script"><span aria-hidden="true">⏹</span> Arrêter le script</button>
     <span class="espace"></span>
     {#each b.liste as bt, i (bt)}
       <button type="button" class:principal={i === b.liste.findIndex((_, k) => k !== b.annuler)} onclick={() => void cliquer(bt, true, i === b.annuler)}

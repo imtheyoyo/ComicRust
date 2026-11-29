@@ -3,11 +3,13 @@
 //
 // Paramètres d'adresse :
 // - `?ouvrir=<chemin>` : chemin « passé en argument » au lancement (rendu une seule fois) ;
-// - `?plantage` : un rapport de plantage de la session précédente existe (rendu jusqu'à son acquittement).
+// - `?plantage` : un rapport de plantage de la session précédente existe (rendu jusqu'à son acquittement) ;
+// - `?incidents` : seulement des incidents non bloquants (erreurs JavaScript) : aucune fenêtre au lancement.
+// Les erreurs JavaScript envoyées (`noter_erreur_js`) sont gardées dans les traces (`erreursJs`).
 // Un dépôt de fichiers est simulé par `window.dispatchEvent(new CustomEvent('comicrust-simule-depot',
 // { detail: ['D:\\BD\\x.cbz'] }))` (survol : événement `comicrust-simule-survol`, détail booléen).
 // `window.__comicrustSimule.fenetre` expose les traces pour les tests.
-import type { GenreChemin, LancementInitial, RapportPlantage } from './api';
+import type { ErreurJs, GenreChemin, LancementInitial, RapportPlantage } from './api';
 
 /** Même règle que `fenetre::classer_chemin`, sur le seul texte du chemin (rien n'existe vraiment). */
 export function genreSimule(chemin: string): GenreChemin {
@@ -22,12 +24,16 @@ export function genreSimule(chemin: string): GenreChemin {
 /** Version affichée dans le titre simulé (le vrai backend utilise `CARGO_PKG_VERSION`). */
 export const VERSION_SIMULEE = '0.0.0-simule';
 
-export const COMMANDES_FENETRE = ['definir_titre_fenetre', 'lancement_initial', 'fichiers_transmis', 'classer_chemin', 'lire_plantage', 'acquitter_plantage'];
+export const COMMANDES_FENETRE = ['definir_titre_fenetre', 'lancement_initial', 'fichiers_transmis', 'classer_chemin', 'lire_plantage', 'acquitter_plantage', 'noter_erreur_js', 'ouvrir_rapport_plantage'];
 
 export interface TracesFenetre {
   /** Titres de fenêtre demandés, dans l'ordre. */
   titres: string[];
   plantageAcquitte: boolean;
+  /** Erreurs JavaScript reçues par `noter_erreur_js`. */
+  erreursJs: ErreurJs[];
+  /** Nombre de « Ouvrir le rapport ». */
+  rapportsOuverts: number;
   /** Chemins d'argument déjà rendus. */
   lancements: string[];
 }
@@ -35,18 +41,29 @@ export interface TracesFenetre {
 export function creerFenetreSimulee() {
   const url = new URLSearchParams(location.search);
   let initial = url.get('ouvrir');
-  const traces: TracesFenetre = { titres: [], plantageAcquitte: false, lancements: [] };
+  const traces: TracesFenetre = { titres: [], plantageAcquitte: false, lancements: [], erreursJs: [], rapportsOuverts: 0 };
+  const entete = '════ ComicRust-Tauri v0.0.0-simule — 2026-11-21 10:00:00 — plantage ════';
+  const plantage = url.has('plantage');
   const rapport: RapportPlantage = {
     texte: [
-      'ComicRust-Tauri v0.0.0-simule — 2026-11-21 10:00:00',
+      entete,
+      'Système : windows x86_64',
       'Fil : main',
-      "panicked at crates/comicrust-tauri/src/exemple.rs:12:5:",
-      'plantage simulé',
-      '',
+      'Message : plantage simulé',
+      'Emplacement : crates/comicrust-tauri/src/exemple.rs:12:5',
+      "Pile d'appels :",
       '   0: exemple::fonction\n   1: exemple::main',
+      '',
+      '════ ComicRust-Tauri v0.0.0-simule — 2026-11-21 09:59:00 — erreur JavaScript ════',
+      'Système : windows x86_64',
+      "Message : TypeError: x is undefined",
     ].join('\n'),
-    resume: ['ComicRust-Tauri v0.0.0-simule — 2026-11-21 10:00:00', 'Fil : main', 'panicked at crates/comicrust-tauri/src/exemple.rs:12:5:', 'plantage simulé'].join('\n'),
+    resume: plantage
+      ? [entete, 'Système : windows x86_64', 'Fil : main', 'Message : plantage simulé'].join('\n')
+      : ['════ ComicRust-Tauri v0.0.0-simule — 2026-11-21 09:59:00 — erreur JavaScript ════', 'Message : TypeError: x is undefined'].join('\n'),
     fichier: '(mode simulé) data/plantage.txt',
+    plantage,
+    incidents: plantage ? 2 : 1,
   };
   const g = globalThis as unknown as { __comicrustSimule?: Record<string, unknown> };
   g.__comicrustSimule ??= {};
@@ -77,9 +94,15 @@ export function creerFenetreSimulee() {
         case 'classer_chemin':
           return genreSimule(String(args.chemin ?? ''));
         case 'lire_plantage':
-          return url.has('plantage') && !traces.plantageAcquitte ? rapport : null;
+          return (url.has('plantage') || url.has('incidents')) && !traces.plantageAcquitte ? rapport : null;
         case 'acquitter_plantage':
           traces.plantageAcquitte = true;
+          return null;
+        case 'noter_erreur_js':
+          traces.erreursJs.push(args.erreur as ErreurJs);
+          return true;
+        case 'ouvrir_rapport_plantage':
+          traces.rapportsOuverts++;
           return null;
         default:
           return undefined;

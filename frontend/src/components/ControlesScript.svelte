@@ -196,7 +196,7 @@
               value={texteValeur(valeurs[c.key!])} oninput={(e) => fixer(c.key, e.currentTarget.value)} />
           {/if}
           {#if c.paste && lignes === 1 && !estSecret(c)}
-            <button type="button" disabled={off} onclick={() => void coller(c)} title="Coller le presse-papiers">📋 Coller</button>
+            <button type="button" disabled={off} onclick={() => void coller(c)} title="Coller le presse-papiers"><span aria-hidden="true">📋</span> Coller</button>
           {/if}
           {#if groupes.length}
             <button type="button" disabled={off} aria-expanded={insertionOuverte === i} aria-haspopup="listbox"
@@ -286,7 +286,7 @@
             value={saisieListe[c.key!] ?? ''} oninput={(e) => (saisieListe[c.key!] = e.currentTarget.value)}
             onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ajouterListe(c); } }} />
           {#if c.choices?.length}<datalist id="{id}-sugg">{#each c.choices as s, k (k)}<option value={texteValeur(s)}></option>{/each}</datalist>{/if}
-          <button type="button" class="mini" disabled={off} onclick={() => ajouterListe(c)}>➕ Ajouter</button>
+          <button type="button" class="mini" disabled={off} onclick={() => ajouterListe(c)}><span aria-hidden="true">➕</span> Ajouter</button>
           <button type="button" class="mini" disabled={off} onclick={() => retirerListe(c)} aria-label="Retirer l'élément choisi">➖</button>
           <button type="button" class="mini" disabled={off} onclick={() => deplacerListe(c, -1)} aria-label="Monter l'élément choisi">⬆</button>
           <button type="button" class="mini" disabled={off} onclick={() => deplacerListe(c, 1)} aria-label="Descendre l'élément choisi">⬇</button>
@@ -324,7 +324,7 @@
             </tbody>
           </table>
         </div>
-        <div class="ligne"><button type="button" class="mini" disabled={off} onclick={() => ajouterLigne(c)}>➕ Ajouter une ligne</button></div>
+        <div class="ligne"><button type="button" class="mini" disabled={off} onclick={() => ajouterLigne(c)}><span aria-hidden="true">➕</span> Ajouter une ligne</button></div>
       {:else if c.type === 'folder' || c.type === 'file'}
         <span class="champ-chemin">
           <input {id} type="text" disabled={off} spellcheck="false" style:width={styleTaille(c.width)} aria-invalid={!!err}
@@ -457,4 +457,9 @@
   .petit { font-size: 12px; }
   .discret { color: var(--cr-texte-discret); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .onglets button.actif { background: Highlight; color: HighlightText; border-color: Highlight; }
+  }
 </style>

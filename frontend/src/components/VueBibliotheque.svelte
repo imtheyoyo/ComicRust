@@ -1313,7 +1313,7 @@
         onclick={() => (empiler = !empiler)}
         title="Une pile par série : un clic la sélectionne, un double-clic (ou Entrée) l'ouvre"
         data-testid="empiler"
-      >📚 Empiler par série</button>
+      ><span aria-hidden="true">📚</span> Empiler par série</button>
     {/if}
     <span class="espace"></span>
     {#if vue === 'grille'}
@@ -1322,8 +1322,8 @@
       </label>
     {/if}
     <div class="groupe-boutons" role="group" aria-label="Type de vue">
-      <button aria-pressed={vue === 'grille'} class:actif={vue === 'grille'} onclick={() => choisirVue('grille')} title="Grille de couvertures">▦ Grille</button>
-      <button aria-pressed={vue === 'tableau'} class:actif={vue === 'tableau'} onclick={() => choisirVue('tableau')} title="Tableau">☰ Tableau</button>
+      <button aria-pressed={vue === 'grille'} class:actif={vue === 'grille'} onclick={() => choisirVue('grille')} title="Grille de couvertures"><span aria-hidden="true">▦</span> Grille</button>
+      <button aria-pressed={vue === 'tableau'} class:actif={vue === 'tableau'} onclick={() => choisirVue('tableau')} title="Tableau"><span aria-hidden="true">☰</span> Tableau</button>
     </div>
     <button
       aria-pressed={details}
@@ -1334,7 +1334,7 @@
     <button onclick={() => void demanderOuvertureFichier()} title="Lire un fichier qui n'est pas dans la bibliothèque" data-testid="ouvrir-fichier">Ouvrir un fichier…</button>
     <MenuRecents onouvrir={ouvrirChemin} />
     <BoutonsRapport type="relire" onrelu={() => { void relire(); void listes.charger(); }} />
-    <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts">📜 Scripts ▾</button>
+    <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><span aria-hidden="true">📜</span> Scripts<span aria-hidden="true"> ▾</span></button>
   </header>
 
   {#if liste?.id === ID_MANQUANTS}
@@ -1345,7 +1345,7 @@
     <div class="liste">
       {#if pileOuverte && !bib.erreur}
         <div class="barre-pile" data-testid="barre-pile">
-          <button onclick={() => void fermerPile()} title="Revenir aux piles (Échap)" data-testid="fermer-pile">← Piles</button>
+          <button onclick={() => void fermerPile()} title="Revenir aux piles (Échap)" data-testid="fermer-pile"><span aria-hidden="true">←</span> Piles</button>
           <strong class="nom-pile">📚 {bib.params.serie}</strong>
           <span class="discret">{bib.total.toLocaleString('fr-FR')} livre{bib.total > 1 ? 's' : ''}</span>
         </div>
@@ -1536,4 +1536,10 @@
   .arret-scan { padding: 0 8px; font-size: 12px; }
   .petite { display: inline-block; width: 140px; height: 8px; overflow: hidden; background: var(--cr-fond-survol); border: 1px solid var(--cr-bordure); border-radius: var(--cr-rayon); }
   .petite > span { display: block; height: 100%; background: var(--cr-accent); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .poignee:hover, .poignee:focus-visible { background: Highlight; }
+    button.actif, button.actif:hover:not(:disabled) { background: Highlight; color: HighlightText; border-color: Highlight; }
+  }
 </style>

@@ -32,4 +32,11 @@
   .nouveaux { background: var(--cr-jauge-nouveaux-fond); color: var(--cr-jauge-nouveaux-texte); }
   .non-lus { background: var(--cr-jauge-non-lus-fond); color: var(--cr-jauge-non-lus-texte); }
   .total { background: var(--cr-jauge-total-fond); color: var(--cr-jauge-total-texte); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    /* Compteurs : couleurs gardées (contraste 4,5:1 garanti par le thème) avec un liseré système ; le
+       nom de chaque compteur est dans l'infobulle et le nom accessible. */
+    .pastille { forced-color-adjust: none; box-shadow: 0 0 0 1px Canvas, 0 0 0 2px CanvasText; }
+  }
 </style>

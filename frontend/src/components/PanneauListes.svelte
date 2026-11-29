@@ -681,7 +681,7 @@
               {#if r.total - r.trouves > r.manquants.length}<p class="discret">… et {r.total - r.trouves - r.manquants.length} autres (bilan complet : « Copier le bilan »).</p>{/if}
             </details>
           {/if}
-          <button type="button" onclick={() => void navigator.clipboard?.writeText(r.texte)}>📋 Copier le bilan</button>
+          <button type="button" onclick={() => void navigator.clipboard?.writeText(r.texte)}><span aria-hidden="true">📋</span> Copier le bilan</button>
         </div>
         {#if !importCbl.importe}
           <label for="nom-cbl">Nom de la nouvelle liste :</label>
@@ -778,4 +778,15 @@
   .ok { color: var(--cr-accent); }
   button.principal { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
   button.danger { background: var(--cr-erreur); color: var(--cr-accent-texte); border-color: var(--cr-erreur); font-weight: 600; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .ligne.courante, .entree-manquants.courante { background: Highlight; color: HighlightText; }
+    .ligne.courante *, .entree-manquants.courante * { color: HighlightText; }
+    .ligne.cible-avant { border-top: 2px solid Highlight; }
+    .ligne.cible-apres { border-bottom: 2px solid Highlight; }
+    .ligne.cible-dans, .ligne.depot-ok { outline: 2px solid Highlight; outline-offset: -2px; }
+    .ligne.cible-refus, .ligne.depot-refus { outline: 2px dashed GrayText; outline-offset: -2px; }
+    .arbre:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
 </style>

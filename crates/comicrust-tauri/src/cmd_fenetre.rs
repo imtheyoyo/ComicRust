@@ -171,14 +171,40 @@ pub fn classer_chemin(chemin: String) -> GenreChemin {
     fenetre::classer_chemin(Path::new(chemin.trim()))
 }
 
-/// Rapport de plantage de la session précédente, s'il y en a un.
+/// Rapports de plantage non vus (sessions précédentes), s'il y en a.
 #[tauri::command(async)]
 pub fn lire_plantage(etat: tauri::State<'_, EtatFenetre>) -> Option<RapportPlantage> {
     plantage::lire(&etat.data)
 }
 
-/// Le rapport a été vu : le fichier est supprimé.
+/// Les rapports ont été vus : une marque est ajoutée au journal (gardé), ils ne seront plus signalés.
 #[tauri::command(async)]
 pub fn acquitter_plantage(etat: tauri::State<'_, EtatFenetre>) -> Result<(), String> {
-    plantage::supprimer(&etat.data)
+    plantage::acquitter(&etat.data)
+}
+
+/// Erreur JavaScript non rattrapée de la fenêtre : ajoutée au journal `data\plantage.txt` (tailles
+/// bornées, débit limité ; `false` : ignorée par la limitation).
+#[tauri::command(async)]
+pub fn noter_erreur_js(etat: tauri::State<'_, EtatFenetre>, erreur: plantage::ErreurJs) -> bool {
+    plantage::noter_erreur_js(&etat.data, &erreur)
+}
+
+/// « Ouvrir le rapport » : `data\plantage.txt` dans l'éditeur de texte associé (chemin fixe, aucun
+/// argument venu de la page). Sous Windows, `explorer.exe <fichier>` ; ailleurs, `xdg-open`.
+#[tauri::command(async)]
+pub fn ouvrir_rapport_plantage(etat: tauri::State<'_, EtatFenetre>) -> Result<(), String> {
+    let p = plantage::chemin(&etat.data);
+    if !p.is_file() {
+        return Err("aucun rapport de plantage".into());
+    }
+    let programme = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(programme)
+        .arg(&p)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("impossible d'ouvrir {} : {e}", p.display()))
 }

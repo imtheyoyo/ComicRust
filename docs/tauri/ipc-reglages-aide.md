@@ -12,6 +12,7 @@ Code : `T/diagnostic.rs` (logique testée sans Tauri), `T/cmd_diagnostic.rs` (co
 |---|---|---|
 | `infos_diagnostic` | — | `InfosDiagnostic` |
 | `texte_diagnostic` | — | texte à copier (`string`) |
+| `diagnostic_memoire` | — | `DiagnosticMemoire` : mémoire du processus et des processus WebView2, livres, caches (lecture seule, MCP ; `memoire.md`) |
 | `configuration_biblio` | — | `ConfigurationBiblio` (lecture seule, ne crée rien) |
 | `relire_bibliotheque` | — | `EtatBiblio` (c'est `Biblio::ouvrir`, rappelable) |
 | `rapport_livres` | `requete: RequeteLivres`, `titre: string` | rapport texte des livres affichés |

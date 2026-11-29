@@ -173,16 +173,16 @@
   {/if}
 
   <footer>
-    {#if e.journal.length}<button class="mini" onclick={() => void copier(e.journal.map((l) => l.texte).join('\n'), 'Journal')}>📋 Copier le journal</button>{/if}
+    {#if e.journal.length}<button class="mini" onclick={() => void copier(e.journal.map((l) => l.texte).join('\n'), 'Journal')}><span aria-hidden="true">📋</span> Copier le journal</button>{/if}
     {#if copie}<span class="discret petit" role="status">{copie}</span>{/if}
     <span class="espace"></span>
     {#if e.enCours}
-      {#if e.arretDemande}<span>Arrêt en cours…</span>{:else}<button onclick={() => void scripts.arreterScript()} title="Demande au script de s'arrêter (arrêt forcé après 3 s)" data-testid="arreter-script">⏹ Arrêter</button>{/if}
+      {#if e.arretDemande}<span>Arrêt en cours…</span>{:else}<button onclick={() => void scripts.arreterScript()} title="Demande au script de s'arrêter (arrêt forcé après 3 s)" data-testid="arreter-script"><span aria-hidden="true">⏹</span> Arrêter</button>{/if}
     {:else if e.application}
       <!-- Application en cours : seul l'arrêt est proposé (fait entre deux livres), jusqu'au bilan. -->
       <span role="status" data-testid="application-en-cours">Application en cours…</span>
       {#if e.arretApplication}<span data-testid="arret-application">Arrêt après le livre en cours…</span>{:else}<button onclick={() => void scripts.arreterScript()}
-        title="Arrête l'application entre deux livres (jamais au milieu d'un livre)" data-testid="arreter-application">⏹ Arrêter</button>{/if}
+        title="Arrête l'application entre deux livres (jamais au milieu d'un livre)" data-testid="arreter-application"><span aria-hidden="true">⏹</span> Arrêter</button>{/if}
     {:else if e.apercu && !e.bilan && !e.abandonne}
       <button onclick={() => scripts.abandonner()} title="Abandonner ces modifications" data-testid="annuler-apercu">Annuler</button>
       <button class="principal" disabled={e.apercu.lectureSeule || cochees.size === 0}

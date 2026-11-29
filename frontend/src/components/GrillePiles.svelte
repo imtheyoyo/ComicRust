@@ -316,4 +316,15 @@
   .cellule.selectionne .devant { outline: 3px solid var(--cr-accent); outline-offset: 1px; border-color: var(--cr-accent); }
   .cellule.selectionne .titre { color: var(--cr-accent); }
   .cellule.courant:not(.selectionne) .devant { outline: 2px dashed var(--cr-accent); outline-offset: 1px; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .cellule.selectionne .devant { outline: 3px solid Highlight; }
+    .cellule.selectionne .titre { background: Highlight; color: HighlightText; }
+    .cellule.courant:not(.selectionne) .devant { outline: 2px dashed CanvasText; }
+    .nombre { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+    .lecture { background: Canvas; border-top: 1px solid CanvasText; }
+    .lecture > span { background: Highlight; }
+    .zone:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
 </style>

@@ -221,4 +221,11 @@
   .raison { display: block; font-size: 11px; opacity: 0.8; max-width: 260px; white-space: normal; }
   kbd { font: inherit; font-size: 12px; opacity: 0.75; }
   .separateur { height: 1px; margin: 4px 2px; background: var(--cr-bordure); }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    .menu button:hover:not(:disabled), .menu button:focus-visible, .menu button.ouvert:not(:disabled) {
+      background: Highlight; color: HighlightText;
+    }
+  }
 </style>

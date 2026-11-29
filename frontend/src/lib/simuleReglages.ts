@@ -5,9 +5,9 @@
 // - `?relireErreur` : « Relire » échoue (analyse en cours) ;
 // - `?baseSqliteAbsente` : la base SQLite de ComicRust n'existe pas (l'assistant le signale).
 // `window.__comicrustSimule.reglages` expose les traces (relectures, rapports demandés, diagnostic).
-import type { ConfigurationBiblio, ConnexionsMysql, EtatBiblio, InfosDiagnostic, RequeteLivres } from './api';
+import type { ConfigurationBiblio, ConnexionsMysql, DiagnosticMemoire, EtatBiblio, InfosDiagnostic, RequeteLivres } from './api';
 
-export const COMMANDES_REGLAGES = ['infos_diagnostic', 'texte_diagnostic', 'configuration_biblio', 'relire_bibliotheque', 'rapport_livres'];
+export const COMMANDES_REGLAGES = ['infos_diagnostic', 'texte_diagnostic', 'configuration_biblio', 'relire_bibliotheque', 'rapport_livres', 'diagnostic_memoire'];
 
 export interface ContexteReglages {
   etat: () => EtatBiblio;
@@ -91,6 +91,29 @@ export function creerReglagesSimules(ctx: ContexteReglages) {
       switch (commande) {
         case 'infos_diagnostic':
           return infos();
+        case 'diagnostic_memoire': {
+          // Valeurs factices (la vraie mesure lit les processus du système).
+          const m = 1024 * 1024;
+          const enfants = [
+            { pid: 2, nom: 'msedgewebview2.exe', workingSet: 90 * m, octetsPrives: 60 * m },
+            { pid: 3, nom: 'msedgewebview2.exe', workingSet: 180 * m, octetsPrives: 150 * m },
+          ];
+          const d: DiagnosticMemoire = {
+            horodatage: '2026-11-21 10:00:00',
+            systeme: 'simulé',
+            mesureDisponible: false,
+            principal: { pid: 1, nom: 'ComicRust-Tauri.exe', workingSet: 120 * m, octetsPrives: 80 * m },
+            enfants,
+            workingSetEnfants: 270 * m,
+            octetsPrivesEnfants: 210 * m,
+            workingSetTotal: 390 * m,
+            octetsPrivesTotal: 290 * m,
+            nbLivres: 5000,
+            cachePages: { entrees: 0, octets: 0 },
+            couvertures: { entrees: 0, octets: 0 },
+          };
+          return d;
+        }
         case 'texte_diagnostic':
           return texte();
         case 'configuration_biblio':

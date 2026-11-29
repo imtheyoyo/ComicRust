@@ -70,7 +70,7 @@
     {/if}
 
     <footer>
-      <button type="button" class="mini" onclick={onarreter}>⏹ Arrêter le script</button>
+      <button type="button" class="mini" onclick={onarreter}><span aria-hidden="true">⏹</span> Arrêter le script</button>
       <span class="espace"></span>
       {#if type === 'confirmation'}
         <!-- svelte-ignore a11y_autofocus -->

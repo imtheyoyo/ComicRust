@@ -219,4 +219,13 @@
   dd { margin: 0; overflow-wrap: anywhere; }
   .resume { margin: 0 0 12px; line-height: 1.45; }
   .chemin { margin: 0; font-size: 12px; color: var(--cr-texte-discret); word-break: break-all; }
+  /* Contraste élevé de Windows (forced-colors) : la sélection et les états ne reposent plus sur les
+     couleurs du thème (remplacées par le système) mais sur les couleurs système Highlight / CanvasText. */
+  @media (forced-colors: active) {
+    /* Note : étoiles pleines en Highlight, vides en GrayText (la couleur seule portait la note). */
+    .etoile { color: GrayText; }
+    .pleine { color: Highlight; }
+    .barre-lecture { border-color: CanvasText; }
+    .barre-lecture > div { background: Highlight; }
+  }
 </style>
