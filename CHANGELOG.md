@@ -5,6 +5,27 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.6] — 2026-11-29
+
+### Nouveautés
+- **Mise à jour des scripts d'exemple depuis GitHub** : « Gérer les scripts… » ▸ onglet **Mises à jour**.
+  Les scripts livrés non modifiés sont mis à jour, les nouveaux sont proposés ; un script que tu as modifié
+  n'est remplacé que si tu le coches, et ta version est d'abord sauvegardée dans
+  `data\sauvegardes\scripts\`. Un script retiré du lot est seulement signalé, jamais supprimé. Mêmes
+  garde-fous que la mise à jour de l'application (HTTPS, empreintes SHA-256, remplacement « tout ou
+  rien ») ; seuls les scripts validés en recette (branche `main`) sont proposés. Avec « Vérifier les mises
+  à jour au démarrage », un bandeau signale les scripts à mettre à jour.
+
+### Corrections
+- **Lecteur** : les miniatures du bas ne restent plus vides. La page affichée passe avant les miniatures,
+  qui sont produites de gauche à droite (celle de la page courante d'abord) et redemandées en cas d'échec.
+- **Scripts d'exemple** : l'album de référence de « Bedetheque Scraper 2 – tester le site » (Blacksad) et les
+  exemples des scripts de nettoyage et de rangement retrouvent leurs vrais titres.
+- **Échantillons de recette** : couverture redessinée avec un titre neutre.
+
+### Recette
+[`recette/tauri-v1.0.6.md`](recette/tauri-v1.0.6.md).
+
 ## [tauri-v1.0.5] — 2026-11-28
 
 Version de fiabilité et de maintenance, sans nouvelle fonction.
