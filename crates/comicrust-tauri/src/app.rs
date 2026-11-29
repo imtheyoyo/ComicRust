@@ -23,6 +23,7 @@ use crate::pages_livre::{OperationPages, PageLivre, PagesLivre};
 use crate::reglages::{self, PreferencesVue, ReglagesEdition, ReglagesEditionComplets};
 use crate::scripts::apercu::{Apercu as ApercuScript, Bilan as BilanScript};
 use crate::scripts::{self, ConfigScripts, EtatScripts, Scripts};
+use crate::scripts_maj::{BilanScripts, MajScripts, VerifScripts};
 use crate::surveillance::{self, EtatBase, Surveillance};
 use crate::transfert::{ApercuTransfert, DemandeTransfert, ResumeTransfert, Transfert};
 use crate::{couvertures, fenetre, infos_application, plantage, portable, themes, InfosApplication};
@@ -893,6 +894,44 @@ fn script_reglages_ecrire(
     scripts.reglages_ecrire(&id, &valeurs)
 }
 
+// ───────────────────────────── Mise à jour des scripts ─────────────────────────────
+// Contrat : docs/tauri/ipc-scripts-maj.md (module `scripts_maj`). Commandes `async` : les
+// téléchargements ne bloquent jamais le fil principal.
+
+/// Compare les scripts installés au lot publié sur GitHub (lecture seule).
+#[tauri::command(async)]
+fn scripts_maj_verifier(maj_scripts: tauri::State<'_, MajScripts>) -> Result<VerifScripts, String> {
+    maj_scripts.verifier()
+}
+
+/// Résultat de `scripts_maj_installer` : bilan et état des scripts relus.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResultatMajScripts {
+    bilan: BilanScripts,
+    etat: EtatScripts,
+}
+
+/// Installe les fichiers choisis du lot publié (tout ou rien), puis relit le dossier des scripts.
+#[tauri::command(async)]
+fn scripts_maj_installer(
+    maj_scripts: tauri::State<'_, MajScripts>,
+    maj: tauri::State<'_, Maj>,
+    scripts: tauri::State<'_, Scripts>,
+    chemins: Vec<String>,
+) -> Result<ResultatMajScripts, String> {
+    if maj.installation_en_cours() {
+        return Err("une mise à jour de ComicRust est en cours : attendre sa fin".into());
+    }
+    if scripts.occupe() {
+        return Err(
+            "un script est en cours (ou un automatisme) : attendre sa fin avant de mettre les scripts à jour".into()
+        );
+    }
+    let bilan = maj_scripts.installer(&chemins)?;
+    Ok(ResultatMajScripts { bilan, etat: scripts.recharger() })
+}
+
 /// Réponse HTTP du protocole `cr-page`.
 /// `origine` : valeur de `Access-Control-Allow-Origin` ([`lecteur::origine_cors`]) ; `None` : aucun
 /// en-tête CORS (seule la page de l'application peut lire les octets).
@@ -1225,6 +1264,8 @@ pub fn run() {
             script_hook_editeur,
             script_reglages_lire,
             script_reglages_ecrire,
+            scripts_maj_verifier,
+            scripts_maj_installer,
             crate::cmd_diagnostic::infos_diagnostic,
             crate::cmd_diagnostic::texte_diagnostic,
             crate::cmd_diagnostic::configuration_biblio,
@@ -1260,6 +1301,8 @@ pub fn run() {
             // Mise à jour : état géré avant la fenêtre (les commandes `maj_*` le trouvent dès le
             // chargement de la page) ; événements `maj://statut` et `maj://progression`.
             let emetteur_maj = app.handle().clone();
+            // Mise à jour des scripts seuls (lot publié sur la branche `main`).
+            app.manage(MajScripts::nouveau(dossier_app.clone()));
             app.manage(Maj::nouveau(
                 data.0.clone(),
                 dossier_app,

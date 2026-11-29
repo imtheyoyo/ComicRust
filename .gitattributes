@@ -1,0 +1,4 @@
+# Scripts d'exemple : octets identiques sur toutes les plateformes (aucune conversion de fin de
+# ligne au checkout, notamment sur les machines Windows de la CI et de la release). Leurs empreintes
+# SHA-256 sont publiées dans scripts-exemples/manifeste.json (mise à jour des scripts).
+scripts-exemples/** -text

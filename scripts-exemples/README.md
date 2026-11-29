@@ -7,6 +7,10 @@ copiez-en un à la racine de `scripts\` sous un autre nom (et un autre `#@Key`) 
 le modifier. La mise à jour intégrée n'écrase jamais un fichier que vous avez modifié : la
 nouvelle version est posée à côté (`nom.py.nouveau`) ; un exemple supprimé n'est pas
 réinstallé.
+Les exemples peuvent aussi être mis à jour seuls, depuis GitHub : 📜 Scripts ▸ Gérer les
+scripts… ▸ « Mises à jour » (un exemple modifié n'est remplacé que si vous le cochez, et
+votre version est sauvegardée dans `data\sauvegardes\scripts\`). `manifeste.json` liste
+les fichiers livrés et leurs empreintes : ne pas le modifier.
 Documentation complète : [`docs/scripts.md`](../docs/scripts.md) (dans le zip :
 `scripts.md`).
 

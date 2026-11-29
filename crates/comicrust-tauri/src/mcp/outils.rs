@@ -45,6 +45,8 @@ const COMMANDES_LECTURE: &[&str] = &[
     "lire_criteres",
     "apercu_criteres",
     "analyser_cbl",
+    // Mise à jour des scripts : vérification seulement (lit GitHub, n'écrit rien).
+    "scripts_maj_verifier",
 ];
 
 /// Appelle une fonction de `window.__mcp` (script injecté au besoin).

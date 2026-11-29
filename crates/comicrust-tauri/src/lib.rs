@@ -18,7 +18,8 @@
 //! - le transfert de la bibliothèque ComicRack vers la base de ComicRust ([`transfert`]),
 //! - la surveillance de la base et l'état hors ligne ([`surveillance`]),
 //! - les scripts Python ([`scripts`] : hôte de scripts du cœur, aperçu, application, automatismes),
-//! - la mise à jour intégrée depuis les releases `tauri-v*` ([`maj`]),
+//! - la mise à jour intégrée depuis les releases `tauri-v*` ([`maj`]) et celle des scripts d'exemple
+//!   seuls depuis la branche `main` ([`scripts_maj`]),
 //! - l'aide et la configuration ([`diagnostic`] : À propos, diagnostic copiable sans secret, assistant
 //!   rejouable, « Copier les livres »),
 //! - les commandes IPC (module `app`, fonction `app` uniquement) qui appellent `comicrust-core`.
@@ -49,6 +50,7 @@ pub mod plantage;
 pub mod portable;
 pub mod reglages;
 pub mod scripts;
+pub mod scripts_maj;
 pub mod surveillance;
 pub mod themes;
 pub mod themes_css;

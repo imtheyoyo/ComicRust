@@ -1130,6 +1130,13 @@ impl Scripts {
         }
     }
 
+    /// Un script tourne (exécution du menu, application de ses modifications ou automatisme) :
+    /// la mise à jour des scripts ([`crate::scripts_maj`]) attend qu'il ait fini.
+    pub fn occupe(&self) -> bool {
+        let g = self.etat();
+        g.interactif.as_ref().is_some_and(|x| x.occupee()) || !g.autos.is_empty()
+    }
+
     /// Automatismes en cours (lancés et pas encore finis) et hooks occupés (tests).
     pub fn automatismes_en_cours(&self) -> (usize, usize) {
         let g = self.etat();
