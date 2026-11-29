@@ -17,8 +17,8 @@ en anglais (LANGENFR = EN) et étiquettes vides écrites sur deux lignes par l'i
 d'AppSettings.Save (« <TBTags>⏎  </TBTags> ») : l'original les lit vides (XmlDocument sans
 PreserveWhitespace) ; tailles des journaux en octets non multiples de 0,01 Mo.
 
-Recherche « thormund monde » (lettre_t.html, recherche_thormund.html, serie_thormund.html,
-serie_kara.html) : résultats sans couverture (drapeaux seulement, comme le site) ; la
+Recherche « thorgal monde » (lettre_t.html, recherche_thorgal.html, serie_thorgal.html,
+serie_kriss.html) : résultats sans couverture (drapeaux seulement, comme le site) ; la
 couverture des séries vient de leur page (premier album en « data-src » avec une image de
 remplissage, ou og:image) ; la page de la troisième série n'existe pas (404 sans message).
 images/couv_*.png : couvertures factices servies pour toute adresse d'image
@@ -28,9 +28,9 @@ grand : pas de miniature).
 App_reel.Config : App.Config complet de l'utilisateur relevé à la recette de la v0.10.1
 (50 réglages ; aucun chemin ni nom personnel), relu en entier par l'import.
 
-Recherche « lanvoral » (lettre_l.html, recherche_lanvoral.html, serie_lanvoral.html,
-serie_lanvoral_etoiles.html, album_lanvoral_3.html) : couvertures chargées après
-l'ouverture de la fenêtre (v0.10.2). serie_lanvoral.html a une liste principale des
+Recherche « lanfeust » (lettre_l.html, recherche_lanfeust.html, serie_lanfeust.html,
+serie_lanfeust_etoiles.html, album_lanfeust_3.html) : couvertures chargées après
+l'ouverture de la fenêtre (v0.10.2). serie_lanfeust.html a une liste principale des
 albums dans l'ancienne mise en page du site (couverture dans « album-side », adresses sans
 schéma « //www.bedetheque.com/… » ou relatives, « data-src », « Dépot légal : » et
 « Editeur : » en <label>) et la liste latérale sans image lue par l'original ; l'album 3
@@ -39,7 +39,7 @@ servie pour « Couv_950.jpg » (image WebP derrière une adresse « .jpg »). Le
 refuse (403) toute image demandée sans Referer du site.
 
 Détection d'un blocage par le site (faux positif de la recette v0.10.6) :
-album_blackmoor_1_cloudflare.html = album_blackmoor_1.html tel que le site peut le servir
+album_blacksad_1_cloudflare.html = album_blacksad_1.html tel que le site peut le servir
 normalement (200) avec des scripts Cloudflare : script de détection des robots
 « /cdn-cgi/challenge-platform/scripts/jsd/main.js », widget Turnstile du formulaire d'avis,
 formulaire de connexion avec « captcha », mots « Just a moment » et « Cloudflare » dans la
@@ -50,7 +50,7 @@ defi_cloudflare_attention.html : page « Attention Required! | Cloudflare » ave
 (200). Les deux doivent être reconnues comme blocage.
 
 Albums sans résumé (retour au résumé de la série) : resume_vide.html (réponse « ajax » blanche,
-albums 22, 601, 602), album_blackmoor_2_sans_resume.html (série avec résumé, serie_blackmoor.html ; un lien parasite vers
+albums 22, 601, 602), album_blacksad_2_sans_resume.html (série avec résumé, serie_blacksad.html ; un lien parasite vers
 une autre série, dans un menu avant l'entête, ne doit jamais être suivi),
 album_serie_sans_resume.html + serie_sans_resume.html (série sans résumé, entièrement fictive) et
 album_serie_introuvable.html (série 602 : page absente du serveur, 404). Écrites à la main, texte factice.

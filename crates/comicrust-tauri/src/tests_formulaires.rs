@@ -140,8 +140,8 @@ fn formulaires_reels_des_scripts_d_exemple() {
     };
     let livre = LibraryBook {
         id: "a".into(),
-        file: Some("/bd/Blackmoor - T01 - Quelque part dans la brume (2000).cbz".into()),
-        series: Some("Blackmoor".into()),
+        file: Some("/bd/Blacksad - T01 - Quelque part entre les ombres (2000).cbz".into()),
+        series: Some("Blacksad".into()),
         number: Some("1".into()),
         ..Default::default()
     };
@@ -197,8 +197,8 @@ fn reglages_ranger_les_fichiers_aide_et_apercu() {
     };
     let livre = LibraryBook {
         id: "a".into(),
-        file: Some("/bd/vrac/asteron.cbz".into()),
-        series: Some("Astéron".into()),
+        file: Some("/bd/vrac/asterix.cbz".into()),
+        series: Some("Astérix".into()),
         number: Some("7".into()),
         volume: Some(2),
         publisher: Some("Dargaud".into()),
@@ -214,10 +214,10 @@ fn reglages_ranger_les_fichiers_aide_et_apercu() {
     {
         assert!(q[0].text.contains(morceau), "aide sans {morceau} :\n{}", q[0].text);
     }
-    assert!(q[0].text.contains("→ Blackmoor v1 #1 (2000).cbz"), "{}", q[0].text);
+    assert!(q[0].text.contains("→ Blacksad v1 #1 (2000).cbz"), "{}", q[0].text);
     // Aperçu sur le premier livre de la bibliothèque, avec le modèle par défaut.
-    assert!(q[1].text.contains("« asteron.cbz »") && q[1].text.contains("→ Astéron v2 #7.cbz"), "{}", q[1].text);
-    assert!(q[2].text.contains(r"Dargaud\Astéron\Astéron v2 #7.cbz"), "{}", q[2].text);
+    assert!(q[1].text.contains("« asterix.cbz »") && q[1].text.contains("→ Astérix v2 #7.cbz"), "{}", q[1].text);
+    assert!(q[2].text.contains(r"Dargaud\Astérix\Astérix v2 #7.cbz"), "{}", q[2].text);
     let s = hote.enregistres.lock().unwrap();
     assert_eq!(s[0].values["modele"], "{series}[ v{volume}][ #{number}][ ({year})]");
 }
