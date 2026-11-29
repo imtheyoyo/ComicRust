@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cibleDans } from './lib/cible';
   import { onMount, tick } from 'svelte';
   import DepotFichiers from './components/DepotFichiers.svelte';
   import DialogPlantage from './components/DialogPlantage.svelte';
@@ -237,7 +238,7 @@
   function clavierListes(e: KeyboardEvent) {
     if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'l') return;
     if (lecteurAffiche() || modifierBiblio) return;
-    if ((e.target as HTMLElement | null)?.closest('input, textarea, select') || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+    if (cibleDans(e, 'input, textarea, select') || document.querySelector('dialog[open], [aria-modal="true"]')) return;
     e.preventDefault();
     basculerListes();
   }

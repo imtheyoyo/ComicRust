@@ -3,6 +3,7 @@
   // partent dans script_repondre : objet des valeurs (+ clé réservée « $bouton » : bouton cliqué),
   // ou null si l'utilisateur annule (bouton d'annulation, Échap). Entrée : premier bouton qui
   // valide ; la validation locale (obligatoire, bornes, doublons) reprend celle du cœur.
+  import { cibleDans } from '../lib/cible';
   import { tick } from 'svelte';
   import { CLE_BOUTON_FORMULAIRE, type FormSpecScript } from '../lib/api';
   import { boutons, controlesInactifs, valider, valeursInitiales } from '../lib/formulaireScript';
@@ -65,8 +66,7 @@
 
   function clavier(e: KeyboardEvent) {
     if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey || e.altKey) return;
-    const t = e.target as HTMLElement;
-    if (t.closest('textarea, button, select[size], [role="tab"]')) return;
+    if (cibleDans(e, 'textarea, button, select[size], [role="tab"]')) return;
     const k = b.liste.findIndex((_, i) => i !== b.annuler);
     if (k < 0) return;
     e.preventDefault();

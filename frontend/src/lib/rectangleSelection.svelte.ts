@@ -1,3 +1,4 @@
+import { elementCible } from './cible';
 // Rectangle de sélection (« lasso ») de la bibliothèque, comme ComicRack et la version egui
 // (Gesture::Marquee de library_view.rs) : appui du bouton gauche dans le vide de la vue (ni sur un
 // livre, ni sur un en-tête, ni sur la barre de défilement) puis glisser ; les livres touchés sont
@@ -55,7 +56,7 @@ export class RectangleSelection {
     if (e.button !== 0 || this.depart) return;
     const z = this.ctx.zone();
     const p = this.ctx.piste();
-    const cible = e.target as HTMLElement | null;
+    const cible = elementCible(e, false);
     if (!z || !p || !cible) return;
     // Pas sur un livre, une pile, un en-tête de groupe ni un contrôle (l'en-tête collant du tableau
     // est exclu plus bas par `margeHaut`).

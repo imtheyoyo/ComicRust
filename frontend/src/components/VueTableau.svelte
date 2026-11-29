@@ -1,5 +1,6 @@
 <script lang="ts">
   // Tableau virtualisé (lignes de hauteur fixe) : mêmes données paginées que la grille.
+  import { cibleDans } from '../lib/cible';
   import type { ClefTri } from '../lib/api';
   import type { Bibliotheque } from '../lib/bibliotheque.svelte';
   import { cibleClavier } from '../lib/navigation';
@@ -93,7 +94,7 @@
   $effect(() => {
     if (!menu) return;
     const hors = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('[data-testid="colonnes-menu"], [data-testid="colonnes-bouton"]')) menu = null;
+      if (!cibleDans(e, '[data-testid="colonnes-menu"], [data-testid="colonnes-bouton"]', false)) menu = null;
     };
     const echap = (e: KeyboardEvent) => {
       if (e.key === 'Escape') menu = null;

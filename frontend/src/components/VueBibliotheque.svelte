@@ -1,6 +1,7 @@
 <script lang="ts">
   // Vue Bibliothèque : barre d'outils (recherche, tri, groupement, vue), grille ou tableau
   // virtualisés, panneau de détails et barre d'état. Les données viennent de lister_livres.
+  import { cibleDans } from '../lib/cible';
   import { onMount, tick, untrack } from 'svelte';
   import {
     ajouterLivresListe, creerListe, decalerGroupeListe, decalerLivresListe, decalerPileListe, deplacerGroupesListe, deplacerLivresListe, deplacerPilesListe, ecouter,
@@ -603,7 +604,7 @@
 
   function clavierGlobal(e: KeyboardEvent) {
     if (livreLu) return; // le lecteur a son propre clavier
-    const saisieTexte = (e.target as HTMLElement | null)?.closest('input, textarea, select');
+    const saisieTexte = cibleDans(e, 'input, textarea, select');
     // Ctrl+I : infos de la sélection (comme ComicRack et la version egui).
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'i' && !fenetreOuverte()) {
       e.preventDefault();
@@ -619,7 +620,7 @@
     }
     // Suppr dans une liste de lecture : retirer les livres de la liste (jamais les fichiers).
     if (e.key === 'Delete' && !saisieTexte && !fenetreOuverte() && liste?.type === 'lecture'
-      && (e.target as HTMLElement | null)?.closest('[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')) {
+      && cibleDans(e, '[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')) {
       e.preventDefault();
       if (pilesAffichees) {
         if (nbPilesSel > 0) void agirSurIds('retirer', idsPiles());
@@ -629,7 +630,7 @@
     // Suppr ailleurs que dans une liste de lecture : « Retirer de la bibliothèque » (avec confirmation,
     // les fichiers ne sont jamais supprimés), comme la version egui.
     if (e.key === 'Delete' && !saisieTexte && !fenetreOuverte() && liste?.type !== 'lecture'
-      && (e.target as HTMLElement | null)?.closest('[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')) {
+      && cibleDans(e, '[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')) {
       e.preventDefault();
       if (pilesAffichees) {
         if (nbPilesSel > 0) void agirSurIds('retirerBib', idsPiles());

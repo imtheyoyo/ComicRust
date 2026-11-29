@@ -63,6 +63,8 @@ mod tests_accessibilite;
 #[cfg(test)]
 mod tests_biblio;
 #[cfg(test)]
+mod tests_cible_evenement;
+#[cfg(test)]
 mod tests_connexion;
 #[cfg(test)]
 mod tests_diagnostic;

@@ -8,6 +8,7 @@
   //   Restaurer (Suppr), favori (Ctrl+Maj+B / D), aperçu agrandi (Entrée, double-clic).
   // Toutes les transformations sont calculées par le backend (transformer_pages) ; l'enregistrement
   // se fait avec les champs (OK / Appliquer de la fenêtre, appliquer_modifications).
+  import { elementCible } from '../lib/cible';
   import { onDestroy, tick } from 'svelte';
   import {
     fermerPages, lirePages, messageErreur, transformerPages, urlImagePage,
@@ -243,8 +244,9 @@
     // Aperçu ou favori ouverts (même si le focus est resté sur la liste) : leur clavier d'abord.
     if (apercu !== null) { clavierApercu(e); return; }
     if (favori) { clavierFavori(e); return; }
-    if ((e.target as HTMLElement).closest('input, select, textarea, [role="dialog"], [role="menu"]')) return;
-    const dansListe = !!liste?.contains(e.target as Node);
+    const cibleEl = elementCible(e);
+    if (cibleEl?.closest('input, select, textarea, [role="dialog"], [role="menu"]')) return;
+    const dansListe = !!cibleEl && !!liste?.contains(cibleEl);
     const ctrl = e.ctrlKey || e.metaKey;
     const code = e.code;
     // Alt+Maj+A…K : type ; Alt+Maj+6…9 : rotation.

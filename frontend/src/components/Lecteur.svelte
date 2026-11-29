@@ -4,6 +4,7 @@
   // Modes : page simple, double page (pages doubles seules, couverture seule), défilement vertical
   // continu ; sens manga ; ajustements ; zoom ; loupe. Clavier et souris comme la version egui
   // (crates/comicrust/src/input.rs et ui/viewer.rs), Échap ferme le lecteur.
+  import { cibleDans } from '../lib/cible';
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import {
@@ -522,8 +523,7 @@
     }
     if (infosOuvertes || document.querySelector('dialog[open]')) return;
     if ((!livre || questionReprise) && e.key !== 'Escape') return;
-    const cible = e.target as HTMLElement | null;
-    if (cible?.closest('input, select, textarea') && e.key !== 'Escape') return;
+    if (cibleDans(e, 'input, select, textarea') && e.key !== 'Escape') return;
     if (e.altKey || ((e.ctrlKey || e.metaKey) && !['w', 'W'].includes(e.key))) return;
     const continu = mode === 'defilement';
     const pas = (f: number) => scene?.scrollBy({ top: f * sceneH });

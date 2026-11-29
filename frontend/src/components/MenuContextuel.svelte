@@ -24,6 +24,7 @@
   // Sous-menus (`EntreeMenu.sousMenu`) : panneau latéral à côté du menu, ouvert au survol (après un
   // court délai), au clic ou à Flèche droite ; refermé par Flèche gauche, Échap ou en survolant une
   // autre entrée (avec délai, pour ne pas se fermer en traversant le menu en diagonale).
+  import { elementCible } from '../lib/cible';
   import { onDestroy, onMount, tick } from 'svelte';
   import { origineFocus, restaurerFocus } from '../lib/modale';
 
@@ -156,7 +157,7 @@
   }
 
   function dehors(e: PointerEvent) {
-    const cible = e.target as Node;
+    const cible = elementCible(e, false);
     if (menu && !menu.contains(cible) && !sousPanneau?.contains(cible)) onfermer();
   }
 

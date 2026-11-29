@@ -5,6 +5,7 @@
   // une seule fois, et arrivent par script:vignette. Clavier : ↑ ↓ Début Fin, Espace (choix
   // multiple), Entrée = choisir, Échap = annuler ; double-clic = choisir. Délai de choix
   // automatique (timeout) arrêté par toute action de l'utilisateur.
+  import { elementCible, cibleDans } from '../lib/cible';
   import { onDestroy, onMount, tick } from 'svelte';
   import { imageScriptSure, type ChooseSpecScript } from '../lib/api';
   import { texteValeur } from '../lib/formulaireScript';
@@ -86,7 +87,7 @@
 
   onMount(() => {
     observateur = new IntersectionObserver((entrees) => {
-      for (const e of entrees) if (e.isIntersecting) vouloir(Number((e.target as HTMLElement).dataset.rang));
+      for (const e of entrees) if (e.isIntersecting) vouloir(Number(e.target instanceof HTMLElement ? e.target.dataset.rang : NaN));
     }, { root: liste, rootMargin: '120px 0px' });
     for (const el of liste?.querySelectorAll<HTMLElement>('[data-tardive]') ?? []) observateur.observe(el);
     if (reste !== null) {
@@ -146,7 +147,7 @@
   }
 
   function clavier(e: KeyboardEvent) {
-    const champ = (e.target as HTMLElement).closest('input, select');
+    const champ = cibleDans(e, 'input, select');
     if (e.key === 'ArrowDown') void deplacer(1);
     else if (e.key === 'ArrowUp') void deplacer(-1);
     else if (e.key === 'PageDown' && !champ) void deplacer(10);
@@ -154,7 +155,7 @@
     else if (e.key === 'Home' && !champ) void deplacer('debut');
     else if (e.key === 'End' && !champ) void deplacer('fin');
     else if (e.key === ' ' && multi && !champ) choisir(curseur, true);
-    else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) {
+    else if (e.key === 'Enter' && !cibleDans(e, 'button')) {
       if (!multi && visibles.includes(curseur)) choisis = new Set([curseur]);
       valider();
     } else { if (e.key !== 'Escape') action(); return; }
@@ -204,7 +205,7 @@
         <div class="ligne" class:fiche={fiches} class:sel class:curseur={curseur === rang} role="option" aria-selected={sel} tabindex={curseur === rang ? 0 : -1}
           data-rang={rang} data-tardive="1" {@attach observer}
           style:grid-template-columns={fiches ? undefined : `${multi ? '28px ' : ''}${taille}px repeat(${nbCols}, minmax(0, 1fr))`}
-          onclick={(e) => choisir(rang, multi && (e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches('input')))}
+          onclick={(e) => choisir(rang, multi && (e.ctrlKey || e.metaKey || !!elementCible(e, false)?.matches('input')))}
           ondblclick={() => { choisis = new Set(multi ? [...choisis, rang] : [rang]); valider(); }}>
           {@render contenu(rang, sel, img)}
         </div>
@@ -213,7 +214,7 @@
         <div class="ligne" class:fiche={fiches} class:sel class:curseur={curseur === rang} role="option" aria-selected={sel} tabindex={curseur === rang ? 0 : -1}
           data-rang={rang}
           style:grid-template-columns={fiches ? undefined : `${multi ? '28px ' : ''}${avecVignettes ? `${taille}px ` : ''}repeat(${nbCols}, minmax(0, 1fr))`}
-          onclick={(e) => choisir(rang, multi && (e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches('input')))}
+          onclick={(e) => choisir(rang, multi && (e.ctrlKey || e.metaKey || !!elementCible(e, false)?.matches('input')))}
           ondblclick={() => { choisis = new Set(multi ? [...choisis, rang] : [rang]); valider(); }}>
           {@render contenu(rang, sel, img)}
         </div>
