@@ -1,0 +1,41 @@
+Recette ComicRust Tauri tauri-v1.0.7 — 29/11/2026
+Déroulée par Claude via le MCP (copie liée et copie autonome en 1.0.7) ; relances de la copie autonome
+par prise en main du PC (fichiers de lancement de recette, lot de recette dans une branche jetable).
+AC-01, AC-02 et AC-03 restent à Yoyo.
+
+P-01 [B]   OK  — 1.0.7 dans les deux copies
+LE-01 [B]  OK  — album CBZ de 51 grandes pages, 6 appuis rapides : page atteinte servie à 1,2 s ;
+               préchargements (p=1) démarrés après elle ; pages quittées servies en dernier
+LE-02 [B]  OK  — page suivante affichée immédiatement depuis le préchargement (image déjà décodée)
+LE-03 [m]  OK  — double page, 4 appuis : planche atteinte servie à ~0,85 s, avant ses préchargements
+SM-01 [M]  OK  — lot identique sauf un fichier retiré : « Les scripts d'exemple sont à jour. », fichier retiré signalé dessous
+               (avec main encore en 1.0.6 : « Les scripts installés … sont plus récents que ceux publiés : rien à mettre à jour »)
+SM-02 [M]  OK  — adresse sans lot : « Aucun lot de scripts publié à cette adresse (manifeste introuvable, code 404) »
+SM-03 [m]  non testé — pas de coupure réseau possible par MCP (couvert par les tests automatiques)
+SM-04 [m]  non testé — demande une publication réelle (couvert par les tests automatiques)
+BD-01 [M]  OK  — journal : « État de la série : Série en cours »
+PL-01 [B]  OK  — COMICRUST_SIMULER_PLANTAGE=1 : arrêt, rapport écrit (version, date, système, fil main, message, emplacement) ;
+               fenêtre au lancement suivant avec Ouvrir le rapport / Copier / Signaler le problème (GitHub) / Fermer ;
+               après Fermer, fichier conservé et fenêtre absente au lancement suivant
+PL-02 [M]  OK  — erreur JavaScript ajoutée au rapport (pas de plantage, 1 incident), aucune fenêtre au lancement suivant
+AC-01 [M]  à faire (Yoyo)
+AC-02 [M]  à faire (Yoyo)
+AC-03 [m]  à faire (Yoyo, NVDA)
+ME-01 [M]  OK  — copie liée (grosse bibliothèque, ~5 000 livres), processus principal + 6 processus WebView2
+               (octets privés totaux, médiane de 3) : M1 repos 348 Mo (principal 78) ; M2 après défilement complet
+               476 Mo (+128) ; M3 après 3 livres 318 Mo ; M4 (+7 min) 358 Mo.
+               Seuils : M1 < 400 OK, M2−M1 < 150 OK, principal < 150 OK, M4 ≈ M1 (palier, pas de pente) OK ;
+               cache des pages pas revenu à 0 après fermeture (2 entrées, 1,2 Mo) — voir observations
+N-01 [B]   OK  — bibliothèque, listes, lecteur simple/double/PDF, scripts du clic droit, mise à jour des scripts
+N-02 [B]   OK  — copie liée en lecture seule (bandeau, entrées grisées)
+N-03 [m]   OK  — README : « English summary » liée depuis le sommaire
+
+Observations (aucune bloquante) :
+- [m] Cache des pages : 2 entrées (1,2 Mo) restent après la fermeture de tous les livres (probablement des pages
+  terminées après la purge du livre fermé).
+- [m] Rapport de plantage : pile d'appels sans noms de fonctions (« <unknown> ») dans la version publiée, faute de
+  symboles ; l'emplacement (fichier:ligne) reste exact.
+- [m] Grille de la copie liée : les livres sans fichier (fiches ComicRack seules) affichent l'icône d'image cassée au
+  lieu d'une couverture neutre (antérieur à la 1.0.7).
+- [m] Un clavier simulé sur `document` provoque « e.target?.closest is not a function » (gestionnaire de touches) ;
+  sans effet en usage réel, mais à durcir.
