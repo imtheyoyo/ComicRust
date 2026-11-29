@@ -48,6 +48,7 @@ pub mod manquants;
 pub mod memoire;
 pub mod pages_livre;
 pub mod plantage;
+pub mod plantage_pile;
 pub mod portable;
 pub mod reglages;
 pub mod scripts;

@@ -121,6 +121,13 @@ débogage** ; `ComicRust-Tauri.exe` n'embarque pas ce serveur. Voir `MCP-tauri.m
   l'interface y sont ajoutés (200 Ko au plus, les plus récents sont gardés). Il ne contient ni fiche,
   ni liste, ni réglage ; votre dossier personnel y est remplacé par `%USERPROFILE%`. Vous pouvez le
   supprimer sans risque.
+- **Pile d'appels du rapport** : l'exécutable publié ne contient pas ses symboles ; le rapport donne
+  donc des adresses `ComicRust-Tauri.exe+0x1a2b3c` et une ligne `Build` (version et commit). Pour les
+  traduire en noms de fonctions, téléchargez sur la page de la release le fichier
+  `ComicRust-Tauri-<version>-symboles-pdb.zip` **de la même version**, décompressez-le, puis
+  `llvm-symbolizer --obj=ComicRust-Tauri.exe --relative-address 0x1a2b3c` (ou, avec les outils de
+  débogage de Windows, `cdb -z ComicRust-Tauri.exe -y . -c "ln ComicRust_Tauri+0x1a2b3c; q"`).
+  Ce zip ne sert qu'au diagnostic : inutile pour utiliser ComicRust, jamais installé par la mise à jour.
 - **Informations à joindre** : « À propos / Aide » → « Copier les informations de diagnostic ».
 - **Fenêtre blanche ou très lente** : supprimez `data\webview2` (cache de l'interface, recréé au
   lancement suivant) ; vérifiez que le runtime WebView2 de Microsoft est à jour.

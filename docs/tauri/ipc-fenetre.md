@@ -66,14 +66,54 @@ Comme ComicRack (rapport d'exception) et la version egui, les incidents sont **a
 plus récents gardés, coupés au début d'un rapport, réécriture par fichier temporaire). Chaque rapport :
 
 ```
-════ ComicRust-Tauri v1.0.7 — 2026-11-29 10:00:00 — plantage ════
+════ ComicRust-Tauri v1.0.8 — 2026-12-01 10:00:00 — plantage ════
 Système : windows x86_64
+Build : 1.0.8 (abc1234)
 Fil : main
 Message : …
 Emplacement : crates/…/x.rs:12:5
-Pile d'appels :
-…
+Adresses (module+RVA, à symboliser avec le PDB de la release) :
+  0: ComicRust-Tauri.exe+0x1a2b3c
+  1: ComicRust-Tauri.exe+0x4f00a1
+  …
+ 14: kernel32.dll+0x17614
+ 15: ntdll.dll+0x526f0
 ```
+
+- **Build** : version et commit court de la compilation (`build.rs` : `GITHUB_SHA` en CI, sinon
+  `git rev-parse`), pour retrouver les sources et le PDB exacts.
+- **Pile d'appels** (`std::backtrace`) : écrite seulement si au moins une trame est nommée (en
+  développement). L'exécutable publié n'embarque pas ses symboles : toutes les trames y seraient
+  `<unknown>` (recette tauri-v1.0.7), la pile est donc omise.
+- **Adresses** (`src/plantage_pile.rs`) : pour chaque trame, l'adresse **relative au module** qui la
+  contient (`nom+0xRVA`), calculée avec l'adresse de chargement des modules (Windows :
+  `RtlCaptureStackBackTrace` et instantané ToolHelp des modules ; Linux : `backtrace()` et
+  `/proc/self/maps`). Elle ne dépend pas de l'ASLR. L'adresse écrite est celle de l'**appel**
+  (adresse de retour − 1). Seul le nom de fichier du module est écrit, jamais son chemin.
+
+### Symboliser un rapport
+
+Chaque release publie, à côté du zip de l'application, `ComicRust-Tauri-<tag>-symboles-pdb.zip` (et
+son `.sha256`) : PDB de `ComicRust-Tauri.exe` et de `comicrust-cli.exe`, PDB de la variante MCP dans
+`mcp\`, et une copie de `ComicRust-Tauri.exe`. Les symboles sont produits par `[profile.release]`
+(`debug = "line-tables-only"` : noms de fonctions et lignes, `split-debuginfo = "packed"` : fichier
+séparé) ; l'exécutable du zip de l'application ne les contient pas (il ne garde que le nom du PDB) et la
+mise à jour intégrée ne télécharge jamais le zip des symboles. Utiliser le zip de symboles **de la même
+version** que le rapport (ligne `Build`).
+
+Décompresser le zip de symboles, puis, pour une ligne `ComicRust-Tauri.exe+0x1a2b3c` :
+
+- **LLVM** : `llvm-symbolizer --obj=ComicRust-Tauri.exe --relative-address 0x1a2b3c` (le PDB doit être
+  dans le même dossier que l'exécutable) ; plusieurs adresses à la suite sont acceptées ;
+- **WinDbg / cdb** (outils de débogage de Windows) :
+  `cdb -z ComicRust-Tauri.exe -y . -c "lm; ln ComicRust_Tauri+0x1a2b3c; q"` ; le nom du module à
+  utiliser avant `+` est celui qu'affiche `lm` (`ComicRust_Tauri` en général). Dans WinDbg :
+  *File → Open Dump File* sur l'exécutable, `.sympath` vers le dossier du PDB, puis `ln`.
+
+Les trames des DLL du système (`ntdll.dll`, `kernel32.dll`…) se symbolisent avec le serveur de
+symboles de Microsoft (`.symfix` dans WinDbg) ; celles de `WebView2Loader.dll` ou `pdfium.dll` restent
+en général sans nom. Placer le PDB à côté de `ComicRust-Tauri.exe` sur la machine qui plante permet en
+principe à `std::backtrace` de nommer les fonctions directement dans les rapports suivants.
 
 Trois genres :
 - **plantage** : panique du fil principal (`main`), l'application s'arrête ; pile d'appels complète ;
@@ -95,7 +135,7 @@ non bloquants seuls n'ouvrent pas de fenêtre (ils seront joints au prochain pla
 fichier). Un journal d'une version précédente (sans en-tête « ════ ») est lu comme un plantage.
 
 **Données personnelles** : version, date, système, nom du fil, message, emplacement dans le code et pile
-d'appels (chemins des sources de la compilation). Jamais de contenu de fiche, de liste ni de réglage. Le
+d'appels (chemins des sources de la compilation, noms de fichiers des modules et adresses relatives). Jamais de contenu de fiche, de liste ni de réglage. Le
 message d'une panique (ou d'une erreur JavaScript) peut citer un chemin de livre : il est gardé, car c'est
 souvent la seule piste pour reproduire, mais le dossier personnel (`C:\Users\<nom>`) est remplacé par
 `%USERPROFILE%`. Rien n'est envoyé : l'utilisateur relit le rapport avant de le joindre à un signalement.

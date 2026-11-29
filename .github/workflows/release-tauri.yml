@@ -146,6 +146,45 @@ jobs:
           "name=$name" >> $env:GITHUB_OUTPUT
           "zip=$name.zip" >> $env:GITHUB_OUTPUT
 
+      # Symboles (PDB) des exécutables : produits par `[profile.release]` (debug = "line-tables-only",
+      # split-debuginfo = "packed"), publiés dans un zip **séparé** pour symboliser les adresses
+      # `module+0xRVA` des rapports de plantage (docs/tauri/ipc-fenetre.md § Plantage). Jamais
+      # dans le zip de l'application ; la mise à jour intégrée ne prend que le zip `-windows-x64`.
+      - name: Symboles (PDB, zip séparé)
+        id: pdb
+        shell: pwsh
+        run: |
+          $tag = "$env:TAG"
+          $name = "${{ steps.pkg.outputs.name }}"
+          $out = "target/$env:TARGET/release"
+          $sym = "ComicRust-Tauri-$tag-symboles-pdb"
+          New-Item -ItemType Directory -Force "$sym/mcp" | Out-Null
+          $pdb = @(Get-ChildItem "$out" -File -Filter *.pdb)
+          if (-not ($pdb | Where-Object { $_.Name -match '^ComicRust[-_]Tauri\.pdb$' })) { throw "PDB de ComicRust-Tauri.exe absent de $out" }
+          $pdb | Copy-Item -Destination $sym
+          # Variante MCP : même nom de PDB, rangé à part.
+          Get-ChildItem "target-mcp/$env:TARGET/release" -File -Filter *.pdb | Copy-Item -Destination "$sym/mcp"
+          Copy-Item "$out/ComicRust-Tauri.exe" $sym
+          @(
+            "Symboles de ComicRust (Tauri) $tag : à garder avec ComicRust-Tauri.exe de la même version.",
+            "Symboliser une ligne « ComicRust-Tauri.exe+0x1a2b3c » d'un rapport de plantage :",
+            "  llvm-symbolizer --obj=ComicRust-Tauri.exe --relative-address 0x1a2b3c   (PDB dans le même dossier)",
+            "  cdb -z ComicRust-Tauri.exe -y . -c `"lm; ln ComicRust_Tauri+0x1a2b3c; q`"   (nom du module : voir lm)",
+            "Le dossier mcp\ contient le PDB de ComicRust-Tauri-mcp.exe.",
+            "Voir docs/tauri/ipc-fenetre.md, section Plantage."
+          ) | Out-File -Encoding utf8 "$sym/LISEZMOI.txt"
+          Compress-Archive -Path "$sym/*" -DestinationPath "$sym.zip" -Force
+          $hash = (Get-FileHash "$sym.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $sym.zip" | Out-File -Encoding ascii "$sym.zip.sha256"
+          # Le paquet de l'application ne contient aucun PDB, et l'exécutable n'embarque pas les
+          # informations de débogage (elles sont dans le PDB) : taille affichée pour comparaison.
+          if (Get-ChildItem $name -Recurse -File -Filter *.pdb) { throw "un PDB s'est glissé dans le paquet $name" }
+          $exe = (Get-Item "$name/ComicRust-Tauri.exe").Length
+          $taillePdb = ($pdb | Measure-Object -Property Length -Sum).Sum
+          Write-Host ("ComicRust-Tauri.exe : {0:N1} Mo ; PDB (séparés) : {1:N1} Mo" -f ($exe / 1MB), ($taillePdb / 1MB))
+          if ($exe -gt 60MB) { throw "ComicRust-Tauri.exe anormalement gros ($exe octets) : informations de débogage embarquées ?" }
+          "zip=$sym.zip" >> $env:GITHUB_OUTPUT
+
       - name: Essai du paquet (Python embarqué et scripts d'exemple)
         shell: pwsh
         run: |
@@ -200,4 +239,6 @@ jobs:
           files: |
             ${{ steps.pkg.outputs.zip }}
             ${{ steps.pkg.outputs.zip }}.sha256
+            ${{ steps.pdb.outputs.zip }}
+            ${{ steps.pdb.outputs.zip }}.sha256
             recette/${{ steps.pkg.outputs.tag }}.md

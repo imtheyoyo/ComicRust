@@ -144,6 +144,13 @@ pub fn nom_paquet(tag: &str) -> String {
     format!("ComicRust-Tauri-{tag}-windows-x64.zip")
 }
 
+/// Nom du zip des symboles (PDB) publié à côté du paquet (`release-tauri.yml`), pour symboliser
+/// les rapports de plantage. **Jamais** installé : la mise à jour ne choisit que l'asset dont le
+/// nom est exactement [`nom_paquet`].
+pub fn nom_symboles(tag: &str) -> String {
+    format!("ComicRust-Tauri-{tag}-symboles-pdb.zip")
+}
+
 #[derive(Deserialize)]
 struct GhAsset {
     name: String,

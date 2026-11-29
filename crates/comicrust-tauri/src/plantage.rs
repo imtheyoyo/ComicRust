@@ -13,9 +13,14 @@
 //! - **erreur JavaScript** non rattrapée de la fenêtre (`window.onerror`, `unhandledrejection`),
 //!   envoyée par la commande `noter_erreur_js`, tailles bornées et débit limité.
 //!
+//! **Pile d'appels** : celle de `std::backtrace` (noms de fonctions en développement ; omise si
+//! aucune trame n'est résolue, cas de la version publiée sans symboles) et, toujours, les adresses
+//! relatives aux modules (`ComicRust-Tauri.exe+0x1a2b3c`, [`crate::plantage_pile`]), à symboliser
+//! avec le PDB publié à côté de la release. La ligne « Build » donne la version et le commit.
+//!
 //! **Données personnelles** : le journal ne contient que la version, la date, le système (« windows
 //! x86_64 »), le nom du fil, le message de l'erreur, son emplacement dans le code et la pile d'appels
-//! (chemins des sources de la compilation, pas ceux de l'utilisateur). Aucune fiche, aucune liste,
+//! (chemins des sources de la compilation et noms de fichiers des modules, pas ceux de l'utilisateur). Aucune fiche, aucune liste,
 //! aucun réglage n'y est copié. Le message d'une panique peut citer un chemin de livre (par exemple
 //! « impossible d'ouvrir … ») : il est gardé, car c'est souvent la seule piste pour reproduire le
 //! problème, mais le dossier personnel (`C:\Users\<nom>`) y est remplacé par `%USERPROFILE%`, et
@@ -46,6 +51,7 @@ const MARQUE_TRONQUE: &str = "(début du journal supprimé : seuls les rapports 
 const MAX_MESSAGE: usize = 4 * 1024;
 const MAX_EMPLACEMENT: usize = 512;
 const MAX_PILE: usize = 48 * 1024;
+const MAX_ADRESSES: usize = 8 * 1024;
 /// Paniques de fils de travail notées par session, et combien avec leur pile d'appels (la capture
 /// est coûteuse : une rafale de paniques rattrapées ne doit pas ralentir l'analyse).
 const MAX_PANIQUES_FIL: usize = 20;
@@ -98,6 +104,23 @@ pub struct Incident<'a> {
     pub message: &'a str,
     pub emplacement: Option<&'a str>,
     pub pile: Option<&'a str>,
+    /// Identifiant de la compilation (version et commit court).
+    pub build: Option<&'a str>,
+    /// Trames `module+0xRVA` ([`crate::plantage_pile::formater`]).
+    pub adresses: Option<&'a str>,
+}
+
+/// La pile mérite-t-elle d'être écrite ? Non seulement pour une pile de `std::backtrace` dont
+/// toutes les trames numérotées sont `<unknown>` (version publiée sans symboles : les adresses
+/// suffisent) ; une pile d'un autre format (JavaScript) est toujours gardée.
+pub fn pile_resolue(pile: &str) -> bool {
+    let trames: Vec<&str> = pile
+        .lines()
+        .filter_map(|l| l.trim_start().split_once(": "))
+        .filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        .map(|(_, f)| f.trim())
+        .collect();
+    trames.is_empty() || trames.iter().any(|f| *f != "<unknown>")
 }
 
 /// Coupe `s` à `max` octets au plus (sur une limite de caractère), avec « … » si coupé.
@@ -160,6 +183,9 @@ pub fn formater(i: &Incident<'_>, personnel: Option<&Path>) -> String {
     let mut t =
         format!("{DEBUT_ENTREE}ComicRust-Tauri v{} — {} — {} ════\n", i.version, i.horodatage, i.genre.libelle());
     t.push_str(&format!("Système : {}\n", i.systeme));
+    if let Some(b) = i.build.filter(|b| !b.is_empty()) {
+        t.push_str(&format!("Build : {b}\n"));
+    }
     if let Some(fil) = i.fil {
         t.push_str(&format!("Fil : {fil}\n"));
     }
@@ -167,8 +193,14 @@ pub fn formater(i: &Incident<'_>, personnel: Option<&Path>) -> String {
     if let Some(e) = i.emplacement.filter(|e| !e.is_empty()) {
         t.push_str(&format!("Emplacement : {}\n", nettoyer(e, MAX_EMPLACEMENT)));
     }
-    if let Some(p) = i.pile.map(str::trim_end).filter(|p| !p.is_empty()) {
+    if let Some(p) = i.pile.map(str::trim_end).filter(|p| !p.is_empty() && pile_resolue(p)) {
         t.push_str(&format!("Pile d'appels :\n{}\n", nettoyer(p, MAX_PILE)));
+    }
+    if let Some(a) = i.adresses.map(str::trim_end).filter(|a| !a.is_empty()) {
+        t.push_str(&format!(
+            "Adresses (module+RVA, à symboliser avec le PDB de la release) :\n{}\n",
+            nettoyer(a, MAX_ADRESSES)
+        ));
     }
     t
 }
@@ -230,7 +262,9 @@ pub fn noter(
     message: &str,
     emplacement: Option<&str>,
     pile: Option<&str>,
+    adresses: Option<&str>,
 ) {
+    let build = crate::plantage_pile::identifiant_build();
     let horodatage = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let systeme = systeme();
     let texte = formater(
@@ -243,6 +277,8 @@ pub fn noter(
             message,
             emplacement,
             pile,
+            build: Some(&build),
+            adresses,
         },
         dossier_personnel().as_deref(),
     );
@@ -270,10 +306,11 @@ pub fn installer(data: PathBuf) {
             if rang < MAX_PANIQUES_FIL {
                 let message = info.payload_as_str().unwrap_or("(panique sans message)");
                 let emplacement = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
-                let pile = (genre == Genre::Plantage || rang < MAX_PILES_FIL)
-                    .then(|| std::backtrace::Backtrace::force_capture().to_string());
+                let avec_pile = genre == Genre::Plantage || rang < MAX_PILES_FIL;
+                let pile = avec_pile.then(|| std::backtrace::Backtrace::force_capture().to_string());
+                let adresses = if avec_pile { crate::plantage_pile::adresses_du_fil() } else { None };
                 let nom = fil.name().map_or_else(|| format!("{:?}", fil.id()), str::to_string);
-                noter(&data, genre, Some(&nom), message, emplacement.as_deref(), pile.as_deref());
+                noter(&data, genre, Some(&nom), message, emplacement.as_deref(), pile.as_deref(), adresses.as_deref());
             }
             DANS_CROCHET.with(|d| d.set(false));
         }
@@ -346,7 +383,7 @@ pub fn noter_erreur_js(data: &Path, erreur: &ErreurJs) -> bool {
     }
     let (message, emplacement) = erreur.message_et_emplacement();
     let pile = borner(erreur.pile.trim(), MAX_PILE_JS);
-    noter(data, Genre::ErreurJs, None, &message, emplacement.as_deref(), Some(&pile));
+    noter(data, Genre::ErreurJs, None, &message, emplacement.as_deref(), Some(&pile), None);
     true
 }
 
@@ -452,7 +489,42 @@ mod tests {
             message,
             emplacement: Some("src/x.rs:1:1"),
             pile: Some("pile 1\npile 2"),
+            build: None,
+            adresses: None,
         }
+    }
+
+    /// Recette tauri-v1.0.7 : version publiée sans symboles. La pile « <unknown> » est omise ; la
+    /// ligne Build et les adresses `module+0xRVA` sont écrites.
+    #[test]
+    fn rapport_avec_build_et_adresses() {
+        let inconnue = "   0: <unknown>\n   1: <unknown>\n   2: <unknown>\n";
+        let adresses = "  0: ComicRust-Tauri.exe+0x1a2b3c\n  1: ntdll.dll+0x9f1e0\n";
+        let t = formater(
+            &Incident {
+                pile: Some(inconnue),
+                build: Some("1.0.8 (abc1234)"),
+                adresses: Some(adresses),
+                ..incident(Genre::Plantage, "boum")
+            },
+            None,
+        );
+        assert_eq!(
+            t,
+            "════ ComicRust-Tauri v1.0.7 — 2026-11-29 10:00:00 — plantage ════\nSystème : windows x86_64\n\
+             Build : 1.0.8 (abc1234)\nFil : main\nMessage : boum\nEmplacement : src/x.rs:1:1\n\
+             Adresses (module+RVA, à symboliser avec le PDB de la release) :\n\
+             \x20 0: ComicRust-Tauri.exe+0x1a2b3c\n  1: ntdll.dll+0x9f1e0\n"
+        );
+        // Pile résolue (développement) : gardée, avant les adresses ; pile JavaScript : gardée.
+        assert!(pile_resolue("   0: std::panicking::begin_panic\n             at src/x.rs:1\n   1: <unknown>"));
+        assert!(!pile_resolue(inconnue));
+        assert!(pile_resolue("at f (http://tauri.localhost/a.js:1:2)"));
+        // Le résumé de la fenêtre au lancement suivant inclut la ligne Build.
+        let d = tempfile::tempdir().unwrap();
+        ajouter(d.path(), &t).unwrap();
+        let lu = lire(d.path()).unwrap();
+        assert!(lu.plantage && lu.resume.contains("Build : 1.0.8 (abc1234)") && lu.resume.contains("boum"));
     }
 
     #[test]
@@ -622,6 +694,10 @@ mod tests {
         assert!(a_moi.contains("Fil : fil-de-test-plantage"));
         assert!(a_moi.contains("Emplacement : ") && a_moi.contains("plantage.rs:"));
         assert!(a_moi.contains(&format!("v{}", env!("CARGO_PKG_VERSION"))));
+        assert!(a_moi.contains(&format!("Build : {}", crate::plantage_pile::identifiant_build())), "{a_moi}");
+        // Adresses relatives aux modules (Linux glibc ici ; Windows : vérifié par la CI Windows).
+        #[cfg(any(all(target_os = "linux", target_env = "gnu"), all(windows, feature = "app")))]
+        assert!(a_moi.contains("Adresses (module+RVA") && a_moi.contains("+0x"), "{a_moi}");
         let lu = lire(d.path()).unwrap();
         assert!(!lu.plantage, "une panique de fil n'est pas un plantage");
     }

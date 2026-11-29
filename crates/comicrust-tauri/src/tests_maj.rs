@@ -56,6 +56,38 @@ fn choisit_la_release_tauri_et_son_zip() {
     assert!(pick_release("pas du json", "0.7.0").is_err());
 }
 
+/// Le zip des symboles (PDB, release-tauri.yml) est publié à côté du paquet : la mise à jour ne le
+/// prend jamais, même placé en premier, et une release qui n'aurait que lui n'est pas installable.
+#[test]
+fn le_zip_des_symboles_n_est_jamais_installe() {
+    let tag = "tauri-v1.0.8";
+    let symboles = nom_symboles(tag);
+    let paquet = nom_paquet(tag);
+    assert_eq!(symboles, "ComicRust-Tauri-tauri-v1.0.8-symboles-pdb.zip");
+    assert_ne!(symboles, paquet);
+    let asset = |nom: &str, url: &str, taille: u64| {
+        format!(r#"{{"name":"{nom}","browser_download_url":"{url}","size":{taille}}}"#)
+    };
+    let release = |assets: Vec<String>| {
+        format!(r#"[{{"tag_name":"{tag}","name":"","draft":false,"html_url":"h","assets":[{}]}}]"#, assets.join(","))
+    };
+    let complet = release(vec![
+        asset(&symboles, "https://x/symboles.zip", 999),
+        asset(&format!("{symboles}.sha256"), "https://x/symboles.sha256", 90),
+        asset(&paquet, "https://x/paquet.zip", 123),
+        asset(&format!("{paquet}.sha256"), "https://x/paquet.sha256", 90),
+    ]);
+    let r = pick_release(&complet, "1.0.7").unwrap().unwrap();
+    assert_eq!(r.zip, Some(("https://x/paquet.zip".into(), 123)));
+    assert_eq!(r.sha256_url.as_deref(), Some("https://x/paquet.sha256"));
+    let seulement_symboles = release(vec![
+        asset(&symboles, "https://x/symboles.zip", 999),
+        asset(&format!("{symboles}.sha256"), "https://x/symboles.sha256", 90),
+    ]);
+    let r = pick_release(&seulement_symboles, "1.0.7").unwrap().unwrap();
+    assert_eq!((r.zip, r.sha256_url), (None, None));
+}
+
 #[test]
 fn format_des_fichiers_sha256() {
     let h = "72e0451f6e416c76a589ee96b752d5dfb3d0f661258fa8296a987736efe006f8";
