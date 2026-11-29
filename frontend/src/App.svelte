@@ -21,6 +21,7 @@
   import { EtatListes } from './lib/listes.svelte';
   import { jauges } from './lib/jauges.svelte';
   import { miseAJour } from './lib/maj.svelte';
+  import { majScripts } from './lib/scriptsMaj.svelte';
   import { scripts } from './lib/scripts.svelte';
   import { ID_MANQUANTS, NOEUD_MANQUANTS, manquants } from './lib/manquants.svelte';
   import DialogManquants from './components/DialogManquants.svelte';
@@ -131,7 +132,10 @@
         });
         await connexion.demarrer();
         // Mise à jour : jamais bloquante (vérification automatique en arrière-plan, bandeau seul).
-        void miseAJour.demarrer();
+        // Scripts d'exemple : même réglage « Vérifier au démarrage », bandeau seul (rien n'est installé).
+        void miseAJour.demarrer().then(() => {
+          if (miseAJour.etat?.verifierAuDemarrage) void majScripts.verifierAuDemarrage();
+        });
         await ouvrir();
       } catch (e) {
         erreur = messageErreur(e);

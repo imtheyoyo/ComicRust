@@ -16,7 +16,8 @@
 //!    lancement suivant (seuls ceux-là). Tout ou rien : une erreur en cours de copie défait tout
 //!    (anciens fichiers remis en place), la version installée reste entière. Aucun fichier du paquet n'est écrit sous `data\`
 //!    (réglages, thèmes, profil WebView2) ; seul le manifeste des scripts livrés
-//!    (`data\scripts-livres.txt`) y est tenu à jour.
+//!    (`data\scripts-livres.txt`, partagé avec la mise à jour des scripts seuls, module
+//!    `scripts_maj`) y est tenu à jour.
 //!
 //!    Dossier `scripts\` (scripts de l'utilisateur, exemples livrés dans `scripts\exemples\`),
 //!    même logique que la version egui :
@@ -77,8 +78,13 @@ pub const MANIFESTE_SCRIPTS: &str = "scripts-livres.txt";
 /// décompressé à la main, ou mis à jour par une version qui ne le tenait pas) : les exemples et
 /// les fichiers d'accompagnement, jamais les scripts de l'utilisateur. Clés en minuscules
 /// (comparaison insensible à la casse, comme Windows).
-const SCRIPTS_LIVRES: [&str; 4] =
-    ["scripts/exemples/", "scripts/readme.md", "scripts/lib/lisezmoi.txt", "scripts/licence-library-organizer.txt"];
+const SCRIPTS_LIVRES: [&str; 5] = [
+    "scripts/exemples/",
+    "scripts/readme.md",
+    "scripts/lib/lisezmoi.txt",
+    "scripts/licence-library-organizer.txt",
+    "scripts/manifeste.json",
+];
 
 /// Adresse de l'API (`COMICRUST_MAJ_URL` pour un faux serveur de test).
 pub fn url_api() -> String {
@@ -312,23 +318,23 @@ fn dans_dossier(rel: &Path, dir: &str) -> bool {
 // ─────────────────────────── Scripts livrés (manifeste) ───────────────────────────
 
 /// Chemin relatif → texte avec `/` (tel qu'écrit dans le manifeste et le bilan).
-fn texte_rel(rel: &Path) -> String {
+pub(crate) fn texte_rel(rel: &Path) -> String {
     rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 /// Chemin relatif → clé de comparaison (`/`, minuscules : Windows ignore la casse).
-fn cle_rel(rel: &Path) -> String {
+pub(crate) fn cle_rel(rel: &Path) -> String {
     texte_rel(rel).to_lowercase()
 }
 
 /// Manifeste des scripts livrés : clé → (empreinte, chemin relatif tel qu'écrit).
-type Manifeste = std::collections::BTreeMap<String, (String, String)>;
+pub(crate) type Manifeste = std::collections::BTreeMap<String, (String, String)>;
 
 fn chemin_manifeste(app_dir: &Path) -> PathBuf {
     app_dir.join("data").join(MANIFESTE_SCRIPTS)
 }
 
-fn lire_manifeste(app_dir: &Path) -> Option<Manifeste> {
+pub(crate) fn lire_manifeste(app_dir: &Path) -> Option<Manifeste> {
     let texte = std::fs::read_to_string(chemin_manifeste(app_dir)).ok()?;
     let mut m = Manifeste::new();
     for ligne in texte.lines() {
@@ -339,7 +345,7 @@ fn lire_manifeste(app_dir: &Path) -> Option<Manifeste> {
     Some(m)
 }
 
-fn ecrire_manifeste(app_dir: &Path, m: &Manifeste) -> Result<(), String> {
+pub(crate) fn ecrire_manifeste(app_dir: &Path, m: &Manifeste) -> Result<(), String> {
     let path = chemin_manifeste(app_dir);
     if let Some(p) = path.parent() {
         std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
@@ -363,8 +369,16 @@ fn lister_fichiers(dir: &Path, out: &mut Vec<PathBuf>, profondeur: usize) {
 /// (voir [`SCRIPTS_LIVRES`]) comme non modifiés et écrit `data\scripts-livres.txt`. Sans effet
 /// si le manifeste existe déjà. Appelé au démarrage (après [`cleanup`]) et avant toute
 /// installation.
+///
+/// Si le zip contenait le manifeste du lot de scripts (`scripts\manifeste.json`, depuis la 1.0.6),
+/// seuls les fichiers dont l'empreinte correspond à ce manifeste (et le manifeste lui-même) sont
+/// relevés comme livrés : un exemple déjà modifié n'est jamais pris pour un fichier d'origine.
 pub fn assurer_manifeste_scripts(app_dir: &Path) {
     if chemin_manifeste(app_dir).exists() {
+        return;
+    }
+    if let Some(m) = crate::scripts_maj::releve_depuis_manifeste_local(app_dir) {
+        let _ = ecrire_manifeste(app_dir, &m);
         return;
     }
     let mut fichiers = Vec::new();
@@ -965,6 +979,23 @@ mod reseau {
             url = suivante;
         }
         Err("trop de redirections".into())
+    }
+
+    /// Télécharge un petit fichier (scripts, manifeste) en mémoire : `max` octets au plus (au-delà,
+    /// refus), redirections HTTPS seulement (voir [`redirection_permise`]). `delai_corps` : comme
+    /// pour `get` (`None` : délai global d'une petite requête).
+    pub fn telecharger_octets(url: &str, max: u64, delai_corps: Option<Duration>) -> Result<Vec<u8>, String> {
+        let resp = get(url, delai_corps)?;
+        let mut octets = Vec::new();
+        resp.into_body()
+            .into_reader()
+            .take(max.saturating_add(1))
+            .read_to_end(&mut octets)
+            .map_err(|e| format!("téléchargement interrompu : {e}"))?;
+        if octets.len() as u64 > max {
+            return Err(format!("fichier plus gros que prévu (plus de {max} octets) : refusé"));
+        }
+        Ok(octets)
     }
 
     fn lire_texte(url: &str) -> Result<String, String> {

@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "version": "2026.11.29",
+  "versionMinimaleApplication": "1.0.5",
+  "fichiers": [
+    {
+      "chemin": "LICENCE-library-organizer.txt",
+      "sha256": "d7d94a40e68eedfb840a46e41502d9450b03fa93e99b76b30411d888f7c48173",
+      "taille": 12231
+    },
+    {
+      "chemin": "README.md",
+      "sha256": "c7e737afbf21f4ea663c46687d853ae1346ca0b386298a42f852a425398ed1c7",
+      "taille": 7491
+    },
+    {
+      "chemin": "exemples/automatisme_nouveaux.py",
+      "sha256": "32f151cb3ea58b44be2a0d95579997d82cbbe796ec52f920a224ecc1e8a26bb4",
+      "taille": 4623
+    },
+    {
+      "chemin": "exemples/bd2/BDTranslations.Config",
+      "sha256": "92b8ed38fa41e9017276323eeeaa04c7c76919d5fc41796db0fa5f9bb32d543f",
+      "taille": 15389
+    },
+    {
+      "chemin": "exemples/bd2/bd2.png",
+      "sha256": "ef6af846f0f75da4b40a14a0abdbf55c4291e0a277d57f808af53ebc478b8cda",
+      "taille": 7047
+    },
+    {
+      "chemin": "exemples/bd2/bd2q.png",
+      "sha256": "4021e4e4663c3aa70cc08d3b1d1a0a4611827c38e7d590773898db7917bb8045",
+      "taille": 7048
+    },
+    {
+      "chemin": "exemples/bd2/motifs.json",
+      "sha256": "da4e7b6e6680bb0ca924d9e4f222a456a29912bc76bc2cb580129a1d40c0d163",
+      "taille": 10267
+    },
+    {
+      "chemin": "exemples/bedetheque_scraper2.py",
+      "sha256": "94c0d5215a0d2576aeda4c88b4b00eef95407d7ebdf33b97501e7be5171d36e2",
+      "taille": 166831
+    },
+    {
+      "chemin": "exemples/comic_vine.py",
+      "sha256": "2039f626aa51f5125665b1af1c2d5e0fd111c9d08f986d81a6b41cd6522030a2",
+      "taille": 20328
+    },
+    {
+      "chemin": "exemples/library_organizer.py",
+      "sha256": "06b62d94a997ebf65013d38cd6573266081586f28731699d9b46e94cc61b9765",
+      "taille": 65420
+    },
+    {
+      "chemin": "exemples/library_organizer_moteur.py",
+      "sha256": "6104b020b933df8492fc24b051b0546af37fdbd7e67b46c27f8ef50d474bf3db",
+      "taille": 93704
+    },
+    {
+      "chemin": "exemples/nettoyage.py",
+      "sha256": "749e49a3d61ebd38c988f83af401473ebc30d8804fe81ffcd5202b8c794e1fc3",
+      "taille": 12661
+    },
+    {
+      "chemin": "exemples/ranger_fichiers.py",
+      "sha256": "eeca2952c911a11a2b0d442017221f576ccc1370d1efdc2f264ea717f8874c11",
+      "taille": 18435
+    },
+    {
+      "chemin": "lib/LISEZMOI.txt",
+      "sha256": "2d2a8a4547ea2d6bd7bbc76228ab7dca3b4c4fa44f89ef3fd0895b08bc8a5ac7",
+      "taille": 894
+    }
+  ]
+}

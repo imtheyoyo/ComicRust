@@ -77,7 +77,7 @@ class GestionScripts {
   chargement = $state(false);
   gestionOuverte = $state(false);
   /** Onglet de la fenêtre de gestion. */
-  ongletGestion = $state<'scripts' | 'journal'>('scripts');
+  ongletGestion = $state<'scripts' | 'journal' | 'maj'>('scripts');
   execution = $state<ExecutionScript | null>(null);
   journalAuto = $state<Array<EvAutoScript & { n: number; heure: string }>>([]);
   private nAuto = 0;
@@ -211,7 +211,7 @@ class GestionScripts {
   activer = (id: string, actif: boolean) => this.faire(() => scriptsActiver(id, actif));
   basculerAuto = (actif: boolean) => this.faire(() => scriptsAuto(actif));
 
-  ouvrirGestion(onglet: 'scripts' | 'journal' = 'scripts') {
+  ouvrirGestion(onglet: 'scripts' | 'journal' | 'maj' = 'scripts') {
     this.ongletGestion = onglet;
     this.gestionOuverte = true;
     void this.charger();

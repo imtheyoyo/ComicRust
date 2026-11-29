@@ -138,6 +138,8 @@ jobs:
           Copy-Item docs/scripts.md $name
           if (-not (Test-Path "$name/scripts/exemples/nettoyage.py")) { throw "scripts\exemples\ absent du paquet" }
           if (-not (Test-Path "$name/scripts/exemples/bd2/motifs.json")) { throw "bd2\motifs.json absent du paquet" }
+          # Manifeste du lot (empreintes des fichiers livrés) : mise à jour des scripts seuls.
+          if (-not (Test-Path "$name/scripts/manifeste.json")) { throw "scripts\manifeste.json absent du paquet" }
           Get-ChildItem "$name/scripts" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           # Le dossier data\ (réglages, thèmes, profil WebView2) est créé au premier lancement.
           "tag=$tag" >> $env:GITHUB_OUTPUT
