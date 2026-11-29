@@ -54,6 +54,7 @@ use comicrust_core::{decode_image, open_book_patiently, BookFormat, ComicInfo, P
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime};
@@ -652,6 +653,11 @@ struct ContexteFil {
     ordre: Option<Vec<PageFiche>>,
     jeton: String,
     cache: Arc<Mutex<CachePages>>,
+    /// Livre fermé ([`Session::arreter`]) : le fil s'arrête et ne met plus rien dans le cache.
+    /// Le fil peut finir une lecture commencée avant la fermeture (NAS lent, grande page) ou
+    /// continuer ses préchargements tant que l'écriture finale de la fermeture le garde en vie :
+    /// sans ce drapeau, ces pages revenaient dans le cache après sa purge (recette tauri-v1.0.7).
+    ferme: Arc<AtomicBool>,
 }
 
 /// Lance le fil du livre et attend son ouverture (au plus [`DELAI_OUVERTURE`]).
@@ -793,6 +799,13 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
         }
     };
     loop {
+        if ctx.ferme.load(Ordering::SeqCst) {
+            // Livre fermé : demandes en attente refusées tout de suite, préchargements abandonnés.
+            while let Some((_, (_, _, r))) = urgentes.suivante() {
+                r.repondre(ReponsePage::erreur(404, "livre fermé"));
+            }
+            return;
+        }
         if urgentes.is_empty() && prechargements.is_empty() && !recharger {
             match rx.recv() {
                 Ok(c) => ranger(c, &mut urgentes, &mut prechargements, &mut liberations, &mut recharger),
@@ -853,7 +866,12 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
                     .and_then(|l| produire_page(l.as_mut(), image, 0, largeur))
                     .map(|p| {
                         let p = Arc::new(p);
-                        cache().inserer(k, p.clone());
+                        // Drapeau lu **sous le verrou du cache** : soit la fermeture le lève avant
+                        // de purger et la page n'entre pas, soit la page entre avant la purge.
+                        let mut c = cache();
+                        if !ctx.ferme.load(Ordering::SeqCst) {
+                            c.inserer(k, p.clone());
+                        }
                         p
                     })
                     .map_err(|e| (500, e)),
@@ -911,6 +929,8 @@ struct Session {
     touchee: Instant,
     /// Séance de vignettes (onglet Pages) : elle n'évince jamais une séance de lecture.
     vignettes: bool,
+    /// Partagé avec le fil du livre ([`ContexteFil::ferme`]).
+    ferme: Arc<AtomicBool>,
 }
 
 /// Lecture à écrire dans la base (numéros de page du livre).
@@ -954,6 +974,12 @@ pub fn edition_lecture_comicrack(fiche: &LibraryBook, l: &LectureComicrack) -> B
 }
 
 impl Session {
+    /// Séance fermée : le fil s'arrête et ne remplit plus le cache. À appeler **avant** de
+    /// purger le cache de la séance.
+    fn arreter(&self) {
+        self.ferme.store(true, Ordering::SeqCst);
+    }
+
     /// Lecture à écrire, une seule fois par séance (marque la séance comme enregistrée).
     /// `None` : déjà fait ou fichier hors bibliothèque.
     fn a_ecrire(&mut self) -> Option<Ecriture> {
@@ -1048,8 +1074,14 @@ impl Lecteur {
     ) -> Result<LivreOuvert, String> {
         let jeton = comicrust_core::store::new_book_id().replace('-', "");
         let ordre = fiche.as_ref().map(|f| f.pages.page.clone());
-        let (tx, o) =
-            lancer_fil(ContexteFil { chemin: chemin.clone(), ordre, jeton: jeton.clone(), cache: self.cache.clone() })?;
+        let ferme = Arc::new(AtomicBool::new(false));
+        let (tx, o) = lancer_fil(ContexteFil {
+            chemin: chemin.clone(),
+            ordre,
+            jeton: jeton.clone(),
+            cache: self.cache.clone(),
+            ferme: ferme.clone(),
+        })?;
         let visibles: Vec<usize> = o.plan.iter().map(|p| p.page).collect();
         let lues: HashSet<usize> = visibles.iter().copied().collect();
         // Page supprimée : la suivante visible (`Book::position_of`), sinon la dernière visible.
@@ -1145,6 +1177,7 @@ impl Lecteur {
             fin_vue: false,
             touchee: Instant::now(),
             vignettes: false,
+            ferme,
         };
         self.inserer_session(jeton, session);
         Ok(ouvert)
@@ -1154,11 +1187,13 @@ impl Lecteur {
     /// = rang de l'image dans le fichier (ordre brut), aucun avancement enregistré.
     pub fn ouvrir_vignettes(&self, chemin: &Path) -> Result<SeanceVignettes, String> {
         let jeton = comicrust_core::store::new_book_id().replace('-', "");
+        let ferme = Arc::new(AtomicBool::new(false));
         let (tx, o) = lancer_fil(ContexteFil {
             chemin: chemin.to_path_buf(),
             ordre: Some(Vec::new()),
             jeton: jeton.clone(),
             cache: self.cache.clone(),
+            ferme: ferme.clone(),
         })?;
         let session = Session {
             id: None,
@@ -1176,6 +1211,7 @@ impl Lecteur {
             fin_vue: false,
             touchee: Instant::now(),
             vignettes: true,
+            ferme,
         };
         self.inserer_session(jeton.clone(), session);
         Ok(SeanceVignettes { url_base: url_base(&jeton), jeton, noms: o.noms, doubles: o.doubles })
@@ -1207,10 +1243,11 @@ impl Lecteur {
             ev
         };
         for (j, mut s) in evinces {
+            s.arreter();
+            self.cache.lock().unwrap_or_else(|e| e.into_inner()).purger(&j);
             if let Some(e) = s.a_ecrire() {
                 let _ = self.ecrire_base(e);
             }
-            self.cache.lock().unwrap_or_else(|e| e.into_inner()).purger(&j);
         }
     }
 
@@ -1328,6 +1365,10 @@ impl Lecteur {
     /// retirées du cache. Jeton inconnu : rien à faire.
     pub fn fermer_livre(&self, jeton: &str) -> Result<(), String> {
         let s = self.verrou().remove(jeton);
+        // Fil arrêté avant la purge : une page qu'il finirait ensuite n'entre plus dans le cache.
+        if let Some(s) = &s {
+            s.arreter();
+        }
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).purger(jeton);
         // Écriture finale de l'avancement différé (la page courante de ce livre).
         if s.as_ref().is_some_and(|s| !s.vignettes) {

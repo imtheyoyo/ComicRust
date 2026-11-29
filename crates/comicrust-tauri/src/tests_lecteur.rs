@@ -923,3 +923,49 @@ fn largeur_miniature_du_front_sous_le_seuil() {
     assert!(est_miniature(Some(front)), "miniature du bandeau ({front}) au-delà du seuil {LARGEUR_MINIATURE}");
     assert!(!est_miniature(Some(512)), "une page affichée (multiple de 512) n'est pas une miniature");
 }
+
+/// Recette tauri-v1.0.7 (ME-01) : une page terminée par le fil du livre **après** la fermeture
+/// (lecture lente en cours, comme sur un NAS) ne doit pas revenir dans le cache. Le fil est
+/// bloqué sur une page qui est un tube nommé (Linux) : la lecture n'aboutit que lorsque le test
+/// y écrit, une fois le livre fermé.
+#[cfg(target_os = "linux")]
+#[test]
+fn page_terminee_apres_la_fermeture_hors_du_cache() {
+    let d = tempfile::tempdir().unwrap();
+    let dossier = d.path().join("Album");
+    std::fs::create_dir(&dossier).unwrap();
+    let png = |i: u8| {
+        let img = image::RgbaImage::from_pixel(40, 60, image::Rgba([i * 40, 80, 160, 255]));
+        let mut v = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut v), image::ImageFormat::Png).unwrap();
+        v
+    };
+    for i in 0..3u8 {
+        std::fs::write(dossier.join(format!("{:02}.png", i + 1)), png(i)).unwrap();
+    }
+    let l = Lecteur::avec_reglages(
+        d.path().join("data"),
+        Biblio::nouvelle(d.path().join("data")),
+        CachePages::nouveau(CACHE_OCTETS, CACHE_ENTREES),
+        Duration::from_secs(30),
+    );
+    let o = l.ouvrir_fichier(&dossier.to_string_lossy()).unwrap();
+    assert_eq!(o.nb_pages, 3);
+    // La page 2 devient un tube : sa lecture bloque le fil jusqu'à ce que le test y écrive.
+    let tube = dossier.join("02.png");
+    std::fs::remove_file(&tube).unwrap();
+    let ok = std::process::Command::new("mkfifo").arg(&tube).status().unwrap();
+    assert!(ok.success(), "mkfifo indisponible");
+    let (tx, rx) = mpsc::channel();
+    l.servir(&o.jeton, 1, None, move |r| tx.send(r.statut).unwrap());
+    std::thread::sleep(Duration::from_millis(300));
+    // Fermeture pendant la lecture, puis la lecture aboutit.
+    l.fermer_livre(&o.jeton).unwrap();
+    let octets = png(1);
+    let ecrivain = std::thread::spawn(move || std::fs::write(&tube, octets).unwrap());
+    let _ = rx.recv_timeout(Duration::from_secs(20)).expect("réponse attendue");
+    ecrivain.join().unwrap();
+    // Le fil a fini (préchargements éventuels compris) : laisse-lui le temps de s'arrêter.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(l.etat_cache(), (0, 0), "page d'un livre fermé remise dans le cache");
+}
