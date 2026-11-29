@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.9 (corrections des observations de la 1.0.8) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.9-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.9-symboles-pdb.zip`, à part) |
-| SHA-256 | ……… |
+| SHA-256 | `055c423af973cc46baf03d7681dca5164e61fa03c780a6277bbcf7f8ef698853` |
 | Contenu | Libellé « Fichier absent » sur les piles ; pile standard du rapport de plantage omise sans symboles ; « Lire » désactivé pour les fiches sans fichier |
 | Origine | [recette tauri-v1.0.8](tauri-v1.0.8.md) : **GO** du 29/11/2026, 3 observations mineures ; correction demandée par Yoyo le 29/11/2026 |
 
