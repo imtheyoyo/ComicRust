@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.10 (corrections des observations de la 1.0.9) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.10-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.10-symboles-pdb.zip`, à part) |
-| SHA-256 | ……… |
+| SHA-256 | `4883fc27c14eaff359a5003e24676ed84e2c6ddd30f64239eda926ca99db2e15` |
 | Contenu | Message « Fiche sans fichier » passager ; « Ouvrir le dossier du fichier » désactivé pour une fiche sans fichier |
 | Origine | [recette tauri-v1.0.9](tauri-v1.0.9.md) : **GO** du 29/11/2026, 2 observations mineures ; correction demandée par Yoyo le 29/11/2026 |
 
