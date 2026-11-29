@@ -140,6 +140,8 @@ export interface Pile {
   ids: string[];
   /** Couverture du premier livre. */
   urlCouverture: string;
+  /** Le premier livre (celui de la couverture) n'a pas de fichier : couverture neutre « Fichier absent ». */
+  sansFichier?: boolean;
   /** En-tête de groupe (titre du groupe du premier livre) : regroupement autre que aucun / série. */
   groupe?: string;
 }

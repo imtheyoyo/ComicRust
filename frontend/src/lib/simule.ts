@@ -567,7 +567,7 @@ async function appelerSimuleBrut(commande: string, args: Record<string, unknown>
         const t = titrePile(l);
         if (simuleTests.pilesMasquees.has(t)) continue;
         let p = piles.get(t);
-        if (!p) piles.set(t, (p = { serie: t, nbLivres: 0, nbLus: 0, ids: [], urlCouverture: l.urlCouverture, ...(q.groupe && q.groupe !== 'aucun' && q.groupe !== 'serie' ? { groupe: groupeDe(l, q.groupe) } : {}) }));
+        if (!p) piles.set(t, (p = { serie: t, nbLivres: 0, nbLus: 0, ids: [], urlCouverture: l.urlCouverture, ...(l.fichier ? {} : { sansFichier: true }), ...(q.groupe && q.groupe !== 'aucun' && q.groupe !== 'serie' ? { groupe: groupeDe(l, q.groupe) } : {}) }));
         p.nbLivres++;
         if (l.lu) p.nbLus++;
         p.ids.push(l.id);

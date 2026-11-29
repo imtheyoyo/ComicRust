@@ -110,9 +110,11 @@ pub struct Incident<'a> {
     pub adresses: Option<&'a str>,
 }
 
-/// La pile mérite-t-elle d'être écrite ? Non seulement pour une pile de `std::backtrace` dont
-/// toutes les trames numérotées sont `<unknown>` (version publiée sans symboles : les adresses
-/// suffisent) ; une pile d'un autre format (JavaScript) est toujours gardée.
+/// La pile mérite-t-elle d'être écrite ? Pour une pile de `std::backtrace`, seulement si au moins
+/// une trame numérotée nomme du code Rust (chemin `a::b`) : dans la version publiée sans symboles,
+/// seules quelques trames du système sont nommées (`BaseThreadInitThunk`, `RtlUserThreadStart`,
+/// recette tauri-v1.0.8) et les adresses suffisent. Une pile d'un autre format (JavaScript) est
+/// toujours gardée.
 pub fn pile_resolue(pile: &str) -> bool {
     let trames: Vec<&str> = pile
         .lines()
@@ -120,7 +122,7 @@ pub fn pile_resolue(pile: &str) -> bool {
         .filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .map(|(_, f)| f.trim())
         .collect();
-    trames.is_empty() || trames.iter().any(|f| *f != "<unknown>")
+    trames.is_empty() || trames.iter().any(|f| f.contains("::"))
 }
 
 /// Coupe `s` à `max` octets au plus (sur une limite de caractère), avec « … » si coupé.
@@ -519,6 +521,10 @@ mod tests {
         // Pile résolue (développement) : gardée, avant les adresses ; pile JavaScript : gardée.
         assert!(pile_resolue("   0: std::panicking::begin_panic\n             at src/x.rs:1\n   1: <unknown>"));
         assert!(!pile_resolue(inconnue));
+        // Recette tauri-v1.0.8 : seules des trames du système sont nommées → pile omise.
+        assert!(!pile_resolue(
+            "   0: <unknown>\n   1: <unknown>\n   2: BaseThreadInitThunk\n   3: RtlUserThreadStart\n"
+        ));
         assert!(pile_resolue("at f (http://tauri.localhost/a.js:1:2)"));
         // Le résumé de la fenêtre au lancement suivant inclut la ligne Build.
         let d = tempfile::tempdir().unwrap();

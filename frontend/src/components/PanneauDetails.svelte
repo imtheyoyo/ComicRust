@@ -154,7 +154,8 @@
       {/if}
     </div>
     <div class="actions">
-      <button class="ouvrir" onclick={onouvrir}>Lire</button>
+      <button class="ouvrir" onclick={onouvrir} disabled={!livre.fichier}
+        title={livre.fichier ? undefined : 'Fiche sans fichier : rien à lire'}>Lire</button>
       {#if onmodifier}
         <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
           >✏ Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>

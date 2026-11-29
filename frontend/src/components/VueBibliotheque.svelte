@@ -433,8 +433,13 @@
   async function ouvrir(i: number, deja?: LivreResume) {
     const l = deja ?? bib.livre(i);
     if (!l) return;
-    const n = ++ouverture;
     sel.unique(i);
+    // Fiche sans fichier (fiche ComicRack seule) : rien à lire (recette tauri-v1.0.8).
+    if (!l.fichier) {
+      erreurAction = 'Fiche sans fichier : rien à lire.';
+      return;
+    }
+    const n = ++ouverture;
     // Livres manquants : le fichier est examiné avant l'ouverture (fenêtre « Fichier introuvable »).
     if (!(await manquants.peutOuvrir(l.id)) || n !== ouverture) return;
     if (livreLu && lecteur) await lecteur.terminer();
@@ -675,6 +680,7 @@
 
   const entreesMenu = $derived.by<EntreeMenu[]>(() => {
     const plusieurs = nbSel > 1;
+    const sansFichier = !plusieurs && sel.curseur >= 0 && !!bib.livre(sel.curseur) && !bib.livre(sel.curseur)?.fichier;
     const quoi = plusieurs ? `les ${nbSel.toLocaleString('fr-FR')} livres` : 'le livre';
     const raison = listes.raison;
     const refusOrdre = refusReordonner();
@@ -698,7 +704,8 @@
         : []),
     ];
     return [
-      { id: 'lire', libelle: 'Lire', raccourci: 'Entrée', desactive: plusieurs, aide: plusieurs ? 'Un seul livre à la fois' : undefined },
+      { id: 'lire', libelle: 'Lire', raccourci: 'Entrée', desactive: plusieurs || sansFichier,
+        aide: plusieurs ? 'Un seul livre à la fois' : sansFichier ? 'Fiche sans fichier : rien à lire' : undefined },
       ...entreesLecture(),
       { id: 'infos', libelle: plusieurs ? `✏ Modifier les infos des ${nbSel.toLocaleString('fr-FR')} livres…` : '✏ Modifier les infos…', raccourci: 'Ctrl+I', separe: true },
       { id: 'ecritureInfos', libelle: plusieurs ? 'Écrire les infos dans les fichiers…' : 'Écrire les infos dans le fichier', separe: true,

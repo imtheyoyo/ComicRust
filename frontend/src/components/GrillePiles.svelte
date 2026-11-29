@@ -246,7 +246,7 @@
           {#if p.nbLivres > 2}<span class="fond" style:left="{2 * DECALAGE}px" style:bottom="{2 * DECALAGE}px"></span>{/if}
           {#if pile}<span class="fond" style:left="{DECALAGE}px" style:bottom="{DECALAGE}px"></span>{/if}
           <span class="devant" class:seule={!pile}>
-            <img src={p.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: p.serie }} />
+            <img src={p.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: p.serie, sansFichier: p.sansFichier }} />
             {#if pile}<span class="nombre" data-testid="nombre-pile">{p.nbLivres}</span>{/if}
             <span
               class="lecture"

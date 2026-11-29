@@ -132,7 +132,7 @@ export function largeurDemandee(largeurZone: number, zoom: number, ajustement: A
  *  egui) : le premier livre après (ou avant) `depart` dont le fichier est présent ; les manquants
  *  sont sautés. `null` : dernier (ou premier) livre, la lecture reste où elle est. `lire(k)` rend le
  *  livre de rang `k` (ou `undefined` s'il n'est pas disponible : on s'arrête). */
-export async function trouverVoisin<T extends { manquant?: boolean }>(
+export async function trouverVoisin<T extends { manquant?: boolean; fichier?: string }>(
   total: number,
   depart: number,
   arriere: boolean,
@@ -142,7 +142,8 @@ export async function trouverVoisin<T extends { manquant?: boolean }>(
   for (let k = depart + pas; k >= 0 && k < total; k += pas) {
     const livre = await lire(k);
     if (!livre) return null;
-    if (!livre.manquant) return { rang: k, livre };
+    // Livres manquants et fiches sans fichier sautés (recette tauri-v1.0.8).
+    if (!livre.manquant && livre.fichier) return { rang: k, livre };
   }
   return null;
 }

@@ -164,6 +164,10 @@ pub struct Pile {
     pub ids: Vec<String>,
     /// Couverture du premier livre de la pile.
     pub url_couverture: String,
+    /// Le premier livre (celui de la couverture) n'a pas de fichier (fiche ComicRack seule) : la
+    /// couverture neutre dit « Fichier absent » (recette tauri-v1.0.8).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sans_fichier: bool,
     /// Titre du groupe de la pile (celui de son premier livre, comme `stacked_rows` d'egui) pour un
     /// regroupement autre que « aucun » et « série » (redondant avec les piles) : en-tête de groupe.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -807,6 +811,7 @@ impl Biblio {
                     nb_lus: 0,
                     ids: Vec::new(),
                     url_couverture: url,
+                    sans_fichier: non_vide(&b.file).is_none(),
                     groupe: g,
                 });
                 piles.len() - 1

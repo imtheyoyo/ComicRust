@@ -5,6 +5,20 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.9] — 2026-11-29
+
+### Corrections
+- **Piles** : une pile dont la couverture est une fiche sans fichier affiche « Fichier absent » (et non
+  « Couverture indisponible »), comme les autres vues.
+- **Rapport de plantage** : la pile d'appels de la bibliothèque standard n'est plus recopiée quand seules des
+  trames du système sont nommées (version publiée sans symboles) ; la section des adresses `module+0x…` suffit.
+- **Fiches sans fichier** : « Lire » est désactivé (panneau de détails, menu contextuel), l'ouverture par
+  double-clic ou Entrée affiche « Fiche sans fichier : rien à lire. », et la lecture enchaînée (livre suivant)
+  les saute.
+
+### Recette
+[`recette/tauri-v1.0.9.md`](recette/tauri-v1.0.9.md).
+
 ## [tauri-v1.0.8] — 2026-11-29
 
 ### Corrections

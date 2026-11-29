@@ -884,3 +884,27 @@ fn couverture_d_un_livre_sans_fichier_404() {
         assert!(!b.echec_recent(&l.id), "aucun échec mémorisé pour un livre sans fichier");
     }
 }
+
+/// Recette tauri-v1.0.8 : une pile dont le premier livre (celui de la couverture) est une fiche sans
+/// fichier le signale (`sansFichier`), pour que la couverture neutre dise « Fichier absent » ; le
+/// champ est absent du JSON pour une pile ordinaire.
+#[test]
+fn pile_dont_la_couverture_est_sans_fichier() {
+    let livres = vec![
+        LibraryBook { id: "a".into(), series: Some("Sans".into()), ..Default::default() },
+        LibraryBook {
+            id: "b".into(),
+            series: Some("Avec".into()),
+            file: Some("C:/bd/b.cbz".into()),
+            ..Default::default()
+        },
+    ];
+    let b = Biblio::nouvelle(std::env::temp_dir());
+    b.installer(Mode::Autonome, ComicDatabase::from_books(livres), None);
+    let piles = b.lister_piles(&requete("serie", SensTri::Asc, None, None)).unwrap();
+    let sans = piles.piles.iter().find(|p| p.serie == "Sans").unwrap();
+    let avec = piles.piles.iter().find(|p| p.serie == "Avec").unwrap();
+    assert!(sans.sans_fichier && !avec.sans_fichier);
+    assert_eq!(serde_json::to_value(sans).unwrap()["sansFichier"], true);
+    assert!(serde_json::to_value(avec).unwrap().get("sansFichier").is_none());
+}
