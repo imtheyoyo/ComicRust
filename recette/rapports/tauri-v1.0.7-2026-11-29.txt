@@ -39,3 +39,4 @@ Observations (aucune bloquante) :
   lieu d'une couverture neutre (antérieur à la 1.0.7).
 - [m] Un clavier simulé sur `document` provoque « e.target?.closest is not a function » (gestionnaire de touches) ;
   sans effet en usage réel, mais à durcir.
+Bilan : 15 OK, 3 non testés (mineurs), aucun échec. Décision : GO (Yoyo, 29/11/2026).

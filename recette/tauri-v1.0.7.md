@@ -80,14 +80,19 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| | | | |
+| ME-01 | [m] | 2 entrées (1,2 Mo) restent dans le cache des pages après la fermeture de tous les livres | version suivante |
+| PL-01 | [m] | Pile d'appels sans noms de fonctions dans la version publiée (emplacement exact) | version suivante |
+| N-02 | [m] | Livres sans fichier : icône d'image cassée au lieu d'une couverture neutre (antérieur) | version suivante |
+| — | [m] | Gestionnaire de touches : « e.target?.closest is not a function » sur un événement simulé | version suivante |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 6 | | |
-| [M] majeurs | 7 | | |
-| [m] mineurs | 5 | | |
+| [B] bloquants | 6 | 6 | 0 |
+| [M] majeurs | 7 | 7 | 0 |
+| [m] mineurs | 5 | 2 | 0 (3 non testés) |
 
-**Décision :** ……… (GO / NO-GO)
+Recette du 29/11/2026 ([rapport](rapports/tauri-v1.0.7-2026-11-29.txt)) par Claude via le MCP, AC-01 et AC-02 par Yoyo : 15 OK, 3 non testés (mineurs), 4 observations mineures.
+
+**Décision : GO** confirmé par Yoyo le 29/11/2026.
