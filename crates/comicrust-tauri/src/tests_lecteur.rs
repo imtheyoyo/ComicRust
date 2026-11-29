@@ -729,3 +729,82 @@ fn cors_limite_a_l_origine_de_l_application() {
     // Tests compilés en mode debug : le serveur Vite est admis (jamais dans la version livrée).
     assert_eq!(origine_cors(Some("http://localhost:5173")), Some("http://localhost:5173"));
 }
+
+/// Ordre de la file du fil : pages affichées (la dernière demandée d'abord), puis miniatures dans
+/// l'ordre de leur demande.
+#[test]
+fn file_demandes_pages_affichees_puis_miniatures_dans_l_ordre() {
+    assert!(est_miniature(Some(192)) && est_miniature(Some(256)) && est_miniature(Some(LARGEUR_MINIATURE)));
+    assert!(!est_miniature(None) && !est_miniature(Some(LARGEUR_MINIATURE + 1)) && !est_miniature(Some(512)));
+    let mut f = FileDemandes::nouvelle();
+    f.ajouter(1, Some(1536), "grande 1");
+    for i in 0..4 {
+        f.ajouter(i, Some(256), ["mini 0", "mini 1", "mini 2", "mini 3"][i]);
+    }
+    f.ajouter(2, Some(1536), "grande 2");
+    f.ajouter(4, Some(192), "vignette 4");
+    f.ajouter(3, None, "origine 3");
+    let mut ordre = Vec::new();
+    while let Some((_, _, r)) = f.suivante() {
+        ordre.push(r);
+    }
+    assert!(f.is_empty());
+    assert_eq!(ordre, ["origine 3", "grande 2", "grande 1", "mini 0", "mini 1", "mini 2", "mini 3", "vignette 4"]);
+}
+
+/// Recette tauri-v1.0.5 (miniatures vides) : le fil, occupé (ici par une écriture en cours qui le
+/// fait attendre, comme un NAS lent), reçoit la page affichée puis les miniatures du bandeau ; une
+/// fois libre, il sert la page affichée **avant** les miniatures, et les miniatures **dans l'ordre**
+/// de leur demande (avant le correctif : miniatures de la dernière à la première, page affichée
+/// en dernier).
+#[test]
+fn page_affichee_avant_les_miniatures_et_miniatures_dans_l_ordre() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("Bandeau.cbz");
+    cbz_tailles(&f, 8);
+    let l = Lecteur::nouveau(d.path().join("data"), Biblio::nouvelle(d.path().join("data")));
+    let o = l.ouvrir_fichier(&f.to_string_lossy()).unwrap();
+    let (tx, rx) = mpsc::channel::<(usize, Option<u32>, u16)>();
+    let demander = |index: usize, largeur: Option<u32>| {
+        let tx = tx.clone();
+        l.servir(&o.jeton, index, largeur, move |r| tx.send((index, largeur, r.statut)).unwrap());
+    };
+    // Fil occupé : une première miniature le bloque sur l'écriture réservée.
+    let reservation = crate::liberation::reserver([f.as_path()]);
+    demander(7, Some(256));
+    std::thread::sleep(Duration::from_millis(200));
+    // Ouverture du lecteur, bandeau visible : la page affichée, puis les miniatures 0 à 5.
+    demander(2, Some(1536));
+    for i in 0..6 {
+        demander(i, Some(256));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    drop(reservation);
+    let ordre: Vec<(usize, Option<u32>)> = (0..8)
+        .map(|_| {
+            let (i, l, statut) = rx.recv_timeout(Duration::from_secs(20)).expect("réponse attendue");
+            assert_eq!(statut, 200);
+            (i, l)
+        })
+        .collect();
+    let mut attendu = vec![(7, Some(256)), (2, Some(1536))];
+    attendu.extend((0..6).map(|i| (i, Some(256))));
+    assert_eq!(ordre, attendu, "page affichée d'abord, puis miniatures de gauche à droite");
+    l.fermer_livre(&o.jeton).unwrap();
+}
+
+/// Le front et le fil s'accordent sur ce qu'est une miniature : la largeur du bandeau
+/// (`LARGEUR_MINIATURE` de `frontend/src/lib/lecteur.ts`) est sous le seuil du fil, et la plus
+/// petite largeur d'une page affichée (multiple de 512) au-dessus.
+#[test]
+fn largeur_miniature_du_front_sous_le_seuil() {
+    let ts = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../frontend/src/lib/lecteur.ts"))
+        .unwrap();
+    let front: u32 = ts
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("export const LARGEUR_MINIATURE = "))
+        .and_then(|v| v.trim_end_matches(';').trim().parse().ok())
+        .expect("LARGEUR_MINIATURE dans frontend/src/lib/lecteur.ts");
+    assert!(est_miniature(Some(front)), "miniature du bandeau ({front}) au-delà du seuil {LARGEUR_MINIATURE}");
+    assert!(!est_miniature(Some(512)), "une page affichée (multiple de 512) n'est pas une miniature");
+}

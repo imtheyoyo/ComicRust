@@ -14,8 +14,8 @@
   import { recents } from '../lib/recents.svelte';
   import DialogInfos from './DialogInfos.svelte';
   import {
-    borneZoom, debutPlanche, DIMENSIONS_DEFAUT, dimensionsAffichees, echelleAjustement, largeurDemandee,
-    libelleTaille, pagesVisibles, planche, positionDe, precedente, RACCOURCIS_LECTEUR, suivante, type ContexteNavigation, type Dimensions,
+    borneZoom, debutPlanche, DELAIS_REESSAI_MINIATURE, DIMENSIONS_DEFAUT, dimensionsAffichees, echelleAjustement,
+    LARGEUR_MINIATURE, largeurDemandee, libelleTaille, urlAvecTentative, pagesVisibles, planche, positionDe, precedente, RACCOURCIS_LECTEUR, suivante, type ContexteNavigation, type Dimensions,
   } from '../lib/lecteur';
   import { enregistrerReglagesLecteur, reglagesLecteur } from '../lib/prefs';
   import { definirLivreOuvert, pleinEcranFenetreActif, signalerLecteur } from '../lib/fenetre';
@@ -604,6 +604,31 @@
 
   // ── Miniatures ──
   let bandeau = $state<HTMLDivElement>();
+  /** Tentatives déjà faites par miniature (clé `jeton:index`) : une miniature en erreur est
+   *  redemandée après `DELAIS_REESSAI_MINIATURE[n]`, puis abandonnée. */
+  const essaisMiniatures = new SvelteMap<string, number>();
+  const cleMiniature = (index: number) => `${livre?.jeton ?? ''}:${index}`;
+  function urlMiniature(index: number): string {
+    return urlAvecTentative(url(index, LARGEUR_MINIATURE), essaisMiniatures.get(cleMiniature(index)) ?? 0);
+  }
+  /** Redemande une miniature en erreur (nouvelle URL après un délai croissant, quelques fois). */
+  function reessayerMiniature(index: number) {
+    return (img: HTMLImageElement) => {
+      let minuteur: ReturnType<typeof setTimeout> | undefined;
+      const echec = () => {
+        const cle = cleMiniature(index);
+        const n = essaisMiniatures.get(cle) ?? 0;
+        if (n >= DELAIS_REESSAI_MINIATURE.length) return;
+        clearTimeout(minuteur);
+        minuteur = setTimeout(() => essaisMiniatures.set(cle, n + 1), DELAIS_REESSAI_MINIATURE[n]);
+      };
+      img.addEventListener('error', echec);
+      return () => {
+        clearTimeout(minuteur);
+        img.removeEventListener('error', echec);
+      };
+    };
+  }
   $effect(() => {
     const p = position;
     if (!miniatures || !bandeau) return;
@@ -962,7 +987,10 @@
               <!-- Cadre fixe : une page tournée de 90/270° garde ses proportions (largeur et
                    hauteur échangées avant rotation) sans déborder (recette tauri-v0.3.0 E-03). -->
               <span class="cadre-miniature">
-                <img src={url(index, 256)} alt="" loading="lazy" decoding="async" draggable="false"
+                <!-- Miniature de la page courante chargée tout de suite (eager) : demandée avant
+                     les autres, chargées à l'approche de la zone visible (lazy). -->
+                <img src={urlMiniature(index)} alt="" loading={positions.includes(k) ? 'eager' : 'lazy'}
+                  decoding="async" draggable="false" {@attach reessayerMiniature(index)}
                   class:quart={rotation(index) % 180 === 90}
                   style:transform="translate(-50%, -50%) rotate({rotation(index)}deg)" />
               </span>

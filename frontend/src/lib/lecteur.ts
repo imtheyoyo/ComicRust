@@ -87,6 +87,23 @@ export function echelleAjustement(a: Ajustement, contenu: Dimensions, zone: Dime
   }
 }
 
+/** Largeur demandée (`?l=`) pour les miniatures du bandeau. Le backend range toute demande
+ *  jusqu'à 384 px (`LARGEUR_MINIATURE` de `crates/comicrust-tauri/src/lecteur.rs`) parmi les
+ *  miniatures : servies après les pages affichées, dans l'ordre de leur demande, sans préchargement.
+ *  Les pages affichées sont demandées à un multiple de 512 (`largeurDemandee`) : jamais en dessous. */
+export const LARGEUR_MINIATURE = 256;
+
+/** Délais (ms) avant chaque nouvelle tentative d'une miniature en erreur (504 d'un NAS lent,
+ *  fichier en cours d'écriture…) ; après le dernier, on abandonne (pas de boucle infinie). */
+export const DELAIS_REESSAI_MINIATURE = [1000, 3000, 8000];
+
+/** URL d'une nouvelle tentative : paramètre `t=` ajouté (ignoré par le backend, qui ne lit que
+ *  `l=`) pour que la WebView refasse la requête au lieu de garder l'échec. Sans effet pour la
+ *  tentative 0 et pour les URL sans requête (images du mode simulé). */
+export function urlAvecTentative(url: string, tentative: number): string {
+  return tentative > 0 && url.includes('?') ? `${url}&t=${tentative}` : url;
+}
+
 /** Largeur demandée au backend (`?l=`) : arrondie au multiple de 512 supérieur pour que la page
  *  préchargée et la page affichée aient la même URL (cache). 0 = taille d'origine. */
 export function largeurDemandee(largeurZone: number, zoom: number, ajustement: Ajustement, ratioPixels: number): number {
