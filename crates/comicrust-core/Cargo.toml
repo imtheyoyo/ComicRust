@@ -11,7 +11,7 @@ serde = { version = "1", features = ["derive"] }
 zip = { version = "2", default-features = false, features = ["bzip2", "deflate", "deflate64", "lzma", "zstd"] }
 thiserror = "2"
 regex = "1"
-fancy-regex = "0.14"
+fancy-regex = "0.20"
 url = "2"
 unrar-ng = { version = "0.7", default-features = false }
 sevenz-rust2 = { version = "0.24", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }
