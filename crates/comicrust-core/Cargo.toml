@@ -19,7 +19,7 @@ tar = "0.4"
 djvu-rs = "0.43"
 jxl-oxide = "0.12"
 # HEIF / AVIF (pur Rust ; HEIC aussi par le décodeur de Windows, voir providers/heif.rs)
-oxideav-avif = "0.0.16"
+oxideav-avif = "0.0.18"
 heif-oxide = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff", "webp", "rayon"] }
 pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
