@@ -1,7 +1,7 @@
 {
   "format": 1,
   "version": "2026.12.13.1",
-  "versionMinimaleApplication": "1.0.5",
+  "versionMinimaleApplication": "1.0.11",
   "fichiers": [
     {
       "chemin": "LICENCE-library-organizer.txt",
