@@ -257,6 +257,8 @@ fn modeles_par_defaut_et_second_passage() {
     // Modèles par défaut de l'original (losettings.load_profiles).
     let profil = json!({
         "Name": "P", "BaseFolder": sortie.to_string_lossy(), "Mode": "Move",
+        // Dossier « entree » (pas celui de la série) : proposé seulement sans la restriction « série ».
+        "EmptyFolderSeriesOnly": false,
         "FolderTemplate": "{<publisher>}\\{<imprint>}\\{<series>}{ (<startyear>{ <format>})}",
         "FileTemplate": "{<series>}{ Vol.<volume>}{ #<number2>}{ (of <count2>)}{ ({<month>, }<year>)}",
     });
@@ -430,6 +432,7 @@ fn dossiers_vides_bornes_au_dossier_de_base() {
     // Dossier de base donné avec une barre finale.
     let profil = json!({"Name": "P", "BaseFolder": format!("{}/", base.to_string_lossy()), "Mode": "Move",
                         "RemoveEmptyFolder": true,
+                        "EmptyFolderSeriesOnly": false,
                         "FolderTemplate": "{<series>}", "FileTemplate": "{<series>} {<number>}"});
     let data = tmp.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -453,10 +456,46 @@ fn dossiers_vides_bornes_au_dossier_de_base() {
     let ailleurs = tmp.path().join("ailleurs").join("sous");
     let b = baltazar("b", &fichier(&ailleurs.join("b.cbz")), "2", 2011, 9);
     let profil = json!({"Name": "P", "BaseFolder": base.to_string_lossy(), "Mode": "Move", "RemoveEmptyFolder": true,
+                        "EmptyFolderSeriesOnly": false,
                         "FolderTemplate": "{<series>}", "FileTemplate": "{<series>} {<number>}"});
     let hote = Arc::new(Hote::avec(&[b], reglages(&data, profil)));
     let r = lancer(&py, "library-organizer-quick", Hook::Books, &["b"], hote);
     assert_eq!(r.return_value["dossiers_vides"], json!([ailleurs.to_string_lossy()]));
+}
+
+/// Dossier de la série seulement (défaut) : proposé une fois tous les livres du lot partis, sans
+/// remonter au parent ; un dossier d'une autre série ou resté non vide est conservé ; en
+/// simulation, indiqué dans le rapport mais jamais écrit dans la liste à supprimer.
+#[test]
+fn dossier_de_serie_vide_seulement() {
+    let py = need_python!();
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("BD");
+    let source = base.join("Editeur").join("Baltazar");
+    let a = baltazar("a", &fichier(&source.join("a.cbz")), "1", 2011, 9);
+    let b = baltazar("b", &fichier(&source.join("b.cbz")), "2", 2011, 9);
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let profil = json!({"Name": "P", "BaseFolder": base.to_string_lossy(), "Mode": "Move", "RemoveEmptyFolder": true,
+                        "FolderTemplate": "Rangé\\{<series>}", "FileTemplate": "{<series>} {<number>}"});
+    let hote = Arc::new(Hote::avec(&[a.clone(), b.clone()], reglages(&data, profil.clone())));
+    let r = lancer(&py, "library-organizer-quick", Hook::Books, &["a", "b"], hote);
+    assert_eq!(renommages(&r).len(), 2, "{}", r.journal_text());
+    // Le dossier de la série, pas « Editeur » (son parent).
+    assert_eq!(r.return_value["dossiers_vides"], json!([source.to_string_lossy()]));
+    assert_eq!(r.return_value["dossiers_vides_simules"], json!([]));
+    // Simulation : indiqué, mais pas dans la liste des dossiers à supprimer.
+    std::fs::write(data.join("dossiers_vides.txt"), "").unwrap();
+    let mut simul = profil;
+    simul["Mode"] = json!("Simulate");
+    let hote = Arc::new(Hote::avec(&[a, b], reglages(&data, simul)));
+    let r = lancer(&py, "library-organizer-quick", Hook::Books, &["a", "b"], hote);
+    assert!(renommages(&r).is_empty());
+    assert_eq!(r.return_value["dossiers_vides"], json!([]));
+    assert_eq!(r.return_value["dossiers_vides_simules"], json!([source.to_string_lossy()]));
+    assert!(r.journal_text().contains("Simulation : ces dossiers seraient proposés"), "{}", r.journal_text());
+    assert_eq!(std::fs::read_to_string(data.join("dossiers_vides.txt")).unwrap(), "");
+    assert!(source.join("a.cbz").is_file());
 }
 
 #[test]

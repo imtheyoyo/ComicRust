@@ -391,14 +391,17 @@ def executer(books, profils, noms):
                                              "entrees": mover.undo_collection.to_json()},
                                             ensure_ascii=False, indent=1))
     vides = lo.dossiers_qui_seront_vides(mover.deplacements, mover.dossiers_retirer)
+    vides_simules = lo.dossiers_qui_seront_vides(mover.simules, mover.dossiers_retirer_simules)
     return _terminer(logger, entete, entete_sup, vides, mover.failed_or_skipped,
-                     any(p.Mode != lo.Mode.Move for p in utilises),
-                     {"profils": {r._name: r.to_json() for r in mover.profile_reports},
+                     any(p.Mode != lo.Mode.Move for p in utilises), vides_simules=vides_simules,
+                     resultat={"profils": {r._name: r.to_json() for r in mover.profile_reports},
                       "renommages": len(mover.deplacements), "annule": mover.annulation})
 
 
-def _terminer(logger, entete, entete_sup, vides, echecs, simulation, resultat):
-    """Journal, dossiers vides, rapport final."""
+def _terminer(logger, entete, entete_sup, vides, echecs, simulation, resultat, vides_simules=()):
+    """Journal, dossiers vides, rapport final. ``vides_simules`` : dossiers que les profils en
+    mode Simuler proposeraient à la suppression (indiqués dans le rapport, jamais écrits dans
+    la liste des dossiers à supprimer)."""
     if vides:
         anciens = [x for x in (_lire("dossiers_vides.txt") or "").splitlines() if x.strip()]
         _ecrire("dossiers_vides.txt", "\n".join(lo.nettoyer_liste_dossiers(anciens + vides)) + "\n")
@@ -406,6 +409,12 @@ def _terminer(logger, entete, entete_sup, vides, echecs, simulation, resultat):
                  "supprime pas de dossier pendant l'application ; lancez ensuite « Library Organizer – "
                  "supprimer les dossiers vides ».\n  " % len(vides)) + "\n  ".join(vides)
         entete_sup.append(texte)
+    if vides_simules:
+        entete_sup.append("Simulation : ces dossiers seraient proposés à la suppression (%d) une fois les "
+                          "livres déplacés ; rien n'est supprimé en simulation.\n  " % len(vides_simules)
+                          + "\n  ".join(vides_simules))
+        for d in vides_simules:
+            logger.Add("Dossier qui serait supprimé", d, "simulation : rien n'est supprimé")
     if entete_sup:
         logger.add_header("\n\n" + "\n\n".join(entete_sup))
     nom = "journal-%s.txt" % time.strftime("%Y%m%d-%H%M%S")
@@ -420,6 +429,7 @@ def _terminer(logger, entete, entete_sup, vides, echecs, simulation, resultat):
         comicrust.log("Journal : " + chemin)
     resultat["journal"] = chemin
     resultat["dossiers_vides"] = vides
+    resultat["dossiers_vides_simules"] = list(vides_simules)
     if comicrust.interactive():
         resume = logger.header
         if resultat.get("renommages") and not simulation:
@@ -704,6 +714,7 @@ def valeurs_depuis_profil(p):
         "copier_lecture": p.CopyReadPercentage,
         "multi_un": p.DontAskWhenMultiOne,
         "suppr_vides": p.RemoveEmptyFolder,
+        "suppr_vides_serie": p.EmptyFolderSeriesOnly,
         "vides_exceptions": list(p.ExcludedEmptyFolder),
         "nom_dossier_vide": p.EmptyFolder,
         "car_interdits": [[k, x] for k, x in p.IllegalCharacters.items()],
@@ -752,6 +763,7 @@ def profil_depuis_valeurs(p, v):
     p.CopyReadPercentage = bool(v.get("copier_lecture"))
     p.DontAskWhenMultiOne = bool(v.get("multi_un"))
     p.RemoveEmptyFolder = bool(v.get("suppr_vides"))
+    p.EmptyFolderSeriesOnly = bool(v.get("suppr_vides_serie", True))
     p.ExcludedEmptyFolder = [x for x in (v.get("vides_exceptions") or []) if x]
     p.EmptyFolder = v.get("nom_dossier_vide") or ""
     car = {}
@@ -919,6 +931,14 @@ def formulaire(profil, noms, livres, n_apercu, globaux, inserts_f, inserts_d, te
                         help="ComicRust ne supprime pas de dossier pendant l'application : les dossiers qui "
                              "deviendront vides sont listés dans le rapport ; la commande « Library Organizer "
                              "– supprimer les dossiers vides » les supprime ensuite (après confirmation)."),
+            ui.checkbox("suppr_vides_serie", "Seulement le dossier de la série (ne pas remonter aux dossiers parents)",
+                        enabled_if="suppr_vides",
+                        help="Activé (conseillé) : après le déplacement de tous les livres, seul le dossier qui "
+                             "les contenait est proposé, et seulement si c'est le dossier de leur série "
+                             "(jamais un dossier parent, ni le dossier de base) ; un dossier qui contient "
+                             "encore quelque chose (sous-dossier, Thumbs.db…) est conservé. Désactivé : "
+                             "comme l'original, les dossiers parents devenus vides sont proposés aussi, "
+                             "à l'intérieur du dossier de base."),
             ui.list_edit("vides_exceptions", "Mais ne pas supprimer ces dossiers", enabled_if="suppr_vides"),
             ui.text("nom_dossier_vide", "Remplacer les noms de dossiers vides par (vide = retirer ce niveau)"),
             ui.table("car_interdits", "Caractères interdits et leur remplacement", [
@@ -1333,13 +1353,20 @@ def supprimer_dossiers_vides(books):
     if not comicrust.confirm("Supprimer ces dossiers vides ?\n\n" + "\n".join(vides), False):
         return {"supprimes": []}
     supprimes = []
+    logger = lo.Logger()
     for d in vides:
         try:
             os.rmdir(d)  # échoue si le dossier n'est pas vide : aucun fichier n'est supprimé
             supprimes.append(d)
+            logger.Add("Dossier supprimé", d)
             comicrust.log("Dossier supprimé : " + d)
         except OSError as ex:
+            logger.Add("Échec", d, "dossier non supprimé : %s" % ex)
             comicrust.log("Dossier non supprimé %s : %s" % (d, ex), level="warning")
+    # Journal comme les autres actions (journal-AAAAMMJJ-HHMMSS.txt, 10 derniers gardés).
+    logger.add_header("Suppression de dossiers vides : %d supprimé(s) sur %d proposé(s)." % (len(supprimes), len(vides)))
+    _ecrire("journal-%s.txt" % time.strftime("%Y%m%d-%H%M%S"), logger.texte())
+    _purger_journaux()
     restants = [d for d in liste if d not in supprimes and os.path.isdir(d)]
     _ecrire("dossiers_vides.txt", "".join(x + "\n" for x in restants))
     comicrust.message("%d dossier(s) vide(s) supprimé(s)." % len(supprimes))
