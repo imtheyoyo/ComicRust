@@ -35,7 +35,7 @@ script n'est exécuté que lorsqu'on le lance (menu) ou que son événement surv
 
 Le zip Windows contient dans `scripts\exemples\` des scripts prêts à l'emploi (dans le
 dépôt : [`scripts-exemples/exemples/`](../scripts-exemples/exemples)), commentés pour
-servir de modèles. Aucun ne supprime de fichier ; ceux du menu passent par l'aperçu.
+servir de modèles. Aucun ne supprime de fichier (hors la commande « Library Organizer – supprimer les dossiers vides », avec confirmation) ; ceux du menu passent par l'aperçu, sauf « Convertir en WebP » (voir plus bas).
 
 Mise à jour intégrée et scripts :
 
@@ -381,6 +381,37 @@ dossier de base** du profil (jamais le dossier de base lui-même ni au-dessus) ;
 dossier de base, seul le dossier qui contenait le livre est proposé ; une racine (`D:\`,
 `\\serveur\partage`, `/`) n'est jamais proposée, même ajoutée à la main à la liste.
 
+Option du profil « **Seulement le dossier de la série** » (activée par défaut, sous « Supprimer les
+dossiers vides ») : une fois **tous** les livres du lot déplacés, seul le dossier qui les contenait
+est proposé, et seulement si c'est le dossier de leur série (nom égal à la série ou commençant
+par elle, casse, accents et ponctuation ignorés : « Blacksad », « Blacksad (2000) »). Jamais un
+dossier parent, le dossier de base, une racine ni un dossier qui contient encore quelque chose :
+sous-dossier, `Thumbs.db`, `desktop.ini`… (ces fichiers ne sont pas ignorés, le dossier n'est
+donc pas vide). Désactivée : comportement précédent (remontée aux parents devenus vides dans le
+dossier de base). Option propre à ComicRust, non écrite dans les fichiers `.lop`. Comme avant,
+la suppression se fait par la commande « supprimer les dossiers vides » (confirmation, `rmdir`
+seulement) après « Appliquer », et est consignée dans un journal comme les rangements.
+En mode **Simuler**, le rapport indique les dossiers qui seraient proposés ; rien n'est
+supprimé ni enregistré dans la liste.
+
+### Convertir en WebP
+
+Menu **Convertir en WebP** (livres sélectionnés), réglages : qualité (80), sans perte, taille
+maximale du plus grand côté, copie de l'original dans `Originaux-avant-WebP\`. Convertit les
+pages PNG / JPEG / BMP / TIFF des **CBZ** (CBR, CB7, CBT : convertir d'abord en CBZ ; GIF et
+pages déjà en WebP laissés tels quels), garde l'ordre et les noms (extension `.webp`),
+recopie `ComicInfo.xml` (seuls `ImageSize`, `ImageWidth`, `ImageHeight` des `<Page>` converties
+sont remis à jour), garde l'original d'une page si son WebP serait plus lourd. L'archive est
+écrite sous un nom temporaire, vérifiée, puis substituée atomiquement : l'original n'est jamais
+perdu en cas d'erreur.
+
+Particularités : le fichier est **réécrit tout de suite, sans aperçu** (confirmation demandée) ;
+refusé si la bibliothèque est en lecture seule (`comicrust.read_only_reason()`) ; la fiche
+(taille du fichier, nombre et liste des pages) est relue par la prochaine analyse des dossiers,
+car la taille du fichier a changé. **Pillow n'est pas fourni** : voir « Modules supplémentaires »
+(`py -3.13 -m pip install Pillow --target "<dossier de ComicRust>\scripts\lib"`) ; sans lui, le
+script l'explique et ne fait rien.
+
 ## En-têtes
 
 Chaque fonction proposée par un fichier est précédée d'en-têtes en commentaires, juste
@@ -454,6 +485,14 @@ import comicrust
 - Champs : `book.series` ou `book["Series"]` (noms en snake_case ou noms ComicRack :
   `book.language_iso` = `book["LanguageISO"]`). Champ vide → `None`.
 - `book.id` (identifiant), `book.file` (chemin complet du fichier), `book.to_dict()`.
+
+### Écrire soi-même dans un fichier
+
+- `comicrust.read_only_reason()` : motif pour lequel les **fichiers** des livres ne doivent
+  pas être modifiés (bibliothèque ComicRack liée en lecture seule, base hors ligne), ou `None`.
+  Un script qui écrit directement dans un fichier (au lieu de passer par l'aperçu) doit
+  refuser s'il rend un motif. Absent des ComicRust antérieurs à cette version :
+  `getattr(comicrust, "read_only_reason", None)`.
 
 ### Modifications (mises en attente)
 

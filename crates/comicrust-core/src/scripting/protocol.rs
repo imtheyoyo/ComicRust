@@ -10,7 +10,7 @@
 //! 1. le script envoie `{"t":"hello","protocol":3,"python":"3.13.1"}` ; une autre version
 //!    est refusée (module plus ancien ou plus récent que ComicRust) ;
 //! 2. ComicRust répond `{"t":"run", "protocol":3, "script":…, "function":…, "hook":…,
-//!    "book_ids":[…], "interactive":…, "live":…, "settings":{"values":{…},"secret":[…]},
+//!    "book_ids":[…], "interactive":…, "live":…, "read_only_reason":…, "settings":{"values":{…},"secret":[…]},
 //!    "fields":{"editable":[…],"read_only":[…]}, "lib_dirs":[…], "args":…}` ;
 //! 3. pendant l'exécution, le script envoie des **demandes** `{"t":"req","id":N,"m":…}`
 //!    auxquelles ComicRust répond `{"t":"reply","id":N,"ok":true,"value":…}` ou

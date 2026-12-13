@@ -752,6 +752,7 @@ impl Scripts {
             attentes: x.attentes.clone(),
             reglages: self.0.reglages.clone(),
             renommages: Some(self.dossier_renommages()),
+            lecture_seule: self.motif_lecture_seule(),
             ouvreur: self.0.ouvreur.clone(),
             presse_papiers: self.0.presse_papiers.clone(),
             auto: direct.is_some().then(|| (x.entree.name.clone(), x.hook.name().to_string())),

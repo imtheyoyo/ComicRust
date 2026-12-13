@@ -124,6 +124,9 @@ pub struct HoteTauri {
     pub attentes: Arc<Attentes>,
     pub reglages: Arc<dyn ReglagesScriptsHote>,
     pub renommages: Option<PathBuf>,
+    /// Pourquoi les fichiers ne peuvent pas être modifiés (bibliothèque ComicRack liée en lecture
+    /// seule…), `None` si c'est possible ; transmis aux scripts (`comicrust.read_only_reason()`).
+    pub lecture_seule: Option<String>,
     pub ouvreur: Ouvreur,
     pub presse_papiers: Ouvreur,
     pub direct: Option<EnDirect>,
@@ -158,6 +161,10 @@ impl HoteTauri {
 }
 
 impl ScriptHost for HoteTauri {
+    fn motif_lecture_seule(&self) -> Option<String> {
+        self.lecture_seule.clone()
+    }
+
     fn books(&self, ids: &[String]) -> Vec<Value> {
         ids.iter().filter_map(|id| self.livre(id)).map(|b| book_json(&b)).collect()
     }

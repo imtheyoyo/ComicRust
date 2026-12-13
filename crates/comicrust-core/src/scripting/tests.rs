@@ -165,6 +165,8 @@ struct TestHost {
     /// Bilan rendu à `applied_renames` (clé des réglages reçue notée).
     applied: Value,
     applied_keys: Mutex<Vec<String>>,
+    /// Motif rendu à `motif_lecture_seule`.
+    lecture_seule: Option<String>,
     /// Lignes de journal transmises à l'hôte (`log`).
     logs: Mutex<usize>,
     /// Durée de chaque application au fil de l'eau (hôte lent : partage réseau…).
@@ -238,6 +240,23 @@ impl ScriptHost for TestHost {
         self.applied_keys.lock().unwrap().push(settings_key.into());
         self.applied.clone()
     }
+    fn motif_lecture_seule(&self) -> Option<String> {
+        self.lecture_seule.clone()
+    }
+}
+
+/// `comicrust.read_only_reason()` : motif donné par l'hôte, `None` sinon.
+#[test]
+fn motif_de_lecture_seule_transmis_au_script() {
+    let py = need_python!();
+    let fx = Fixture::new(py);
+    let code = "import comicrust\ndef f(books):\n    return comicrust.read_only_reason()\n";
+    let r = fx.run(code, "f", RunContext::new(Hook::Library, vec![]), Arc::new(TestHost::default()));
+    assert_eq!(r.state, RunState::Finished, "{:?}", r.failure);
+    assert_eq!(r.return_value, Value::Null);
+    let host = TestHost { lecture_seule: Some("ComicRack lié en lecture seule".into()), ..Default::default() };
+    let r = fx.run(code, "f", RunContext::new(Hook::Library, vec![]), Arc::new(host));
+    assert_eq!(r.return_value, json!("ComicRack lié en lecture seule"));
 }
 
 mod forms;

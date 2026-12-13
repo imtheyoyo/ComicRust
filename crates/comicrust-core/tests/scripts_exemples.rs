@@ -183,6 +183,8 @@ fn decouverte_sans_avertissement() {
         ("comic-vine".into(), "exemples/comic_vine.py".into(), vec![Hook::Books]),
         ("comic-vine-reglages".into(), "exemples/comic_vine.py".into(), vec![Hook::ConfigScript]),
         // Library Organizer : détail vérifié dans tests/library_organizer.rs.
+        ("convertir-webp".into(), "exemples/convertir_webp.py".into(), vec![Hook::Books]),
+        ("convertir-webp-reglages".into(), "exemples/convertir_webp.py".into(), vec![Hook::ConfigScript]),
         ("library-organizer".into(), "exemples/library_organizer.py".into(), vec![Hook::Books]),
         ("library-organizer-annuler".into(), "exemples/library_organizer.py".into(), vec![Hook::Library]),
         ("library-organizer-bibliotheque".into(), "exemples/library_organizer.py".into(), vec![Hook::Library]),

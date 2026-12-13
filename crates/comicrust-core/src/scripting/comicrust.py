@@ -466,6 +466,14 @@ def applied_renames():
     return _session().ch.request("applied_renames")
 
 
+def read_only_reason():
+    """Pourquoi les **fichiers** des livres ne doivent pas être modifiés (bibliothèque
+    ComicRack liée en lecture seule, base hors ligne…), ou ``None`` si c'est permis. À tester
+    avant d'écrire directement dans un fichier (``None`` aussi si ComicRust ne le dit pas :
+    utiliser ``getattr(comicrust, "read_only_reason", None)`` pour les versions anciennes)."""
+    return _session().run.get("read_only_reason")
+
+
 def book():
     """Premier livre du contexte (le livre ouvert pour ``BookOpened``), ou ``None``."""
     b = books()

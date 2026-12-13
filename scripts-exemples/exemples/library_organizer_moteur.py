@@ -50,6 +50,7 @@ import ntpath
 import os
 import posixpath
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 
 # Version du format des profils (attribut ``Version`` de losettingsx.dat).
@@ -335,6 +336,10 @@ class Profile(object):
         self.AutoSpaceFields = True
         self.ReplaceMultipleSpaces = True
         self.CopyReadPercentage = True
+        # Propre à ComicRust (absent du format de l'original, donc de ``_ORDRE`` et des fichiers
+        # ``.lop`` / ``losettingsx.dat``) : avec « supprimer les dossiers vides », ne proposer que
+        # le dossier de la série des livres déplacés, sans remonter aux dossiers parents.
+        self.EmptyFolderSeriesOnly = True
 
     # Ordre d'écriture (celui de losettingsx.dat).
     _ORDRE = ["FolderTemplate", "BaseFolder", "FileTemplate", "EmptyFolder", "EmptyData", "Postfix",
@@ -383,11 +388,14 @@ class Profile(object):
             d[nom] = v
         d["Version"] = self.Version
         d["ExcludeRules"] = [r.to_json() for r in self.ExcludeRules]
+        d["EmptyFolderSeriesOnly"] = self.EmptyFolderSeriesOnly
         return d
 
     @classmethod
     def from_json(cls, d):
         p = cls()
+        if "EmptyFolderSeriesOnly" in d:
+            p.EmptyFolderSeriesOnly = bool(d["EmptyFolderSeriesOnly"])
         for nom in ["Name"] + cls._ORDRE:
             if nom not in d:
                 continue
@@ -1649,6 +1657,10 @@ class BookMover(object):
         self.duplicate_action = None
         self.deplacements = []        # (livre, ancien chemin, nouveau chemin, profil)
         self.dossiers_retirer = []    # (ancien dossier, profil) pour les dossiers vides
+        # Idem pour les profils en mode Simuler : rien n'est demandé à ComicRust, mais le rapport
+        # indique les dossiers qui seraient proposés à la suppression.
+        self.simules = []             # (livre, ancien chemin, nouveau chemin, profil)
+        self.dossiers_retirer_simules = []
         self.profile = None
         self.profile_reports = []
         self.annulation = False
@@ -1843,9 +1855,11 @@ class BookMover(object):
             return result
         old_folder = book.FileDirectory
         result = self.move_book(book, full_path)
-        if result is MoveResult.Success and self.profile.RemoveEmptyFolder and self.profile.Mode == Mode.Move:
-            if old_folder:
+        if result is MoveResult.Success and self.profile.RemoveEmptyFolder and old_folder:
+            if self.profile.Mode == Mode.Move:
                 self.dossiers_retirer.append((old_folder, self.profile))
+            elif self.profile.Mode == Mode.Simulate:
+                self.dossiers_retirer_simules.append((old_folder, self.profile))
         if item.failed_fields and result is MoveResult.Success:
             verbe = " sont vides. " if len(item.failed_fields) > 1 else " est vide. "
             self.logger.Add("Échec", book.nom_rapport(), ",".join(_noms(item.failed_fields)) + verbe
@@ -1890,6 +1904,8 @@ class BookMover(object):
             self.deplacements.append((book, book.FilePath, path, self.profile.Name))
             self.logger.Add("Déplacement demandé", book.FilePath, "vers : " + path)
         else:
+            if mode == Mode.Simulate:
+                self.simules.append((book, book.FilePath, path, self.profile.Name))
             self.logger.Add(verbe_mode(mode).capitalize(), book.FilePath, "vers : " + path)
         p = book.module_chemins(path)
         self.MovedBooks.add(cle_chemin(path, p))
@@ -1966,9 +1982,37 @@ def _sous(cle, base_cle, p):
     return bool(base_cle) and cle != base_cle and cle.startswith(base_cle.rstrip(sep) + sep)
 
 
+def _nom_comparable(texte):
+    """Nom de dossier ou de série comparable : sans accents ni casse, ponctuation réduite à
+    une espace (« Blacksad : T1 » et « blacksad t1 » se valent)."""
+    t = unicodedata.normalize("NFKD", str(texte or "")).casefold()
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[\W_]+", " ", t).split())
+
+
+def est_dossier_de_serie(nom_dossier, series):
+    """Vrai si ``nom_dossier`` est le dossier d'une des ``series`` : même nom (casse, accents et
+    ponctuation ignorés), ou nom de la série suivi d'un complément (« Blacksad (2000) »,
+    « Blacksad v2 »). Jamais pour une série vide."""
+    dossier = _nom_comparable(nom_dossier)
+    for serie in series:
+        s = _nom_comparable(serie)
+        if s and (dossier == s or dossier.startswith(s + " ")):
+            return True
+    return False
+
+
 def dossiers_qui_seront_vides(deplacements, retirer, listdir=os.listdir, isdir=os.path.isdir):
     """Dossiers qui seront vides une fois les déplacements appliqués, hors exceptions du
     profil (lobookmover.remove_empty_folders).
+
+    Profil avec ``EmptyFolderSeriesOnly`` (défaut) : seul le dossier qui contenait les livres
+    est proposé, et seulement si c'est le dossier de leur série (voir
+    :func:`est_dossier_de_serie`) ; jamais un dossier parent, le dossier de base, une racine ou
+    un dossier qui contient encore quelque chose (sous-dossier, ``Thumbs.db``,
+    ``desktop.ini``… : aucun fichier n'est ignoré, donc le dossier n'est pas vide). Le calcul
+    se fait sur **tous** les déplacements du lot : un dossier qui perd ses livres l'un après
+    l'autre n'est examiné qu'une fois tout parti.
 
     Plus prudent que l'original, qui remontait sans limite : on ne remonte aux parents
     devenus vides **qu'à l'intérieur du dossier de base** du profil (``BaseFolder``, jamais
@@ -1979,10 +2023,16 @@ def dossiers_qui_seront_vides(deplacements, retirer, listdir=os.listdir, isdir=o
     ``deplacements`` : [(livre, ancien, nouveau, profil)] ; ``retirer`` : [(dossier, Profile)]."""
     partis = set()
     destinations = []
-    for _livre, ancien, nouveau, _profil in deplacements:
+    series_par_dossier = {}
+    for livre, ancien, nouveau, _profil in deplacements:
         p = module_chemins(ancien, nouveau)
         partis.add(cle_chemin(ancien, p))
         destinations.append(cle_chemin(nouveau, p))
+        try:
+            serie = livre.get("ShadowSeries")
+        except (AttributeError, TypeError, KeyError):
+            serie = ""
+        series_par_dossier.setdefault(cle_chemin(p.dirname(ancien), p), set()).add(serie or "")
     vides = []
     vus = set()
 
@@ -2004,6 +2054,18 @@ def dossiers_qui_seront_vides(deplacements, retirer, listdir=os.listdir, isdir=o
         base = normaliser_dossier(profil.BaseFolder, p)
         base_cle = cle_chemin(base, p) if base else ""
         d = normaliser_dossier(dossier, p)
+        if getattr(profil, "EmptyFolderSeriesOnly", False):
+            # Dossier de la série seulement, sans remontée.
+            cle = cle_chemin(d, p) if d else ""
+            sep = "\\" if p is ntpath else "/"
+            if (not d or cle in vus or est_racine(d, p) or cle == base_cle or cle in exclus or not isdir(d)
+                    or not est_dossier_de_serie(p.basename(d), series_par_dossier.get(cle, ()))
+                    or any(x == cle or x.startswith(cle.rstrip(sep) + sep) for x in destinations)
+                    or not devient_vide(d, p)):
+                continue
+            vus.add(cle)
+            vides.append(d)
+            continue
         while d:
             cle = cle_chemin(d, p)
             if est_racine(d, p) or (base_cle and cle == base_cle):

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.11.29.1",
+  "version": "2026.12.13.1",
   "versionMinimaleApplication": "1.0.5",
   "fichiers": [
     {
@@ -10,8 +10,8 @@
     },
     {
       "chemin": "README.md",
-      "sha256": "c7e737afbf21f4ea663c46687d853ae1346ca0b386298a42f852a425398ed1c7",
-      "taille": 7491
+      "sha256": "96b5dbb56e0d0aed9f04167951dd269add17cec0a949436cc6ba942e73dc3f52",
+      "taille": 8362
     },
     {
       "chemin": "exemples/automatisme_nouveaux.py",
@@ -49,14 +49,24 @@
       "taille": 20328
     },
     {
+      "chemin": "exemples/convertir_webp.py",
+      "sha256": "eb4370ef86611ec66cefb9e35bffafb055ecee8e57624f603c74359aeb94d431",
+      "taille": 7311
+    },
+    {
+      "chemin": "exemples/convertir_webp_moteur.py",
+      "sha256": "55d53b52c0bfb90717e4cfbadba7a5ee2c3c249edf019c6443dea5942ef6de2f",
+      "taille": 11661
+    },
+    {
       "chemin": "exemples/library_organizer.py",
-      "sha256": "06b62d94a997ebf65013d38cd6573266081586f28731699d9b46e94cc61b9765",
-      "taille": 65420
+      "sha256": "e1c58e990afce2b1111e6e737567c439cd82de73e56ceba62a021431e2fa3e5d",
+      "taille": 67618
     },
     {
       "chemin": "exemples/library_organizer_moteur.py",
-      "sha256": "6104b020b933df8492fc24b051b0546af37fdbd7e67b46c27f8ef50d474bf3db",
-      "taille": 93704
+      "sha256": "b3653770b81e0fd1dc1e6787a9e404367f000964f7108e939746214183315ae1",
+      "taille": 97189
     },
     {
       "chemin": "exemples/nettoyage.py",
