@@ -341,6 +341,12 @@ pub trait ScriptHost: Send + Sync {
         Value::Null
     }
 
+    /// Pourquoi les fichiers des livres ne doivent pas être modifiés maintenant (bibliothèque
+    /// ComicRack liée en lecture seule…), `None` si c'est permis (`comicrust.read_only_reason()`).
+    fn motif_lecture_seule(&self) -> Option<String> {
+        None
+    }
+
     /// Applique tout de suite des modifications (contexte « au fil de l'eau » : automatismes).
     fn apply_live(&self, _changes: &[ScriptChange]) -> Result<(), String> {
         Err("application immédiate non prise en charge".into())
@@ -1156,6 +1162,7 @@ impl Session {
                     "book_ids": self.ctx.book_ids,
                     "interactive": self.ctx.interactive,
                     "live": self.ctx.live,
+                    "read_only_reason": self.host.motif_lecture_seule(),
                     "args": self.ctx.args,
                     "settings": settings,
                     "fields": {
