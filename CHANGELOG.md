@@ -5,6 +5,36 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.11] — 2026-12-13
+
+### Nouveautés
+- **Écrire les infos dans les fichiers en tâche de fond** : l'opération réécrit chaque archive, ce qui est long sur
+  les gros fichiers. Elle ne bloque plus l'application : une pastille en bas à droite affiche la progression
+  (« Écriture des infos : 3/12 ») avec un bouton Annuler, puis un message « Infos écrites » ou, en cas d'erreur,
+  une pastille qui ouvre le bilan détaillé. La lecture, la navigation, la recherche et le lecteur restent
+  utilisables. Une autre opération sur les fichiers (renommage, conversion, script qui écrit, analyse des
+  dossiers) est refusée avec un message clair tant que l'écriture n'est pas finie. Ouvrir le livre dont le
+  fichier est en cours d'écriture attend la fin de ce fichier. Fermer la fenêtre pendant l'écriture termine
+  d'abord le fichier en cours, puis l'application se ferme.
+- **Lancer le scan des dossiers** : nouveau bouton dans la barre d'outils de la bibliothèque (absent en mode lié
+  à ComicRack). La progression s'affiche dans la barre d'état, sans ouvrir le dialogue des dossiers surveillés.
+- **Script « Convertir en WebP »** : convertit les pages des CBZ sélectionnés en WebP (qualité réglable, mode sans
+  perte, taille maximale, copie des originaux en option). Une page dont le WebP serait plus lourd garde son
+  original. Nécessite Pillow dans `scripts\lib` (voir `docs/scripts.md`). Les CBR, CB7 et CBT doivent d'abord
+  être convertis en CBZ. La fiche du livre se met à jour à la prochaine analyse des dossiers.
+- **Library Organizer** : l'option « Seulement le dossier de la série » (activée par défaut) limite la
+  commande « supprimer les dossiers vides » au dossier source de la série des livres déplacés, une fois le
+  lot terminé. Un dossier parent, la racine ou un dossier qui contient encore un fichier (même `Thumbs.db`)
+  ne sont jamais proposés. La suppression écrit maintenant un journal, comme les rangements.
+
+### Corrections
+- **Sécurité** : `serde_json` passe de 1.0.154 à 1.0.157 (avis RUSTSEC-2026-0649, -0650 et -0659).
+- Les scripts savent si la bibliothèque est en lecture seule (`comicrust.read_only_reason()`) ; le lot de
+  scripts passe à la version 2026.12.13.1 et exige ComicRust 1.0.11.
+
+### Recette
+[`recette/tauri-v1.0.11.md`](recette/tauri-v1.0.11.md).
+
 ## [tauri-v1.0.10] — 2026-11-29
 
 ### Corrections
