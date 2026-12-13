@@ -26,6 +26,7 @@
   import { scripts } from './lib/scripts.svelte';
   import { ID_MANQUANTS, NOEUD_MANQUANTS, manquants } from './lib/manquants.svelte';
   import DialogManquants from './components/DialogManquants.svelte';
+  import PastilleOperation from './components/PastilleOperation.svelte';
   import { chargerPreferences, enregistrerDerniereListe, enregistrerPreference, preferences, rouvrirDerniereListe } from './lib/prefs';
   import { appliquerTheme, messageTheme, themeMemorise } from './lib/theme';
 
@@ -407,6 +408,7 @@
   <DialogAPropos bind:this={apropos} />
   <DialogTransfert bind:this={transfert} onbibliotheque={bibliothequeRouverte} />
   <DialogManquants />
+  <PastilleOperation />
   {#if scripts.gestionOuverte}
     <DialogScripts />
   {/if}

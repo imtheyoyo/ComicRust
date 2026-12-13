@@ -26,6 +26,7 @@ const COMMANDES_LECTURE: &[&str] = &[
     "lister_dossiers",
     "url_page_base",
     "lire_reglages_edition",
+    "etat_operation",
     "lire_fiches",
     "proposer_valeurs",
     "verifier_champs",

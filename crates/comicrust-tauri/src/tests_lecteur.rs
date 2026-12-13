@@ -969,3 +969,23 @@ fn page_terminee_apres_la_fermeture_hors_du_cache() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(l.etat_cache(), (0, 0), "page d'un livre fermé remise dans le cache");
 }
+
+/// Écriture des infos en arrière-plan : ouvrir un livre dont le fichier est en cours d'écriture
+/// attend la fin de l'écriture de ce fichier (jamais de lecture d'un fichier à moitié écrit), puis
+/// s'ouvre sur le fichier réécrit.
+#[test]
+fn ouverture_attend_la_fin_de_l_ecriture_du_fichier() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("Ecriture.cbz");
+    cbz_tailles(&f, 3);
+    let l = Lecteur::nouveau(d.path().join("data"), Biblio::nouvelle(d.path().join("data")));
+    let reservation = crate::liberation::reserver([f.as_path()]);
+    let (tx, rx) = mpsc::channel();
+    let (l2, f2) = (l.clone(), f.clone());
+    std::thread::spawn(move || tx.send(l2.ouvrir_fichier(&f2.to_string_lossy()).map(|o| o.jeton)).unwrap());
+    assert!(rx.recv_timeout(Duration::from_millis(400)).is_err(), "l'ouverture attend l'écriture");
+    comicrust_core::writer::write_comic_info(&f, r#"<ComicBook Id="x"><Series>Fini</Series></ComicBook>"#).unwrap();
+    drop(reservation);
+    let jeton = rx.recv_timeout(Duration::from_secs(20)).unwrap().expect("ouvert après l'écriture");
+    l.fermer_livre(&jeton).unwrap();
+}

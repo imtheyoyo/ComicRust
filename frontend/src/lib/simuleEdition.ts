@@ -29,6 +29,12 @@ export interface ContexteSimule {
 
 const SEUIL = 100;
 
+/** État de l'opération en arrière-plan (`EtatOperation` de l'API). */
+type EtatOperationSimulee = {
+  enCours: boolean; operation?: Operation; fait: number; total: number; livre: string;
+  annulationDemandee: boolean; numero: number; bilan?: BilanOperation;
+};
+
 /** Même texte que `LECTURE_SEULE_FICHIERS` (comicrust-tauri/src/edition.rs). */
 export const LECTURE_SEULE_FICHIERS =
   'Bibliothèque ComicRack en lecture seule : ComicRust ne modifie ni ses fiches ni les fichiers des livres. ' +
@@ -265,6 +271,11 @@ export function creerEditionSimulee(ctx: ContexteSimule) {
 
   // ───── Lots (progression, annulation, bilan) ─────
 
+  // État de l'opération en arrière-plan (comme `etat_operation` du backend).
+  let fond: EtatOperationSimulee = { enCours: false, fait: 0, total: 0, livre: '', annulationDemandee: false, numero: 0 };
+  const refusOperationEnCours = () =>
+    `Une opération sur les fichiers est déjà en cours : Écrire les infos dans les fichiers (${fond.fait}/${fond.total}${fond.livre ? ' — ' + fond.livre : ''}). Attends sa fin ou arrête-la.`;
+
   async function lot(
     operation: Operation, ids: string[], confirme: boolean | undefined,
     traiter: (l: LivreSimule) => Omit<ResultatLivre, 'id' | 'titre'>,
@@ -276,7 +287,7 @@ export function creerEditionSimulee(ctx: ContexteSimule) {
         confirmationRequise: { nbLivres: ids.length, seuil: SEUIL, message: `${quoi} ${ids.length} livres ? (au-delà de ${SEUIL} livres, ComicRust demande confirmation)` },
       };
     }
-    if (enCours) throw new Error('Une opération est déjà en cours.');
+    if (enCours) throw new Error(refusOperationEnCours());
     enCours = true;
     annule = false;
     const res: ResultatLivre[] = [];
@@ -287,6 +298,7 @@ export function creerEditionSimulee(ctx: ContexteSimule) {
         const l = ls[k];
         const titre = l.serie ? `${l.serie} #${l.numero}` : l.titre;
         ctx.emettre('edition-progression', { operation, fait: k, total: ls.length, livre: titre });
+        if (fond.enCours) fond = { ...fond, fait: k, total: ls.length, livre: titre };
         await ctx.pause(ls.length > 20 ? 4 : 120);
         res.push({ id: l.id, titre, ...traiter(l) });
       }
@@ -460,6 +472,31 @@ export function creerEditionSimulee(ctx: ContexteSimule) {
         }
         return champ('CustomValue:' + cle, ['']);
       }
+      case 'lancer_ecriture_infos': {
+        // D1 : aucun fichier modifié en lecture seule (comme le backend).
+        const ro = lectureSeuleFichiers();
+        if (ro) throw new Error(ro);
+        if (enCours) throw new Error(refusOperationEnCours());
+        const ids = args.ids as string[];
+        if (ids.length > SEUIL && !args.confirme) {
+          return lot('ecritureInfos', ids, false, () => ({ statut: 'ok' })).then((bilan) => ({ demarre: false, numero: fond.numero, bilan }));
+        }
+        const numero = fond.numero + 1;
+        fond = { enCours: true, operation: 'ecritureInfos', fait: 0, total: ids.length, livre: '', annulationDemandee: false, numero };
+        // Le travail continue après le retour de la commande : progression puis `edition-terminee`.
+        void lot('ecritureInfos', ids, true, (l) => {
+          if (!l.fichierPresent) return { statut: 'erreur', message: 'fichier introuvable' };
+          if (!cbz(l)) return { statut: 'ignore', message: 'seuls les CBZ reçoivent les infos' };
+          aEcrire.delete(l.id);
+          return { statut: 'ok' };
+        }).then((bilan) => {
+          fond = { ...fond, enCours: false, fait: fond.total, livre: '', bilan };
+          ctx.emettre('edition-terminee', { numero, bilan });
+        });
+        return { demarre: true, numero };
+      }
+      case 'etat_operation':
+        return { ...fond };
       case 'ecrire_infos_fichiers': {
         // D1 : aucun fichier modifié en lecture seule (comme le backend).
         const ro = lectureSeuleFichiers();
@@ -489,6 +526,7 @@ export function creerEditionSimulee(ctx: ContexteSimule) {
         return renommer(args.demande as DemandeRenommage);
       case 'annuler_operation':
         annule = true;
+        if (fond.enCours) fond = { ...fond, annulationDemandee: true };
         return null;
       case 'ouvrir_dossier_fichier':
         // Mode simulé : rien à ouvrir ; noté pour les tests (window.__dossiersOuverts).

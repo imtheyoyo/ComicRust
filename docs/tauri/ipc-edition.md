@@ -151,6 +151,8 @@ Rien n'est écrit pour un champ non envoyé ; un champ envoyé égal à la valeu
 | Commande | Arguments | Résultat |
 |---|---|---|
 | `ecrire_infos_fichiers` | `{ids, confirme?}` | `BilanOperation`. Écrit la fiche dans le `ComicInfo.xml` des CBZ (« Écrire les infos dans le fichier »). Autres formats : ignorés. Fiches relues dans MySQL au moment d'écrire en mode ComicRack MySQL. |
+| `lancer_ecriture_infos` | `{ids, confirme?}` | `LancementOperation`. Même travail que `ecrire_infos_fichiers`, mais **en arrière-plan** (c'est la commande de l'interface). Les contrôles se font tout de suite (lecture seule, base injoignable, autre opération en cours : erreur ; plus de 100 livres sans `confirme` : `bilan` avec `confirmationRequise` ; aucun CBZ : `bilan` immédiat, tous « ignoré »). Sinon la commande **revient aussitôt** avec `demarre: true` et un `numero` ; le travail continue dans un fil dédié (`edition-progression`, puis `edition-terminee` avec le bilan). Voir « Opération en arrière-plan ». |
+| `etat_operation` | – | `EtatOperation` (lecture seule, déclarée dans le pont MCP) : opération en arrière-plan en cours, progression, arrêt demandé, numéro et bilan de la dernière terminée. Sert au front après un rechargement de la page. |
 | `convertir_cbr_cbz` | `{ids, rangerOriginal?: boolean, confirme?}` | `BilanOperation`. CBR/RAR, CB7/7Z, CBT/TAR → CBZ à côté de l'original (pages recopiées telles quelles, ComicInfo.xml d'après la fiche). L'original reste en place, ou est rangé dans `_originaux` (même dossier, nom libre `a (2).cbr`) si `rangerOriginal` (défaut : réglage). Autonome / ComicRack en écriture : la fiche pointe ensuite sur le CBZ. L'original n'est rangé qu'**après** la mise à jour de la fiche (fiche non mise à jour : original laissé à sa place, erreur dans le bilan). Fiche illisible (base ComicRack injoignable) : pas de conversion, erreur. Erreur si `rangerOriginal` en lecture seule. |
 
 Écriture d'un CBZ (`comicrust_core::writer`) : archive réécrite dans un fichier temporaire du même
@@ -210,6 +212,52 @@ plus de 259 caractères), destination déjà existante, même destination que «
 Application : déplacement sans remplacement (autre volume : copie vérifiée puis suppression), dossiers
 créés ; si la fiche ne peut pas être mise à jour, le fichier est **remis à sa place**.
 
+## Opération en arrière-plan (écriture des infos)
+
+`ecrire_infos_fichiers` rend la main à la fin du travail (scripts, fenêtre « Infos », tests) ;
+l'interface utilise `lancer_ecriture_infos`, qui ne bloque plus rien : sur un gros CBZ, la réécriture
+de l'archive (copie sans recompression, `sync_all`, remplacement) peut durer longtemps.
+
+```ts
+interface LancementOperation {
+  demarre: boolean;          // vrai : le travail continue, bilan par `edition-terminee`
+  numero: number;            // numéro de l'opération lancée (1, 2, … depuis le démarrage)
+  bilan?: BilanOperation;    // présent si rien n'est lancé : confirmationRequise, ou tout ignoré
+}
+interface EtatOperation {
+  enCours: boolean;
+  operation?: Operation;     // 'ecritureInfos' (la conversion reste synchrone)
+  fait: number; total: number; livre: string;   // progression, livre en cours
+  annulationDemandee: boolean;
+  numero: number;            // dernière opération lancée (0 : aucune)
+  bilan?: BilanOperation;    // bilan de la dernière terminée, gardé jusqu'à la suivante
+}
+```
+
+- Événements : `edition-progression` (inchangé), **`edition-terminee`** `{numero, bilan: BilanOperation}`
+  (toujours en dernier, après `bibliotheque-modifiee` ; le verrou d'opération est déjà rendu),
+  **`edition-fermeture-differee`** (fermeture de la fenêtre demandée pendant l'écriture : voir plus bas).
+  Un petit lot peut finir avant que la réponse de la commande n'arrive : comparer `numero`.
+- Arrêt : `annuler_operation` (inchangé) ; effet entre deux fichiers, le fichier en cours est fini.
+- **Verrou** : tant que le fil tourne, toute autre opération sur les fichiers (écriture d'infos,
+  conversion, renommage / déplacement, `appliquer_modifications`, scripts qui écrivent), l'analyse des
+  dossiers et le changement de bibliothèque sont refusés. Message pour les opérations d'édition :
+  « Une opération sur les fichiers est déjà en cours : Écrire les infos dans les fichiers (3/12 — livre).
+  Attends sa fin ou arrête-la. ». Restent libres : lecture, navigation, recherche, lecteur, vignettes,
+  lecture des fiches (`lire_fiches`). Un livre dont le fichier est en cours d'écriture s'ouvre après la
+  fin de l'écriture de ce fichier (attente de 25 s au plus, sinon « fichier en cours d'écriture :
+  réessayer ») : jamais de lecture d'un fichier à moitié écrit.
+- **Fermeture** : la fenêtre (ou l'application) ne se ferme pas au milieu d'un fichier. La demande de
+  fermeture arrête le lot entre deux fichiers, la fenêtre reste ouverte, `edition-fermeture-differee`
+  est émis (le front affiche « ComicRust se fermera à la fin du fichier en cours »), puis
+  l'application se ferme d'elle-même. De toute façon l'écriture passe par un temporaire puis un
+  remplacement atomique : un arrêt brutal ne laisse jamais un CBZ tronqué (au pire un
+  `*.comicrust.tmp` orphelin).
+- Front : `PastilleOperation.svelte` (pastille non modale « Écriture des infos : 3/12 — livre » avec
+  Annuler ; à la fin, toast « Infos écrites » quand tout va bien, sinon pastille cliquable qui ouvre le
+  détail) et `lib/operationFond.svelte.ts` ; le mode simulé imite les trois commandes
+  (`simuleEdition.ts`).
+
 ## Garde-fou des opérations en masse
 
 Au-delà de `seuilConfirmation` livres (**100**, le seuil de confirmation des retraits en masse de la
@@ -246,7 +294,7 @@ interface BilanOperation {
 |---|---|---|
 | `annuler_operation` | – | `void`. Demande l'arrêt du lot en cours **entre deux livres** (jamais au milieu d'un fichier ou d'un déplacement). |
 
-Une seule opération d'édition à la fois (sinon erreur « une opération est déjà en cours »). Une
+Une seule opération d'édition à la fois (sinon erreur « Une opération sur les fichiers est déjà en cours : … »). Une
 opération d'édition et l'**analyse des dossiers** s'excluent (erreur dans les deux sens), de même que
 le changement de bibliothèque pendant une opération : un fichier renommé pendant l'analyse serait
 sinon ajouté comme un nouveau livre. Après `annuler_operation`, les livres non traités figurent dans

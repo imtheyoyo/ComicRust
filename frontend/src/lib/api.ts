@@ -475,6 +475,28 @@ export interface BilanOperation {
 }
 
 export interface ProgressionEdition { operation: Operation; fait: number; total: number; livre: string }
+
+/** État de l'opération sur les fichiers lancée en arrière-plan (commande `etat_operation`). */
+export interface EtatOperation {
+  enCours: boolean;
+  operation?: Operation;
+  fait: number;
+  total: number;
+  livre: string;
+  /** L'arrêt a été demandé (effet entre deux fichiers). */
+  annulationDemandee: boolean;
+  /** Numéro de la dernière opération lancée (0 : aucune) ; repris par `edition-terminee`. */
+  numero: number;
+  /** Bilan de la dernière opération terminée. */
+  bilan?: BilanOperation;
+}
+
+/** Réponse de `lancer_ecriture_infos` : `demarre` (le bilan arrivera par `edition-terminee`) ou
+ *  `bilan` tout de suite (confirmation requise, ou aucun livre à traiter). */
+export interface LancementOperation { demarre: boolean; numero: number; bilan?: BilanOperation }
+
+/** Charge de l'événement `edition-terminee`. */
+export interface FinOperation { numero: number; bilan: BilanOperation }
 /** `origine: 'externe'` : modification faite hors de ComicRust (ComicRack, autre poste), voir
  *  docs/tauri/ipc-surveillance.md ; absent : opération d'édition de ComicRust. */
 export interface BibliothequeModifiee {
@@ -983,6 +1005,10 @@ export const ajouterValeurPerso = (cle: string, existantes: string[]) =>
   appeler<ChampFiche>('ajouter_valeur_perso', { cle, existantes });
 export const ecrireInfosFichiers = (ids: string[], confirme?: boolean) =>
   appeler<BilanOperation>('ecrire_infos_fichiers', { ids, confirme });
+/** Écriture des infos EN ARRIÈRE-PLAN : rend la main tout de suite (voir `EtatOperation`). */
+export const lancerEcritureInfos = (ids: string[], confirme?: boolean) =>
+  appeler<LancementOperation>('lancer_ecriture_infos', { ids, confirme });
+export const etatOperation = () => appeler<EtatOperation>('etat_operation');
 export const convertirCbrCbz = (ids: string[], rangerOriginal?: boolean, confirme?: boolean) =>
   appeler<BilanOperation>('convertir_cbr_cbz', { ids, rangerOriginal, confirme });
 export const modelesDeNom = () => appeler<ModeleNom[]>('modeles_de_nom');

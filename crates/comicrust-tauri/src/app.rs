@@ -8,7 +8,7 @@ use crate::biblio::{
 use crate::cmd_fenetre::{self, EtatFenetre};
 use crate::edition::{
     self, BilanOperation, ChampFiche, ChampModifie, DemandeModification, DemandeRenommage, Edition, ErreurChamp,
-    EvenementEdition, FicheEdition, ModeleNom, Proposition, ResultatRenommage,
+    EtatOperation, EvenementEdition, FicheEdition, LancementOperation, ModeleNom, Proposition, ResultatRenommage,
 };
 use crate::lecteur::{self, Lecteur, LivreOuvert, ReponsePage};
 use crate::listes::{
@@ -31,6 +31,7 @@ use comicrust_core::scripting::Hook;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::{Emitter, Manager};
 
 /// Dossier `data\` portable, résolu une fois au démarrage et gardé dans l'état Tauri.
@@ -664,6 +665,25 @@ fn ecrire_infos_fichiers(
     edition.ecrire_infos_fichiers(&ids, confirme.unwrap_or(false), &sortie_edition(app))
 }
 
+/// Lance l'écriture des infos dans les CBZ **en arrière-plan** : la commande revient tout de suite
+/// (`demarre`), la progression arrive par `edition-progression` et le bilan par `edition-terminee`.
+/// Confirmation demandée ou rien à faire : `bilan` tout de suite, rien n'est lancé.
+#[tauri::command(async)]
+fn lancer_ecriture_infos(
+    app: tauri::AppHandle,
+    edition: tauri::State<'_, Edition>,
+    ids: Vec<String>,
+    confirme: Option<bool>,
+) -> Result<LancementOperation, String> {
+    edition.lancer_ecriture_infos(&ids, confirme.unwrap_or(false), std::sync::Arc::new(sortie_edition(app)))
+}
+
+/// État de l'opération en arrière-plan (en cours, progression, dernier bilan) : lecture seule.
+#[tauri::command]
+fn etat_operation(edition: tauri::State<'_, Edition>) -> EtatOperation {
+    edition.etat_operation()
+}
+
 /// Convertit les CBR / CB7 / CBT en CBZ.
 #[tauri::command(async)]
 fn convertir_cbr_cbz(
@@ -993,6 +1013,34 @@ fn deuxieme_lancement(app: &tauri::AppHandle, args: Vec<String>, dossier_courant
 /// de l'installation (réussie ou non) puis ferme l'application. Jamais de processus sans fenêtre
 /// qui garderait le mutex d'instance unique.
 fn differer_fermeture(app: &tauri::AppHandle) -> bool {
+    differer_fermeture_edition(app) || differer_fermeture_maj(app)
+}
+
+/// Fermeture demandée pendant une écriture des fichiers en arrière-plan : le lot est arrêté entre
+/// deux fichiers (le fichier en cours est fini : jamais d'archive tronquée, l'écriture passe par
+/// un temporaire puis un remplacement), la fenêtre reste ouverte (`edition-fermeture-differee`
+/// prévient le front), puis un fil attend la fin et ferme l'application.
+fn differer_fermeture_edition(app: &tauri::AppHandle) -> bool {
+    let Some(e) = app.try_state::<Edition>() else { return false };
+    if !e.arreter_fond() {
+        return false;
+    }
+    let premiere = !FERMETURE_EDITION_DEMANDEE.swap(true, std::sync::atomic::Ordering::SeqCst);
+    if premiere {
+        let (e, app) = (e.inner().clone(), app.clone());
+        let _ = app.emit("edition-fermeture-differee", ());
+        std::thread::spawn(move || {
+            e.attendre_fin(Duration::from_secs(3600));
+            app.exit(0);
+        });
+    }
+    true
+}
+
+/// Une fermeture est déjà en attente de la fin de l'écriture des fichiers.
+static FERMETURE_EDITION_DEMANDEE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn differer_fermeture_maj(app: &tauri::AppHandle) -> bool {
     let Some(m) = app.try_state::<Maj>() else { return false };
     match m.demander_fermeture() {
         maj::DemandeFermeture::Libre => false,
@@ -1203,6 +1251,8 @@ pub fn run() {
             fermer_pages,
             transformer_pages,
             ecrire_infos_fichiers,
+            lancer_ecriture_infos,
+            etat_operation,
             convertir_cbr_cbz,
             modeles_de_nom,
             renommer_deplacer,

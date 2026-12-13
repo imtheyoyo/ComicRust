@@ -2,12 +2,16 @@
   // Opérations sur les fichiers de la sélection (menu contextuel) : « Écrire les infos dans le
   // fichier » et « Convertir en CBZ » (convertir_cbr_cbz). Étapes : confirmation, garde-fou des
   // opérations en masse (confirmationRequise), progression (edition-progression, Arrêter), bilan.
+  // L'écriture des infos part EN ARRIÈRE-PLAN (lancer_ecriture_infos) : la fenêtre se ferme dès le
+  // lancement, la progression et le bilan passent par la pastille non modale (PastilleOperation) ;
+  // seuls un refus, une confirmation ou un bilan immédiat (rien à écrire) restent ici.
   import { modale } from '../lib/modale';
   import { onDestroy, onMount } from 'svelte';
   import {
-    annulerOperation, convertirCbrCbz, ecouter, ecrireInfosFichiers, enregistrerReglagesEdition, lireReglagesEdition,
+    annulerOperation, convertirCbrCbz, ecouter, enregistrerReglagesEdition, lancerEcritureInfos, lireReglagesEdition,
     messageErreur, type BilanOperation, type ProgressionEdition,
   } from '../lib/api';
+  import { operationFond } from '../lib/operationFond.svelte';
   import ResultatsLot, { pourcent } from './ResultatsLot.svelte';
 
   interface Props {
@@ -49,7 +53,18 @@
     progression = null;
     try {
       if (conversion) void enregistrerReglagesEdition({ rangerOriginal }).catch(() => {});
-      const b = conversion ? await convertirCbrCbz(ids, rangerOriginal, confirme) : await ecrireInfosFichiers(ids, confirme);
+      let b: BilanOperation;
+      if (conversion) {
+        b = await convertirCbrCbz(ids, rangerOriginal, confirme);
+      } else {
+        const l = await lancerEcritureInfos(ids, confirme);
+        if (l.demarre) {
+          operationFond.lancee('ecritureInfos', ids.length, l.numero);
+          onfermer();
+          return;
+        }
+        b = l.bilan!;
+      }
       if (b.confirmationRequise) {
         messageGardeFou = b.confirmationRequise.message;
         etape = 'confirmation';
