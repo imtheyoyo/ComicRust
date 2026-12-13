@@ -610,6 +610,8 @@ impl Applicateur {
                         self.edition.annuler();
                     }
                 }
+                // Événement des opérations en arrière-plan : pas émis par l'écriture à l'appel.
+                EvenementEdition::Terminee { .. } => {}
             };
             match self.edition.ecrire_infos_fichiers(&plan.write_info, true, &sortie) {
                 Ok(b) => {

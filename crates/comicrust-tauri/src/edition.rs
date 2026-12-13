@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// Au-delà de ce nombre de livres, une opération demande confirmation (seuil des retraits en
@@ -379,8 +379,20 @@ pub struct BilanOperation {
 /// Événements transmis au front par `app.rs`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EvenementEdition {
-    Progression { operation: Operation, fait: usize, total: usize, livre: String },
-    BibliothequeModifiee { ids: Vec<String> },
+    Progression {
+        operation: Operation,
+        fait: usize,
+        total: usize,
+        livre: String,
+    },
+    BibliothequeModifiee {
+        ids: Vec<String>,
+    },
+    /// Fin d'une opération lancée en arrière-plan ([`Edition::lancer_ecriture_infos`]) : bilan complet.
+    Terminee {
+        numero: u64,
+        bilan: Box<BilanOperation>,
+    },
 }
 
 impl EvenementEdition {
@@ -392,12 +404,60 @@ impl EvenementEdition {
                 ("edition-progression", json!({"operation": operation, "fait": fait, "total": total, "livre": livre}))
             }
             EvenementEdition::BibliothequeModifiee { ids } => ("bibliotheque-modifiee", json!({ "ids": ids })),
+            EvenementEdition::Terminee { numero, bilan } => {
+                ("edition-terminee", json!({"numero": numero, "bilan": bilan}))
+            }
         }
     }
 }
 
 /// Sortie des événements (fermeture appelée depuis le fil de l'opération).
 pub type Sortie<'a> = &'a (dyn Fn(EvenementEdition) + Send + Sync);
+
+/// Sortie des événements d'une opération **en arrière-plan** : possédée par le fil de l'opération,
+/// donc `'static` (la commande qui l'a lancée est déjà revenue).
+pub type SortieFond = Arc<dyn Fn(EvenementEdition) + Send + Sync + 'static>;
+
+/// État de l'opération sur les fichiers lancée en arrière-plan (commande `etat_operation`) : sert
+/// à la barre d'état du front, y compris après un rechargement de la page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EtatOperation {
+    /// Une opération tourne en arrière-plan.
+    pub en_cours: bool,
+    /// Laquelle (dernière lancée si aucune n'est en cours).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation: Option<Operation>,
+    /// Livres traités / à traiter, et livre en cours de traitement.
+    pub fait: usize,
+    pub total: usize,
+    pub livre: String,
+    /// L'arrêt a été demandé (il prend effet entre deux fichiers).
+    pub annulation_demandee: bool,
+    /// Numéro de la dernière opération lancée (0 : aucune depuis le démarrage) ; le même numéro
+    /// accompagne l'événement `edition-terminee`.
+    pub numero: u64,
+    /// Bilan de la dernière opération terminée (gardé jusqu'à la suivante).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bilan: Option<BilanOperation>,
+}
+
+/// Réponse du lancement d'une opération en arrière-plan.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LancementOperation {
+    /// Le travail continue dans un fil dédié : le bilan arrivera par `edition-terminee`.
+    pub demarre: bool,
+    /// Numéro de l'opération lancée (`edition-terminee` le reprend).
+    pub numero: u64,
+    /// Bilan tout de suite quand rien n'est lancé : confirmation demandée (plus de
+    /// [`SEUIL_CONFIRMATION`] livres) ou aucun livre à traiter (tous ignorés).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bilan: Option<BilanOperation>,
+}
+
+/// Début du message de refus d'une opération sur les fichiers quand une autre est en cours.
+pub const OPERATION_EN_COURS: &str = "Une opération sur les fichiers est déjà en cours";
 
 // ───────────────────────────── Valeurs affichées (info_form.rs) ─────────────────────────────
 
@@ -975,6 +1035,14 @@ fn textes_renommage(de: &Path, vers: &Path) -> (String, String) {
 /// place la garde.
 type CacheSuggestions = Option<((u64, u64), HashMap<&'static str, Arc<Vec<String>>>)>;
 
+/// Résultat des contrôles préalables de l'écriture des infos.
+enum PreparationInfos {
+    /// Rien à lancer : confirmation demandée.
+    Immediat(BilanOperation),
+    /// Lot à écrire (le verrou d'opération est tenu par `garde`) ; `res` : livres déjà ignorés.
+    Lot { garde: GardeEdition, base: Arc<ComicDatabase>, cibles: Vec<LibraryBook>, res: Resultats },
+}
+
 /// Service d'édition, partageable entre les commandes (clonage bon marché).
 #[derive(Clone)]
 pub struct Edition {
@@ -982,11 +1050,46 @@ pub struct Edition {
     lecteur: Lecteur,
     annule: Arc<AtomicBool>,
     suggestions: Arc<Mutex<CacheSuggestions>>,
+    /// État de l'opération en arrière-plan ; le signal réveille [`Edition::attendre_fin`].
+    fond: Arc<(Mutex<EtatOperation>, Condvar)>,
 }
 
 impl Edition {
     pub fn nouvelle(biblio: Biblio, lecteur: Lecteur) -> Self {
-        Edition { biblio, lecteur, annule: Arc::default(), suggestions: Arc::default() }
+        Edition { biblio, lecteur, annule: Arc::default(), suggestions: Arc::default(), fond: Arc::default() }
+    }
+
+    fn etat_fond(&self) -> std::sync::MutexGuard<'_, EtatOperation> {
+        self.fond.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// État de l'opération en arrière-plan (lecture seule, sans effet).
+    pub fn etat_operation(&self) -> EtatOperation {
+        self.etat_fond().clone()
+    }
+
+    /// Attend la fin de l'opération en arrière-plan, au plus `max`. `true` : plus rien ne tourne.
+    pub fn attendre_fin(&self, max: Duration) -> bool {
+        let fin = Instant::now() + max;
+        let mut g = self.etat_fond();
+        while g.en_cours {
+            let reste = fin.saturating_duration_since(Instant::now());
+            if reste.is_zero() {
+                return false;
+            }
+            g = self.fond.1.wait_timeout(g, reste).unwrap_or_else(|e| e.into_inner()).0;
+        }
+        true
+    }
+
+    /// Demande l'arrêt de l'opération en arrière-plan et indique si elle tourne encore (fermeture
+    /// de l'application : le fichier en cours est fini, jamais interrompu au milieu).
+    pub fn arreter_fond(&self) -> bool {
+        let en_cours = self.etat_fond().en_cours;
+        if en_cours {
+            self.annuler();
+        }
+        en_cours
     }
 
     /// Cible d'écriture des fiches, d'après la bibliothèque ouverte et les réglages.
@@ -1045,7 +1148,20 @@ impl Edition {
 
     /// Une opération à la fois, jamais pendant une analyse des dossiers (et l'analyse attend
     /// la fin de l'opération) : garde rendue tant que l'opération dure.
+    ///
+    /// Pendant une opération en arrière-plan, le refus dit laquelle tourne et où elle en est.
     fn occuper(&self) -> Result<GardeEdition, String> {
+        {
+            let e = self.etat_fond();
+            if e.en_cours {
+                let op = e.operation.map_or("opération", |o| o.titre());
+                let livre = if e.livre.is_empty() { String::new() } else { format!(" — {}", e.livre) };
+                return Err(format!(
+                    "{OPERATION_EN_COURS} : {op} ({}/{}{livre}). Attends sa fin ou arrête-la.",
+                    e.fait, e.total
+                ));
+            }
+        }
         let garde = self.biblio.prendre_edition()?;
         self.annule.store(false, Ordering::SeqCst);
         Ok(garde)
@@ -1054,6 +1170,10 @@ impl Edition {
     /// Demande l'arrêt du lot en cours (entre deux livres).
     pub fn annuler(&self) {
         self.annule.store(true, Ordering::SeqCst);
+        let mut e = self.etat_fond();
+        if e.en_cours {
+            e.annulation_demandee = true;
+        }
     }
 
     fn reglages_edition(&self) -> ReglagesEdition {
@@ -1326,14 +1446,11 @@ impl Edition {
         }
     }
 
-    /// Écrit les infos dans le `ComicInfo.xml` des CBZ.
-    pub fn ecrire_infos_fichiers(
-        &self,
-        ids: &[String],
-        confirme: bool,
-        sortie: Sortie,
-    ) -> Result<BilanOperation, String> {
-        let _occupe = self.occuper()?;
+    /// Contrôles de « Écrire les infos dans le fichier » avant tout travail : verrou d'opération,
+    /// lecture seule (D1) ou base injoignable, livres sans fichier ou hors CBZ (ignorés),
+    /// confirmation au-delà de [`SEUIL_CONFIRMATION`]. Rapide : aucun fichier n'est ouvert.
+    fn preparer_ecriture_infos(&self, ids: &[String], confirme: bool) -> Result<PreparationInfos, String> {
+        let garde = self.occuper()?;
         // Lecture seule (D1) ou base injoignable : aucun fichier n'est écrit.
         self.motif_fichiers(&self.cible())?;
         let base = self.biblio.base()?;
@@ -1355,14 +1472,136 @@ impl Edition {
             }
         }
         if cibles.len() > SEUIL_CONFIRMATION && !confirme {
-            return Ok(confirmation(Operation::EcritureInfos, cibles.len()));
+            return Ok(PreparationInfos::Immediat(confirmation(Operation::EcritureInfos, cibles.len())));
         }
+        Ok(PreparationInfos::Lot { garde, base, cibles, res })
+    }
+
+    /// Écrit les infos dans le `ComicInfo.xml` des CBZ, **à l'appel** (rend la main à la fin) :
+    /// scripts, fenêtre « Infos » et tests. L'interface passe par [`Edition::lancer_ecriture_infos`].
+    pub fn ecrire_infos_fichiers(
+        &self,
+        ids: &[String],
+        confirme: bool,
+        sortie: Sortie,
+    ) -> Result<BilanOperation, String> {
+        let (_garde, base, cibles, mut res) = match self.preparer_ecriture_infos(ids, confirme)? {
+            PreparationInfos::Immediat(b) => return Ok(b),
+            PreparationInfos::Lot { garde, base, cibles, res } => (garde, base, cibles, res),
+        };
         let (r, modifies, interrompu) = self.ecrire_infos_interne(&base, &cibles, sortie);
         for x in r {
             res.noter(x);
         }
         self.signaler(sortie, modifies);
         Ok(bilan(Operation::EcritureInfos, res.livres(), interrompu, None))
+    }
+
+    /// Lance « Écrire les infos dans le fichier » **en arrière-plan** : les contrôles se font tout
+    /// de suite (erreur, confirmation, rien à faire : bilan immédiat), puis le travail continue dans
+    /// un fil dédié et la commande revient. Progression : `edition-progression` ; fin :
+    /// `edition-terminee` (bilan) ; état interrogeable : [`Edition::etat_operation`].
+    /// Le verrou d'opération reste tenu jusqu'à la fin : toute autre opération sur les fichiers,
+    /// analyse des dossiers ou changement de bibliothèque est refusé avec un message clair.
+    pub fn lancer_ecriture_infos(
+        &self,
+        ids: &[String],
+        confirme: bool,
+        sortie: SortieFond,
+    ) -> Result<LancementOperation, String> {
+        let (garde, base, cibles, res) = match self.preparer_ecriture_infos(ids, confirme)? {
+            PreparationInfos::Immediat(bilan) => {
+                let numero = self.etat_fond().numero;
+                return Ok(LancementOperation { demarre: false, numero, bilan: Some(bilan) });
+            }
+            PreparationInfos::Lot { garde, base, cibles, res } => (garde, base, cibles, res),
+        };
+        // Rien à écrire (tous ignorés) : bilan tout de suite, pas de fil.
+        if cibles.is_empty() {
+            let numero = self.etat_fond().numero;
+            let b = bilan(Operation::EcritureInfos, res.livres(), false, None);
+            return Ok(LancementOperation { demarre: false, numero, bilan: Some(b) });
+        }
+        let numero = {
+            let mut e = self.etat_fond();
+            let numero = e.numero + 1;
+            *e = EtatOperation {
+                en_cours: true,
+                operation: Some(Operation::EcritureInfos),
+                total: cibles.len(),
+                livre: "lecture des fiches dans la bibliothèque…".into(),
+                numero,
+                ..Default::default()
+            };
+            numero
+        };
+        let moi = self.clone();
+        let lance = std::thread::Builder::new().name("comicrust-ecriture-infos".into()).spawn(move || {
+            moi.corps_ecriture_fond(numero, garde, base, cibles, res, sortie);
+        });
+        if let Err(e) = lance {
+            // Le fil n'a pas démarré : la garde (dans la fermeture perdue) est déjà libérée.
+            let mut g = self.etat_fond();
+            g.en_cours = false;
+            self.fond.1.notify_all();
+            return Err(format!("opération en arrière-plan impossible : {e}"));
+        }
+        Ok(LancementOperation { demarre: true, numero, bilan: None })
+    }
+
+    /// Fil de l'écriture en arrière-plan : travaille lot par lot, tient l'état à jour, rend le
+    /// verrou d'opération puis annonce la fin (même sur panique : le bilan le dit).
+    fn corps_ecriture_fond(
+        &self,
+        numero: u64,
+        garde: GardeEdition,
+        base: Arc<ComicDatabase>,
+        cibles: Vec<LibraryBook>,
+        mut res: Resultats,
+        sortie: SortieFond,
+    ) {
+        let relais: SortieFond = {
+            let (moi, sortie) = (self.clone(), sortie.clone());
+            Arc::new(move |e| {
+                if let EvenementEdition::Progression { fait, total, livre, .. } = &e {
+                    let mut g = moi.etat_fond();
+                    (g.fait, g.total, g.livre) = (*fait, *total, livre.clone());
+                }
+                sortie(e)
+            })
+        };
+        let travail = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let (r, modifies, interrompu) = self.ecrire_infos_interne(&base, &cibles, relais.as_ref());
+            self.signaler(relais.as_ref(), modifies);
+            (r, interrompu)
+        }));
+        let b = match travail {
+            Ok((r, interrompu)) => {
+                for x in r {
+                    res.noter(x);
+                }
+                bilan(Operation::EcritureInfos, res.livres(), interrompu, None)
+            }
+            Err(_) => {
+                // Panique : les livres non traités sont signalés ; les fichiers déjà remplacés le
+                // sont entièrement (temporaire puis remplacement), jamais à moitié.
+                for b in &cibles {
+                    res.noter(resultat(b, Statut::Erreur, Some("opération interrompue par une erreur interne".into())));
+                }
+                bilan(Operation::EcritureInfos, res.livres(), true, None)
+            }
+        };
+        // Verrou rendu avant l'annonce : dès `edition-terminee`, une nouvelle opération peut partir.
+        drop(garde);
+        {
+            let mut g = self.etat_fond();
+            g.en_cours = false;
+            g.fait = g.total;
+            g.livre.clear();
+            g.bilan = Some(b.clone());
+            self.fond.1.notify_all();
+        }
+        sortie(EvenementEdition::Terminee { numero, bilan: Box::new(b) });
     }
 
     /// Corps de l'écriture des infos (livres en CBZ) : résultats, livres modifiés, interrompu.

@@ -11,6 +11,7 @@ use crate::lecteur::Lecteur;
 use crate::reglages::Mode;
 use std::io::Read;
 use std::sync::mpsc;
+use std::sync::Condvar;
 
 fn info(serie: &str, numero: &str, editeur: &str, extra: &str) -> String {
     format!(
@@ -348,6 +349,10 @@ fn garde_fou_au_dela_du_seuil() {
     assert_eq!(b.livre(&ids[0]).unwrap().series.as_deref(), Some("Série"), "rien n'est fait sans confirmation");
     assert!(serde_json::to_value(&r).unwrap()["confirmationRequise"]["nbLivres"].is_number());
     assert!(e.ecrire_infos_fichiers(&ids, false, &|_| {}).unwrap().confirmation_requise.is_some());
+    // En arrière-plan : la confirmation est rendue tout de suite, rien n'est lancé.
+    let l = e.lancer_ecriture_infos(&ids, false, Arc::new(|_| {})).unwrap();
+    assert!(!l.demarre && l.bilan.as_ref().is_some_and(|b| b.confirmation_requise.is_some()));
+    assert!(!e.etat_operation().en_cours, "le verrou est rendu");
     // Confirmé : appliqué à tous.
     let ev = Evenements::default();
     let r = e.appliquer_modifications(&DemandeModification { confirme: true, ..dm }, &ev.sortie()).unwrap();
@@ -545,6 +550,10 @@ fn comicdb_xml_lecture_seule_pour_les_fiches() {
         );
     }
     assert_eq!(e.ecrire_infos_fichiers(std::slice::from_ref(&id), false, &|_| {}).unwrap_err(), LECTURE_SEULE_XML);
+    // Même refus pour le lancement en arrière-plan : rien ne démarre, aucun état « en cours ».
+    let fond: SortieFond = Arc::new(|_| {});
+    assert_eq!(e.lancer_ecriture_infos(std::slice::from_ref(&id), false, fond).unwrap_err(), LECTURE_SEULE_XML);
+    assert!(!e.etat_operation().en_cours);
     assert_eq!(std::fs::read(&fichier).unwrap(), avant, "CBZ intact");
     let (x, _) = comic_info(&fichier);
     assert!(!x.contains("<Writer>Jim Stelling</Writer>"), "{x}");
@@ -1081,4 +1090,216 @@ fn mysql_comicrack_lecture_et_ecriture() {
     assert!(data_de(&mut conn).0.contains("Thalor Quest #01.cbz"));
     conn.query_drop("DROP TABLE IF EXISTS comics").unwrap();
     conn.query_drop("DROP TABLE IF EXISTS changes").unwrap();
+}
+
+// ───────────── Écriture des infos en arrière-plan ─────────────
+
+/// Point d'arrêt de test : la sortie d'événements du fil de l'opération attend `liberer()` à son
+/// premier événement de progression (avant tout fichier) ; les événements sont gardés.
+struct PointArret {
+    evenements: Mutex<Vec<EvenementEdition>>,
+    ouvert: Mutex<bool>,
+    signal: Condvar,
+    fin: Mutex<Option<mpsc::Sender<BilanOperation>>>,
+    atteint: Mutex<bool>,
+}
+
+impl PointArret {
+    fn nouveau(ouvert: bool) -> (Arc<Self>, mpsc::Receiver<BilanOperation>) {
+        let (tx, rx) = mpsc::channel();
+        let p = Arc::new(PointArret {
+            evenements: Mutex::default(),
+            ouvert: Mutex::new(ouvert),
+            signal: Condvar::new(),
+            fin: Mutex::new(Some(tx)),
+            atteint: Mutex::new(false),
+        });
+        (p, rx)
+    }
+    fn sortie(self: &Arc<Self>) -> SortieFond {
+        let p = self.clone();
+        Arc::new(move |e| {
+            match &e {
+                EvenementEdition::Progression { .. } => {
+                    *p.atteint.lock().unwrap() = true;
+                    let mut o = p.ouvert.lock().unwrap();
+                    while !*o {
+                        o = p.signal.wait(o).unwrap();
+                    }
+                }
+                EvenementEdition::Terminee { bilan, .. } => {
+                    if let Some(tx) = p.fin.lock().unwrap().take() {
+                        let _ = tx.send((**bilan).clone());
+                    }
+                }
+                _ => {}
+            }
+            p.evenements.lock().unwrap().push(e);
+        })
+    }
+    fn liberer(&self) {
+        *self.ouvert.lock().unwrap() = true;
+        self.signal.notify_all();
+    }
+    fn attendre_atteint(&self) {
+        let debut = Instant::now();
+        while !*self.atteint.lock().unwrap() {
+            assert!(debut.elapsed() < Duration::from_secs(20), "le fil de l'opération n'a pas démarré");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+fn changer_serie(e: &Edition, ids: &[String], serie: &str) {
+    let dm = DemandeModification {
+        ids: ids.to_vec(),
+        champs: vec![modif("Series", serie)],
+        pages: None,
+        ecrire_dans_fichier: false,
+        confirme: false,
+    };
+    e.appliquer_modifications(&dm, &|_| {}).unwrap();
+}
+
+#[test]
+fn ecriture_en_fond_rend_la_main_puis_annonce_le_bilan() {
+    let d = tempfile::tempdir().unwrap();
+    bd(&d.path().join("BD"));
+    let (b, e) = autonome(&d.path().join("data"), &d.path().join("BD"));
+    let t1 = id_par_fichier(&b, "Thalor 01.cbz");
+    let t2 = id_par_fichier(&b, "Thalor 02.cbz");
+    let ids = vec![t1.clone(), t2.clone()];
+    changer_serie(&e, &ids, "Autre");
+    assert_eq!(e.etat_operation(), EtatOperation::default(), "rien n'a tourné");
+
+    // Le fil de l'opération reste bloqué au premier événement : la commande est rendue avant la fin.
+    let (arret, fin) = PointArret::nouveau(false);
+    let debut = Instant::now();
+    let l = e.lancer_ecriture_infos(&ids, false, arret.sortie()).unwrap();
+    assert!(l.demarre && l.bilan.is_none() && l.numero == 1);
+    assert!(debut.elapsed() < Duration::from_secs(5));
+    arret.attendre_atteint();
+    let etat = e.etat_operation();
+    assert!(
+        etat.en_cours && etat.operation == Some(Operation::EcritureInfos) && etat.total == 2 && etat.bilan.is_none()
+    );
+    assert_eq!(serde_json::to_value(&etat).unwrap()["enCours"], true);
+    assert!(fin.try_recv().is_err(), "pas de bilan avant la fin du travail");
+    assert!(
+        !comic_info(&d.path().join("BD/Thalor 01.cbz")).0.contains("<Series>Autre</Series>"),
+        "rien d'écrit encore"
+    );
+
+    // Une 2e opération sur les fichiers est refusée, avec un message clair ; la lecture reste permise.
+    for refus in [
+        e.ecrire_infos_fichiers(&ids, false, &|_| {}).unwrap_err(),
+        e.lancer_ecriture_infos(&ids, false, Arc::new(|_| {})).unwrap_err(),
+        e.convertir_cbr_cbz(&ids, None, false, &|_| {}).unwrap_err(),
+    ] {
+        assert!(refus.starts_with(OPERATION_EN_COURS), "{refus}");
+        assert!(refus.contains("Écrire les infos dans les fichiers (0/2"), "{refus}");
+    }
+    let rn = DemandeRenommage {
+        ids: ids.clone(),
+        modele: "{series}".into(),
+        dossier_cible: None,
+        apercu: false,
+        confirme: false,
+    };
+    assert!(e.renommer_deplacer(&rn, &|_| {}).unwrap_err().starts_with(OPERATION_EN_COURS));
+    assert!(e.lire_fiches(&ids).is_ok(), "la lecture des fiches reste permise");
+    assert!(b.prendre_edition().is_err(), "analyse et changement de bibliothèque restent refusés");
+
+    arret.liberer();
+    let bilan = fin.recv_timeout(Duration::from_secs(30)).expect("événement de fin");
+    assert!(bilan.complet && !bilan.interrompu, "{}", bilan.rapport);
+    assert_eq!(bilan.livres.iter().filter(|l| l.statut == Statut::Ok).count(), 2);
+    assert_eq!(bilan.operation, Operation::EcritureInfos);
+    for f in ["Thalor 01.cbz", "Thalor 02.cbz"] {
+        assert!(comic_info(&d.path().join("BD").join(f)).0.contains("<Series>Autre</Series>"), "{f}");
+    }
+    let etat = e.etat_operation();
+    assert!(!etat.en_cours && etat.numero == 1 && etat.fait == 2);
+    assert_eq!(etat.bilan.as_ref().map(|b| b.resume.clone()), Some(bilan.resume.clone()));
+    let evs = arret.evenements.lock().unwrap();
+    assert!(matches!(evs.last(), Some(EvenementEdition::Terminee { numero: 1, .. })), "fin annoncée en dernier");
+    assert!(evs.iter().any(|x| matches!(x, EvenementEdition::BibliothequeModifiee { .. })));
+    let (nom, charge) = evs.last().unwrap().pour_le_front();
+    assert_eq!(nom, "edition-terminee");
+    assert_eq!(charge["numero"], 1);
+    assert!(charge["bilan"]["resume"].is_string());
+    drop(evs);
+    // Le verrou est rendu : une nouvelle opération part, numéro suivant.
+    let (arret2, fin2) = PointArret::nouveau(true);
+    assert_eq!(e.lancer_ecriture_infos(&ids, false, arret2.sortie()).unwrap().numero, 2);
+    let b2 = fin2.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(b2.livres.iter().all(|l| l.statut == Statut::Inchange), "{}", b2.rapport);
+    let reste: Vec<_> = std::fs::read_dir(d.path().join("BD"))
+        .unwrap()
+        .filter_map(|x| x.ok())
+        .filter(|x| x.file_name().to_string_lossy().contains(".tmp"))
+        .collect();
+    assert!(reste.is_empty(), "aucun temporaire laissé");
+}
+
+#[test]
+fn ecriture_en_fond_annulee_entre_deux_fichiers() {
+    let d = tempfile::tempdir().unwrap();
+    bd(&d.path().join("BD"));
+    let (b, e) = autonome(&d.path().join("data"), &d.path().join("BD"));
+    let ids = vec![id_par_fichier(&b, "Thalor 01.cbz"), id_par_fichier(&b, "Thalor 02.cbz")];
+    changer_serie(&e, &ids, "Autre");
+    let (arret, fin) = PointArret::nouveau(false);
+    e.lancer_ecriture_infos(&ids, false, arret.sortie()).unwrap();
+    arret.attendre_atteint();
+    assert!(!e.etat_operation().annulation_demandee);
+    e.annuler();
+    assert!(e.etat_operation().annulation_demandee);
+    arret.liberer();
+    let bilan = fin.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(bilan.interrompu && !bilan.complet, "{}", bilan.resume);
+    assert!(bilan.livres.iter().all(|l| l.statut == Statut::Ignore && l.message.as_deref() == Some(NON_FAIT_ARRET)));
+    // Aucun fichier touché, aucun temporaire ; l'opération est terminée et rien ne la tient plus.
+    let (txt, _) = comic_info(&d.path().join("BD/Thalor 01.cbz"));
+    assert!(!txt.contains("<Series>Autre</Series>"));
+    assert!(e.attendre_fin(Duration::from_secs(5)));
+    assert!(!e.arreter_fond(), "plus rien à arrêter à la fermeture");
+    assert!(e.occuper().is_ok());
+}
+
+#[test]
+fn ecriture_en_fond_sans_cbz_rend_le_bilan_tout_de_suite() {
+    let d = tempfile::tempdir().unwrap();
+    let racine = d.path().join("BD");
+    bd(&racine);
+    let (b, e) = autonome(&d.path().join("data"), &racine);
+    // Un livre sans fichier CBZ (le livre est ignoré) : pas de fil, bilan immédiat.
+    let id = id_par_fichier(&b, "Asteron 01.cbz");
+    let mut fiche = b.livre(&id).unwrap();
+    fiche.file = Some(racine.join("Asteron 01.cbr").to_string_lossy().into_owned());
+    b.remplacer_fiches(&[fiche], false);
+    let l = e.lancer_ecriture_infos(std::slice::from_ref(&id), false, Arc::new(|_| {})).unwrap();
+    assert!(!l.demarre);
+    let bilan = l.bilan.expect("bilan immédiat");
+    assert!(bilan.livres.iter().all(|x| x.statut == Statut::Ignore), "{}", bilan.rapport);
+    assert!(!e.etat_operation().en_cours);
+}
+
+#[test]
+fn fermeture_attend_la_fin_de_l_ecriture_en_fond() {
+    let d = tempfile::tempdir().unwrap();
+    bd(&d.path().join("BD"));
+    let (b, e) = autonome(&d.path().join("data"), &d.path().join("BD"));
+    let ids = vec![id_par_fichier(&b, "Thalor 01.cbz"), id_par_fichier(&b, "Thalor 02.cbz")];
+    changer_serie(&e, &ids, "Autre");
+    assert!(!e.arreter_fond(), "rien en cours : la fermeture est libre");
+    let (arret, fin) = PointArret::nouveau(false);
+    e.lancer_ecriture_infos(&ids, false, arret.sortie()).unwrap();
+    arret.attendre_atteint();
+    // Fermeture demandée : arrêt entre deux fichiers, puis attente de la fin du fichier en cours.
+    assert!(e.arreter_fond());
+    assert!(!e.attendre_fin(Duration::from_millis(100)), "pas fini tant que le fil est retenu");
+    arret.liberer();
+    assert!(e.attendre_fin(Duration::from_secs(30)));
+    assert!(fin.recv_timeout(Duration::from_secs(5)).unwrap().interrompu);
 }
