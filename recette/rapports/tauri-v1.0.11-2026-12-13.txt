@@ -1,0 +1,23 @@
+Rapport de recette tauri-v1.0.11 — 13/12/2026 — déroulé par Claude via le MCP (copie autonome)
+Jeu de test : fichiers créés pour l'occasion (CBZ synthétiques de 0,2 à 1,5 Go, copies d'échantillons), aucun fichier existant modifié.
+
+OK  P-01  Les deux copies sont en 1.0.11.
+OK  EI-01 Écriture en fond : le dialogue se ferme, pastille « Écriture des infos : n/N », toast « Infos écrites dans 3 fichiers ».
+OK  EI-02 Interface réactive pendant l'écriture (liste, menus, lecteur ouvert sur un autre livre).
+OK  EI-03 Renommer pendant l'écriture : refus « Une opération sur les fichiers est déjà en cours : Écrire les infos… (1/2 — …) ».
+OK  EI-04 Annulation : 1 fichier écrit, 4 ignorés (« arrêt demandé »), bilan « interrompu » ; archives valides, aucun .tmp restant.
+OK  EI-06 La pastille ⚠ reste affichée et ouvre le détail par livre.
+KO  EI-07 [m] Rechargement de la page pendant l'écriture : écran « opération d'édition en cours : attends sa fin avant de changer de bibliothèque » (bouton Réessayer) ; la pastille ne revient pas. « Réessayer » fonctionne une fois l'écriture finie.
+OK  SC-01 Bouton « Lancer le scan des dossiers » : scan lancé sans dialogue, bilan dans la barre d'état.
+OK  SC-02 Bilan affiché en barre d'état (le scan est trop rapide pour voir le bouton grisé).
+OK  WP-01 CBZ de 12 pages JPEG : 1,4 Mo -> 0,2 Mo, pages .webp dans l'ordre, ComicInfo.xml conservé, lecture correcte ; confirmation demandée avant écriture.
+OK  WP-02 Après analyse des dossiers : 221 Ko, 11 pages dans la fiche.
+OK  WP-03 Sans Pillow : message clair en français, fichier intact. (Pillow ensuite installé dans scripts\lib de la copie autonome.)
+OK  WP (complément) Pages dont le WebP serait plus lourd : original gardé, « fichier inchangé ».
+OK  LO-01 Rangement par lot de 3 livres (conflit de noms résolu par « garder les deux »), puis « supprimer les dossiers vides » : seul le dossier de la série vidé est proposé et supprimé ; le dossier parent et un dossier contenant encore un livre sont conservés ; journal écrit.
+OK  N-01  Bibliothèque, listes, lecteur, édition d'une fiche : inchangés.
+
+Non déroulés : EI-05, EI-08, EI-09, LO-02, LO-03, WP-04, WP-05 (tests automatiques Rust et Python), SC-03 et N-02 (copie liée à ComicRack, à faire par Yoyo).
+Constat annexe : le pont MCP a rejeté un clic sur deux avec « port occupé » ; le clic suivant passe.
+
+Bilan : 14 OK, 1 KO mineur (EI-07), 9 non déroulés. Décision : en attente de Yoyo (N-02, SC-03) et de son GO.
