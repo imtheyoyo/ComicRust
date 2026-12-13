@@ -386,7 +386,7 @@
     ></div>
     {/if}
     {#if section === 'bibliotheque' || listeAffichee}
-      <VueBibliotheque {scan} bind:nbLivres {rafraichir} {listes} liste={listeAffichee} />
+      <VueBibliotheque {scan} bind:nbLivres {rafraichir} {listes} liste={listeAffichee} mode={etat.mode} />
     {:else if section === 'listes'}
       <main class="bientot">
         <h1>Listes</h1>

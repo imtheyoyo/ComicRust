@@ -4,7 +4,7 @@
   import { cibleDans } from '../lib/cible';
   import { onMount, tick, untrack } from 'svelte';
   import {
-    ajouterLivresListe, creerListe, decalerGroupeListe, decalerLivresListe, decalerPileListe, deplacerGroupesListe, deplacerLivresListe, deplacerPilesListe, ecouter,
+    ajouterLivresListe, creerListe, lancerScan, decalerGroupeListe, decalerLivresListe, decalerPileListe, deplacerGroupesListe, deplacerLivresListe, deplacerPilesListe, ecouter,
     dansTauri, groupesVue, marquerLecture, messageErreur, ouvrirDossierFichier, rangsVue, retirerLivresListe,
     type BibliothequeModifiee, type ClefTri, type LivreResume, type Groupe, type Pile, type VueListe, type NoeudListe, type RequeteLivres, type SourceLecteur,
   } from '../lib/api';
@@ -44,8 +44,23 @@
     listes: EtatListes;
     /** Liste affichée (null : toute la bibliothèque). */
     liste: NoeudListe | null;
+    /** Mode de la bibliothèque ('autonome' ou 'comicrack') : le scan des dossiers n'existe qu'en autonome. */
+    mode?: string | null;
   }
-  let { scan, nbLivres = $bindable(), rafraichir, listes, liste }: Props = $props();
+  let { scan, nbLivres = $bindable(), rafraichir, listes, liste, mode = null }: Props = $props();
+
+  /** « Lancer le scan des dossiers » (barre d'outils) : même démarche que le dialogue « Dossiers
+   *  surveillés » ; la progression s'affiche dans la barre d'état, sans ouvrir de dialogue. */
+  async function lancerScanDossiers() {
+    if (scan.enCours) return;
+    scan.annoncer();
+    try {
+      await lancerScan();
+    } catch (e) {
+      scan.enCours = false;
+      scan.erreur = messageErreur(e);
+    }
+  }
 
   // Préférences mémorisées (data\comicrust-tauri.json), chargées par App avant ce composant :
   // le premier lister_livres part directement avec le tri et le groupe enregistrés.
@@ -1357,6 +1372,14 @@
     >Détails</button>
     <button onclick={() => void demanderOuvertureFichier()} title="Lire un fichier qui n'est pas dans la bibliothèque" data-testid="ouvrir-fichier">Ouvrir un fichier…</button>
     <MenuRecents onouvrir={ouvrirChemin} />
+    {#if mode !== 'comicrack'}
+      <button
+        onclick={() => void lancerScanDossiers()}
+        disabled={scan.enCours}
+        title="Analyser les dossiers surveillés : ajoute les nouveaux livres et signale les manquants"
+        data-testid="lancer-scan"
+      ><span aria-hidden="true">🔍</span> Lancer le scan des dossiers</button>
+    {/if}
     <BoutonsRapport type="relire" onrelu={() => { void relire(); void listes.charger(); }} />
     <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><span aria-hidden="true">📜</span> Scripts<span aria-hidden="true"> ▾</span></button>
   </header>
