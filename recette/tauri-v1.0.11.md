@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.11 (écriture des infos en tâche de fond, bouton de scan, script WebP, Library Organizer) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.11-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.11-symboles-pdb.zip`, à part) |
-| SHA-256 | `À COMPLÉTER après la publication` |
+| SHA-256 | `dde88dcafd3e1d716be40e7efc8901222bafa0ac3b4a7bd0b31c2ddd2f7022cb` |
 | Contenu | « Écrire les infos » en tâche de fond ; bouton « Lancer le scan des dossiers » ; script « Convertir en WebP » ; suppression du dossier de série vidé (Library Organizer) |
 | Origine | Demande de Yoyo du 13/12/2026 ; [recette tauri-v1.0.10](tauri-v1.0.10.md) : **GO** du 29/11/2026 |
 
