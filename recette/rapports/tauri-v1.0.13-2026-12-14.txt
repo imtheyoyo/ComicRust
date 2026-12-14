@@ -1,0 +1,5 @@
+Rapport de recette tauri-v1.0.13 (pilotage automatique, copie autonome, lot de scripts 2026.12.15.2)
+Conformes : P-01, WP-06, WP-07, WP-08, WP-09, LO-10, LO-11, LO-13, LO-14, LO-17.
+Non déroulés : WP-10, LO-12, LO-15, LO-16, N-01, N-03, N-04.
+Anomalie : aucune.
+Remarque : un dossier source n'est proposé à la suppression que s'il porte le nom de la série (option activée par défaut).
