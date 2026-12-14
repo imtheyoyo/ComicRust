@@ -151,6 +151,79 @@ class ConvertirWebp(unittest.TestCase):
                 m.charger_pillow()
         self.assertIn("pip install Pillow", str(ctx.exception))
 
+    # --- Pages déjà en WebP : détection, conserver, recompresser -------------------------------
+
+    def webp(self, taille=(160, 120), qualite=95):
+        sortie = io.BytesIO()
+        Image.new("RGB", taille, (30, 60, 200)).save(sortie, "WEBP", quality=qualite)
+        return sortie.getvalue()
+
+    def melange(self):
+        return self.cbz([("01.webp", self.webp()), ("02.png", image("PNG")), ("03.webp", self.webp((200, 100))),
+                         ("ComicInfo.xml", COMICINFO), ("notes.txt", b"bonjour")])
+
+    def test_analyser_webp_compte_les_pages(self):
+        self.assertEqual(m.analyser_webp(self.melange()), (2, 3))
+        self.assertEqual(m.analyser_webp(self.standard()), (0, 3))
+        self.assertEqual(m.analyser_webp(self.cbz([("notes.txt", b"x")], "vide.cbz")), (0, 0))
+        faux = os.path.join(self.tmp, "faux.cbz")
+        open(faux, "wb").write(b"pas un zip")
+        self.assertEqual(m.analyser_webp(faux), (0, 0))
+
+    def test_conserver_les_webp_octets_identiques(self):
+        c = self.melange()
+        origine = dict(self.lire(c))
+        r = m.convertir_cbz(c)
+        contenu = dict(self.lire(c))
+        self.assertEqual((r["convertis"], r["deja_webp"], r["recompresses"], r["ecrit"]), (1, 2, 0, True))
+        self.assertEqual(contenu["01.webp"], origine["01.webp"])
+        self.assertEqual(contenu["03.webp"], origine["03.webp"])
+        self.assertIn("02.webp", contenu)
+        self.assertNotIn("02.png", contenu)
+
+    def test_recompresser_les_webp(self):
+        c = self.melange()
+        origine = dict(self.lire(c))
+        r = m.convertir_cbz(c, qualite=20, recompresser_webp=True)
+        contenu = dict(self.lire(c))
+        self.assertEqual(r["deja_webp"], 0)
+        self.assertEqual(r["recompresses"], 2)
+        self.assertEqual(r["convertis"], 3)
+        self.assertEqual([n for n, _ in self.lire(c)][:3], ["01.webp", "02.webp", "03.webp"])
+        self.assertLess(len(contenu["01.webp"]), len(origine["01.webp"]))
+        with Image.open(io.BytesIO(contenu["03.webp"])) as im:
+            self.assertEqual((im.format, im.size), ("WEBP", (200, 100)))
+        self.assertIn('ImageSize="%d"' % len(contenu["01.webp"]), contenu["ComicInfo.xml"].decode("utf-8"))
+
+    def test_recompresser_garde_le_webp_s_il_ne_gagne_rien(self):
+        c = self.cbz([("01.webp", self.webp(qualite=1)), ("02.png", image("PNG"))])
+        origine = dict(self.lire(c))["01.webp"]
+        r = m.convertir_cbz(c, qualite=95, recompresser_webp=True)
+        self.assertEqual(dict(self.lire(c))["01.webp"], origine)
+        self.assertEqual((r["recompresses"], r["gardes"]), (0, 1))
+
+    def test_livre_tout_webp_ignore_fichier_intact(self):
+        c = self.cbz([("01.webp", self.webp()), ("02.webp", self.webp()), ("ComicInfo.xml", COMICINFO)])
+        with open(c, "rb") as f:
+            avant = f.read()
+        r = m.convertir_cbz(c, sauvegarde="Originaux")
+        self.assertEqual(r["ignore"], "déjà en WebP")
+        self.assertEqual((r["convertis"], r["deja_webp"], r["ecrit"]), (0, 2, False))
+        with open(c, "rb") as f:
+            self.assertEqual(f.read(), avant)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "Originaux")))
+
+    def test_livre_tout_webp_recompresse_si_demande(self):
+        c = self.cbz([("01.webp", self.webp()), ("02.webp", self.webp())])
+        r = m.convertir_cbz(c, qualite=20, recompresser_webp=True)
+        self.assertIsNone(r["ignore"])
+        self.assertEqual(r["recompresses"], 2)
+        self.assertTrue(r["ecrit"])
+
+    def test_livre_sans_webp_non_ignore(self):
+        r = m.convertir_cbz(self.standard())
+        self.assertIsNone(r["ignore"])
+
 
 if __name__ == "__main__":
     unittest.main()

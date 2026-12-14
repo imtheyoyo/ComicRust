@@ -398,12 +398,21 @@ supprimé ni enregistré dans la liste.
 
 Menu **Convertir en WebP** (livres sélectionnés), réglages : qualité (80), sans perte, taille
 maximale du plus grand côté, copie de l'original dans `Originaux-avant-WebP\`. Convertit les
-pages PNG / JPEG / BMP / TIFF des **CBZ** (CBR, CB7, CBT : convertir d'abord en CBZ ; GIF et
-pages déjà en WebP laissés tels quels), garde l'ordre et les noms (extension `.webp`),
+pages PNG / JPEG / BMP / TIFF des **CBZ** (CBR, CB7, CBT : convertir d'abord en CBZ ; GIF
+laissés tels quels ; pages déjà en WebP : voir ci-dessous), garde l'ordre et les noms (extension `.webp`),
 recopie `ComicInfo.xml` (seuls `ImageSize`, `ImageWidth`, `ImageHeight` des `<Page>` converties
 sont remis à jour), garde l'original d'une page si son WebP serait plus lourd. L'archive est
 écrite sous un nom temporaire, vérifiée, puis substituée atomiquement : l'original n'est jamais
 perdu en cas d'erreur.
+
+**Pages déjà en WebP.** Si au moins un livre sélectionné en contient, la confirmation devient un
+formulaire qui indique combien de livres et de pages sont concernés et propose : « Les conserver
+telles quelles » (par défaut, recommandé : ces pages sont recopiées octet pour octet, seules les
+autres sont converties) ou « Les recompresser » (elles passent par la conversion comme les autres,
+avec une perte de qualité supplémentaire en mode avec perte ; l'original d'une page est gardé si
+le résultat n'est pas plus léger). Un CBZ dont **toutes** les pages sont déjà en WebP est ignoré
+en mode « conserver » (« déjà en WebP » dans le résumé et le journal) : le fichier n'est pas
+réécrit. Sans interface, les pages WebP sont conservées.
 
 Particularités : le fichier est **réécrit tout de suite, sans aperçu** (confirmation demandée) ;
 refusé si la bibliothèque est en lecture seule (`comicrust.read_only_reason()`) ; la fiche

@@ -8,7 +8,12 @@ Ce que fait :func:`convertir_cbz` sur une archive CBZ (zip) :
 
 - chaque page PNG / JPEG / BMP / TIFF est convertie en WebP (qualité réglable, ou sans perte),
   éventuellement réduite (taille maximale du plus grand côté) ;
-- une page déjà en WebP n'est pas touchée ; un GIF (peut être animé), un format inconnu et toute
+- une page déjà en WebP est par défaut **recopiée sans modification** (octets identiques) ; avec
+  ``recompresser_webp=True`` elle passe par la conversion comme les autres (et garde son original
+  si le résultat n'est pas plus léger). :func:`analyser_webp` compte ces pages avant de décider ;
+- un CBZ dont toutes les pages sont déjà en WebP, en mode « conserver », est ignoré sans être lu
+  en entier ni réécrit (``ignore`` = « déjà en WebP ») ;
+- un GIF (peut être animé), un format inconnu et toute
   entrée qui n'est pas une image (``ComicInfo.xml``, ``.nomedia``…) sont recopiés tels quels ;
 - une page dont le WebP serait **plus lourd** que l'original garde son original ;
 - l'ordre des entrées et leur nom sont gardés ; seule l'extension des pages converties devient
@@ -72,6 +77,17 @@ def _est_page(nom):
 
 def _cle_naturelle(nom):
     return [int(t) if t.isdigit() else t.casefold() for t in re.split(r"(\d+)", nom)]
+
+
+def analyser_webp(source):
+    """Compte les pages d'un CBZ : renvoie ``(pages_webp, pages)``. Lecture de la liste des
+    entrées seulement (rien n'est décompressé). Archive illisible : ``(0, 0)``."""
+    try:
+        with zipfile.ZipFile(source) as z:
+            pages = [i.filename for i in z.infolist() if not i.is_dir() and _est_page(i.filename)]
+    except (OSError, zipfile.BadZipFile):
+        return 0, 0
+    return sum(1 for n in pages if _extension(n) == ".webp"), len(pages)
 
 
 def convertir_image(octets, ext, Image, qualite=80, sans_perte=False, taille_max=0):
@@ -147,14 +163,20 @@ def _nom_libre(dossier, nom):
     return chemin
 
 
-def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde=None, annule=None):
+def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde=None, annule=None,
+                  recompresser_webp=False):
     """Convertit en WebP les pages du CBZ ``source`` (réécrit en place, atomiquement).
 
     ``sauvegarde`` : nom d'un sous-dossier (à côté du fichier) où garder l'original, ou ``None``.
     ``annule`` : fonction sans argument, vraie pour arrêter (l'original reste intact).
-    Renvoie un dictionnaire : ``convertis``, ``deja_webp``, ``gardes`` (WebP plus lourd, gardés en
+    ``recompresser_webp`` : ``False`` (défaut) recopie les pages déjà en WebP telles quelles ;
+    ``True`` les convertit de nouveau (perte de qualité supplémentaire en mode avec perte).
+    Renvoie un dictionnaire : ``convertis``, ``deja_webp`` (pages WebP recopiées sans modification), ``gardes`` (WebP plus lourd, gardés en
     format d'origine), ``ignores`` (illisibles, animés, conflit de nom), ``avant`` / ``apres``
-    (octets), ``ecrit`` (le fichier a été réécrit), ``sauvegarde`` (chemin de la copie) ou ``None``.
+    (octets), ``recompresses`` (pages déjà en WebP effectivement recompressées, comptées aussi dans
+    ``convertis``), ``ignore`` (``"déjà en WebP"`` si le livre n'a que des pages WebP et qu'elles
+    sont conservées, sinon ``None``), ``ecrit`` (le fichier a été réécrit), ``sauvegarde`` (chemin
+    de la copie) ou ``None``.
     Lève :class:`DependanceManquante` ou :class:`ConversionImpossible`."""
     Image = charger_pillow()
     if not zipfile.is_zipfile(source):
@@ -162,7 +184,12 @@ def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde
     dossier = os.path.dirname(os.path.abspath(source))
     bilan = {"convertis": 0, "deja_webp": 0, "gardes": 0, "ignores": 0,
              "avant": os.path.getsize(source), "apres": os.path.getsize(source),
-             "ecrit": False, "sauvegarde": None}
+             "ecrit": False, "sauvegarde": None, "recompresses": 0, "ignore": None}
+    webp, total = analyser_webp(source)
+    if total and webp == total and not recompresser_webp:
+        bilan["deja_webp"] = webp
+        bilan["ignore"] = "déjà en WebP"
+        return bilan  # rien à convertir : fichier intact, même pas relu en entier
     tmp = None
     try:
         with zipfile.ZipFile(source) as zin:
@@ -183,11 +210,13 @@ def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde
                     continue
                 donnees = zin.read(info)
                 ext = _extension(nom)
-                if ext == ".webp":
+                if ext == ".webp" and not recompresser_webp:
                     bilan["deja_webp"] += 1
-                elif ext in EXTENSIONS_CONVERTIES:
+                elif ext in EXTENSIONS_CONVERTIES or ext == ".webp":
                     neuf = os.path.splitext(nom)[0] + ".webp"
-                    res = None if neuf.casefold() in noms_existants else convertir_image(
+                    # Un WebP recompressé garde son nom : pas de conflit possible avec lui-même.
+                    conflit = ext != ".webp" and neuf.casefold() in noms_existants
+                    res = None if conflit else convertir_image(
                         donnees, ext, Image, qualite, sans_perte, taille_max)
                     if res is None:
                         bilan["ignores"] += 1
@@ -197,6 +226,8 @@ def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde
                         maj_pages[rang[nom]] = (len(res[0]), res[1], res[2])
                         sortie.append((info, neuf, res[0]))
                         bilan["convertis"] += 1
+                        if ext == ".webp":
+                            bilan["recompresses"] += 1
                         continue
                 sortie.append((info, nom, donnees))
             if not bilan["convertis"]:

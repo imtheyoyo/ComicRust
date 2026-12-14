@@ -5,6 +5,14 @@ Convertit les pages des livres sélectionnés (CBZ) en WebP, ce qui réduit en g
 du fichier de 25 à 40 %. Le travail est fait par ``convertir_webp_moteur.py`` ; voir son en-tête
 pour le détail (ordre des pages, ``ComicInfo.xml``, « ne jamais grossir », remplacement atomique).
 
+Pages déjà en WebP : si au moins un livre sélectionné en contient, la confirmation devient un
+formulaire qui indique combien de livres et de pages sont concernés et demande s'il faut les
+**conserver telles quelles** (par défaut : octets identiques, seules les autres pages sont
+converties) ou les **recompresser** (perte de qualité supplémentaire en mode avec perte ; l'original
+est gardé si le résultat n'est pas plus léger). Un livre dont toutes les pages sont déjà en WebP,
+en mode « conserver », est ignoré (« déjà en WebP ») : le fichier n'est pas touché. Sans interface
+(aucune question possible), les pages WebP sont conservées.
+
 Réglages (bouton « Réglages » du script) : qualité (80), sans perte, taille maximale du plus grand
 côté en pixels (0 = ne pas réduire), garder l'original dans un sous-dossier.
 
@@ -20,9 +28,12 @@ avec la commande de ComicRust) ; Pillow absent (non fourni : voir ``docs/scripts
 import os
 
 import comicrust
+from comicrust import ui
 
 import convertir_webp_moteur as moteur
 
+# Valeurs du choix « Pages déjà en WebP » du formulaire de confirmation.
+CONSERVER, RECOMPRESSER = "conserver", "recompresser"
 DEFAUTS = {"qualite": 80, "sans_perte": False, "taille_max": 0, "sauvegarde": False}
 
 
@@ -105,24 +116,50 @@ def convertir_webp(books):
 
     qualite, sans_perte = int(_reglage("qualite")), bool(_reglage("sans_perte"))
     taille_max, sauvegarde = int(_reglage("taille_max")), bool(_reglage("sauvegarde"))
-    if comicrust.interactive() and not comicrust.confirm(
-            "Convertir %d livre(s) en WebP (%s%s) ?\n\nLes fichiers sont réécrits tout de suite, sans aperçu. %s"
-            % (len(cbz), "sans perte" if sans_perte else "qualité %d" % qualite,
-               ", réduit à %d px" % taille_max if taille_max else "",
-               "L'original est gardé dans « %s »." % moteur.SOUS_DOSSIER_DEFAUT if sauvegarde
-               else "Aucune copie de l'original n'est gardée (l'archive n'est remplacée qu'une fois la "
-                    "nouvelle écrite et vérifiée)."), False):
-        return {"converti": 0}
+    texte = ("Convertir %d livre(s) en WebP (%s%s) ?\n\nLes fichiers sont réécrits tout de suite, sans aperçu. %s"
+             % (len(cbz), "sans perte" if sans_perte else "qualité %d" % qualite,
+                ", réduit à %d px" % taille_max if taille_max else "",
+                "L'original est gardé dans « %s »." % moteur.SOUS_DOSSIER_DEFAUT if sauvegarde
+                else "Aucune copie de l'original n'est gardée (l'archive n'est remplacée qu'une fois la "
+                     "nouvelle écrite et vérifiée)."))
+    # Pages déjà en WebP : livres et pages concernés (simple lecture de la liste des entrées).
+    livres_webp = pages_webp = 0
+    for b in cbz:
+        n_webp, _ = moteur.analyser_webp(b.file)
+        if n_webp:
+            livres_webp += 1
+            pages_webp += n_webp
+    recompresser = False
+    if comicrust.interactive():
+        if pages_webp:
+            reponse = comicrust.form(
+                "Convertir en WebP",
+                [ui.label(texte),
+                 ui.separator(),
+                 ui.label("%d livre(s) sur %d contiennent déjà %d page(s) en WebP." % (livres_webp, len(cbz), pages_webp),
+                          style="bold"),
+                 ui.radio("webp", "Pages déjà en WebP", [
+                     (CONSERVER, "Les conserver telles quelles (recommandé)"),
+                     (RECOMPRESSER, "Les recompresser (peu utile en mode sans perte)" if sans_perte
+                      else "Les recompresser (perte de qualité supplémentaire en mode avec perte)")],
+                     default=CONSERVER)],
+                buttons=("Convertir", "Annuler"), width=640)
+            if reponse is None or reponse[0] != "Convertir":
+                return {"converti": 0}
+            recompresser = reponse[1].get("webp") == RECOMPRESSER
+        elif not comicrust.confirm(texte, False):
+            return {"converti": 0}
 
     avant = apres = nb = 0
-    erreurs = []
+    erreurs, deja = [], []
     for i, b in enumerate(cbz):
         if comicrust.cancelled():
             break
         comicrust.progress(i / float(len(cbz)), "Conversion en WebP", os.path.basename(b.file))
         try:
             r = moteur.convertir_cbz(b.file, qualite, sans_perte, taille_max,
-                                     moteur.SOUS_DOSSIER_DEFAUT if sauvegarde else None, comicrust.cancelled)
+                                     moteur.SOUS_DOSSIER_DEFAUT if sauvegarde else None, comicrust.cancelled,
+                                     recompresser_webp=recompresser)
         except moteur.DependanceManquante as ex:
             comicrust.message(str(ex))
             break
@@ -130,22 +167,30 @@ def convertir_webp(books):
             erreurs.append((b.file, str(ex)))
             comicrust.log("Échec : %s — %s" % (b.file, ex), level="warning")
             continue
+        if r["ignore"]:
+            deja.append(b.file)
+            comicrust.log("%s : %s, fichier inchangé" % (b.file, r["ignore"]))
+            continue
         avant += r["avant"]
         apres += r["apres"]
         if r["ecrit"]:
             nb += 1
-        comicrust.log("%s : %d page(s) converties, %d déjà en WebP, %d gardées telles quelles%s" % (
-            b.file, r["convertis"], r["deja_webp"], r["gardes"] + r["ignores"],
+        comicrust.log("%s : %d page(s) converties dont %d recompressées, %d déjà en WebP conservées, "
+                      "%d gardées telles quelles%s" % (
+            b.file, r["convertis"], r["recompresses"], r["deja_webp"], r["gardes"] + r["ignores"],
             " (%s → %s)" % (_taille(r["avant"]), _taille(r["apres"])) if r["ecrit"] else " : fichier inchangé"))
     comicrust.progress(1.0, "Conversion en WebP")
     resume = "%d livre(s) converti(s) sur %d" % (nb, len(cbz))
     if nb:
         resume += " : %s → %s." % (_taille(avant), _taille(apres))
         resume += ("\n\nLa fiche (taille, pages) sera mise à jour à la prochaine analyse des dossiers.")
+    if deja:
+        resume += "\n\nIgnorés, déjà en WebP (%d) :\n" % len(deja)
+        resume += "\n".join(os.path.basename(c) for c in deja[:10])
     if erreurs or autres:
         resume += "\n\nNon convertis (%d) :\n" % (len(erreurs) + len(autres))
         lignes = ["%s : %s" % (os.path.basename(c), m) for c, m in erreurs]
         lignes += ["%s : %s" % (os.path.basename(b.file or "?"), r) for b, r in autres]
         resume += "\n".join(lignes[:10])
     comicrust.message(resume)
-    return {"converti": nb, "erreurs": len(erreurs), "ignores": len(autres)}
+    return {"converti": nb, "erreurs": len(erreurs), "ignores": len(autres), "deja_webp": len(deja)}

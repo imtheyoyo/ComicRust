@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.12.14.1",
+  "version": "2026.12.15.1",
   "versionMinimaleApplication": "1.0.11",
   "fichiers": [
     {
@@ -10,8 +10,8 @@
     },
     {
       "chemin": "README.md",
-      "sha256": "96b5dbb56e0d0aed9f04167951dd269add17cec0a949436cc6ba942e73dc3f52",
-      "taille": 8362
+      "sha256": "e7e1ab032d362291c920a5cc83686096b3f28a8584efd57e049ad0f8bc3e4d75",
+      "taille": 8458
     },
     {
       "chemin": "exemples/automatisme_nouveaux.py",
@@ -50,13 +50,13 @@
     },
     {
       "chemin": "exemples/convertir_webp.py",
-      "sha256": "eb4370ef86611ec66cefb9e35bffafb055ecee8e57624f603c74359aeb94d431",
-      "taille": 7311
+      "sha256": "589bdb2939f675593df34d00f669d8b3cc926b1964f39eb1651035747e5b8f6c",
+      "taille": 9891
     },
     {
       "chemin": "exemples/convertir_webp_moteur.py",
-      "sha256": "55d53b52c0bfb90717e4cfbadba7a5ee2c3c249edf019c6443dea5942ef6de2f",
-      "taille": 11661
+      "sha256": "d5725fbfa4ae0583cfb0b80f7cb1f363a7964dd36b955c4e6e0fe0619b46c06c",
+      "taille": 13678
     },
     {
       "chemin": "exemples/library_organizer.py",
