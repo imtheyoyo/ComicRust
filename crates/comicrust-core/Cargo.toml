@@ -14,7 +14,7 @@ regex = "1"
 fancy-regex = "0.14"
 url = "2"
 unrar-ng = { version = "0.7", default-features = false }
-sevenz-rust2 = { version = "0.24", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }
 tar = "0.4"
 djvu-rs = "0.43"
 jxl-oxide = "0.12"
