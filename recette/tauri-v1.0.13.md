@@ -37,7 +37,7 @@ Préparer des CBZ de test (copies) : un mixte (pages PNG et WebP), un tout en We
 - [x] **WP-07 [M]** « Conserver » : les pages WebP gardent leur taille, seules les autres sont converties ; lecture correcte, ordre des pages inchangé.
 - [x] **WP-08 [M]** « Recompresser » : les pages WebP sont recompressées (taille différente) ; l'original d'une page est gardé si le résultat est plus lourd.
 - [x] **WP-09 [M]** CBZ tout en WebP en mode « Conserver » : signalé « déjà en WebP » dans le résumé, fichier non réécrit (date de modification inchangée).
-- [ ] **WP-10 [m]** CBZ sans WebP : la confirmation simple d'avant s'affiche ; Annuler ne modifie aucun fichier.
+- [x] **WP-10 [m]** CBZ sans WebP : la confirmation simple d'avant s'affiche ; Annuler ne modifie aucun fichier.
 
 ## 3. Library Organizer : profil chargé au choix
 
@@ -45,7 +45,7 @@ Importer le `losettingsx-test.dat` fictif de la recette 1.0.12 (3 profils).
 
 - [x] **LO-10 [B]** Choisir un profil dans la liste : ses valeurs apparaissent aussitôt dans tous les onglets, sans bouton « Afficher ce profil » (le bouton a disparu).
 - [x] **LO-11 [M]** Quitter un profil incomplet pour un autre : le changement réussit avec l'avertissement « incomplet ».
-- [ ] **LO-12 [m]** OK enregistre le profil choisi ; Annuler ne change rien.
+- [x] **LO-12 [m]** OK enregistre le profil choisi ; Annuler ne change rien.
 
 ## 4. Library Organizer : dossiers vides après « Déplacer »
 
@@ -53,15 +53,15 @@ Préparer 3 CBZ de test dans un dossier de série à ranger (plus un `Thumbs.db`
 
 - [x] **LO-13 [B]** Ranger les livres du premier dossier, « Appliquer » : une liste des dossiers laissés vides s'affiche sous le bilan avec Supprimer / Conserver ; « Supprimer » retire ces dossiers, aucun fichier n'est supprimé, le dossier de base reste.
 - [x] **LO-14 [B]** Le dossier contenant un `Thumbs.db` n'est jamais proposé.
-- [ ] **LO-15 [M]** « Conserver » ou fermer sans répondre : rien n'est supprimé.
-- [ ] **LO-16 [M]** Mode « Simuler » : aucune proposition de suppression ; la liste figure dans le rapport.
+- [x] **LO-15 [M]** « Conserver » ou fermer sans répondre : rien n'est supprimé.
+- [x] **LO-16 [M]** Mode « Simuler » : aucune proposition de suppression ; la liste figure dans le rapport.
 - [x] **LO-17 [m]** Le journal `data\renommages\dossiers-vides.log` existe et liste les dossiers supprimés.
 
 ## 5. Non-régression (abrégée)
 
 - [ ] **N-01 [B]** Bibliothèque, listes, piles, lecteur, édition d'une fiche : fonctionnement inchangé. *(non déroulé en 1.0.12)*
-- [ ] **N-03 [M]** « Écrire les infos » en tâche de fond, avec rechargement de la page : la pastille revient.
-- [ ] **N-04 [M]** Copie liée à ComicRack : le bouton « Lancer le scan » est absent, la bibliothèque s'ouvre en lecture seule. *(Yoyo)*
+- [x] **N-03 [M]** « Écrire les infos » en tâche de fond, avec rechargement de la page : la pastille revient.
+- [x] **N-04 [M]** Copie liée à ComicRack : le bouton « Lancer le scan » est absent, la bibliothèque s'ouvre en lecture seule. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
 
@@ -80,11 +80,14 @@ Préparer 3 CBZ de test dans un dossier de série à ranger (plus un `Thumbs.db`
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
 | [B] bloquants | 6 | 5 | 0 |
-| [M] majeurs | 8 | 4 | 0 |
-| [m] mineurs | 3 | 1 | 0 |
+| [M] majeurs | 8 | 8 | 0 |
+| [m] mineurs | 3 | 3 | 0 |
 
-Vérifié par pilotage automatique (MCP) le 14/12/2026 sur la copie autonome en 1.0.13, lot 2026.12.15.2 : P-01, WP-06 à WP-09, LO-10, LO-11, LO-13, LO-14, LO-17 conformes. Les dossiers laissés vides par un déplacement sont proposés puis supprimés après confirmation ; un dossier contenant un `Thumbs.db` n'est pas proposé.
-Non déroulés : WP-10, LO-12, LO-15, LO-16, N-01, N-03, N-04 (à faire par Yoyo).
+Vérifié par pilotage automatique (MCP) le 14/12/2026 sur la copie autonome en 1.0.13, lot 2026.12.15.2 : tous les tests sauf N-01 sont conformes ; N-04 validé par Yoyo.
+- LO-15 : « Conserver » laisse le dossier en place et le consigne au journal ; la fermeture de la fenêtre sans réponse n'a pas été essayée.
+- LO-16 : en « Simuler », aucune proposition ; le rapport indique le dossier qui serait supprimé et rien n'est touché.
+- N-03 : après rechargement en cours d'écriture, la pastille revient (1/4, livre en cours, Annuler).
+Non déroulé : N-01 (bibliothèque, listes, piles, lecteur, fiche).
 Constat de conception : avec l'option « Dossier de série seulement » (activée par défaut), seul un dossier source nommé comme la série est proposé.
 
 **Décision :** à prononcer (GO / NO-GO).
