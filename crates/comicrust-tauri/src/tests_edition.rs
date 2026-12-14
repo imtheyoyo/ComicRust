@@ -1303,3 +1303,65 @@ fn fermeture_attend_la_fin_de_l_ecriture_en_fond() {
     assert!(e.attendre_fin(Duration::from_secs(30)));
     assert!(fin.recv_timeout(Duration::from_secs(5)).unwrap().interrompu);
 }
+
+#[test]
+fn reouvrir_la_meme_bibliotheque_pendant_une_ecriture_en_fond_reussit_sans_l_interrompre() {
+    let d = tempfile::tempdir().unwrap();
+    bd(&d.path().join("BD"));
+    let (b, e) = autonome(&d.path().join("data"), &d.path().join("BD"));
+    let ids = vec![id_par_fichier(&b, "Thalor 01.cbz"), id_par_fichier(&b, "Thalor 02.cbz")];
+    changer_serie(&e, &ids, "Rechargee");
+    let (arret, fin) = PointArret::nouveau(false);
+    e.lancer_ecriture_infos(&ids, false, arret.sortie()).unwrap();
+    arret.attendre_atteint();
+    let (gen_avant, nb_avant) = (b.base_et_contenu().unwrap().1, b.base().unwrap().len());
+
+    // Rechargement de la page : le front rappelle `ouvrir`, deux fois de suite (idempotent).
+    for _ in 0..2 {
+        let etat = b.reprendre().expect("même bibliothèque : accepté pendant l'opération");
+        assert!(!etat.premier_demarrage && etat.nb_livres == nb_avant && etat.mode == Mode::Autonome);
+    }
+    assert_eq!(b.base_et_contenu().unwrap().1, gen_avant, "rien n'a été rechargé ni remplacé");
+    let etat = e.etat_operation();
+    assert!(etat.en_cours && etat.numero == 1 && etat.total == 2, "l'opération continue, état relisible");
+    assert!(b.prendre_edition().is_err(), "le verrou d'opération est toujours tenu");
+    assert!(b.ouvrir().unwrap_err().contains("édition"), "« Relire » (ouvrir) reste refusé pendant l'écriture");
+
+    arret.liberer();
+    let bilan = fin.recv_timeout(Duration::from_secs(30)).expect("événement de fin");
+    assert!(bilan.complet && !bilan.interrompu, "{}", bilan.rapport);
+    assert!(comic_info(&d.path().join("BD/Thalor 01.cbz")).0.contains("<Series>Rechargee</Series>"));
+}
+
+#[test]
+fn ouvrir_une_autre_bibliotheque_pendant_une_ecriture_en_fond_est_refuse() {
+    let d = tempfile::tempdir().unwrap();
+    bd(&d.path().join("BD"));
+    let (b, e) = autonome(&d.path().join("data"), &d.path().join("BD"));
+    let ids = vec![id_par_fichier(&b, "Thalor 01.cbz"), id_par_fichier(&b, "Thalor 02.cbz")];
+    changer_serie(&e, &ids, "Autre");
+    let (arret, fin) = PointArret::nouveau(false);
+    e.lancer_ecriture_infos(&ids, false, arret.sortie()).unwrap();
+    arret.attendre_atteint();
+
+    // Les réglages désignent maintenant une autre bibliothèque (mode lié à un ComicDb.xml) : refus.
+    let xml = d.path().join("ComicDb.xml");
+    std::fs::write(&xml, "<ComicDatabase><Books></Books></ComicDatabase>").unwrap();
+    crate::reglages::modifier(b.data(), |r| {
+        r.mode = Some(Mode::Comicrack);
+        r.chemin_ini = Some(xml.clone());
+    })
+    .unwrap();
+    let err = b.reprendre().unwrap_err();
+    assert!(err.contains("attends sa fin avant de changer de bibliothèque"), "{err}");
+    // Changer de bibliothèque par l'assistant reste refusé aussi.
+    let err =
+        b.configurer(&ChoixPremierDemarrage { mode: Mode::Comicrack, chemin_ini: Some(xml.to_string_lossy().into()) });
+    assert!(err.unwrap_err().contains("attends sa fin"));
+    assert!(e.etat_operation().en_cours);
+
+    arret.liberer();
+    fin.recv_timeout(Duration::from_secs(30)).expect("événement de fin");
+    // Une fois l'opération finie, l'autre bibliothèque s'ouvre normalement.
+    assert!(b.reprendre().is_ok());
+}

@@ -450,6 +450,30 @@ struct Interne {
     /// Livres ajoutés par la dernière analyse, pas encore lus par les automatismes `NewBooks`
     /// des scripts ([`Biblio::prendre_ajoutes`]).
     ajoutes: Vec<String>,
+    /// Choix de bibliothèque (mode, chemins, connexions) avec lequel la base ouverte a été chargée :
+    /// sert à reconnaître une ré-ouverture de la MÊME bibliothèque (rechargement de la page) pendant
+    /// une opération, voir [`Biblio::ouvrir`]. `None` : base installée autrement.
+    ouverte: Option<CleOuverture>,
+}
+
+/// Ce qui identifie la bibliothèque ouverte : le choix enregistré dans les réglages.
+#[derive(Debug, Clone, PartialEq)]
+struct CleOuverture {
+    mode: Option<Mode>,
+    chemin_ini: Option<PathBuf>,
+    store_mysql: Option<DbConfig>,
+    comicrack_mysql: Option<DbConfig>,
+}
+
+impl CleOuverture {
+    fn de(r: &Reglages) -> Self {
+        Self {
+            mode: r.mode,
+            chemin_ini: r.chemin_ini.clone(),
+            store_mysql: r.store_mysql.clone(),
+            comicrack_mysql: r.comicrack_mysql.clone(),
+        }
+    }
 }
 
 /// Livres manquants en cache : `(génération, révision des fiches)` et identifiants.
@@ -558,7 +582,8 @@ impl Biblio {
     // ───────────── Ouverture ─────────────
 
     /// Ouvre la bibliothèque choisie au premier démarrage ; sans choix, renvoie l'état
-    /// « premier démarrage » sans rien ouvrir. Rappelable pour recharger.
+    /// « premier démarrage » sans rien ouvrir. Rappelable pour recharger (« ⟳ Relire ») : refusé
+    /// pendant une analyse ou une opération d'édition, comme un changement de bibliothèque.
     pub fn ouvrir(&self) -> Result<EtatBiblio, String> {
         self.refuser_pendant_analyse()?;
         // Anciens réglages avec un mot de passe MySQL en clair : rechiffrés tout de suite.
@@ -600,11 +625,51 @@ impl Biblio {
             let (nb, source) = (base.len(), source_de(&store, &cr));
             let force = essai >= ESSAIS_CHARGEMENT;
             if self.installer_si(mode, base, store, cr, (!force).then_some(avant)) {
+                self.verrou().ouverte = Some(CleOuverture::de(&r));
                 break (nb, source);
             }
             essai += 1;
         };
         Ok(EtatBiblio { mode, nb_livres: nb, premier_demarrage: false, source, base_absente: None })
+    }
+
+    /// Ouverture au (re)démarrage de la page (commande `ouvrir_bibliotheque`). Pendant une analyse ou
+    /// une opération d'édition (écriture en arrière-plan…), changer de bibliothèque est refusé ;
+    /// mais redemander la bibliothèque DÉJÀ ouverte (mêmes réglages : mode, chemin, connexions ; ce
+    /// que fait le front au rechargement F5) réussit sans rien recharger ni interrompre, pour que la
+    /// page retrouve l'opération en cours (`etat_operation`) au lieu d'un écran d'erreur. Hors
+    /// opération, c'est exactement [`Biblio::ouvrir`].
+    pub fn reprendre(&self) -> Result<EtatBiblio, String> {
+        let occupe = {
+            let g = self.verrou();
+            g.scan_en_cours || g.edition_en_cours
+        };
+        if occupe {
+            if let Some(etat) = self.deja_ouverte()? {
+                return Ok(etat);
+            }
+        }
+        self.ouvrir()
+    }
+
+    /// État de la bibliothèque ouverte si les réglages enregistrés désignent exactement celle-ci
+    /// (rien n'est rechargé ni réécrit) ; `None` : autre bibliothèque ou aucune d'ouverte.
+    fn deja_ouverte(&self) -> Result<Option<EtatBiblio>, String> {
+        let r = reglages::lire(&self.data)?;
+        let g = self.verrou();
+        let (Some(mode), Some(base), Some(cle)) = (g.mode, g.base.as_ref(), g.ouverte.as_ref()) else {
+            return Ok(None);
+        };
+        if *cle != CleOuverture::de(&r) || r.mode != Some(mode) {
+            return Ok(None);
+        }
+        Ok(Some(EtatBiblio {
+            mode,
+            nb_livres: base.len(),
+            premier_demarrage: false,
+            source: source_de(&g.store, &g.comicrack),
+            base_absente: None,
+        }))
     }
 
     /// `(génération, révision des fiches)` de la bibliothèque ouverte (`(0, 0)` : aucune).
@@ -632,6 +697,7 @@ impl Biblio {
             g.base = Some(Arc::new(base));
             g.store = store;
             g.comicrack = cr;
+            g.ouverte = None;
             g.generation += 1;
             g.contenu += 1;
             g.vue = None;
@@ -692,6 +758,7 @@ impl Biblio {
     /// (mode, chemin, connexions MySQL) en gardant les préférences d'affichage.
     fn appliquer_choix(&self, r: Reglages) -> Result<EtatBiblio, String> {
         let mode = r.mode.ok_or("aucun mode choisi")?;
+        let r_cle = r.clone();
         if mode == Mode::Autonome {
             // Crée la base (schéma) : seul endroit où un fichier absent est créé.
             let cfg = config_autonome(&self.data, &r);
@@ -723,7 +790,11 @@ impl Biblio {
         let nb = base.len();
         let source = source_de(&store, &cr);
         self.installer(mode, base, store);
-        self.verrou().comicrack = cr;
+        {
+            let mut g = self.verrou();
+            g.comicrack = cr;
+            g.ouverte = Some(CleOuverture::de(&r_cle));
+        }
         Ok(EtatBiblio { mode, nb_livres: nb, premier_demarrage: false, source, base_absente: None })
     }
 
@@ -744,6 +815,7 @@ impl Biblio {
         g.base = Some(Arc::new(base));
         g.store = store;
         g.comicrack = None;
+        g.ouverte = None;
         g.generation += 1;
         g.contenu += 1;
         g.vue = None;

@@ -247,6 +247,14 @@ interface EtatOperation {
   lecture des fiches (`lire_fiches`). Un livre dont le fichier est en cours d'écriture s'ouvre après la
   fin de l'écriture de ce fichier (attente de 25 s au plus, sinon « fichier en cours d'écriture :
   réessayer ») : jamais de lecture d'un fichier à moitié écrit.
+  **Exception** : `ouvrir_bibliotheque` redemandant la bibliothèque DÉJÀ ouverte (mêmes réglages :
+  mode, chemin, connexions) réussit sans rien recharger ni interrompre (idempotent, aussi pendant une
+  analyse) : c'est l'appel du front au rechargement de la page (F5). Un vrai changement de
+  bibliothèque reste refusé.
+- **Rechargement de la page** : au montage, le front relit `etat_operation`. Opération en cours : la
+  pastille retrouve n/N, le livre et Annuler. Terminée entre-temps : si son `numero` est supérieur au
+  dernier numéro dont la fin a été montrée (gardé en `sessionStorage`), le bilan est montré comme un
+  `edition-terminee` (toast ou pastille cliquable), une seule fois.
 - **Fermeture** : la fenêtre (ou l'application) ne se ferme pas au milieu d'un fichier. La demande de
   fermeture arrête le lot entre deux fichiers, la fenêtre reste ouverte, `edition-fermeture-differee`
   est émis (le front affiche « ComicRust se fermera à la fin du fichier en cours »), puis

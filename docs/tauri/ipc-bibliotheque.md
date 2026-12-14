@@ -140,7 +140,7 @@ temporaire renommé ensuite : chacune ne change que sa partie.
 |---|---|---|
 | `lire_preferences_vue` | – | `PreferencesVue` (`{}` si rien n'est enregistré). Erreur si `comicrust-tauri.json` est illisible (le front prend alors les valeurs par défaut). |
 | `enregistrer_preferences_vue` | `{preferences: PreferencesVue}` | `PreferencesVue` à jour. **Fusion** : seuls les champs fournis changent ; valeurs invalides ignorées. |
-| `ouvrir_bibliotheque` | – | `EtatBiblio`. Lit `data\comicrust-tauri.json` ; si un mode est choisi, ouvre la base (autonome : SQLite `data\comicrust.db` ; comicrack : MySQL du `ComicRack.ini` ou `ComicDb.xml`, **lecture seule**). Sans choix : `{mode:'autonome', nbLivres:0, premierDemarrage:true}`. Mode autonome SQLite sans `data\comicrust.db` (rien à cet emplacement, aucune base MySQL mentionnée dans les réglages) : idem avec `baseAbsente` (chemin attendu) ; **rien n'est créé** avant le choix dans l'assistant. Rappelable pour recharger. |
+| `ouvrir_bibliotheque` | – | `EtatBiblio`. Lit `data\comicrust-tauri.json` ; si un mode est choisi, ouvre la base (autonome : SQLite `data\comicrust.db` ; comicrack : MySQL du `ComicRack.ini` ou `ComicDb.xml`, **lecture seule**). Sans choix : `{mode:'autonome', nbLivres:0, premierDemarrage:true}`. Mode autonome SQLite sans `data\comicrust.db` (rien à cet emplacement, aucune base MySQL mentionnée dans les réglages) : idem avec `baseAbsente` (chemin attendu) ; **rien n'est créé** avant le choix dans l'assistant. Rappelable pour recharger (au démarrage de la page ; « Relire » est une autre commande, refusée pendant une opération) ; pendant une analyse ou une opération d'édition en arrière-plan, redemander la bibliothèque déjà ouverte (mêmes réglages) réussit sans rien changer, un autre choix est refusé. |
 | `configurer_premier_demarrage` | `{choix: ChoixPremierDemarrage}` | `EtatBiblio` (avec `premierDemarrage:false`). Autonome : crée la base. Comicrack : teste la connexion (erreur lisible si MySQL injoignable) ; rien n'est copié ni écrit dans ComicRack. |
 | `lister_livres` | `{requete: RequeteLivres}` | `PageLivres` |
 | `lister_piles` | `{requete: RequeteLivres}` | `PagePiles` : une pile par série, **dans l'ordre d'apparition de la série dans la vue** (même requête que `lister_livres` : recherche, liste, tri, groupe ; `debut`, `nombre` et `serie` sont ignorés). Réponse unique (pas de fenêtre). |
@@ -180,7 +180,7 @@ La CSP (`tauri.conf.json`) autorise ces deux origines dans `img-src`.
   main : voir « Connexion MySQL » ci-dessous.
 - Réglages : `data\comicrust-tauri.json` (`{mode, cheminIni, storeMysql, comicrackMysql, vue, …}`), distinct du `comicrust.ron` de la version egui ;
   la base autonome est le même fichier `data\comicrust.db` que la version egui.
-- `ouvrir_bibliotheque` et `configurer_premier_demarrage` répondent « analyse en cours… » (erreur) tant qu'un scan tourne.
+- `ouvrir_bibliotheque` et `configurer_premier_demarrage` répondent « analyse en cours… » (erreur) tant qu'un scan tourne (sauf `ouvrir_bibliotheque` sur la bibliothèque déjà ouverte : idempotent).
 - `fichierPresent` : vérifié avec un délai de 2 s ; un partage réseau muet donne `false`.
 - Couvertures : cache disque lu tout de suite ; seules les absentes sont produites (tâches récentes d'abord,
   abandon au-delà de 30 s d'attente, 25 s max par lecture). 200 : `Cache-Control: private, max-age=3600` ;
