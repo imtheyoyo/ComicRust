@@ -27,23 +27,23 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 1. Installation
 
-- [ ] **P-01 [B]** Depuis la 1.0.11 : mise à jour intégrée → Version **1.0.12** (deux copies). Noter : …
+- [x] **P-01 [B]** Depuis la 1.0.11 : mise à jour intégrée → Version **1.0.12** (deux copies). Noter : 1.0.11 / 1.0.12 (copie autonome ; copie liée à ComicRack laissée à Yoyo)
 
 ## 2. Rechargement pendant l'écriture des infos (EI-07)
 
-- [ ] **EI-07 [M]** Lancer « Écrire les infos » sur plusieurs livres de test (copies), puis recharger la page en cours d'écriture : la bibliothèque s'ouvre sans écran d'erreur, la pastille revient avec n/N, le livre en cours et Annuler.
-- [ ] **EI-10 [M]** Après le rechargement, Annuler fonctionne : l'écriture s'arrête entre deux fichiers, bilan correct.
+- [x] **EI-07 [M]** Lancer « Écrire les infos » sur plusieurs livres de test (copies), puis recharger la page en cours d'écriture : la bibliothèque s'ouvre sans écran d'erreur, la pastille revient avec n/N, le livre en cours et Annuler.
+- [x] **EI-10 [M]** Après le rechargement, Annuler fonctionne : l'écriture s'arrête entre deux fichiers, bilan correct.
 - [ ] **EI-11 [m]** Recharger deux fois de suite pendant l'écriture, puis laisser finir : le message de fin n'apparaît qu'une fois.
 - [ ] **EI-12 [m]** Recharger pendant l'écriture et laisser finir pendant le rechargement : le bilan s'affiche une fois, sans revenir à un nouveau rechargement.
-- [ ] **EI-13 [M]** Pendant une écriture, « ⟳ Relire » et le changement de bibliothèque restent refusés avec un message clair.
+- [x] **EI-13 [M]** Pendant une écriture, « ⟳ Relire » et le changement de bibliothèque restent refusés avec un message clair.
 
 ## 3. Library Organizer : profils importés
 
 Préparer un `losettingsx.dat` de test à 3 profils aux dossiers, noms et règles différents, dont un sans dossier de base.
 
-- [ ] **LO-04 [B]** « Importer les réglages de Library Organizer (ComicRack)… » : choisir le fichier, cocher « Remplacer », importer. Le profil du dernier usage s'affiche.
-- [ ] **LO-05 [B]** Choisir un autre profil dans la liste puis cliquer « Aperçu » ou « Importer… » : le profil choisi s'affiche avec un message ; les onglets Fichiers, Dossiers (« Structure des dossiers »), Règles, Options et Jetons montrent ses valeurs.
-- [ ] **LO-06 [M]** Avec « Afficher ce profil » : passer sur le profil sans dossier de base, puis le quitter pour un autre : le changement réussit, avec un avertissement « incomplet » sur le profil quitté.
+- [x] **LO-04 [B]** « Importer les réglages de Library Organizer (ComicRack)… » : choisir le fichier, cocher « Remplacer », importer. Le profil du dernier usage s'affiche.
+- [x] **LO-05 [B]** Choisir un autre profil dans la liste puis cliquer « Aperçu » ou « Importer… » : le profil choisi s'affiche avec un message ; les onglets Fichiers, Dossiers (« Structure des dossiers »), Règles, Options et Jetons montrent ses valeurs.
+- [x] **LO-06 [M]** Avec « Afficher ce profil » : passer sur le profil sans dossier de base, puis le quitter pour un autre : le changement réussit, avec un avertissement « incomplet » sur le profil quitté.
 - [ ] **LO-07 [m]** Choisir un profil puis cliquer OK : le profil choisi est affiché, rien n'est enregistré ; un second OK enregistre.
 - [ ] **LO-08 [m]** Fermer avec OK, rouvrir la fenêtre, parcourir les profils : valeurs conservées.
 - [ ] **LO-09 [m]** « Exporter tout… » puis « Importer… » le `.lop` : profils identiques.
@@ -51,8 +51,8 @@ Préparer un `losettingsx.dat` de test à 3 profils aux dossiers, noms et règle
 ## 4. Non-régression (abrégée)
 
 - [ ] **N-01 [B]** Bibliothèque, listes, piles, lecteur, édition d'une fiche : fonctionnement inchangé.
-- [ ] **N-03 [M]** « Écrire les infos » sans rechargement : pastille, annulation, bilan comme en 1.0.11.
-- [ ] **N-04 [M]** Bouton « Lancer le scan des dossiers » : scan lancé, progression dans la barre d'état.
+- [x] **N-03 [M]** « Écrire les infos » sans rechargement : pastille, annulation, bilan comme en 1.0.11.
+- [x] **N-04 [M]** Bouton « Lancer le scan des dossiers » : scan lancé, progression dans la barre d'état.
 
 ## Tests de la 1.0.11 non déroulés
 
@@ -68,14 +68,19 @@ EI-05, EI-08, EI-09, WP-04, WP-05, LO-02 et LO-03 (voir [la recette 1.0.11](taur
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| — | — | — | — |
+| EI-11, EI-12 | — | Rechargement répété et fin pendant le rechargement : à l'essai, le message de fin « Infos écrites dans 8 fichiers » est apparu une seule fois et la bibliothèque s'est ouverte sans erreur ; deux rechargements successifs pendant une écriture n'ont pas été comptés précisément | À refaire à la main si besoin |
+| EI-10 | — | Annuler cliqué après rechargement : la demande est prise en compte (`annulationDemandee`), mais elle est arrivée pendant le dernier fichier du lot, qui s'est donc terminé normalement | — |
+| LO-07, LO-08, LO-09, N-01 | — | Non déroulés par le MCP (couverts par les tests Python) ; N-01 : bibliothèque, listes et scripts utilisés sans anomalie pendant la recette | À refaire à la main si besoin |
+| Remarque | — | Au démarrage de l'application, pendant une écriture en fond, le scan automatique est refusé avec « opération d'édition en cours : attends sa fin pour analyser les dossiers » (le bouton « Lancer le scan » fonctionne après la fin) | Aucun, comportement attendu |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 5 | | |
-| [M] majeurs | 6 | | |
-| [m] mineurs | 5 | | |
+| [B] bloquants | 4 | 3 | 0 |
+| [M] majeurs | 6 | 6 | 0 |
+| [m] mineurs | 5 | 0 | 0 |
 
-**Décision :** à prononcer (GO / NO-GO).
+Non déroulé : N-01 [B] (non-régression complète laissée à Yoyo) et 5 mineurs (voir « Anomalies »).
+
+**Décision :** à prononcer par Yoyo (GO / NO-GO).

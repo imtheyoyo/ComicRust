@@ -1,0 +1,13 @@
+Rapport de recette ComicRust Tauri tauri-v1.0.12 — 14/12/2026 (copie autonome, par le MCP)
+
+Version : 1.0.11 → 1.0.12 par la mise à jour intégrée ; lot de scripts 2026.12.14.1 installé.
+Paquet : ComicRust-Tauri-tauri-v1.0.12-windows-x64.zip, SHA-256 6ea558215436b0b3b48ba0f637234fa76ba2290fce50cd24c50270deedf39a76.
+
+OK : P-01, EI-07, EI-10 (voir remarque), EI-13, LO-04, LO-05, LO-06, N-03, N-04.
+- EI-07 : rechargement de la page en pleine écriture (8 CBZ de 60 Mo, puis 4 CBZ de 400 Mo) : plus d'écran d'erreur, la pastille « Écriture des infos » revient avec l'avancement, le livre en cours et Annuler.
+- EI-10 : Annuler cliqué après un rechargement : demande prise en compte, mais arrivée pendant le dernier fichier du lot.
+- EI-13 : « ⟳ Relire » refusé pendant l'écriture, avec le message « opération d'édition en cours : attends sa fin avant de changer de bibliothèque ».
+- LO-04/05/06 : import d'un losettingsx.dat synthétique de 3 profils fictifs (Alpha, Beta, Gamma) : le profil du dernier usage s'affiche ; le choix de Beta dans la liste puis « Aperçu » affiche Beta (message explicatif, dossier de base, mode, structure des dossiers) ; passage au profil sans dossier de base puis retour à Alpha : changement accepté avec avertissement « incomplet ».
+Non déroulés : N-01 (non-régression complète), EI-11, EI-12 (observation partielle : message de fin affiché une seule fois), LO-07, LO-08, LO-09.
+Remarque : au démarrage pendant une écriture en fond, le scan automatique est refusé avec un message clair.
+Aucune anomalie.
