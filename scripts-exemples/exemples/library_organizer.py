@@ -851,7 +851,8 @@ def formulaire(profil, noms, livres, n_apercu, globaux, inserts_f, inserts_d, te
         ui.columns(
             [ui.choice("profil", "Profil", noms)],
             [ui.button("changer", "Afficher ce profil", help="Enregistre le profil affiché puis ouvre celui "
-                                                              "choisi dans la liste.")],
+                                                              "choisi dans la liste (un autre bouton "
+                                                              "ouvre aussi le profil choisi).")],
         ),
         ui.columns(
             [ui.button("nouveau", "Nouveau…"), ui.button("renommer", "Renommer…")],
@@ -1106,6 +1107,28 @@ def configurer(books):
         def garder():
             profil_depuis_valeurs(travail[courant], v)
 
+        # Le formulaire n'a pas d'évènement « liste modifiée » : choisir un profil dans la liste ne
+        # recharge rien tant qu'un bouton n'est pas cliqué. Ce choix est donc appliqué dès le
+        # premier aller-retour du formulaire, quel que soit le bouton (« Afficher ce profil »,
+        # « Aperçu », « OK »…), au lieu d'être ignoré : le profil affiché est enregistré tel quel
+        # (même incomplet : un profil importé peut n'avoir ni dossier de base ni modèle), puis le
+        # profil choisi est chargé dans tous les onglets. L'action du bouton n'est pas exécutée,
+        # pour ne pas s'appliquer au mauvais profil.
+        if cible in travail and cible != courant:
+            garder()
+            ancien = courant
+            courant = cible
+            valeurs = None
+            if bouton == "changer":
+                message = None
+            else:
+                message = ("Le profil « %s » choisi dans la liste est maintenant affiché ; refaites l'action "
+                           "voulue." % courant)
+            if erreurs:
+                message = (message + "\n" if message else "") + (
+                    "⚠ Le profil « %s » est incomplet (à corriger avant de l'utiliser) :\n" % ancien
+                    + "\n".join(erreurs))
+            continue
         if bouton == "OK":
             if erreurs:
                 message = "⚠ Corrigez d'abord :\n" + "\n".join(erreurs)
@@ -1124,7 +1147,7 @@ def configurer(books):
         garder()
         valeurs = None
         if bouton == "changer":
-            courant = cible if cible in travail else courant
+            pass  # même profil que celui affiché : rien à recharger
         elif bouton == "nouveau":
             nom = demander_nom("Nom du nouveau profil :", list(travail))
             if nom:

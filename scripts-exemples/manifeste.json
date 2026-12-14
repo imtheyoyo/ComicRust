@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.12.13.1",
+  "version": "2026.12.14.1",
   "versionMinimaleApplication": "1.0.11",
   "fichiers": [
     {
@@ -60,8 +60,8 @@
     },
     {
       "chemin": "exemples/library_organizer.py",
-      "sha256": "e1c58e990afce2b1111e6e737567c439cd82de73e56ceba62a021431e2fa3e5d",
-      "taille": 67618
+      "sha256": "02aa6e22a8084785e74ad6c9215d3e9499cc0f492ebe0cab2cc22ec39a68d00f",
+      "taille": 69064
     },
     {
       "chemin": "exemples/library_organizer_moteur.py",
