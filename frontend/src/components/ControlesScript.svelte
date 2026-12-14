@@ -247,7 +247,7 @@
         {:else}
           {@const r = rangChoix(ch, valeurs[c.key!])}
           <select {id} disabled={off} title={aide} aria-invalid={!!err} style:width={styleTaille(c.width)} value={String(r)}
-            onchange={(e) => { const k = Number(e.currentTarget.value); fixer(c.key, k >= 0 ? ch[k].valeur : null); }}>
+            onchange={(e) => { const k = Number(e.currentTarget.value); fixer(c.key, k >= 0 ? ch[k].valeur : null); if (c.submit_on_change && c.key) onbouton(c.key); }}>
             {#if r < 0}<option value="-1">—</option>{/if}
             {#each ch as x, k (k)}<option value={String(k)}>{x.libelle}</option>{/each}
           </select>

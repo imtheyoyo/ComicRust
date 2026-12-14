@@ -466,6 +466,12 @@ def applied_renames():
     return _session().ch.request("applied_renames")
 
 
+# Vrai si ``ui.choice(submit_on_change=True)`` est géré (ComicRust 1.0.13 et suivants). Un
+# script qui doit tourner aussi dans une application plus ancienne teste
+# ``getattr(comicrust, "FORM_SUBMIT_ON_CHANGE", False)`` avant de s'en servir.
+FORM_SUBMIT_ON_CHANGE = True
+
+
 def read_only_reason():
     """Pourquoi les **fichiers** des livres ne doivent pas être modifiés (bibliothèque
     ComicRack liée en lecture seule, base hors ligne…), ou ``None`` si c'est permis. À tester
@@ -503,6 +509,27 @@ def rename_file(book, new_path):
     """Demande de renommer/déplacer le fichier du livre. ``new_path`` : chemin complet, ou
     simple nom (même dossier). ComicRust vérifie la destination avant d'appliquer."""
     _queue({"op": "rename", "book": _book_id(book), "path": str(new_path)})
+
+
+# Vrai si :func:`remove_empty_dirs_after_apply` est gérée (ComicRust 1.0.13 et suivants) ;
+# sinon ``getattr(comicrust, "REMOVE_EMPTY_DIRS_AFTER_APPLY", False)``.
+REMOVE_EMPTY_DIRS_AFTER_APPLY = True
+
+
+def remove_empty_dirs_after_apply(dirs):
+    """Propose à ComicRust de supprimer ces dossiers **s'ils sont vides** une fois les
+    renommages de l'exécution appliqués (aperçu puis « Appliquer »). Ce ne sont que des
+    candidats : ComicRust recalcule lesquels sont réellement vides (aucun fichier ni
+    sous-dossier ; un ``Thumbs.db`` suffit à garder le dossier), demande confirmation à
+    l'utilisateur, puis ne fait que des ``rmdir`` : jamais de suppression récursive, jamais
+    de fichier supprimé, jamais de racine de lecteur ou de partage. Sans application (aperçu
+    abandonné, aucun renommage fait), rien n'est supprimé. Renvoie le nombre de dossiers
+    retenus."""
+    items = [str(d) for d in dirs if str(d).strip()]
+    if not items:
+        return 0
+    rep = _session().ch.request("empty_dir_candidates", dirs=items) or {}
+    return int(rep.get("accepted") or 0)
 
 
 def write_info(book):
@@ -717,10 +744,15 @@ class ui:
 
     @staticmethod
     def choice(key, label="", choices=(), default=None, editable=False, required=False, help=None,
-               enabled_if=None, width=None):
-        """Liste déroulante ; ``editable=True`` : saisie libre possible."""
+               enabled_if=None, width=None, submit_on_change=False):
+        """Liste déroulante ; ``editable=True`` : saisie libre possible ;
+        ``submit_on_change=True`` : choisir une valeur rend aussitôt le formulaire au script
+        (:func:`form` renvoie la **clé du champ** comme « bouton » et les valeurs en cours ; le
+        formulaire n'est pas fermé, le script le rouvre avec ``values=``). Sans effet avec
+        ``editable=True``. Disponible si :data:`FORM_SUBMIT_ON_CHANGE` existe et vaut ``True``."""
         return _ctl("choice", key, label, help, enabled_if, width, choices=_choices(choices), default=default,
-                    editable=bool(editable) or None, required=bool(required) or None)
+                    editable=bool(editable) or None, required=bool(required) or None,
+                    submit_on_change=bool(submit_on_change) or None)
 
     @staticmethod
     def radio(key, label="", choices=(), default=None, horizontal=False, help=None, enabled_if=None):

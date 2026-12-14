@@ -135,9 +135,12 @@ fn controle_json(c: &Control) -> Value {
         ControlKind::Number { default, min, max, step, decimals } => {
             ("number", json!({"default": default, "min": min, "max": max, "step": step, "decimals": decimals}))
         }
-        ControlKind::Choice { choices, default, editable, required } => (
+        ControlKind::Choice { choices, default, editable, required, submit_on_change } => (
             "choice",
-            json!({"choices": choix_json(choices), "default": default, "editable": editable, "required": required}),
+            json!({
+                "choices": choix_json(choices), "default": default, "editable": editable, "required": required,
+                "submit_on_change": submit_on_change,
+            }),
         ),
         ControlKind::Radio { choices, default, horizontal } => {
             ("radio", json!({"choices": choix_json(choices), "default": default, "horizontal": horizontal}))

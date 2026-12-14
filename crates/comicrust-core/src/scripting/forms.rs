@@ -144,12 +144,15 @@ pub enum ControlKind {
         step: f64,
         decimals: u32,
     },
-    /// Liste déroulante (`editable` : saisie libre possible).
+    /// Liste déroulante (`editable` : saisie libre possible ; `submit_on_change` : chaque
+    /// changement de choix rend le formulaire au script, comme un bouton portant la clé du
+    /// champ, sans fermer le formulaire ; ignoré si `editable`, v1.0.13).
     Choice {
         choices: Vec<ChoiceItem>,
         default: Value,
         editable: bool,
         required: bool,
+        submit_on_change: bool,
     },
     Radio {
         choices: Vec<ChoiceItem>,
@@ -834,7 +837,8 @@ fn parse_control(v: &Value, r: &mut Reader, depth: usize) -> Result<Control, Str
             if kind_name == "radio" {
                 ControlKind::Radio { choices, default, horizontal: get_bool(m, "horizontal", false) }
             } else {
-                ControlKind::Choice { choices, default, editable, required }
+                let submit_on_change = !editable && get_bool(m, "submit_on_change", false);
+                ControlKind::Choice { choices, default, editable, required, submit_on_change }
             }
         }
         "multichoice" => {
@@ -1224,6 +1228,8 @@ impl FormSpec {
         }
         match self.control(button) {
             Some(Control { kind: ControlKind::Button { .. }, .. }) => Ok(true),
+            // Changement de choix d'une liste `submit_on_change` : le formulaire revient au script.
+            Some(Control { kind: ControlKind::Choice { submit_on_change: true, .. }, .. }) => Ok(true),
             _ => Err(format!("bouton inconnu « {button} »")),
         }
     }

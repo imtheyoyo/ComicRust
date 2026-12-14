@@ -1040,3 +1040,16 @@ fn dossier_du_module_portable() {
     assert!(!d.starts_with(std::env::temp_dir()) || exe_dir.starts_with(std::env::temp_dir()));
     assert!(RunOptions::default().module_dir.is_none());
 }
+
+/// `comicrust.remove_empty_dirs_after_apply` : candidats cumulés sans doublon dans le
+/// résultat ; entrées vides ignorées ; rien n'est touché sur le disque.
+#[test]
+fn dossiers_candidats_a_la_suppression_transmis_a_l_hote() {
+    let py = need_python!();
+    let fx = Fixture::new(py);
+    let code = "import comicrust\ndef f(books):\n    n = comicrust.remove_empty_dirs_after_apply(['/a/b', '', '/a/b', '/a'])\n    return [n, comicrust.remove_empty_dirs_after_apply([]), comicrust.REMOVE_EMPTY_DIRS_AFTER_APPLY]\n";
+    let r = fx.run(code, "f", RunContext::new(Hook::Library, vec![]), Arc::new(TestHost::default()));
+    assert_eq!(r.state, RunState::Finished, "{:?}", r.failure);
+    assert_eq!(r.return_value, json!([2, 0, true]));
+    assert_eq!(r.empty_dir_candidates, ["/a/b", "/a"]);
+}

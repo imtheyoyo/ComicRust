@@ -49,6 +49,7 @@
     repondre({ ...JSON.parse(JSON.stringify(valeurs)) as Record<string, unknown>, [CLE_BOUTON_FORMULAIRE]: bouton });
   }
 
+  // Bouton du formulaire, ou liste « submit_on_change » dont le choix vient de changer (aucune validation).
   function boutonFormulaire(cle: string) {
     const c = trouver(spec.controls ?? [], cle);
     void cliquer(cle, !!c?.validate, false);

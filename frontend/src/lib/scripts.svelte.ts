@@ -3,9 +3,9 @@
 // Python, validation des formulaires, application des modifications) est dans le backend ; ici on
 // affiche et on relaie les réponses de l'utilisateur.
 import {
-  ecouter, messageErreur, scriptApercu, scriptAppliquer, scriptArreter, scriptHookEditeur, scriptLancer, scriptRepondre,
+  ecouter, messageErreur, scriptApercu, scriptAppliquer, scriptArreter, scriptDossiersVides, scriptHookEditeur, scriptLancer, scriptRepondre,
   scriptsActiver, scriptsAuto, scriptsLister, scriptsRecharger, scriptVignettesVoulues, imageScriptSure,
-  type ApercuScript, type BilanScript, type ChooseSpecScript, type EtatScripts, type EvAppliqueScript, type EvAutoScript,
+  type ApercuScript, type BilanScript, type ResultatDossiersVidesScript, type ChooseSpecScript, type EtatScripts, type EvAppliqueScript, type EvAutoScript,
   type EvChoixScript, type EvFinScript, type EvFormulaireScript, type EvJournalScript, type EvProgressionScript,
   type EvQuestionScript, type EvVignetteScript, type DetailQuestionScript, type FormSpecScript, type GenreJournal, type HookScript, type InfoScript,
 } from './api';
@@ -44,6 +44,9 @@ export class ExecutionScript {
   /** Arrêt de l'application demandé (fait entre deux livres). */
   arretApplication = $state(false);
   bilan = $state<BilanScript | null>(null);
+  /** Suppression des dossiers vides : demande en cours / réponse du backend. */
+  suppressionDossiers = $state(false);
+  dossiersResultat = $state<ResultatDossiersVidesScript | null>(null);
   abandonne = $state(false);
   erreur = $state('');
   readonly debut = Date.now();
@@ -310,6 +313,23 @@ class GestionScripts {
     } finally {
       e.application = false;
       void this.charger();
+    }
+  }
+
+  /** Réponse à la proposition de supprimer les dossiers laissés vides (Supprimer / Conserver). */
+  async repondreDossiersVides(confirmer: boolean) {
+    const e = this.execution;
+    if (!e?.runId || !e.bilan?.dossiersVides?.length || e.suppressionDossiers || e.dossiersResultat) return;
+    e.suppressionDossiers = true;
+    try {
+      e.dossiersResultat = await scriptDossiersVides(e.runId, confirmer);
+      for (const d of e.dossiersResultat.supprimes) e.ajouterJournal('systeme', `Dossier vide supprimé : ${d}`);
+      for (const d of e.dossiersResultat.gardes) e.ajouterJournal('systeme', `Dossier vide conservé : ${d}`);
+    } catch (err) {
+      e.ajouterJournal('erreur', `Suppression des dossiers vides refusée : ${messageErreur(err)}`);
+      e.dossiersResultat = { supprimes: [], gardes: [] };
+    } finally {
+      e.suppressionDossiers = false;
     }
   }
 

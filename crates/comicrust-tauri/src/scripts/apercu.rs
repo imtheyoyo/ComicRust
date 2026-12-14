@@ -76,6 +76,20 @@ pub struct Bilan {
     pub arrete: bool,
     /// Résumé d'une ligne.
     pub resume: String,
+    /// Dossiers laissés vides par les renommages (proposés par le script, revérifiés par
+    /// l'hôte) : la suppression attend la confirmation de l'utilisateur (`script_dossiers_vides`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dossiers_vides: Vec<String>,
+}
+
+/// Résultat de `script_dossiers_vides`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultatDossiersVides {
+    /// Dossiers supprimés (`rmdir`).
+    pub supprimes: Vec<String>,
+    /// Dossiers conservés, avec le motif (plus vides, accès refusé…).
+    pub gardes: Vec<String>,
 }
 
 // ───────────────────────────── Aperçu ─────────────────────────────
@@ -468,6 +482,7 @@ impl Resultat {
             erreurs,
             arrete: self.interrupted > 0,
             resume: parts.join(", "),
+            dossiers_vides: Vec::new(),
         }
     }
 

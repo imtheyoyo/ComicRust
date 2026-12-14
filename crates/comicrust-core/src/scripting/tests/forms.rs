@@ -529,3 +529,39 @@ fn navigateur_presse_papiers_progression_et_sans_interface() {
     assert!(host.urls.lock().unwrap().is_empty() && host.clipboard.lock().unwrap().is_empty());
     assert!(r.journal_text().contains("script sans interface"), "{}", r.journal_text());
 }
+
+/// Liste `submit_on_change` : la clé du champ est acceptée comme « bouton », sans valider les
+/// champs ; ignoré pour une liste éditable ; une liste ordinaire n'est pas un bouton.
+#[test]
+fn liste_qui_renvoie_le_formulaire_au_changement() {
+    let f = FormSpec::parse(&obj(json!({"controls": [
+        {"type": "choice", "key": "profil", "choices": ["a", "b"], "submit_on_change": true},
+        {"type": "choice", "key": "libre", "choices": ["a"], "editable": true, "submit_on_change": true},
+        {"type": "choice", "key": "autre", "choices": ["a", "b"]},
+    ]})))
+    .unwrap();
+    let flag = |k: &str| matches!(&f.control(k).unwrap().kind, ControlKind::Choice { submit_on_change: true, .. });
+    assert!(flag("profil") && !flag("libre") && !flag("autre"));
+    assert_eq!(f.check_button("profil"), Ok(true));
+    assert!(f.check_button("libre").is_err());
+    assert!(f.check_button("autre").is_err());
+}
+
+#[test]
+fn liste_qui_renvoie_le_formulaire_avec_python() {
+    let py = need_python!();
+    let fx = Fixture::new(py);
+    let host = Arc::new(TestHost::default());
+    host.form_answers
+        .lock()
+        .unwrap()
+        .push(Some(FormAnswer { button: "profil".into(), values: obj(json!({"profil": "b"})) }));
+    let code = "import comicrust\nfrom comicrust import ui\ndef f(books):\n\
+        \x20   r = comicrust.form('T', [ui.choice('profil', 'Profil', ['a', 'b'], submit_on_change=True)])\n\
+        \x20   return [r[0], r[1]['profil'], comicrust.FORM_SUBMIT_ON_CHANGE]\n";
+    let r = fx.run(code, "f", RunContext::new(Hook::Books, vec![]), host.clone());
+    assert_eq!(r.state, RunState::Finished, "{}", r.journal_text());
+    assert_eq!(r.return_value, json!(["profil", "b", true]));
+    let forms = host.forms.lock().unwrap();
+    assert!(matches!(&forms[0].control("profil").unwrap().kind, ControlKind::Choice { submit_on_change: true, .. }));
+}

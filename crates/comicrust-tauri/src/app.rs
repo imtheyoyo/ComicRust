@@ -887,6 +887,17 @@ fn script_appliquer(
     scripts.appliquer(&run_id, &cles)
 }
 
+/// Réponse à la proposition de supprimer les dossiers laissés vides (après `script_appliquer`) :
+/// `confirmer = false` conserve tout ; sinon `rmdir` seulement, jamais de fichier supprimé.
+#[tauri::command(async)]
+fn script_dossiers_vides(
+    scripts: tauri::State<'_, Scripts>,
+    run_id: String,
+    confirmer: bool,
+) -> Result<crate::scripts::apercu::ResultatDossiersVides, String> {
+    scripts.dossiers_vides(&run_id, confirmer)
+}
+
 /// Hook Editor de la fenêtre Infos : champs proposés dans `script:fin.champs`.
 #[tauri::command(async)]
 fn script_hook_editeur(
@@ -1311,6 +1322,7 @@ pub fn run() {
             script_arreter,
             script_apercu,
             script_appliquer,
+            script_dossiers_vides,
             script_hook_editeur,
             script_reglages_lire,
             script_reglages_ecrire,

@@ -26,6 +26,8 @@ Commandes :
 - `script_apercu(runId: string) -> Apercu`
 - `script_appliquer(runId: string, cles: string[]) -> Bilan` : occupe le créneau interactif jusqu'au bilan (voir
   « Application en cours »).
+- `script_dossiers_vides(runId: string, confirmer: boolean) -> ResultatDossiersVides` : réponse à la proposition
+  de supprimer les dossiers laissés vides (voir « Dossiers laissés vides »). Erreur s'il n'y a rien en attente.
 - `script_hook_editeur(id: string, livreId: string, champs: object) -> string (runId)`
 - `script_reglages_lire(id: string) -> object` / `script_reglages_ecrire(id: string, valeurs: object) -> object`
 
@@ -101,7 +103,7 @@ Control = { id: number, type, key, label, help, enabled_if?: "clé"|"!clé"|"cl�
 Types et champs propres : `text`/`secret` (`default`, `placeholder`, `required`, `rows`, `secret`, `inserts:
 [{group, items:[{value,label}]}]`, `paste`, `hints: [[expression, texte]]`, `hint_none`), `checkbox`
 (`default`), `number` (`default`, `min`, `max`, `step`, `decimals`), `choice` (`choices: [{value,label}]`,
-`default`, `editable`, `required`), `radio` (`choices`, `default`, `horizontal`), `multichoice` (`choices`,
+`default`, `editable`, `required`, `submit_on_change`), `radio` (`choices`, `default`, `horizontal`), `multichoice` (`choices`,
 `default: value[]`, `height`, `required`), `list_edit` (`default: string[]`, `choices: string[]`, `unique`,
 `required`, `height`), `table` (`columns: [{title, type: text|number|checkbox|choice, choices, width}]`,
 `default: any[][]`, `height`), `folder`/`file` (`default`, `save`, `filters: [[nom, [ext…]]]`, `required`),
@@ -147,7 +149,9 @@ type LigneApercu = { cle: string; livreId: string; titre: string; champ: string;
                      libelle: string /* précision : libellé français du champ */;
                      avant: string; apres: string; genre: "fiche"|"renommage"|"comicinfo"; conflit?: string };
 type Bilan = { fiches: number; renommages: number; comicinfo: number; erreurs: string[]; arrete: boolean;
-               resume: string /* précision */ };
+               resume: string /* précision */;
+               dossiersVides?: string[] /* v1.0.13 : dossiers vides à supprimer, après confirmation */ };
+type ResultatDossiersVides = { supprimes: string[]; gardes: string[] /* « chemin — motif » */ };
 ```
 
 - L'aperçu est calculé à la fin du script (même arrêté ou en erreur : ce qui a été demandé avant), sur les
@@ -159,6 +163,29 @@ type Bilan = { fiches: number; renommages: number; comicinfo: number; erreurs: s
   affichée est mise à jour et `bibliotheque-modifiee { ids }` est émis ; puis `script:applique { runId, bilan }`.
   Une exécution ne s'applique qu'une fois (l'aperçu est ensuite vide). Les renommages faits sont enregistrés
   dans `data\renommages\` (relus par `comicrust.applied_renames()`).
+- Liste de formulaire `submit_on_change` (v1.0.13) : `choice` non éditable avec `submit_on_change: true` ; dès que
+  l'utilisateur change de valeur, le front répond au formulaire **sans validation locale**, avec le champ réservé
+  `$bouton` = **clé de la liste** et les valeurs courantes. Le cœur accepte cette clé comme un bouton (`check_button`
+  → formulaire validé) et `comicrust.form` la rend au script comme « bouton » ; le formulaire n'est pas fermé par
+  l'hôte : le script le rouvre (`values=`). Option ignorée pour une liste `editable`. Constante Python
+  `comicrust.FORM_SUBMIT_ON_CHANGE` (absente avant 1.0.13).
+
+#### Dossiers laissés vides (v1.0.13)
+
+- Python : `comicrust.remove_empty_dirs_after_apply(dossiers)` (requête `empty_dir_candidates { dirs }`) ; les
+  candidats s'accumulent dans `RunResult.empty_dir_candidates` (5 000 au plus, sans doublon). Constante
+  `comicrust.REMOVE_EMPTY_DIRS_AFTER_APPLY` (absente avant 1.0.13 : le script se rabat sur sa commande séparée).
+- `script_appliquer` : si au moins un renommage a été fait, l'hôte revérifie les candidats
+  (`scripting::dossiers_vides::verifier`) : chemin absolu sans `..`, jamais une racine, jamais un lien, dossier
+  réellement vide (un parent dont les seuls enfants sont des candidats vides l'est aussi). Le résultat est rendu dans
+  `Bilan.dossiersVides` (absent si aucun) et gardé par l'exécution ; **rien n'est supprimé à ce stade**. Journal
+  `systeme` « Dossiers vides à supprimer, après confirmation : N ».
+- `script_dossiers_vides(runId, confirmer)` : la proposition ne sert qu'une fois. `confirmer = false` : tout est
+  conservé. `true` : nouvelle vérification (un dossier qui a reçu un fichier depuis le bilan est gardé) puis
+  `remove_dir` seulement, du plus profond au moins profond (jamais de suppression récursive ni de fichier supprimé).
+  Journal `systeme` (« Dossier vide supprimé / conservé : … ») et ajout à `data\renommages\dossiers-vides.log`.
+- Front : sous le bilan, la liste des dossiers avec **Supprimer** / **Conserver** (`data-testid`
+  `dossiers-vides-supprimer` / `dossiers-vides-conserver`) ; Fermer sans répondre équivaut à Conserver.
 - Lecture seule : `script_apercu` rend `lectureSeule: true` et `motif` ; `script_appliquer` est rejeté avec ce
   motif.
 

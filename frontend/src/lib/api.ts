@@ -1270,7 +1270,13 @@ export interface BilanScript {
   arrete: boolean;
   /** Résumé en français, rédigé par le backend. */
   resume: string;
+  /** Dossiers laissés vides par les renommages (vérifiés par le backend) : leur suppression attend
+   *  la confirmation de l'utilisateur (`scriptDossiersVides`). Absent s'il n'y en a pas. */
+  dossiersVides?: string[];
 }
+
+/** Réponse de `script_dossiers_vides` : dossiers supprimés (rmdir) et dossiers conservés (avec le motif). */
+export interface ResultatDossiersVidesScript { supprimes: string[]; gardes: string[] }
 
 export type GenreJournal = 'info' | 'sortie' | 'erreur' | 'systeme';
 export interface EvJournalScript { runId: string; genre: GenreJournal; texte: string }
@@ -1326,6 +1332,8 @@ export interface ControleScript {
   decimals?: number;
   choices?: ChoixBrut[];
   editable?: boolean;
+  /** Liste : un changement de choix rend aussitôt le formulaire au script (clé du champ comme « bouton »). */
+  submit_on_change?: boolean;
   horizontal?: boolean;
   height?: number;
   unique?: boolean;
@@ -1410,6 +1418,9 @@ export const scriptVignettesVoulues = (runId: string, reqId: number, rangs: numb
 export const scriptArreter = (runId: string) => appeler<void>('script_arreter', { runId });
 export const scriptApercu = (runId: string) => appeler<ApercuScript>('script_apercu', { runId });
 export const scriptAppliquer = (runId: string, cles: string[]) => appeler<BilanScript>('script_appliquer', { runId, cles });
+/** Réponse à la proposition de supprimer les dossiers laissés vides : `confirmer = false` conserve tout. */
+export const scriptDossiersVides = (runId: string, confirmer: boolean) =>
+  appeler<ResultatDossiersVidesScript>('script_dossiers_vides', { runId, confirmer });
 export const scriptHookEditeur = (id: string, livreId: string, champs: Record<string, string>) =>
   appeler<string>('script_hook_editeur', { id, livreId, champs });
 export const scriptReglagesLire = (id: string) => appeler<Record<string, unknown>>('script_reglages_lire', { id });

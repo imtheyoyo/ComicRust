@@ -107,7 +107,7 @@ aux fichiers. Contrat IPC : `docs/tauri/ipc-scripts-maj.md`.
 | `comic_vine.py` | **Infos depuis Comic Vine** (`Books`) | Cherche la série (nom + année) puis le numéro sur Comic Vine, demande de choisir si c'est ambigu, puis complète titre, résumé, scénaristes, dessinateurs, encreurs, coloristes, lettreurs, couverture, éditeurs, personnages, équipes, lieux, arcs, année/mois (date de couverture), éditeur, nombre de numéros, Web (page Comic Vine). Seuls les champs vides par défaut. | **clé d'API** (secrète), remplacer les champs remplis, écrire ComicInfo.xml |
 | `automatisme_nouveaux.py` | automatique (`NewBooks`) | Étiquette « à lire » et série/numéro/année depuis le nom du fichier sur les nouveaux livres. **Désactivé par défaut** (`#@Enabled false`) : le cocher dans « Gérer les scripts » (et cocher « Exécuter les automatismes »). | étiquette, complément depuis le nom |
 | `bedetheque_scraper2.py` | **Bedetheque Scraper 2** (`Books`, `Editor`), **QuickScrape BD2** (`Books`), **Configurer BD2** (`ConfigScript`, `Library`), **Bedetheque Scraper 2 – tester le site** (`Library`) | Portage Python 3 de *Bedetheque Scraper 2* (Franck, Mizio66, kiwi13 & maforget, v6.08) : cherche la série (liste par lettre, puis recherche du site) et l'album sur www.bedetheque.com, fenêtres de choix de la série / de l'album / de l'édition avec couvertures (sans fermeture automatique depuis la v0.10.3), puis série, numéro, titre, auteurs, éditeur, collection, format, ISBN, dépôt légal, évaluation, résumé, genre, langue, parution, nombre d'albums, lien Web, notes. QuickScrape : lien collé ; option « rescrape » depuis le lien Web. | réglages de l'original en 3 onglets (Préférences, Données, Logging), **import de l'`App.Config` de ComicRack**, « ne remplacer que les champs vides » (ajout) |
-| `library_organizer.py` | **Library Organizer**, **Library Organizer (Quick)** (`Books`), **Library Organizer (Quick) – toute la bibliothèque**, **Configurer Library Organizer**, **… annuler le dernier rangement**, **… supprimer les dossiers vides** (`Library`), réglages (`ConfigScript`) | Portage Python 3 de *Library Organizer* 2.1.13 (Stonepaw, Apache 2.0) : profils multiples, modèles de dossier/nom à la syntaxe de l'original, règles (champ/opérateur/valeur, groupes imbriqués, dossiers exclus), modes Déplacer / Copier (simulé) / Simuler, doublons, journal, annulation. Moteur dans `library_organizer_moteur.py` (module, pas un script). Le formulaire n'a pas d'évènement « liste modifiée » : un profil choisi dans la liste s'affiche à l'action suivante (« Afficher ce profil » ou n'importe quel autre bouton), même si le profil quitté est incomplet. | fenêtre de configuration de l'original (Vue d'ensemble, Fichiers, Dossiers, Règles, Options, Jetons), import/export `.lop`, **import du `losettingsx.dat` de ComicRack** |
+| `library_organizer.py` | **Library Organizer**, **Library Organizer (Quick)** (`Books`), **Library Organizer (Quick) – toute la bibliothèque**, **Configurer Library Organizer**, **… annuler le dernier rangement**, **… supprimer les dossiers vides** (`Library`), réglages (`ConfigScript`) | Portage Python 3 de *Library Organizer* 2.1.13 (Stonepaw, Apache 2.0) : profils multiples, modèles de dossier/nom à la syntaxe de l'original, règles (champ/opérateur/valeur, groupes imbriqués, dossiers exclus), modes Déplacer / Copier (simulé) / Simuler, doublons, journal, annulation. Moteur dans `library_organizer_moteur.py` (module, pas un script). Choisir un profil dans la liste le charge aussitôt (`submit_on_change`, ComicRust 1.0.13 ; avant, il s'affichait à l'action suivante : « Afficher ce profil » ou n'importe quel autre bouton), même si le profil quitté est incomplet. En mode Déplacer, après « Appliquer », ComicRust propose de supprimer les dossiers laissés vides (confirmation ; ComicRust 1.0.13). | fenêtre de configuration de l'original (Vue d'ensemble, Fichiers, Dossiers, Règles, Options, Jetons), import/export `.lop`, **import du `losettingsx.dat` de ComicRack** |
 
 ### Comic Vine
 
@@ -356,10 +356,17 @@ raccourcir. Un livre déjà à l'emplacement calculé n'est pas déplacé.
 Ce que ComicRust ne permet pas à un script, et ce qui est fait à la place : copier un
 fichier (mode Copier → simulation signalée), créer l'image d'un livre sans fichier (échec
 signalé), écraser un fichier existant (fenêtre des doublons : « garder les deux » = suffixe
-« (1) », ou « ne pas déplacer »), supprimer les dossiers vides pendant l'application
-(listés dans le rapport et dans `data\library_organizer\dossiers_vides.txt` ; la commande
-« supprimer les dossiers vides » les supprime ensuite, après confirmation, s'ils sont
-vraiment vides). L'automatisme « Startup » de l'original devient la commande « Quick –
+« (1) », ou « ne pas déplacer »), supprimer les dossiers vides pendant l'application. À la
+place (ComicRust 1.0.13 et suivants) : le script transmet à ComicRust la liste des dossiers
+« à supprimer s'ils sont vides » (`comicrust.remove_empty_dirs_after_apply`) ; après
+« Appliquer » et le bilan, ComicRust recalcule lesquels sont **réellement vides** (aucun
+fichier ni sous-dossier : un `Thumbs.db` suffit à garder le dossier), affiche la liste avec
+**Supprimer** / **Conserver**, puis ne fait que des `rmdir` (jamais de suppression
+récursive, jamais de fichier supprimé, jamais un dossier de base ni une racine, selon les
+options du profil). Mode Simuler : rien n'est transmis ni supprimé (liste dans le rapport).
+Les dossiers sont aussi listés dans le rapport et dans `data\library_organizer\dossiers_vides.txt`
+et la commande « supprimer les dossiers vides » reste disponible en secours (et seule
+utilisable dans une application plus ancienne, qui ignore la liste). L'automatisme « Startup » de l'original devient la commande « Quick –
 toute la bibliothèque » (aucun livre n'est transmis au démarrage). Journal (10 derniers),
 `rangement_demande.json` et `dossiers_vides.txt` dans `data\library_organizer\` (ou le
 dossier choisi dans les options).
@@ -388,9 +395,11 @@ par elle, casse, accents et ponctuation ignorés : « Blacksad », « Blacksad (
 dossier parent, le dossier de base, une racine ni un dossier qui contient encore quelque chose :
 sous-dossier, `Thumbs.db`, `desktop.ini`… (ces fichiers ne sont pas ignorés, le dossier n'est
 donc pas vide). Désactivée : comportement précédent (remontée aux parents devenus vides dans le
-dossier de base). Option propre à ComicRust, non écrite dans les fichiers `.lop`. Comme avant,
-la suppression se fait par la commande « supprimer les dossiers vides » (confirmation, `rmdir`
-seulement) après « Appliquer », et est consignée dans un journal comme les rangements.
+dossier de base). Option propre à ComicRust, non écrite dans les fichiers `.lop`. La
+suppression est proposée par ComicRust après « Appliquer » (voir plus haut) ou, en secours, par
+la commande « supprimer les dossiers vides » (confirmation, `rmdir` seulement) ; elle est
+consignée dans un journal (journal de l'exécution et `data\renommages\dossiers-vides.log` pour
+la proposition de ComicRust, journal des rangements pour la commande).
 En mode **Simuler**, le rapport indique les dossiers qui seraient proposés ; rien n'est
 supprimé ni enregistré dans la liste.
 
@@ -504,6 +513,16 @@ vérifie et applique.
 - `comicrust.rename_file(book, nouveau_chemin)` : chemin complet, ou simple nom de
   fichier (même dossier).
 - `comicrust.write_info(book)` : écrire la fiche (ComicInfo.xml) dans le fichier.
+- `comicrust.remove_empty_dirs_after_apply(dossiers)` : propose de supprimer ces dossiers
+  **s'ils sont vides** une fois les renommages de l'exécution appliqués. Simples candidats :
+  après « Appliquer », ComicRust recalcule lesquels sont réellement vides (aucun fichier ni
+  sous-dossier ; un parent dont le seul contenu est un candidat vide devient vide à son tour),
+  demande confirmation (Supprimer / Conserver), puis ne fait que des `rmdir` — jamais de
+  suppression récursive ni de fichier supprimé, jamais une racine (lecteur, partage), un lien
+  ou un chemin relatif. Rien n'est supprimé si l'aperçu est abandonné ou si aucun renommage
+  n'a été fait. Rend le nombre de dossiers retenus. Absent des ComicRust antérieurs à 1.0.13 :
+  tester `getattr(comicrust, "REMOVE_EMPTY_DIRS_AFTER_APPLY", False)` ; la liste est alors
+  simplement ignorée et le script garde son secours (commande séparée).
 - `comicrust.flush()` : envoyer tout de suite (fait automatiquement tous les 500
   changements et à la fin).
 
@@ -612,7 +631,7 @@ désactivé désactive son contenu), `width` (pixels).
 | `ui.secret(key, label, default=valeur_actuelle, paste=False)` | `str` | saisie masquée ; la valeur actuelle n'est **ni affichée ni envoyée** à l'interface ; vide = valeur actuelle rendue ; `paste=True` : bouton « Coller » |
 | `ui.checkbox(key, label, default=False)` | `bool` | |
 | `ui.number(key, label, default=0, min=, max=, step=1, decimals=0)` | `int` (ou `float` si `decimals`) | bornes vérifiées |
-| `ui.choice(key, label, choices, default=None, editable=False, required=False)` | valeur du choix | liste déroulante ; `editable` : saisie libre (texte rendu tel quel) |
+| `ui.choice(key, label, choices, default=None, editable=False, required=False, submit_on_change=False)` | valeur du choix | liste déroulante ; `editable` : saisie libre (texte rendu tel quel) ; `submit_on_change=True` : choisir une valeur rend aussitôt le formulaire au script (voir « Liste qui renvoie le formulaire ») |
 | `ui.radio(key, label, choices, default=None, horizontal=False)` | valeur du choix | premier choix par défaut |
 | `ui.multichoice(key, label, choices, default=(), height=None, required=False)` | `list` des valeurs cochées | liste à cocher avec « Tout » / « Rien » (champs à récupérer…) |
 | `ui.list_edit(key, label, default=(), choices=None, unique=True, required=False)` | `list` de `str` | ajouter (Entrée), retirer, monter, descendre ; `choices` : suggestions |
@@ -691,6 +710,19 @@ while True:
         continue
     enregistrer(valeurs)
     break
+```
+
+**Liste qui renvoie le formulaire** (`submit_on_change=True`, ComicRust 1.0.13) : choisir une valeur
+dans la liste ferme le formulaire comme le ferait un bouton, sans valider les champs : `comicrust.form`
+rend `(clé_de_la_liste, valeurs)` — la **clé du champ** sert de « bouton » et `valeurs` contient la valeur
+choisie. Le script réagit puis rouvre le formulaire avec `values=`, comme pour un `ui.button`. Sans effet
+sur une liste `editable`. Pour rester compatible avec une application plus ancienne (qui ignorerait l'option),
+tester la constante `comicrust.FORM_SUBMIT_ON_CHANGE` :
+
+```python
+auto = getattr(comicrust, "FORM_SUBMIT_ON_CHANGE", False)
+liste = ui.choice("profil", "Profil", profils, submit_on_change=True) if auto else ui.choice("profil", "Profil", profils)
+# ... si auto est faux, garder un bouton « Afficher ce profil » (ui.button) pour recharger
 ```
 
 Fenêtre des doublons (deux couvertures côte à côte et des boutons) :
