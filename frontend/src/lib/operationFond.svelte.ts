@@ -18,6 +18,25 @@ export interface MessageFin {
   bilan: BilanOperation;
 }
 
+/** Clé (sessionStorage, survit au rechargement de la page) du dernier numéro d'opération dont la fin a été montrée. */
+const CLE_VU = 'comicrust.operation.dernierVu';
+
+function lireVu(): number {
+  try {
+    return Number(sessionStorage.getItem(CLE_VU)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function ecrireVu(numero: number): void {
+  try {
+    sessionStorage.setItem(CLE_VU, String(numero));
+  } catch {
+    /* stockage indisponible : au pire, le bilan sera remontré une fois */
+  }
+}
+
 const TITRES: Record<string, string> = { ecritureInfos: 'Écriture des infos' };
 
 /** Le bilan est-il sans histoire (rien d'ignoré, aucune erreur, pas d'arrêt) ? */
@@ -61,6 +80,9 @@ class OperationFond {
     try {
       const e = await etatOperation();
       if (e.enCours) this.cours = e;
+      // Terminée pendant le rechargement (l'événement `edition-terminee` a été manqué) : bilan
+      // montré une seule fois, grâce au dernier numéro vu gardé d'un chargement à l'autre.
+      else if (e.bilan && e.numero > Math.max(this.dernierTermine, lireVu())) this.terminer(e.numero, e.bilan);
     } catch {
       /* état illisible : la barre se remplira au prochain événement */
     }
@@ -85,6 +107,7 @@ class OperationFond {
   private terminer(numero: number, bilan: BilanOperation): void {
     const operation = bilan.operation;
     this.dernierTermine = Math.max(this.dernierTermine, numero);
+    ecrireVu(this.dernierTermine);
     this.cours = null;
     clearTimeout(this.minuteur);
     const probleme = !bilanSansProbleme(bilan);

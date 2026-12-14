@@ -114,7 +114,7 @@ fn ouvrir_bibliotheque(
     biblio: tauri::State<'_, Biblio>,
     scripts: tauri::State<'_, Scripts>,
 ) -> Result<EtatBiblio, String> {
-    let etat = biblio.ouvrir()?;
+    let etat = biblio.reprendre()?;
     if !etat.premier_demarrage {
         // Automatismes `Startup` des scripts (une fois par session, s'ils sont activés).
         scripts.bibliotheque_ouverte();
