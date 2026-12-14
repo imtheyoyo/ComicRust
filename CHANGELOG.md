@@ -5,6 +5,23 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.12] — 2026-12-14
+
+### Corrections
+- **Rechargement de la page pendant « Écrire les infos »** : l'application n'affiche plus l'écran d'erreur
+  « opération d'édition en cours ». Rouvrir la bibliothèque déjà ouverte réussit sans rien interrompre (aussi
+  pendant une analyse des dossiers), la pastille de progression réapparaît avec son bouton Annuler, et le bilan
+  d'une écriture terminée pendant le rechargement s'affiche une seule fois. Changer de bibliothèque ou
+  « ⟳ Relire » restent refusés tant que l'opération dure.
+- **Library Organizer** : après l'import des réglages d'un `losettingsx.dat` (ou d'un `.lop`), choisir un profil
+  dans la liste affiche maintenant ses paramètres (dossiers, fichiers, règles, options, jetons) quel que soit
+  le bouton cliqué ensuite. Le profil quitté est conservé même s'il est incomplet (avec un avertissement),
+  ce qui évite de rester bloqué sur un profil importé sans dossier de base. Le lot de scripts passe à la
+  version 2026.12.14.1.
+
+### Recette
+[`recette/tauri-v1.0.12.md`](recette/tauri-v1.0.12.md).
+
 ## [tauri-v1.0.11] — 2026-12-13
 
 ### Nouveautés
