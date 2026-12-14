@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.12 (rechargement pendant l'écriture des infos, import des profils du Library Organizer) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.12-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.12-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `6ea558215436b0b3b48ba0f637234fa76ba2290fce50cd24c50270deedf39a76` |
 | Contenu | Rechargement de la page pendant une écriture en fond ; sélection d'un profil après import de `losettingsx.dat` |
 | Origine | Retours de Yoyo du 14/12/2026 ; [recette tauri-v1.0.11](tauri-v1.0.11.md) (EI-07, bug Library Organizer) |
 
@@ -21,9 +21,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| CI Windows + Ubuntu (MySQL réel), `cargo deny`, rustfmt, clippy `-D warnings`, `cargo test`, `svelte-check`, `vite build` | local + CI | à confirmer |
-| Tests Rust : réouverture de la même bibliothèque pendant une écriture en fond (deux fois de suite, sans interruption) ; refus d'une autre bibliothèque | local | à confirmer |
-| Tests Python (`tests-scripts`) : import de 3 profils, sélection profil par profil, profil incomplet, aller-retour export/import | local | à confirmer |
+| CI Windows + Ubuntu (MySQL réel), `cargo deny`, rustfmt, clippy `-D warnings`, `cargo test`, `svelte-check`, `vite build` | local + CI | ✅ |
+| Tests Rust : réouverture de la même bibliothèque pendant une écriture en fond (deux fois de suite, sans interruption) ; refus d'une autre bibliothèque | local | ✅ |
+| Tests Python (`tests-scripts`) : import de 3 profils, sélection profil par profil, profil incomplet, aller-retour export/import | local | ✅ |
 
 ## 1. Installation
 
