@@ -46,7 +46,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - [x] **SC-01 [B]** Copie autonome avec un dossier surveillé de test : le bouton « Lancer le scan des dossiers » est dans la barre d'outils ; un clic lance le scan, la progression s'affiche dans la barre d'état, sans ouvrir de dialogue.
 - [x] **SC-02 [m]** Le bouton est grisé pendant un scan, et la barre d'état affiche le bilan à la fin.
-- [ ] **SC-03 [m]** Copie liée à ComicRack : le bouton n'apparaît pas. *(Yoyo)*
+- [x] **SC-03 [m]** Copie liée à ComicRack : le bouton n'apparaît pas. *(Yoyo)*
 
 ## 4. Script « Convertir en WebP »
 
@@ -65,7 +65,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 ## 6. Non-régression (abrégée)
 
 - [x] **N-01 [B]** Bibliothèque, listes, piles, lecteur (simple, double, PDF), édition d'une fiche, mise à jour des scripts : fonctionnement inchangé.
-- [ ] **N-02 [B]** Copie liée à ComicRack en lecture seule : la bibliothèque s'ouvre, rien n'est modifiable, « Écrire les infos » est refusé avec un message clair. *(Yoyo)*
+- [x] **N-02 [B]** Copie liée à ComicRack en lecture seule : la bibliothèque s'ouvre, rien n'est modifiable, « Écrire les infos » est refusé avec un message clair. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
 
@@ -80,16 +80,16 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 |---|---|---|---|
 | EI-07 | [m] | Recharger la page pendant l'écriture : au lieu de retrouver la pastille, l'application affiche « opération d'édition en cours : attends sa fin avant de changer de bibliothèque » avec « Réessayer ». Après la fin de l'écriture, « Réessayer » rouvre normalement la bibliothèque. | Au rechargement, rouvrir la bibliothèque déjà ouverte sans la « changer », et réafficher la pastille (`etat_operation`) |
 | EI-05, EI-08, EI-09, WP-04, WP-05, LO-02, LO-03 | — | Non déroulés par le MCP (couverts par les tests automatiques Rust et Python ; l'option du Library Organizer a été vue cochée par défaut et le rapport de simulation ne propose que le dossier de la série) | À refaire à la main si besoin |
-| SC-03, N-02 | — | Laissés à Yoyo (copie liée à ComicRack) | — |
+| SC-03, N-02 | — | Copie liée à ComicRack : **OK** (Yoyo, 14/12/2026) | — |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 9 | 8 | 0 |
+| [B] bloquants | 9 | 9 | 0 |
 | [M] majeurs | 7 | 4 | 0 |
-| [m] mineurs | 7 | 1 | 1 |
+| [m] mineurs | 7 | 2 | 1 |
 
-Non déroulés : N-02 (bloquant, à faire par Yoyo), EI-05, LO-02, LO-03 (majeurs) et 5 mineurs (voir « Anomalies »).
+Non déroulés : EI-05, LO-02, LO-03 (majeurs) et 4 mineurs (voir « Anomalies »).
 
-**Décision :** en attente des tests ComicRack de Yoyo (SC-03, N-02) et de son GO
+**Décision :** tous les bloquants OK, dont N-02 et SC-03 confirmés par Yoyo le 14/12/2026 ; Yoyo demande la correction de EI-07 (et un bug du Library Organizer) dans la version suivante. GO formel non prononcé.
