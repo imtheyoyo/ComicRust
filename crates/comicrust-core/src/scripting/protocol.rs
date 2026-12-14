@@ -28,6 +28,10 @@
 //!    - `changes` `{"items":[{"op":"set","book":…,"field":…,"value":…},
 //!      {"op":"rename","book":…,"path":…}, {"op":"write_info","book":…}]}` →
 //!      `{"accepted":N,"rejected":[{"index":i,"reason":…}],"live_error":…}` ;
+//!    - `empty_dir_candidates` `{"dirs":[…]}` → `{"accepted":N}` : dossiers à supprimer après
+//!      l'application des renommages **s'ils sont alors vides** (v1.0.13). Simples candidats :
+//!      l'hôte revérifie, demande confirmation et ne fait que des `rmdir` (voir
+//!      [`super::dossiers_vides`]) ;
 //!    - `save_settings` `{"values":{…},"secret":[…]}` ;
 //!    - `form` `{"title":…,"message":…,"controls":[{"type":…,"key":…,…}],"buttons":[…],
 //!      "cancel":…,"values":{…},"width":…}` → `{"button":…,"values":{…}}` ou `null`

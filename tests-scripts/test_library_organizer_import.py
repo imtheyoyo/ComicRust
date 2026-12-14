@@ -319,6 +319,112 @@ class FenetreConfiguration(unittest.TestCase):
         self.assertNotIn("profils", self.reglages)
 
 
+class ChangementDeProfilAutomatique(FenetreConfiguration):
+    """Hôte récent (``submit_on_change``) : choisir un profil le charge aussitôt, sans bouton."""
+
+    def trouver(self, x, cle):
+        trouves = []
+
+        def parcourir(y):
+            if isinstance(y, dict):
+                if y.get("key") == cle:
+                    trouves.append(y)
+                for v in y.values():
+                    parcourir(v)
+            elif isinstance(y, list):
+                for v in y:
+                    parcourir(v)
+
+        parcourir(x)
+        return trouves
+
+    def test_liste_des_profils_renvoie_le_formulaire_et_pas_de_bouton_afficher(self):
+        vus = []
+
+        def form(titre, controls, **kw):
+            vus.append(comicrust._prepare_controls(list(controls), {}))
+            return None
+
+        lib.comicrust.form = form
+        old = lib.CHANGEMENT_AUTO
+        try:
+            lib.CHANGEMENT_AUTO = True
+            lib.configurer([])
+            lib.CHANGEMENT_AUTO = False
+            lib.configurer([])
+        finally:
+            lib.CHANGEMENT_AUTO = old
+        liste, bouton = self.trouver(vus[0], "profil")[0], self.trouver(vus[0], "changer")
+        self.assertTrue(liste.get("submit_on_change"))
+        self.assertEqual(bouton, [], "plus de bouton « Afficher ce profil »")
+        liste, bouton = self.trouver(vus[1], "profil")[0], self.trouver(vus[1], "changer")
+        self.assertFalse(liste.get("submit_on_change"), "hôte ancien : comportement de la 1.0.12")
+        self.assertEqual(len(bouton), 1)
+
+    def test_choix_du_profil_charge_le_profil_sans_message(self):
+        old = lib.CHANGEMENT_AUTO
+        lib.CHANGEMENT_AUTO = True
+        try:
+            # Le bouton rendu par l'hôte est la clé de la liste : « profil ».
+            hote = self.jouer([*self.importer(), ("profil", {"profil": "Beta"}),
+                               ("profil", {"profil": "Gamma"}), ("profil", {"profil": "Alpha"}), None])
+        finally:
+            lib.CHANGEMENT_AUTO = old
+        self.assertAffiche(hote, 2, "Beta")
+        self.assertAffiche(hote, 3, "Gamma")
+        self.assertAffiche(hote, 4, "Alpha")
+        self.assertFalse(hote.formes[2]["message"], "aucun « refaites l'action » : le bouton est le choix")
+        self.assertIn("incomplet", hote.formes[4]["message"] or "", "Gamma quitté : avertissement conservé")
+
+    def test_profil_quitte_est_enregistre_tel_quel(self):
+        self.jouer([*self.importer(), ("profil", {"profil": "Beta", "modele_fichier": "{<series>} saisi"}),
+                    ("OK", {})])
+        self.assertEqual(self.reglages["profils"]["Alpha"]["FileTemplate"], "{<series>} saisi")
+        self.assertEqual(self.reglages["profils"]["Beta"]["FileTemplate"], ATTENDU["Beta"]["fichier"])
+
+
+class SuppressionDesDossiersVides(unittest.TestCase):
+    """Rapport du rangement : la liste des dossiers vides est transmise à l'hôte (≥ 1.0.13)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="lo-vides-hote-")
+        self.sauve = (comicrust.settings, comicrust.log, comicrust.interactive, lib.SUPPRESSION_AUTO)
+        self.appels = []
+        comicrust.settings = lambda: {"dossier_journal": self.tmp}
+        comicrust.log = lambda *a, **k: None
+        comicrust.interactive = lambda: False
+        comicrust.remove_empty_dirs_after_apply = lambda dirs: self.appels.append(list(dirs)) or len(dirs)
+
+    def tearDown(self):
+        comicrust.settings, comicrust.log, comicrust.interactive, lib.SUPPRESSION_AUTO = self.sauve
+        del comicrust.remove_empty_dirs_after_apply
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def terminer(self, vides, simules=()):
+        entete = []
+        res = lib._terminer(lo.Logger(), "", entete, vides, [], False, {}, vides_simules=simules)
+        return res, entete
+
+    def test_hote_recent_recoit_la_liste_et_la_commande_reste_en_secours(self):
+        lib.SUPPRESSION_AUTO = True
+        res, entete = self.terminer(["/fictif/Serie A", "/fictif/Serie B"])
+        self.assertEqual(self.appels, [["/fictif/Serie A", "/fictif/Serie B"]])
+        self.assertIn("confirmer", entete[0])
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "dossiers_vides.txt")))
+
+    def test_hote_ancien_garde_la_commande_separee(self):
+        lib.SUPPRESSION_AUTO = False
+        res, entete = self.terminer(["/fictif/Serie A"])
+        self.assertEqual(self.appels, [])
+        self.assertIn("lancez ensuite", entete[0])
+
+    def test_simulation_ne_transmet_rien(self):
+        lib.SUPPRESSION_AUTO = True
+        res, entete = self.terminer([], simules=["/fictif/Serie A"])
+        self.assertEqual(self.appels, [], "mode Simuler : rien n'est demandé à l'hôte")
+        self.assertIn("rien n'est supprimé en simulation", entete[0])
+
+
 class Moteur(unittest.TestCase):
     def test_trois_profils_gardent_leurs_valeurs(self):
         profils, derniers, erreurs = _profils_du_dat()

@@ -618,3 +618,80 @@ fn fermeture_attend_l_application_au_fil_de_l_eau_d_un_automatisme() {
     }
     assert_eq!(b.livre(&l.id).unwrap().tags.as_deref(), Some("vu"), "{}", front.journal());
 }
+
+/// Script de rangement : déplace chaque livre dans `dest` puis propose de supprimer les dossiers
+/// d'origine (et le dossier de base, qui reste occupé) s'ils sont vides.
+fn script_rangement(dest: &Path, candidats: &[&Path]) -> String {
+    let lit = |p: &Path| serde_json::to_string(&p.to_string_lossy()).unwrap();
+    format!(
+        "import comicrust, os\n\n#@Name Rangement\n#@Hook Books\n#@Key rangement\n\
+def r(books):\n    for b in books:\n        comicrust.rename_file(b, os.path.join({}, os.path.basename(b.File)))\n    \
+comicrust.remove_empty_dirs_after_apply([{}])\n",
+        lit(dest),
+        candidats.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")
+    )
+}
+
+/// Rangement puis suppression des dossiers vides, de bout en bout sur dossiers temporaires :
+/// dossier vidé supprimé après confirmation, dossier avec `Thumbs.db` conservé, dossier de base
+/// conservé, aucun fichier supprimé ; confirmation refusée : rien n'est supprimé.
+fn rangement_puis_dossiers_vides(confirmer: bool) {
+    let d = tempfile::tempdir().unwrap();
+    let dossier = d.path().join("scripts");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let bd = d.path().join("BD");
+    let (a, b2) = (bd.join("Serie A"), bd.join("Serie B"));
+    let dest = bd.join("Rangement");
+    std::fs::create_dir_all(&dest).unwrap();
+    let mut livres = Vec::new();
+    for (i, (dir, nom)) in [(&a, "Album 1.cbz"), (&b2, "Album 2.cbz")].into_iter().enumerate() {
+        std::fs::create_dir_all(dir).unwrap();
+        let f = dir.join(nom);
+        crate::couvertures::cbz_de_test(&f, [10, 20, 30, 255], 1, None);
+        livres.push(livre(&format!("dddddddd-0000-0000-0000-00000000000{}", i + 1), &f.to_string_lossy()));
+    }
+    std::fs::write(b2.join("Thumbs.db"), b"x").unwrap();
+    std::fs::write(dossier.join("rg.py"), script_rangement(&dest, &[&a, &b2, &bd, &dest])).unwrap();
+    let ids: Vec<String> = livres.iter().map(|l| l.id.clone()).collect();
+    let data = d.path().join("data");
+    let biblio = biblio_autonome(&data, &livres);
+    let (sortie, front) = Front::nouveau();
+    let (s, _) = service(&data, &dossier, &biblio, sortie);
+    let run = s.lancer("rangement", "Books", ids).unwrap();
+    assert_eq!(front.fin(&run).0, "termine", "{}", front.journal());
+    let ap = s.apercu(&run).unwrap();
+    assert_eq!(ap.lignes.len(), 2, "{ap:?}");
+    // Avant l'application : rien n'est supprimé ni déplacé.
+    assert!(a.join("Album 1.cbz").is_file());
+    let cles: Vec<String> = ap.lignes.iter().map(|l| l.cle.clone()).collect();
+    let bilan = s.appliquer(&run, &cles).unwrap();
+    assert_eq!(bilan.renommages, 2, "{bilan:?}");
+    assert!(dest.join("Album 1.cbz").is_file() && dest.join("Album 2.cbz").is_file());
+    // Seul « Serie A » est vraiment vide ; « Serie B » garde Thumbs.db, la base et la destination aussi.
+    assert_eq!(bilan.dossiers_vides, vec![a.display().to_string()], "{bilan:?}");
+    assert!(a.is_dir(), "rien n'est supprimé avant la confirmation");
+    let r = s.dossiers_vides(&run, confirmer).unwrap();
+    if confirmer {
+        assert_eq!(r.supprimes, vec![a.display().to_string()]);
+        assert!(!a.exists());
+    } else {
+        assert!(r.supprimes.is_empty() && a.is_dir(), "confirmation refusée : rien n'est supprimé");
+    }
+    assert!(b2.join("Thumbs.db").is_file(), "aucun fichier supprimé");
+    assert!(bd.is_dir() && dest.join("Album 1.cbz").is_file() && dest.join("Album 2.cbz").is_file());
+    assert!(s.dossiers_vides(&run, true).is_err(), "la proposition ne sert qu'une fois");
+    let journal = std::fs::read_to_string(data.join("renommages/dossiers-vides.log")).unwrap();
+    assert!(journal.contains(if confirmer { "suppression confirmée" } else { "suppression refusée" }), "{journal}");
+}
+
+#[test]
+fn rangement_puis_suppression_confirmee_des_dossiers_vides() {
+    let _py = besoin_python!();
+    rangement_puis_dossiers_vides(true);
+}
+
+#[test]
+fn rangement_puis_suppression_refusee_ne_supprime_rien() {
+    let _py = besoin_python!();
+    rangement_puis_dossiers_vides(false);
+}

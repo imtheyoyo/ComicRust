@@ -38,6 +38,7 @@
 
 mod applied;
 mod discover;
+pub mod dossiers_vides;
 pub mod forms;
 pub mod protocol;
 mod runner;

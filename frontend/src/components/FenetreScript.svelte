@@ -169,6 +169,22 @@
     <section class="bilan" data-testid="bilan-script">
       <p><strong>Bilan : {resumeBilan}.</strong></p>
       {#each e.bilan.erreurs as m, k (k)}<p class="erreur">• {m}</p>{/each}
+      {#if e.bilan.dossiersVides?.length}
+        <!-- Dossiers laissés vides par les renommages : suppression (rmdir seulement) sur confirmation. -->
+        <div class="dossiers-vides" data-testid="dossiers-vides">
+          {#if e.dossiersResultat}
+            <p data-testid="dossiers-vides-resultat">{e.dossiersResultat.supprimes.length} dossier(s) vide(s) supprimé(s), {e.dossiersResultat.gardes.length} conservé(s).</p>
+            {#each e.dossiersResultat.gardes as g, k (k)}<p class="discret petit">• {g}</p>{/each}
+          {:else}
+            <p>Ces {e.bilan.dossiersVides.length} dossier(s) sont vides depuis les déplacements. Les supprimer ? Aucun fichier ne sera supprimé.</p>
+            <ul>{#each e.bilan.dossiersVides as d (d)}<li>{d}</li>{/each}</ul>
+            <div class="actions">
+              <button class="principal" disabled={e.suppressionDossiers} onclick={() => void scripts.repondreDossiersVides(true)} data-testid="dossiers-vides-supprimer">Supprimer</button>
+              <button disabled={e.suppressionDossiers} onclick={() => void scripts.repondreDossiersVides(false)} data-testid="dossiers-vides-conserver">Conserver</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
     </section>
   {/if}
 
@@ -258,6 +274,9 @@
   .g-renommage { border-color: var(--cr-accent); }
   .g-comicinfo { border-style: dashed; }
   .bilan { display: flex; flex-direction: column; gap: 4px; }
+  .dossiers-vides { display: flex; flex-direction: column; gap: 4px; }
+  .dossiers-vides ul { margin: 0; padding-left: 20px; max-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
+  .dossiers-vides .actions { display: flex; gap: 8px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--cr-bordure); padding-top: 8px; }
   .espace { flex: 1; }
   .mini { padding: 2px 8px; font-size: 12px; }

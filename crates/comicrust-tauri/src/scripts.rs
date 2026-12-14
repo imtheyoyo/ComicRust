@@ -33,12 +33,12 @@ use crate::biblio::Biblio;
 use crate::edition::Edition;
 use crate::lecteur::Lecteur;
 use crate::reglages::{self, ReglagesScripts};
-use apercu::{Apercu, ApercuCalcule, Applicateur, Bilan};
+use apercu::{Apercu, ApercuCalcule, Applicateur, Bilan, ResultatDossiersVides};
 use comicrust_core::db::ComicDatabase;
 use comicrust_core::library::LibraryBook;
 use comicrust_core::scripting::{
-    self, discover_with_warnings, AppliedRenames, DiscoveryWarning, Hook, RunContext, RunHandle, RunOptions, RunResult,
-    RunState, ScriptEntry, ScriptRunner, ScriptSettings,
+    self, discover_with_warnings, dossiers_vides, AppliedRenames, DiscoveryWarning, Hook, RunContext, RunHandle,
+    RunOptions, RunResult, RunState, ScriptEntry, ScriptRunner, ScriptSettings,
 };
 use hote::{Attentes, Decompte, EnDirect, HoteTauri, Ouvreur, ReglagesScriptsHote};
 use serde::Serialize;
@@ -358,6 +358,9 @@ struct Execution {
     /// Arrêt de l'application (entre deux livres).
     stop_application: Arc<AtomicBool>,
     en_application: AtomicBool,
+    /// Dossiers vides après l'application, en attente de la confirmation de l'utilisateur
+    /// (`script_dossiers_vides`) ; vidé par la réponse, quelle qu'elle soit.
+    dossiers_proposes: Mutex<Vec<PathBuf>>,
     /// Hook Editor : fiche affichée dans la fenêtre Infos (champs non enregistrés compris).
     editeur: Option<LibraryBook>,
 }
@@ -772,6 +775,7 @@ impl Scripts {
             apercu: Mutex::new(None),
             stop_application: Arc::default(),
             en_application: AtomicBool::new(false),
+            dossiers_proposes: Mutex::new(Vec::new()),
             editeur,
         })
     }
@@ -981,10 +985,25 @@ impl Scripts {
         let bilan = r.bilan(|id| biblio.livre(id).map(|b| b.caption()).unwrap_or_else(|| id.to_string()));
         // Bilan des renommages faits, relu par le script (`comicrust.applied_renames()`).
         let faits = r.renommages_faits();
-        if !faits.is_empty() {
+        let a_renomme = !faits.is_empty();
+        if a_renomme {
             match AppliedRenames::new(&x.entree, faits).save(&self.dossier_renommages()) {
                 Ok(f) => self.systeme(&run_id, format!("Bilan des renommages appliqués : {}", f.display())),
                 Err(e) => self.systeme(&run_id, format!("Bilan des renommages appliqués non enregistré : {e}")),
+            }
+        }
+        // Dossiers laissés vides par les renommages : candidats du script, revérifiés ici ; la
+        // suppression elle-même attend la confirmation (`script_dossiers_vides`).
+        let mut bilan = bilan;
+        let candidats = verrou(&x.resultat).as_ref().map(|r| r.empty_dir_candidates.clone()).unwrap_or_default();
+        if !candidats.is_empty() && a_renomme {
+            let vides = dossiers_vides::verifier(&candidats);
+            if vides.is_empty() {
+                self.systeme(&run_id, "Dossiers vides : aucun des dossiers proposés n'est vide.".into());
+            } else {
+                bilan.dossiers_vides = vides.iter().map(|d| d.display().to_string()).collect();
+                self.systeme(&run_id, format!("Dossiers vides à supprimer, après confirmation : {}", vides.len()));
+                *verrou(&x.dossiers_proposes) = vides;
             }
         }
         if !r.modifies.is_empty() {
@@ -996,6 +1015,70 @@ impl Scripts {
         drop(compte);
         self.emettre(EvenementScript::Applique { run_id, bilan: bilan.clone() });
         Ok(bilan)
+    }
+
+    /// Réponse de l'utilisateur à la proposition de supprimer les dossiers laissés vides
+    /// (`script_dossiers_vides`). `confirmer = false` : rien n'est supprimé. Sinon, uniquement
+    /// des `rmdir` (jamais de suppression récursive ni de fichier), après une nouvelle
+    /// vérification ; l'opération est journalisée (journal de l'exécution et fichier
+    /// `renommages/dossiers-vides.log`). La proposition ne sert qu'une fois.
+    pub fn dossiers_vides(&self, run_id: &str, confirmer: bool) -> Result<ResultatDossiersVides, String> {
+        let x = self.execution(run_id)?;
+        let proposes = std::mem::take(&mut *verrou(&x.dossiers_proposes));
+        if proposes.is_empty() {
+            return Err("aucun dossier vide en attente de confirmation".into());
+        }
+        let mut out = ResultatDossiersVides::default();
+        let mut lignes = Vec::new();
+        if confirmer {
+            // Revérifié : un dossier qui a reçu un fichier depuis le bilan est gardé.
+            let textes: Vec<String> = proposes.iter().map(|d| d.to_string_lossy().into_owned()).collect();
+            let encore_vides = dossiers_vides::verifier(&textes);
+            for d in proposes.iter().filter(|d| !encore_vides.contains(d)) {
+                out.gardes.push(format!("{} — dossier conservé : n'est plus vide", d.display()));
+            }
+            let r = dossiers_vides::supprimer(&encore_vides);
+            for d in &r.supprimes {
+                out.supprimes.push(d.display().to_string());
+                lignes.push(format!("Dossier vide supprimé : {}", d.display()));
+            }
+            for (d, motif) in &r.gardes {
+                out.gardes.push(format!("{} — {motif}", d.display()));
+            }
+        } else {
+            for d in &proposes {
+                out.gardes.push(format!("{} — conservé à la demande de l'utilisateur", d.display()));
+            }
+        }
+        lignes.extend(out.gardes.iter().map(|g| format!("Dossier vide conservé : {g}")));
+        for l in &lignes {
+            self.systeme(run_id, l.clone());
+        }
+        self.ecrire_journal_dossiers(&x.entree.settings_key(), confirmer, &lignes);
+        Ok(out)
+    }
+
+    /// Ajoute les lignes au journal des suppressions de dossiers vides (échec silencieux : le
+    /// journal de l'exécution les contient déjà).
+    fn ecrire_journal_dossiers(&self, script: &str, confirmer: bool, lignes: &[String]) {
+        use std::io::Write;
+        let dir = self.dossier_renommages();
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("dossiers-vides.log"))
+        else {
+            return;
+        };
+        let _ = writeln!(
+            f,
+            "{} — {script} — {}",
+            chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            if confirmer { "suppression confirmée" } else { "suppression refusée" }
+        );
+        for l in lignes {
+            let _ = writeln!(f, "  {l}");
+        }
     }
 
     // ───────────── Automatismes ─────────────
@@ -1357,5 +1440,62 @@ mod tests {
         assert_eq!((m["illisible"].as_str(), m["jeton"].as_str()), (Some(""), Some("")));
         assert_eq!(m[CLE_SECRETS], json!(["api", "illisible", "jeton"]));
         assert!(!masquer(&ScriptSettings::default()).contains_key(CLE_SECRETS));
+    }
+
+    /// Exécution factice avec des dossiers proposés (ce que laisse `appliquer`).
+    fn execution_avec_dossiers(s: &Scripts, d: &Path, dossiers: Vec<PathBuf>) -> String {
+        std::fs::write(d.join("scripts/a.py"), "#@Name A\n#@Hook Books\ndef a(books):\n    pass\n").unwrap();
+        s.recharger();
+        let entree = s.etat().entrees[0].clone();
+        let x = s.nouvelle_execution(entree, Hook::Books, None);
+        *verrou(&x.dossiers_proposes) = dossiers;
+        let id = x.run_id.clone();
+        s.etat().execs.push(x);
+        id
+    }
+
+    /// Bout en bout sur dossiers temporaires : confirmé = dossiers vides supprimés (`rmdir`
+    /// seulement), dossier avec `Thumbs.db` conservé, aucun fichier supprimé, journalisé.
+    #[test]
+    fn suppression_confirmee_des_dossiers_vides() {
+        let d = tempfile::tempdir().unwrap();
+        let s = service(d.path());
+        let base = d.path().join("BD");
+        let vide = base.join("Serie A");
+        let thumbs = base.join("Serie B");
+        std::fs::create_dir_all(&vide).unwrap();
+        std::fs::create_dir_all(&thumbs).unwrap();
+        std::fs::write(thumbs.join("Thumbs.db"), b"x").unwrap();
+        // « Serie B » est proposé à tort (il a reçu un fichier depuis le bilan) : gardé.
+        let id = execution_avec_dossiers(&s, d.path(), vec![vide.clone(), thumbs.clone()]);
+        let r = s.dossiers_vides(&id, true).unwrap();
+        assert_eq!(r.supprimes, vec![vide.display().to_string()]);
+        assert_eq!(r.gardes.len(), 1);
+        assert!(r.gardes[0].contains("Serie B"));
+        assert!(!vide.exists());
+        assert!(thumbs.join("Thumbs.db").is_file(), "aucun fichier supprimé");
+        assert!(base.is_dir(), "dossier de base conservé");
+        let journal = std::fs::read_to_string(d.path().join("renommages/dossiers-vides.log")).unwrap();
+        assert!(journal.contains("suppression confirmée") && journal.contains("Dossier vide supprimé"));
+        // La proposition ne sert qu'une fois.
+        assert!(s.dossiers_vides(&id, true).is_err());
+    }
+
+    /// Confirmation refusée : rien n'est supprimé.
+    #[test]
+    fn suppression_refusee_ne_supprime_rien() {
+        let d = tempfile::tempdir().unwrap();
+        let s = service(d.path());
+        let vide = d.path().join("BD").join("Serie A");
+        std::fs::create_dir_all(&vide).unwrap();
+        let id = execution_avec_dossiers(&s, d.path(), vec![vide.clone()]);
+        let r = s.dossiers_vides(&id, false).unwrap();
+        assert!(r.supprimes.is_empty());
+        assert_eq!(r.gardes.len(), 1);
+        assert!(vide.is_dir());
+        let journal = std::fs::read_to_string(d.path().join("renommages/dossiers-vides.log")).unwrap();
+        assert!(journal.contains("suppression refusée"));
+        assert!(s.dossiers_vides(&id, true).is_err(), "refus définitif : rien à confirmer ensuite");
+        assert!(vide.is_dir());
     }
 }

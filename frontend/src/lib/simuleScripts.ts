@@ -87,6 +87,8 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
     reponses: [] as Array<{ runId: string; reqId: number; valeur: unknown }>,
     vignettesVoulues: [] as number[][],
     appliques: [] as string[][],
+    /** Réponses à la proposition de supprimer les dossiers vides (`confirmer`). */
+    dossiersVides: [] as boolean[],
     arrets: [] as string[],
     reglages: [] as Array<{ id: string; valeurs: Record<string, unknown> }>,
     editeur: [] as Array<{ id: string; livreId: string; champs: Record<string, string> }>,
@@ -264,6 +266,8 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
                   { type: 'text', key: 'recherche', label: 'Série recherchée', required: true, default: 'Astérix', placeholder: 'Nom de la série ou lien',
                     paste: true, hints: [['^https?://www\\.bedetheque\\.com/', '✔ Lien Bedetheque'], ['^\\d+$', '✔ Numéro d\'album']], hint_none: 'Recherche par nom',
                     help: 'Nom de la série, ou lien direct d\'un album de bedetheque.com' },
+                  { type: 'choice', key: 'profil', label: 'Profil', choices: ['Standard', 'Rapide', 'Minutieux'], default: 'Standard', submit_on_change: true,
+                    help: 'Changer de profil renvoie aussitôt le formulaire au script (submit_on_change).' },
                   { type: 'radio', key: 'langue', label: 'Langue', choices: [['fr', 'Français'], ['en', 'Anglais'], ['nl', 'Néerlandais']], horizontal: true },
                   { type: 'number', key: 'delai', label: 'Pause entre albums (s)', min: 0, max: 30, step: 0.5, decimals: 1 },
                   { type: 'choice', key: 'editeur', label: 'Éditeur préféré', choices: ['Dargaud', 'Dupuis', 'Casterman', 'Le Lombard'], editable: true, default: 'Dargaud' },
@@ -317,6 +321,11 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
         // Formulaire dynamique : rouvert avec les valeurs saisies après « Tester la connexion ».
         options = (await formulaire(e, SPEC_OPTIONS(couverture, options ?? undefined))) as Record<string, unknown> | null;
         if (!options) { journal(e, 'info', 'Formulaire annulé.'); terminer(e, 'annule'); return; }
+        if (options['$bouton'] === 'profil') {
+          // Liste « submit_on_change » : le script recharge le profil choisi puis rouvre le formulaire.
+          journal(e, 'info', `Profil « ${String(options['profil'])} » chargé (simulé).`);
+          continue;
+        }
         if (options['$bouton'] !== 'tester') break;
         journal(e, 'info', 'Connexion à bedetheque.com : OK (simulée).');
         couverture = imagePng('Testé ✔', 120);
@@ -462,6 +471,9 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
 
   /** Application (asynchrone, 250 ms par ligne) : le créneau interactif reste occupé jusqu'au
    *  bilan (`executionEnCours`, lancement refusé) ; `script_arreter` l'arrête entre deux lignes. */
+  /** Des dossiers vides attendent la confirmation (simulé : voir `__comicrustDossiersVides`). */
+  let dossiersProposes = false;
+
   async function appliquer(e: Execution, liste: string[]): Promise<BilanScript> {
     const motif = etat().motifLectureSeule;
     if (motif) throw new Error(`Application refusée : ${motif}`);
@@ -495,6 +507,9 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
     } finally {
       enApplication = null;
     }
+    // Test : `globalThis.__comicrustDossiersVides = [...]` simule des dossiers laissés vides par les renommages.
+    const vides = (globalThis as { __comicrustDossiersVides?: string[] }).__comicrustDossiersVides;
+    if (vides?.length && b.renommages > 0) { b.dossiersVides = [...vides]; dossiersProposes = true; }
     journal(e, 'systeme', `Bilan : ${b.resume}`);
     ctx.emettre('script:applique', { runId: e.runId, bilan: b });
     return b;
@@ -576,6 +591,15 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
       }
       case 'script_appliquer':
         return appliquer(exec(args), (args.cles as string[]) ?? []);
+      case 'script_dossiers_vides': {
+        exec(args);
+        if (!dossiersProposes) throw new Error('aucun dossier vide en attente de confirmation');
+        dossiersProposes = false;
+        const vides = (globalThis as { __comicrustDossiersVides?: string[] }).__comicrustDossiersVides ?? [];
+        const confirmer = args.confirmer === true;
+        tests.dossiersVides.push(confirmer);
+        return confirmer ? { supprimes: [...vides], gardes: [] } : { supprimes: [], gardes: vides.map((d) => `${d} — conservé à la demande de l'utilisateur`) };
+      }
       case 'script_reglages_lire':
         return masquer(reglagesDe(String(args.id)));
       case 'script_reglages_ecrire': {

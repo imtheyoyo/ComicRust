@@ -137,6 +137,11 @@ pub struct RunResult {
     pub return_value: Value,
     /// Vrai si des modifications ont été transmises à [`ScriptHost::apply_live`].
     pub applied_live: bool,
+    /// Dossiers que le script propose de supprimer **s'ils sont vides** après l'application
+    /// de ses renommages (`comicrust.remove_empty_dirs_after_apply`, v1.0.13). Simples
+    /// candidats : l'hôte recalcule lesquels sont réellement vides et demande confirmation
+    /// (voir [`super::dossiers_vides`]).
+    pub empty_dir_candidates: Vec<String>,
     pub python_version: Option<String>,
     pub duration: Duration,
 }
@@ -151,6 +156,7 @@ impl RunResult {
             failure: Some(ScriptFailure { kind: kind.into(), message, traceback: String::new() }),
             return_value: Value::Null,
             applied_live: false,
+            empty_dir_candidates: Vec::new(),
             python_version: None,
             duration: Duration::ZERO,
         }
@@ -679,6 +685,9 @@ enum Stop {
     Protocol,
 }
 
+/// Nombre maximal de dossiers candidats à la suppression par exécution.
+const MAX_EMPTY_DIR_CANDIDATES: usize = 5000;
+
 struct Session {
     entry: ScriptEntry,
     ctx: RunContext,
@@ -693,6 +702,7 @@ struct Session {
     changes: Vec<ScriptChange>,
     rejected: Vec<RejectedChange>,
     applied_live: bool,
+    empty_dir_candidates: Vec<String>,
     python_version: Option<String>,
     /// Message de fin reçu (`done`, `error`, `cancelled`).
     end: Option<(RunState, Option<ScriptFailure>, Value)>,
@@ -848,6 +858,7 @@ fn run_inner(
         changes: Vec::new(),
         rejected: Vec::new(),
         applied_live: false,
+        empty_dir_candidates: Vec::new(),
         python_version: None,
         end: None,
         hello: false,
@@ -870,6 +881,7 @@ fn run_inner(
         failure: None,
         return_value: Value::Null,
         applied_live: s.applied_live,
+        empty_dir_candidates: std::mem::take(&mut s.empty_dir_candidates),
         python_version: s.python_version.take(),
         duration: Duration::ZERO,
     };
@@ -1297,6 +1309,7 @@ impl Session {
                 Ok(Value::Null)
             }
             "changes" => self.changes(p),
+            "empty_dir_candidates" => self.empty_dir_candidates(p),
             "form" => {
                 let spec = FormSpec::parse(p).map_err(|e| format!("formulaire : {e}"))?;
                 if !self.ctx.interactive {
@@ -1388,6 +1401,28 @@ impl Session {
             "rejected": rejected.iter().map(|(i, r)| json!({"index": i, "reason": r})).collect::<Vec<_>>(),
             "live_error": live_error,
         }))
+    }
+
+    /// `empty_dir_candidates` : dossiers à supprimer après l'application, s'ils sont vides
+    /// (liste cumulée, sans doublon). Rien n'est touché ici : l'hôte revérifie après coup.
+    fn empty_dir_candidates(&mut self, p: &Map<String, Value>) -> Result<Value, String> {
+        let dirs = p.get("dirs").and_then(Value::as_array).ok_or("liste « dirs » attendue")?;
+        let mut accepted = 0usize;
+        for d in dirs {
+            let Some(d) = d.as_str().map(str::trim) else { continue };
+            if d.is_empty() || d.len() > 4096 || d.contains('\0') {
+                continue;
+            }
+            if self.empty_dir_candidates.len() >= MAX_EMPTY_DIR_CANDIDATES {
+                self.log(JournalKind::Warning, "trop de dossiers candidats à la suppression : liste tronquée".into());
+                break;
+            }
+            if !self.empty_dir_candidates.iter().any(|x| x == d) {
+                self.empty_dir_candidates.push(d.to_string());
+                accepted += 1;
+            }
+        }
+        Ok(json!({ "accepted": accepted }))
     }
 
     fn check_change(&self, raw: &Value) -> Result<ScriptChange, String> {

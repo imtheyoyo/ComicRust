@@ -37,8 +37,9 @@ Modifications par rapport à l'original :
 - impossibles depuis un script ComicRust, donc signalés : mode « Copier » (exécuté comme
   une simulation), images des livres sans fichier, remplacement d'un fichier existant
   (« Garder les deux » ou « Ne pas déplacer » à la place), suppression des dossiers vides
-  pendant le rangement (liste dans le rapport + commande « Library Organizer – supprimer
-  les dossiers vides » après application) ;
+  pendant le rangement (ComicRust ≥ 1.0.13 : après « Appliquer », il vérifie quels dossiers
+  sont vraiment vides, demande confirmation puis ne fait que des « rmdir » ; sinon, liste
+  dans le rapport + commande « Library Organizer – supprimer les dossiers vides ») ;
 - automatisme « Startup » (ComicRust ne transmet aucun livre au démarrage) remplacé par
   « Library Organizer (Quick) – toute la bibliothèque » ;
 - journal enregistré automatiquement dans ``data\\library_organizer\\`` (ou le dossier
@@ -63,6 +64,12 @@ NB_JOURNAUX = 10
 # Déplacements demandés par le dernier rangement (profils), relus par l'annulation.
 FICHIER_DEMANDE = "rangement_demande.json"
 CLE_ANNULER = "library-organizer-annuler"
+# Hôte ≥ 1.0.13 : les listes de formulaire peuvent renvoyer le formulaire au changement de choix
+# (``ui.choice(submit_on_change=True)``) ; sinon, comportement de la 1.0.12 (bouton « Afficher ce profil »).
+# Hôte ≥ 1.0.13 : ``comicrust.remove_empty_dirs_after_apply`` fait proposer la suppression des
+# dossiers laissés vides, après « Appliquer » et confirmation ; sinon commande séparée.
+SUPPRESSION_AUTO = bool(getattr(comicrust, "REMOVE_EMPTY_DIRS_AFTER_APPLY", False))
+CHANGEMENT_AUTO = bool(getattr(comicrust, "FORM_SUBMIT_ON_CHANGE", False))
 
 
 # ---------------------------------------------------------------------------------------
@@ -405,9 +412,19 @@ def _terminer(logger, entete, entete_sup, vides, echecs, simulation, resultat, v
     if vides:
         anciens = [x for x in (_lire("dossiers_vides.txt") or "").splitlines() if x.strip()]
         _ecrire("dossiers_vides.txt", "\n".join(lo.nettoyer_liste_dossiers(anciens + vides)) + "\n")
-        texte = ("Dossiers qui seront vides une fois les déplacements appliqués (%d) : ComicRust ne "
-                 "supprime pas de dossier pendant l'application ; lancez ensuite « Library Organizer – "
-                 "supprimer les dossiers vides ».\n  " % len(vides)) + "\n  ".join(vides)
+        if SUPPRESSION_AUTO:
+            # ComicRust 1.0.13+ : après « Appliquer », il revérifie quels dossiers sont vraiment
+            # vides (aucun fichier : un Thumbs.db suffit à garder le dossier), demande confirmation
+            # puis ne fait que des « rmdir ». La liste ci-dessus reste en secours.
+            comicrust.remove_empty_dirs_after_apply(vides)
+            texte = ("Dossiers qui seront vides une fois les déplacements appliqués (%d) : après « Appliquer », "
+                     "ComicRust vérifie qu'ils sont vraiment vides puis vous demande de confirmer leur "
+                     "suppression (aucun fichier n'est supprimé). Secours : « Library Organizer – supprimer "
+                     "les dossiers vides ».\n  " % len(vides)) + "\n  ".join(vides)
+        else:
+            texte = ("Dossiers qui seront vides une fois les déplacements appliqués (%d) : ComicRust ne "
+                     "supprime pas de dossier pendant l'application ; lancez ensuite « Library Organizer – "
+                     "supprimer les dossiers vides ».\n  " % len(vides)) + "\n  ".join(vides)
         entete_sup.append(texte)
     if vides_simules:
         entete_sup.append("Simulation : ces dossiers seraient proposés à la suppression (%d) une fois les "
@@ -848,7 +865,10 @@ def formulaire(profil, noms, livres, n_apercu, globaux, inserts_f, inserts_d, te
     if texte_apercu:
         ap_d, ap_f = texte_apercu
     tete = [
-        ui.columns(
+        # ComicRust 1.0.13 et suivants : choisir un profil le charge aussitôt (la liste renvoie le
+        # formulaire au script). Avant : bouton « Afficher ce profil » (ou n'importe quel autre
+        # bouton, qui charge aussi le profil choisi).
+        ui.choice("profil", "Profil", noms, submit_on_change=True) if CHANGEMENT_AUTO else ui.columns(
             [ui.choice("profil", "Profil", noms)],
             [ui.button("changer", "Afficher ce profil", help="Enregistre le profil affiché puis ouvre celui "
                                                               "choisi dans la liste (un autre bouton "
@@ -1107,10 +1127,10 @@ def configurer(books):
         def garder():
             profil_depuis_valeurs(travail[courant], v)
 
-        # Le formulaire n'a pas d'évènement « liste modifiée » : choisir un profil dans la liste ne
-        # recharge rien tant qu'un bouton n'est pas cliqué. Ce choix est donc appliqué dès le
-        # premier aller-retour du formulaire, quel que soit le bouton (« Afficher ce profil »,
-        # « Aperçu », « OK »…), au lieu d'être ignoré : le profil affiché est enregistré tel quel
+        # Hôte récent : la liste des profils renvoie le formulaire dès qu'on choisit un profil
+        # (bouton « profil »). Hôte ancien : pas d'évènement « liste modifiée », le choix n'est vu
+        # qu'au premier clic sur un bouton ; il est alors appliqué quel que soit le bouton
+        # (« Afficher ce profil », « Aperçu », « OK »…), au lieu d'être ignoré : le profil affiché est enregistré tel quel
         # (même incomplet : un profil importé peut n'avoir ni dossier de base ni modèle), puis le
         # profil choisi est chargé dans tous les onglets. L'action du bouton n'est pas exécutée,
         # pour ne pas s'appliquer au mauvais profil.
@@ -1119,7 +1139,7 @@ def configurer(books):
             ancien = courant
             courant = cible
             valeurs = None
-            if bouton == "changer":
+            if bouton in ("changer", "profil"):
                 message = None
             else:
                 message = ("Le profil « %s » choisi dans la liste est maintenant affiché ; refaites l'action "
@@ -1146,7 +1166,7 @@ def configurer(books):
             continue
         garder()
         valeurs = None
-        if bouton == "changer":
+        if bouton in ("changer", "profil"):
             pass  # même profil que celui affiché : rien à recharger
         elif bouton == "nouveau":
             nom = demander_nom("Nom du nouveau profil :", list(travail))
