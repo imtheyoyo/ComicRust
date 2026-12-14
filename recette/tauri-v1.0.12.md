@@ -33,8 +33,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - [x] **EI-07 [M]** Lancer « Écrire les infos » sur plusieurs livres de test (copies), puis recharger la page en cours d'écriture : la bibliothèque s'ouvre sans écran d'erreur, la pastille revient avec n/N, le livre en cours et Annuler.
 - [x] **EI-10 [M]** Après le rechargement, Annuler fonctionne : l'écriture s'arrête entre deux fichiers, bilan correct.
-- [ ] **EI-11 [m]** Recharger deux fois de suite pendant l'écriture, puis laisser finir : le message de fin n'apparaît qu'une fois.
-- [ ] **EI-12 [m]** Recharger pendant l'écriture et laisser finir pendant le rechargement : le bilan s'affiche une fois, sans revenir à un nouveau rechargement.
+- [x] **EI-11 [m]** Recharger deux fois de suite pendant l'écriture, puis laisser finir : le message de fin n'apparaît qu'une fois.
+- [x] **EI-12 [m]** Recharger pendant l'écriture et laisser finir pendant le rechargement : le bilan s'affiche une fois, sans revenir à un nouveau rechargement.
 - [x] **EI-13 [M]** Pendant une écriture, « ⟳ Relire » et le changement de bibliothèque restent refusés avec un message clair.
 
 ## 3. Library Organizer : profils importés
@@ -44,9 +44,9 @@ Préparer un `losettingsx.dat` de test à 3 profils aux dossiers, noms et règle
 - [x] **LO-04 [B]** « Importer les réglages de Library Organizer (ComicRack)… » : choisir le fichier, cocher « Remplacer », importer. Le profil du dernier usage s'affiche.
 - [x] **LO-05 [B]** Choisir un autre profil dans la liste puis cliquer « Aperçu » ou « Importer… » : le profil choisi s'affiche avec un message ; les onglets Fichiers, Dossiers (« Structure des dossiers »), Règles, Options et Jetons montrent ses valeurs.
 - [x] **LO-06 [M]** Avec « Afficher ce profil » : passer sur le profil sans dossier de base, puis le quitter pour un autre : le changement réussit, avec un avertissement « incomplet » sur le profil quitté.
-- [ ] **LO-07 [m]** Choisir un profil puis cliquer OK : le profil choisi est affiché, rien n'est enregistré ; un second OK enregistre.
-- [ ] **LO-08 [m]** Fermer avec OK, rouvrir la fenêtre, parcourir les profils : valeurs conservées.
-- [ ] **LO-09 [m]** « Exporter tout… » puis « Importer… » le `.lop` : profils identiques.
+- [x] **LO-07 [m]** Choisir un profil puis cliquer OK : le profil choisi est affiché, rien n'est enregistré ; un second OK enregistre.
+- [x] **LO-08 [m]** Fermer avec OK, rouvrir la fenêtre, parcourir les profils : valeurs conservées.
+- [x] **LO-09 [m]** « Exporter tout… » puis « Importer… » le `.lop` : profils identiques.
 
 ## 4. Non-régression (abrégée)
 
@@ -68,9 +68,9 @@ EI-05, EI-08, EI-09, WP-04, WP-05, LO-02 et LO-03 (voir [la recette 1.0.11](taur
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| EI-11, EI-12 | — | Rechargement répété et fin pendant le rechargement : à l'essai, le message de fin « Infos écrites dans 8 fichiers » est apparu une seule fois et la bibliothèque s'est ouverte sans erreur ; deux rechargements successifs pendant une écriture n'ont pas été comptés précisément | À refaire à la main si besoin |
+| EI-11, EI-12, LO-07, LO-08, LO-09 | — | **OK** (Yoyo, 14/12/2026) | — |
 | EI-10 | — | Annuler cliqué après rechargement : la demande est prise en compte (`annulationDemandee`), mais elle est arrivée pendant le dernier fichier du lot, qui s'est donc terminé normalement | — |
-| LO-07, LO-08, LO-09, N-01 | — | Non déroulés par le MCP (couverts par les tests Python) ; N-01 : bibliothèque, listes et scripts utilisés sans anomalie pendant la recette | À refaire à la main si besoin |
+| N-01 | — | Non déroulé par le MCP ; bibliothèque, listes et scripts utilisés sans anomalie pendant la recette | À refaire à la main si besoin |
 | Remarque | — | Au démarrage de l'application, pendant une écriture en fond, le scan automatique est refusé avec « opération d'édition en cours : attends sa fin pour analyser les dossiers » (le bouton « Lancer le scan » fonctionne après la fin) | Aucun, comportement attendu |
 
 ## Bilan
@@ -79,8 +79,8 @@ EI-05, EI-08, EI-09, WP-04, WP-05, LO-02 et LO-03 (voir [la recette 1.0.11](taur
 |---|---|---|---|
 | [B] bloquants | 4 | 3 | 0 |
 | [M] majeurs | 6 | 6 | 0 |
-| [m] mineurs | 5 | 0 | 0 |
+| [m] mineurs | 5 | 5 | 0 |
 
-Non déroulé : N-01 [B] (non-régression complète laissée à Yoyo) et 5 mineurs (voir « Anomalies »).
+Non déroulé : N-01 [B] (non-régression complète, voir « Anomalies »).
 
-**Décision :** à prononcer par Yoyo (GO / NO-GO).
+**Décision :** aucun échec ; EI-11, EI-12, LO-07, LO-08 et LO-09 confirmés OK par Yoyo le 14/12/2026, qui demande des améliorations pour la version suivante (WebP déjà présent, chargement automatique du profil, suppression des dossiers vides après « Déplacer », simplification du menu des scripts). GO formel non prononcé.
