@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.13 (WebP déjà présent, profil chargé au choix, suppression des dossiers laissés vides) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.13-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.13-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `a13c2c8839bf9d870dce54de99f10d0b8ead8c4df44efb6f3c0bb3ea0428398d` |
 | Contenu | Choix conserver / recompresser les pages WebP ; liste des profils du Library Organizer qui charge le profil seule ; proposition de supprimer les dossiers vides après « Déplacer » |
 | Origine | Demandes de Yoyo du 14/12/2026 ; [recette tauri-v1.0.12](tauri-v1.0.12.md) (tous les tests OK, GO formel non prononcé) |
 
@@ -21,9 +21,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| CI Windows + Ubuntu (MySQL réel), `cargo deny`, rustfmt, clippy `-D warnings`, `cargo test`, `svelte-check`, `vite build` | local + CI | à confirmer |
-| Tests Python des scripts : WebP (conserver, recompresser, livre tout-WebP ignoré), profils (liste qui charge seule, hôte ancien) | local | à confirmer |
-| Tests Rust : suppression des dossiers vides (vide supprimé, `Thumbs.db` conservé, aucun fichier supprimé, refus = rien supprimé, liens et chemins relatifs refusés) ; événement « liste modifiée » des formulaires | local | à confirmer |
+| CI Windows + Ubuntu (MySQL réel), `cargo deny`, rustfmt, clippy `-D warnings`, `cargo test`, `svelte-check`, `vite build` | local + CI | ✅ |
+| Tests Python des scripts : WebP (conserver, recompresser, livre tout-WebP ignoré), profils (liste qui charge seule, hôte ancien) | local | ✅ |
+| Tests Rust : suppression des dossiers vides (vide supprimé, `Thumbs.db` conservé, aucun fichier supprimé, refus = rien supprimé, liens et chemins relatifs refusés) ; événement « liste modifiée » des formulaires | local | ✅ |
 
 ## 1. Installation
 
