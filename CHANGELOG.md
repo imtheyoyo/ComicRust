@@ -5,6 +5,29 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.13] — 2026-12-15
+
+### Nouveautés
+- **Convertir en WebP** : quand des CBZ sélectionnés contiennent déjà des pages en WebP, la confirmation propose
+  de les **conserver telles quelles** (choix par défaut, octets identiques) ou de les **recompresser**. Un CBZ dont
+  toutes les pages sont déjà en WebP est ignoré et reste intact (« déjà en WebP » dans le résumé).
+- **Library Organizer : profil chargé dès qu'on le choisit** : choisir un profil dans la liste affiche aussitôt ses
+  valeurs, sans passer par « Afficher ce profil » ni « Aperçu ». Pour cela, les formulaires de script gagnent une
+  option « liste qui renvoie le formulaire au script dès qu'on change de valeur ». Dans une application plus
+  ancienne, le script garde son comportement précédent.
+- **Library Organizer : dossiers laissés vides après « Déplacer »** : une fois les déplacements appliqués,
+  ComicRust vérifie quels dossiers de départ sont réellement vides (aucun fichier : un dossier avec un `Thumbs.db`
+  est conservé) et propose de les supprimer, avec **Supprimer** ou **Conserver**. Seuls des dossiers vides sont
+  supprimés, jamais un fichier, jamais le dossier de base. En mode Simuler, rien n'est supprimé et la liste figure
+  dans le rapport. Les suppressions sont écrites dans le journal `data\renommages\dossiers-vides.log`.
+  La commande « Library Organizer – supprimer les dossiers vides » reste disponible.
+
+### Corrections
+- Le lot de scripts passe à la version 2026.12.15.2.
+
+### Recette
+[`recette/tauri-v1.0.13.md`](recette/tauri-v1.0.13.md).
+
 ## [tauri-v1.0.12] — 2026-12-14
 
 ### Corrections
