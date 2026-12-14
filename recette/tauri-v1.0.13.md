@@ -90,4 +90,4 @@ Vérifié par pilotage automatique (MCP) le 14/12/2026 sur la copie autonome en 
 Non déroulé : N-01 (bibliothèque, listes, piles, lecteur, fiche).
 Constat de conception : avec l'option « Dossier de série seulement » (activée par défaut), seul un dossier source nommé comme la série est proposé.
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 14/12/2026.
