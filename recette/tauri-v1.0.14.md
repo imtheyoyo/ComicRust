@@ -85,4 +85,4 @@ N-04 : validé OK par Yoyo le 19/12/2026.
 Remarque : le fichier de réglages garde une ancienne clé de commande désactivée (`nouveaux-livres`) sans effet visible : le script « Nouveaux livres » apparaît actif dans les menus.
 Restes dans la copie autonome : le profil de test « Recette 1013 » de Library Organizer est remis en mode Simuler ; les trois livres « Rangee Gamma » ont été déplacés dans un dossier de test voisin.
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 19/12/2026.
