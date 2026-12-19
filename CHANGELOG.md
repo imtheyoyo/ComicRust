@@ -5,6 +5,30 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.14] — 2026-12-19
+
+### Nouveautés
+- **Un script, une entrée de menu** : dans le menu « Scripts » de la barre d'outils et dans « Scripts ▸ » du clic droit,
+  chaque script n'apparaît plus qu'une fois, avec un sous-menu de ses commandes et, à la fin, « Réglages… » quand il en
+  a. Un script qui n'a qu'une commande et pas de réglages la lance directement. Les menus à plusieurs niveaux se
+  parcourent aussi au clavier (flèches, Échap).
+- **Library Organizer simplifié** : le sous-menu propose « Ranger la sélection… », « Ranger avec le dernier profil »,
+  « Annuler le dernier rangement », « Supprimer les dossiers vides » et « Réglages… ». « Ranger avec le dernier
+  profil » range la sélection, ou toute la bibliothèque quand rien n'est sélectionné (elle remplace les deux commandes
+  « Quick »). « Configurer Library Organizer » disparaît : « Réglages… » ouvre la même fenêtre, avec l'aperçu des noms.
+- **« Gérer les scripts »** : une ligne par script (nom, état, bouton « Réglages »), ses commandes repliées dessous.
+  L'interrupteur active ou désactive toutes les commandes du script d'un coup.
+- Nouveaux en-têtes de script facultatifs `#@Group` (titre du script) et `#@Menu` (libellé court de la commande).
+  Une fonction peut déclarer `#@Hook Books, Library` : sélection → livres choisis, sans sélection → bibliothèque entière.
+
+### Corrections
+- Le lot de scripts passe à la version 2026.12.19.1 (application 1.0.14 minimum). Les clés des commandes conservées
+  sont inchangées, donc l'état actif ou inactif choisi est gardé.
+- Version erronée de `@types/estree` dans `package-lock.json` corrigée.
+
+### Recette
+[`recette/tauri-v1.0.14.md`](recette/tauri-v1.0.14.md).
+
 ## [tauri-v1.0.13] — 2026-12-15
 
 ### Nouveautés
