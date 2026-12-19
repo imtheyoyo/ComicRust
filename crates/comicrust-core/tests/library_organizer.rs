@@ -226,10 +226,8 @@ fn decouverte() {
         vec![
             ("library-organizer".into(), vec![Hook::Books]),
             ("library-organizer-annuler".into(), vec![Hook::Library]),
-            ("library-organizer-bibliotheque".into(), vec![Hook::Library]),
-            ("library-organizer-configurer".into(), vec![Hook::Library]),
             ("library-organizer-dossiers-vides".into(), vec![Hook::Library]),
-            ("library-organizer-quick".into(), vec![Hook::Books]),
+            ("library-organizer-quick".into(), vec![Hook::Books, Hook::Library]),
             ("library-organizer-reglages".into(), vec![Hook::ConfigScript]),
         ]
     );
@@ -786,7 +784,7 @@ fn configuration_et_apercu() {
             ])
             .reponses(vec![json!("Séries")]),
     );
-    lancer(&py, "library-organizer-configurer", Hook::Library, &["a"], hote.clone());
+    lancer(&py, "library-organizer-reglages", Hook::ConfigScript, &["a"], hote.clone());
     let vus = hote.vus.lock().unwrap();
     assert_eq!(vus.len(), 4, "{:?}", vus.iter().map(|f| &f.title).collect::<Vec<_>>());
     // Menu « Insérer ▾ » par catégorie de jetons (groupes de l'interface, avec filtre).

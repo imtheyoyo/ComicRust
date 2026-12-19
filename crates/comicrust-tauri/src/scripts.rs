@@ -202,6 +202,11 @@ pub struct InfoScript {
     /// Identifiant du point d'entrée : `#@Key`, sinon `chemin/relatif.py:fonction`.
     pub id: String,
     pub nom: String,
+    /// Titre de l'entrée du script dans les menus : `#@Group`, sinon `#@Name` de la première
+    /// entrée du même fichier (ordre de découverte). Partagé par toutes les fonctions du fichier.
+    pub groupe: String,
+    /// Libellé de la commande dans le sous-menu du script : `#@Menu`, sinon `#@Name`.
+    pub menu: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -560,6 +565,8 @@ impl Scripts {
             .map(|e| InfoScript {
                 id: e.id(),
                 nom: e.name.clone(),
+                groupe: groupe_de(&entrees, e),
+                menu: e.menu.clone().unwrap_or_else(|| e.name.clone()),
                 description: e.description.clone(),
                 auteur: None,
                 hooks: e.hooks.iter().map(|h| h.name()).collect(),
@@ -1336,6 +1343,14 @@ pub fn masquer(s: &ScriptSettings) -> Map<String, Value> {
 }
 
 /// Image de menu en URL `data:` (fichier absent, trop gros ou format inconnu : `None`).
+/// Titre du script dans les menus : `#@Group` de l'entrée, sinon `#@Name` de la première
+/// entrée du même fichier selon l'ordre de découverte.
+fn groupe_de(entrees: &[ScriptEntry], e: &ScriptEntry) -> String {
+    e.group.clone().unwrap_or_else(|| {
+        entrees.iter().find(|x| x.rel_path == e.rel_path).map_or_else(|| e.name.clone(), |p| p.name.clone())
+    })
+}
+
 fn image_menu(p: &Path) -> Option<String> {
     let meta = std::fs::metadata(p).ok()?;
     if !meta.is_file() || meta.len() > IMAGE_MENU_MAX {
@@ -1360,6 +1375,74 @@ mod tests {
             python: None,
         };
         Scripts::nouveau(config, b, edition, lecteur, Arc::new(|_| {}))
+    }
+
+    #[test]
+    fn groupe_et_menu_resolus_et_noms_json() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("scripts")).unwrap();
+        // Fichier sans #@Group : le groupe est le #@Name de la première fonction.
+        std::fs::write(
+            d.path().join("scripts/a.py"),
+            "#@Name Alpha\n#@Hook Books\ndef a(books):\n    pass\n\
+             #@Name Beta\n#@Menu Court\n#@Hook Library\ndef b(books):\n    pass\n\
+             #@Name Réglages\n#@Hook ConfigScript\ndef c():\n    pass\n",
+        )
+        .unwrap();
+        // Fichier avec #@Group (sur une seule fonction) : les autres gardent le défaut.
+        std::fs::write(
+            d.path().join("scripts/z.py"),
+            "#@Name Premier\n#@Hook Books\ndef p(books):\n    pass\n\
+             #@Name Second\n#@Group Titre z\n#@Hook Books\ndef q(books):\n    pass\n",
+        )
+        .unwrap();
+        let s = service(d.path());
+        s.recharger();
+        let etat = s.lister();
+        let v = serde_json::to_value(&etat.scripts).unwrap();
+        let champs: Vec<(String, String, String)> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| {
+                let t = |k: &str| x[k].as_str().unwrap_or_else(|| panic!("champ {k} absent")).to_string();
+                (t("nom"), t("groupe"), t("menu"))
+            })
+            .collect();
+        let attendu = [
+            ("Alpha", "Alpha", "Alpha"),
+            ("Beta", "Alpha", "Court"),
+            ("Réglages", "Alpha", "Réglages"),
+            ("Premier", "Premier", "Premier"),
+            ("Second", "Titre z", "Second"),
+        ];
+        let attendu: Vec<(String, String, String)> =
+            attendu.iter().map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string())).collect();
+        assert_eq!(champs, attendu);
+        assert!(etat.scripts.iter().any(|x| x.hooks == ["ConfigScript"]), "ConfigScript reste listée");
+    }
+
+    #[test]
+    fn lancement_avec_les_deux_hooks_choisi_par_le_front() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("scripts")).unwrap();
+        std::fs::write(
+            d.path().join("scripts/a.py"),
+            "#@Name Deux\n#@Key deux\n#@Hook Books, Library\ndef a(books):\n    pass\n\
+             #@Name Un\n#@Key un\n#@Hook Books\ndef b(books):\n    pass\n",
+        )
+        .unwrap();
+        let s = service(d.path());
+        s.recharger();
+        // Sans bibliothèque ouverte, le lancement échoue sur la base, mais jamais sur le hook :
+        // le hook demandé est utilisé tel quel, pas déduit de l'entrée.
+        for hook in ["Books", "Library"] {
+            let e = s.lancer("deux", hook, vec!["x".into()]).unwrap_err();
+            assert!(!e.contains("n'a pas le hook"), "{hook} : {e}");
+        }
+        // Une entrée à un seul hook refuse l'autre.
+        assert!(s.lancer("un", "Library", Vec::new()).unwrap_err().contains("n'a pas le hook Library"));
+        assert!(!s.lancer("un", "Books", vec!["x".into()]).unwrap_err().contains("n'a pas le hook"));
     }
 
     #[test]

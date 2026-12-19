@@ -451,13 +451,15 @@ def nettoyer(books):
 | En-tête | Rôle |
 |---|---|
 | `#@Name` | Libellé dans les menus (obligatoire). |
-| `#@Group` | *(ComicRust 1.0.14)* Titre du script : **une seule entrée** dans le menu Scripts par fichier `.py`, avec un sous-menu qui regroupe ses commandes. Valeur identique pour toutes les fonctions d'un même fichier ; sans `#@Group`, la fonction reste une entrée à part (comportement d'avant). |
-| `#@Menu` | *(ComicRust 1.0.14)* Libellé court de la commande dans le sous-menu du groupe (sans répéter le titre du script), par exemple « Ranger la sélection… ». Sans `#@Menu`, le libellé est `#@Name`. |
+| `#@Group` | Optionnel. Titre de l'entrée du script dans les menus, partagé par toutes les fonctions du même fichier (une entrée avec un sous-menu au lieu d'une entrée par fonction). Sans `#@Group`, c'est le `#@Name` de la première fonction du fichier. Une version plus ancienne de ComicRust le signale comme en-tête inconnu, sans autre effet. |
+| `#@Menu` | Optionnel. Libellé court de la commande dans le sous-menu du script ; sans lui, `#@Name`. Même compatibilité que `#@Group`. |
 | `#@Hook` | Quand le script est appelé (obligatoire ; plusieurs séparés par des virgules). |
 | `#@Description` | Explication (plusieurs lignes possibles). |
 | `#@Key` | Identifiant stable (sinon `fichier.py:fonction`), utilisé pour activer/désactiver. Unique : une clé déjà prise par un autre script (copie non renommée) est signalée et la fonction ignorée. |
 | `#@Image` | Icône du menu, relative au dossier du script. |
 | `#@Enabled` | `false` : désactivé tant que l'utilisateur ne le coche pas dans « Gérer les scripts » (son choix prime ; conseillé pour un automatisme). Par défaut `true`. |
+
+Une fonction peut déclarer deux hooks (`#@Hook Books, Library`) : avec une sélection, l'interface lance le hook `Books` avec les identifiants des livres ; sans sélection, le hook `Library` avec toute la bibliothèque. La fonction `ConfigScript` reste découverte mais n'apparaît pas dans les menus (bouton « Réglages »).
 
 Hooks :
 
