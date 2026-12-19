@@ -29,24 +29,24 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 1. Installation
 
-- [ ] **P-01 [B]** Depuis la 1.0.13 : mise à jour intégrée → Version **1.0.14** et lot de scripts 2026.12.19.1 (deux copies). Noter : …
+- [x] **P-01 [B]** Depuis la 1.0.13 : mise à jour intégrée → Version **1.0.14** et lot de scripts 2026.12.19.1 (deux copies). Noter : …
 
 ## 2. Menus « Scripts »
 
 Sélectionner quelques livres de test.
 
-- [ ] **MN-01 [B]** Menu « Scripts » de la barre d'outils : une ligne par script (Library Organizer, Bedetheque Scraper 2…), plus de lignes « Configurer Library Organizer », « Library Organizer : réglages », « (Quick) » ni « annuler… / supprimer… » séparées.
-- [ ] **MN-02 [B]** Le sous-menu de Library Organizer propose : Ranger la sélection…, Ranger avec le dernier profil, Annuler le dernier rangement, Supprimer les dossiers vides, puis Réglages… (séparé).
-- [ ] **MN-03 [B]** « Ranger avec le dernier profil » (profil en mode **Simuler**) : avec une sélection, seuls les livres choisis sont traités ; sans sélection, toute la bibliothèque (rapport de simulation, rien n'est déplacé).
-- [ ] **MN-04 [M]** « Réglages… » ouvre la fenêtre de configuration complète de Library Organizer (profils, onglets, aperçu des noms).
+- [x] **MN-01 [B]** Menu « Scripts » de la barre d'outils : une ligne par script (Library Organizer, Bedetheque Scraper 2…), plus de lignes « Configurer Library Organizer », « Library Organizer : réglages », « (Quick) » ni « annuler… / supprimer… » séparées.
+- [x] **MN-02 [B]** Le sous-menu de Library Organizer propose : Ranger la sélection…, Ranger avec le dernier profil, Annuler le dernier rangement, Supprimer les dossiers vides, puis Réglages… (séparé).
+- [x] **MN-03 [B]** « Ranger avec le dernier profil » (profil en mode **Simuler**) : avec une sélection, seuls les livres choisis sont traités ; sans sélection, toute la bibliothèque (rapport de simulation, rien n'est déplacé).
+- [x] **MN-04 [M]** « Réglages… » ouvre la fenêtre de configuration complète de Library Organizer (profils, onglets, aperçu des noms).
 - [ ] **MN-05 [M]** Un script qui n'a qu'une commande et pas de réglages (par exemple « Nettoyer les fiches ») se lance directement depuis sa ligne, sans sous-menu.
 - [ ] **MN-06 [M]** Clic droit sur un livre → « Scripts ▸ » : même organisation ; flèche droite ouvre un sous-menu, flèche gauche et Échap le ferment un niveau à la fois.
 
 ## 3. « Gérer les scripts »
 
-- [ ] **GS-01 [B]** Une ligne par script (nom, état), ses commandes repliées dessous (libellé court, hooks, description).
-- [ ] **GS-02 [B]** Le bouton « Réglages » d'un script ouvre ses réglages ; il n'y a plus de bouton « Configurer… » en double.
-- [ ] **GS-03 [M]** L'interrupteur d'un script le désactive en entier : il disparaît des menus ; le réactiver ramène toutes ses commandes.
+- [x] **GS-01 [B]** Une ligne par script (nom, état), ses commandes repliées dessous (libellé court, hooks, description).
+- [x] **GS-02 [B]** Le bouton « Réglages » d'un script ouvre ses réglages ; il n'y a plus de bouton « Configurer… » en double.
+- [x] **GS-03 [M]** L'interrupteur d'un script le désactive en entier : il disparaît des menus ; le réactiver ramène toutes ses commandes.
 - [ ] **GS-04 [m]** « Valeurs enregistrées… » reste accessible et ne casse rien.
 
 ## 4. Mise à jour des scripts
@@ -75,8 +75,12 @@ Sélectionner quelques livres de test.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 7 | | |
-| [M] majeurs | 7 | | |
+| [B] bloquants | 7 | 6 | 0 |
+| [M] majeurs | 7 | 2 | 0 |
 | [m] mineurs | 1 | | |
+
+Vérifié par pilotage automatique (MCP) le 19/12/2026 sur la copie autonome mise à jour en 1.0.14 (lot 2026.12.19.1) : P-01, MN-01 à MN-04, GS-01 à GS-03 conformes. MN-03 : sans sélection, toute la bibliothèque est traitée en simulation (rien déplacé) ; avec sélection, vérifié seulement en mode simulé (navigateur) et par les tests automatiques.
+Non déroulés : MN-05 (aucun script du lot n'a une seule commande sans réglages), MN-06, GS-04, MJ-01, N-01, N-02 ; N-04 est pour Yoyo.
+Restes dans la copie autonome : le profil de test « Recette 1013 » de Library Organizer est maintenant en mode Simuler.
 
 **Décision :** à prononcer (GO / NO-GO).

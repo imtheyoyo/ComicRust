@@ -1,0 +1,5 @@
+Rapport de recette tauri-v1.0.14 (pilotage automatique, copie autonome, lot de scripts 2026.12.19.1)
+Conformes : P-01, MN-01, MN-02, MN-03 (sans sélection), MN-04, GS-01, GS-02, GS-03.
+Non déroulés : MN-05, MN-06, GS-04, MJ-01, N-01, N-02 ; N-04 pour Yoyo.
+Anomalie : aucune.
+Remarque : un script avec réglages garde un sous-menu même s'il n'a qu'une commande ; aucun script du lot n'a une commande seule sans réglages.
