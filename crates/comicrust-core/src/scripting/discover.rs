@@ -13,6 +13,12 @@
 //! def nettoyer(books): ...
 //! ```
 //!
+//! En-têtes optionnels de regroupement (menus Scripts) : `#@Group <libellé>` (titre de
+//! l'entrée du script, partagé par les fonctions d'un même fichier ; à défaut le front prend
+//! le `#@Name` de la première fonction du fichier) et `#@Menu <libellé court>` (libellé de la
+//! commande dans le sous-menu du script ; à défaut `#@Name`). Un hôte plus ancien les signale
+//! comme en-têtes inconnus (avertissement) sans autre effet : la fonction reste découverte.
+//!
 //! `#@Enabled false` (comme dans ComicRack) : point d'entrée **désactivé par défaut**,
 //! tant que l'utilisateur ne l'active pas dans « Gérer les scripts » (son choix prime).
 //!
@@ -41,6 +47,10 @@ pub struct ScriptEntry {
     pub function: String,
     /// `#@Name` : libellé dans les menus.
     pub name: String,
+    /// `#@Group` : titre de l'entrée du script dans les menus (partagé par les fonctions du fichier).
+    pub group: Option<String>,
+    /// `#@Menu` : libellé court de la commande dans le sous-menu du script (sinon `name`).
+    pub menu: Option<String>,
     /// `#@Hook` (plusieurs possibles, séparés par des virgules).
     pub hooks: Vec<Hook>,
     /// `#@Key` : identifiant stable choisi par l'auteur.
@@ -195,6 +205,8 @@ fn collect(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 struct Pending {
     first_line: usize,
     name: Option<String>,
+    group: Option<String>,
+    menu: Option<String>,
     hooks: Vec<Hook>,
     hook_given: bool,
     key: Option<String>,
@@ -232,6 +244,8 @@ pub fn parse_script(text: &str, file: &Path, rel_path: &str) -> (Vec<ScriptEntry
                 }
                 match name.to_ascii_lowercase().as_str() {
                     "name" => p.name = Some(value.to_string()),
+                    "group" => p.group = Some(value.to_string()),
+                    "menu" => p.menu = Some(value.to_string()),
                     "hook" => {
                         p.hook_given = true;
                         for h in value.split(',').map(str::trim).filter(|h| !h.is_empty()) {
@@ -289,6 +303,8 @@ pub fn parse_script(text: &str, file: &Path, rel_path: &str) -> (Vec<ScriptEntry
             rel_path: rel_path.to_string(),
             function: fname,
             name,
+            group: p.group,
+            menu: p.menu,
             hooks: p.hooks,
             key: p.key,
             description: (!p.description.is_empty()).then(|| p.description.join("\n")),

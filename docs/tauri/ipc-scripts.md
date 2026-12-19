@@ -55,6 +55,8 @@ type EtatScripts = {
 type InfoScript = {
   id: string;          // précision : identifiant du POINT D'ENTRÉE (#@Key, sinon "chemin/relatif.py:fonction")
   nom: string;         // #@Name
+  groupe: string;      // titre de l'entrée du script dans les menus : #@Group, sinon #@Name de la première entrée du même fichier (ordre de découverte)
+  menu: string;        // libellé de la commande dans le sous-menu du script : #@Menu, sinon #@Name
   description?: string;
   auteur?: string;     // jamais rempli pour l'instant (pas d'en-tête #@Author dans le cœur)
   hooks: string[];     // "Books"|"Library"|"Editor"|"ConfigScript"|"BookOpened"|"BookClosed"|"NewBooks"|"Startup"
@@ -73,6 +75,7 @@ type InfoScript = {
 - `script_lancer(id, "Books", ids)` : sélection (refusé si `ids` est vide) ;
 - `script_lancer(id, "Library", [])` : `ids` vide = **toute la bibliothèque** ;
 - `script_lancer(idConfig, "ConfigScript", [])` : réglages du script (possible sans bibliothèque ouverte) ;
+- une entrée qui déclare `Books, Library` se lance avec l'un ou l'autre : le hook est **celui passé** à `script_lancer`, pas déduit de l'entrée. Règle du front : sélection non vide, `"Books"` avec les ids ; sinon `"Library"` avec `[]` ;
 - autre hook : refusé (les automatismes se déclenchent seuls ; `Editor` passe par `script_hook_editeur`).
 
 Un script désactivé n'est pas lancé (sauf `ConfigScript`).

@@ -59,6 +59,32 @@ fn en_tetes_mal_formes() {
     assert!(has("sans fonction"), "{msgs:?}");
 }
 
+/// `#@Group` / `#@Menu` (v1.0.14) : lus tels quels, absents = `None` (le front résout les défauts).
+#[test]
+fn en_tetes_group_et_menu() {
+    let text = "#@Name Nettoyer\n#@Group Rangement\n#@Menu Nettoyer\n#@Hook Books, Library\ndef a(books): pass\n\
+        #@Name Réglages\n#@Hook ConfigScript\ndef b(): pass\n";
+    let (e, w) = parse_script(text, Path::new("x.py"), "x.py");
+    assert!(w.is_empty(), "{w:?}");
+    assert_eq!((e[0].group.as_deref(), e[0].menu.as_deref()), (Some("Rangement"), Some("Nettoyer")));
+    assert_eq!((e[1].group.as_deref(), e[1].menu.as_deref()), (None, None));
+    // Aucune entrée supprimée côté cœur : ConfigScript reste découverte.
+    assert_eq!(e[1].hooks, vec![Hook::ConfigScript]);
+}
+
+/// Compatibilité ascendante : un en-tête inconnu (ce que `#@Group` / `#@Menu` sont pour un hôte
+/// plus ancien) ne donne qu'un avertissement, sans effet sur l'entrée, qui reste découverte.
+#[test]
+fn en_tete_inconnu_sans_effet() {
+    let text = "#@Name A\n#@Hook Books\n#@Futur truc\n#@Description d\ndef a(books): pass\n";
+    let (e, w) = parse_script(text, Path::new("x.py"), "x.py");
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!((e[0].name.as_str(), e[0].hooks.clone()), ("A", vec![Hook::Books]));
+    assert_eq!(e[0].description.as_deref(), Some("d"));
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].message.contains("en-tête inconnu « #@Futur »"));
+}
+
 /// `#@Enabled false` : point d'entrée désactivé par défaut (ignoré par `entries_for_hook`).
 #[test]
 fn en_tete_enabled() {
@@ -314,6 +340,8 @@ impl Fixture {
             rel_path: "essai.py".into(),
             function: function.into(),
             name: function.into(),
+            group: None,
+            menu: None,
             hooks: vec![hook],
             key: None,
             description: None,
