@@ -860,8 +860,8 @@ def apercu(profil, livres, n, interactive=False, bibliotheque=None):
 
 def formulaire(profil, noms, livres, n_apercu, globaux, inserts_f, inserts_d, texte_apercu):
     """Contrôles de la fenêtre de configuration."""
-    ap_f = ap_d = "Aperçu non disponible sans livre (lancez « Configurer Library Organizer » depuis le menu " \
-                  "Scripts : toute la bibliothèque sert d'aperçu)."
+    ap_f = ap_d = "Aperçu non disponible : la bibliothèque ne contient aucun livre (ouvrez « Réglages… » ou « Ranger la " \
+                  "sélection… » du sous-menu Library Organizer du menu Scripts)."
     if texte_apercu:
         ap_d, ap_f = texte_apercu
     tete = [
@@ -1272,6 +1272,8 @@ def _exporter(travail, courant, derniers, tout):
 # ---------------------------------------------------------------------------------------
 
 #@Name Library Organizer
+#@Group Library Organizer
+#@Menu Ranger la sélection…
 #@Hook Books
 #@Key library-organizer
 #@Description Range et renomme les fichiers des livres sélectionnés selon des profils (modèles de
@@ -1287,48 +1289,48 @@ def library_organizer(books):
 
 
 #@Name Library Organizer (Quick)
-#@Hook Books
+#@Group Library Organizer
+#@Menu Ranger avec le dernier profil
+#@Hook Books, Library
 #@Key library-organizer-quick
-#@Description Range les livres sélectionnés avec le(s) dernier(s) profil(s) utilisé(s), sans
-#@Description passer par la configuration.
+#@Description Range avec le(s) dernier(s) profil(s) utilisé(s), sans passer par la configuration :
+#@Description les livres sélectionnés, ou toute la bibliothèque s'il n'y a pas de sélection (remplace
+#@Description l'automatisme « Startup » de l'original). Les déplacements passent par l'aperçu.
 def library_organizer_quick(books):
+    # Une seule commande pour les deux hooks : avec une sélection, ComicRust appelle le hook
+    # Books ; sans sélection, le hook Library fournit toute la bibliothèque.
     if not books:
         return None
     profils, derniers = charger()
     if len(profils) == 1 and list(profils.values())[0].BaseFolder == "":
         comicrust.message("Library Organizer ne fonctionnera pas comme prévu tant que le dossier de base est "
-                          "vide. Lancez d'abord « Library Organizer » ou « Configurer Library Organizer ».")
+                          "vide. Lancez d'abord « Ranger la sélection… » ou « Réglages… » du sous-menu "
+                          "Library Organizer.")
         return None
     return lancer(books, profils, derniers)
 
 
-#@Name Library Organizer (Quick) – toute la bibliothèque
-#@Hook Library
-#@Key library-organizer-bibliotheque
-#@Description Range toute la bibliothèque avec le(s) dernier(s) profil(s) utilisé(s) (remplace
-#@Description l'automatisme « Startup » de l'original). Les déplacements passent par l'aperçu.
-def library_organizer_bibliotheque(books):
-    return library_organizer_quick(books)
-
-
-#@Name Configurer Library Organizer
-#@Hook Library
-#@Key library-organizer-configurer
-#@Description Profils de Library Organizer, avec toute la bibliothèque pour l'aperçu des noms.
-def configurer_library_organizer(books):
-    configurer(books)
-
-
 #@Name Library Organizer : réglages
+#@Group Library Organizer
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key library-organizer-reglages
 #@Description Profils de Library Organizer (modèles, règles, options, import des réglages de
 #@Description ComicRack).
 def reglages():
-    configurer([])
+    # Même fenêtre complète que « Ranger la sélection… » ; l'aperçu des noms s'appuie sur
+    # toute la bibliothèque (comme l'ancienne commande de menu de configuration).
+    try:
+        livres = list(comicrust.library_books())
+    except Exception as ex:  # aperçu seulement : la configuration reste utilisable sans
+        comicrust.log("Aperçu des noms indisponible (bibliothèque illisible) : %s" % ex, level="warning")
+        livres = []
+    configurer(livres)
 
 
 #@Name Library Organizer – annuler le dernier rangement
+#@Group Library Organizer
+#@Menu Annuler le dernier rangement
 #@Hook Library
 #@Key library-organizer-annuler
 #@Description Remet à leur ancien emplacement les livres du dernier rangement (déplacements
@@ -1367,6 +1369,8 @@ def annuler(books):
 
 
 #@Name Library Organizer – supprimer les dossiers vides
+#@Group Library Organizer
+#@Menu Supprimer les dossiers vides
 #@Hook Library
 #@Key library-organizer-dossiers-vides
 #@Description Supprime, après confirmation, les dossiers laissés vides par les derniers rangements

@@ -107,7 +107,7 @@ aux fichiers. Contrat IPC : `docs/tauri/ipc-scripts-maj.md`.
 | `comic_vine.py` | **Infos depuis Comic Vine** (`Books`) | Cherche la série (nom + année) puis le numéro sur Comic Vine, demande de choisir si c'est ambigu, puis complète titre, résumé, scénaristes, dessinateurs, encreurs, coloristes, lettreurs, couverture, éditeurs, personnages, équipes, lieux, arcs, année/mois (date de couverture), éditeur, nombre de numéros, Web (page Comic Vine). Seuls les champs vides par défaut. | **clé d'API** (secrète), remplacer les champs remplis, écrire ComicInfo.xml |
 | `automatisme_nouveaux.py` | automatique (`NewBooks`) | Étiquette « à lire » et série/numéro/année depuis le nom du fichier sur les nouveaux livres. **Désactivé par défaut** (`#@Enabled false`) : le cocher dans « Gérer les scripts » (et cocher « Exécuter les automatismes »). | étiquette, complément depuis le nom |
 | `bedetheque_scraper2.py` | **Bedetheque Scraper 2** (`Books`, `Editor`), **QuickScrape BD2** (`Books`), **Configurer BD2** (`ConfigScript`, `Library`), **Bedetheque Scraper 2 – tester le site** (`Library`) | Portage Python 3 de *Bedetheque Scraper 2* (Franck, Mizio66, kiwi13 & maforget, v6.08) : cherche la série (liste par lettre, puis recherche du site) et l'album sur www.bedetheque.com, fenêtres de choix de la série / de l'album / de l'édition avec couvertures (sans fermeture automatique depuis la v0.10.3), puis série, numéro, titre, auteurs, éditeur, collection, format, ISBN, dépôt légal, évaluation, résumé, genre, langue, parution, nombre d'albums, lien Web, notes. QuickScrape : lien collé ; option « rescrape » depuis le lien Web. | réglages de l'original en 3 onglets (Préférences, Données, Logging), **import de l'`App.Config` de ComicRack**, « ne remplacer que les champs vides » (ajout) |
-| `library_organizer.py` | **Library Organizer**, **Library Organizer (Quick)** (`Books`), **Library Organizer (Quick) – toute la bibliothèque**, **Configurer Library Organizer**, **… annuler le dernier rangement**, **… supprimer les dossiers vides** (`Library`), réglages (`ConfigScript`) | Portage Python 3 de *Library Organizer* 2.1.13 (Stonepaw, Apache 2.0) : profils multiples, modèles de dossier/nom à la syntaxe de l'original, règles (champ/opérateur/valeur, groupes imbriqués, dossiers exclus), modes Déplacer / Copier (simulé) / Simuler, doublons, journal, annulation. Moteur dans `library_organizer_moteur.py` (module, pas un script). Choisir un profil dans la liste le charge aussitôt (`submit_on_change`, ComicRust 1.0.13 ; avant, il s'affichait à l'action suivante : « Afficher ce profil » ou n'importe quel autre bouton), même si le profil quitté est incomplet. En mode Déplacer, après « Appliquer », ComicRust propose de supprimer les dossiers laissés vides (confirmation ; ComicRust 1.0.13). | fenêtre de configuration de l'original (Vue d'ensemble, Fichiers, Dossiers, Règles, Options, Jetons), import/export `.lop`, **import du `losettingsx.dat` de ComicRack** |
+| `library_organizer.py` | une entrée **Library Organizer** (`#@Group`) et son sous-menu : **Ranger la sélection…** (`Books`), **Ranger avec le dernier profil** (`Books, Library` : la sélection, ou toute la bibliothèque sans sélection), **Réglages…** (`ConfigScript`, même fenêtre de configuration complète), **Annuler le dernier rangement**, **Supprimer les dossiers vides** (`Library`) | Portage Python 3 de *Library Organizer* 2.1.13 (Stonepaw, Apache 2.0) : profils multiples, modèles de dossier/nom à la syntaxe de l'original, règles (champ/opérateur/valeur, groupes imbriqués, dossiers exclus), modes Déplacer / Copier (simulé) / Simuler, doublons, journal, annulation. Moteur dans `library_organizer_moteur.py` (module, pas un script). Choisir un profil dans la liste le charge aussitôt (`submit_on_change`, ComicRust 1.0.13 ; avant, il s'affichait à l'action suivante : « Afficher ce profil » ou n'importe quel autre bouton), même si le profil quitté est incomplet. En mode Déplacer, après « Appliquer », ComicRust propose de supprimer les dossiers laissés vides (confirmation ; ComicRust 1.0.13). | fenêtre de configuration de l'original (Vue d'ensemble, Fichiers, Dossiers, Règles, Options, Jetons), import/export `.lop`, **import du `losettingsx.dat` de ComicRack** |
 
 ### Comic Vine
 
@@ -438,6 +438,8 @@ fichier sont possibles.
 
 ```python
 #@Name Nettoyer les séries
+#@Group Nettoyage
+#@Menu Nettoyer les séries
 #@Hook Books
 #@Description Retire les espaces en trop dans le nom des séries.
 #@Key nettoyer-series
@@ -449,6 +451,8 @@ def nettoyer(books):
 | En-tête | Rôle |
 |---|---|
 | `#@Name` | Libellé dans les menus (obligatoire). |
+| `#@Group` | *(ComicRust 1.0.14)* Titre du script : **une seule entrée** dans le menu Scripts par fichier `.py`, avec un sous-menu qui regroupe ses commandes. Valeur identique pour toutes les fonctions d'un même fichier ; sans `#@Group`, la fonction reste une entrée à part (comportement d'avant). |
+| `#@Menu` | *(ComicRust 1.0.14)* Libellé court de la commande dans le sous-menu du groupe (sans répéter le titre du script), par exemple « Ranger la sélection… ». Sans `#@Menu`, le libellé est `#@Name`. |
 | `#@Hook` | Quand le script est appelé (obligatoire ; plusieurs séparés par des virgules). |
 | `#@Description` | Explication (plusieurs lignes possibles). |
 | `#@Key` | Identifiant stable (sinon `fichier.py:fonction`), utilisé pour activer/désactiver. Unique : une clé déjà prise par un autre script (copie non renommée) est signalée et la fonction ignorée. |
@@ -466,6 +470,34 @@ Hooks :
 | `NewBooks` | Après une analyse qui a ajouté des livres | `fonction(books)` |
 | `Startup` | Au démarrage de ComicRust | `fonction()` |
 | `ConfigScript` | Bouton « Réglages » du script | `fonction()` |
+
+**Menu Scripts (1.0.14).** Chaque fichier a une entrée (son `#@Group`) et un sous-menu de ses
+commandes (`#@Menu`). Les fonctions dont le seul hook est `ConfigScript` n'y figurent pas :
+le menu ajoute en fin de sous-menu « Réglages… », qui lance la fonction `ConfigScript`.
+**Règle des deux hooks** : une fonction qui déclare `#@Hook Books, Library` n'apparaît
+qu'une fois dans le sous-menu ; avec une sélection elle est appelée par le hook `Books`,
+sans sélection par le hook `Library` (toute la bibliothèque). Un seul `#@Key` suffit donc
+(l'état actif/inactif de l'utilisateur est conservé), et la fonction reçoit une liste
+`books` éventuellement vide à traiter selon le contexte. Un ComicRust plus ancien ignore
+`#@Group` et `#@Menu`.
+
+```python
+#@Name Library Organizer (Quick)
+#@Group Library Organizer
+#@Menu Ranger avec le dernier profil
+#@Hook Books, Library
+#@Key library-organizer-quick
+def ranger_rapide(books):
+    ...
+
+#@Name Library Organizer : réglages
+#@Group Library Organizer
+#@Menu Réglages…
+#@Hook ConfigScript
+#@Key library-organizer-reglages
+def reglages():
+    ...
+```
 
 Une fonction sans paramètre est appelée sans argument. `BookOpened`, `BookClosed`,
 `NewBooks` et `Startup` sont des **automatismes** : pas de question à l'utilisateur

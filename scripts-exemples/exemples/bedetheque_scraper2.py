@@ -2855,6 +2855,8 @@ def _montrer_texte(titre, chemin):
 
 
 #@Name Bedetheque Scraper 2
+#@Group Bedetheque Scraper 2
+#@Menu Chercher sur Bedetheque
 #@Hook Books, Editor
 #@Key Bedetheque2
 #@Image bd2/bd2.png
@@ -3136,6 +3138,8 @@ def DirectScrape(f=None, i=0, n=1):
 
 
 #@Name QuickScrape BD2
+#@Group Bedetheque Scraper 2
+#@Menu QuickScrape (lien direct)
 #@Hook Books
 #@Key QuickScrapeBD2
 #@Image bd2/bd2q.png
@@ -3410,6 +3414,8 @@ def _configurer():
 
 
 #@Name Configurer BD2
+#@Group Bedetheque Scraper 2
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key Bedetheque2Config
 #@Image bd2/bd2.png
@@ -3420,6 +3426,8 @@ def ConfigureBD2Quick():
 
 
 #@Name Configurer BD2
+#@Group Bedetheque Scraper 2
+#@Menu Configurer BD2
 #@Hook Library
 #@Key ConfigureBD2
 #@Image bd2/bd2.png
@@ -3596,6 +3604,8 @@ def tester_site():
 
 
 #@Name Bedetheque Scraper 2 – tester le site
+#@Group Bedetheque Scraper 2
+#@Menu Tester le site
 #@Hook Library
 #@Key TesterBD2
 #@Image bd2/bd2.png

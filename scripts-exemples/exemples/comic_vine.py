@@ -90,6 +90,8 @@ def _reglage(nom):
 
 
 #@Name Comic Vine : réglages
+#@Group Comic Vine
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key comic-vine-reglages
 #@Description Clé d'API Comic Vine (secrète) et options de remplissage.
@@ -406,6 +408,8 @@ def remplir(book, valeurs, remplacer):
 
 
 #@Name Infos depuis Comic Vine
+#@Group Comic Vine
+#@Menu Infos depuis Comic Vine
 #@Hook Books
 #@Key comic-vine
 #@Description Cherche chaque livre sur Comic Vine (série, numéro) et complète la fiche :

@@ -60,6 +60,8 @@ def _reglage(nom):
 
 
 #@Name Nettoyage : réglages
+#@Group Nettoyage
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key nettoyage-reglages
 #@Description Choisir les corrections faites par « Nettoyer les fiches ».
@@ -286,6 +288,8 @@ def nettoyer_livre(book, casse_series, numero, depuis_nom):
 
 
 #@Name Nettoyer les fiches
+#@Group Nettoyage
+#@Menu Nettoyer les fiches
 #@Hook Books, Library
 #@Key nettoyage
 #@Description Espaces en trop, listes d'auteurs, numéros (« 001 » → « 1 »), champs vides

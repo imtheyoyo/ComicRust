@@ -50,6 +50,8 @@ def _entier(texte, defaut, mini, maxi):
 
 
 #@Name Convertir en WebP : réglages
+#@Group Convertir en WebP
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key convertir-webp-reglages
 #@Description Qualité, mode sans perte, taille maximale et sauvegarde de l'original.
@@ -75,6 +77,8 @@ def _taille(n):
 
 
 #@Name Convertir en WebP
+#@Group Convertir en WebP
+#@Menu Convertir en WebP
 #@Hook Books
 #@Key convertir-webp
 #@Description Convertit les pages des livres sélectionnés (CBZ) en WebP et réécrit le fichier (original

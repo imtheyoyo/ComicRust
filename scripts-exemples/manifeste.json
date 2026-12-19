@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "version": "2026.12.15.2",
-  "versionMinimaleApplication": "1.0.11",
+  "version": "2026.12.19.1",
+  "versionMinimaleApplication": "1.0.14",
   "fichiers": [
     {
       "chemin": "LICENCE-library-organizer.txt",
@@ -10,13 +10,13 @@
     },
     {
       "chemin": "README.md",
-      "sha256": "e7e1ab032d362291c920a5cc83686096b3f28a8584efd57e049ad0f8bc3e4d75",
-      "taille": 8458
+      "sha256": "8fbaf9b554c790a42a187638856e11a484cab1784e0625497cbfc407d08afe0b",
+      "taille": 8904
     },
     {
       "chemin": "exemples/automatisme_nouveaux.py",
-      "sha256": "32f151cb3ea58b44be2a0d95579997d82cbbe796ec52f920a224ecc1e8a26bb4",
-      "taille": 4623
+      "sha256": "ab76bf0014f8f5584da6c25f2e16cf8f9d89906c2c9188eb2b82bf1a5687e003",
+      "taille": 4733
     },
     {
       "chemin": "exemples/bd2/BDTranslations.Config",
@@ -40,18 +40,18 @@
     },
     {
       "chemin": "exemples/bedetheque_scraper2.py",
-      "sha256": "5fde759873311b5b21e6aac554b1e1a9d67e34300581cf9d0d7066dd3a9663ba",
-      "taille": 167248
+      "sha256": "bf3e4a7c022c3fcd8b338f043904561b17fa7ffa8ec97d6fc57dbe9f8a37ff80",
+      "taille": 167521
     },
     {
       "chemin": "exemples/comic_vine.py",
-      "sha256": "2039f626aa51f5125665b1af1c2d5e0fd111c9d08f986d81a6b41cd6522030a2",
-      "taille": 20328
+      "sha256": "494fcf43cf4f8cc064ec8daacc306cf6efab958dbc6099256bfe159693e45a8a",
+      "taille": 20417
     },
     {
       "chemin": "exemples/convertir_webp.py",
-      "sha256": "589bdb2939f675593df34d00f669d8b3cc926b1964f39eb1651035747e5b8f6c",
-      "taille": 9891
+      "sha256": "60e7adffa3604b6e4644cb2300b8bd29e96579194a12df7d278949c1fffb0f6b",
+      "taille": 9988
     },
     {
       "chemin": "exemples/convertir_webp_moteur.py",
@@ -60,8 +60,8 @@
     },
     {
       "chemin": "exemples/library_organizer.py",
-      "sha256": "7746991077467e9b9525c310db3d3e74dbfaf84f23841e7122b1bc3fe81aa9f0",
-      "taille": 70976
+      "sha256": "1bcd7f129eaa2acd5611644fd4d395b4c11af53eb79a77620ec960139388bb70",
+      "taille": 71516
     },
     {
       "chemin": "exemples/library_organizer_moteur.py",
@@ -70,13 +70,13 @@
     },
     {
       "chemin": "exemples/nettoyage.py",
-      "sha256": "749e49a3d61ebd38c988f83af401473ebc30d8804fe81ffcd5202b8c794e1fc3",
-      "taille": 12661
+      "sha256": "c031ebfc968595b4ec3bb0e475d59d47c6287f34b855061c34e8c61f91c4bbf8",
+      "taille": 12744
     },
     {
       "chemin": "exemples/ranger_fichiers.py",
-      "sha256": "eeca2952c911a11a2b0d442017221f576ccc1370d1efdc2f264ea717f8874c11",
-      "taille": 18435
+      "sha256": "19f5fd3d0df4a29757463c15c153a06ce01cb7e163aab1b5efee0b1a0c9b71ea",
+      "taille": 18538
     },
     {
       "chemin": "lib/LISEZMOI.txt",

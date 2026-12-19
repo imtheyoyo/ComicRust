@@ -33,6 +33,8 @@ def _reglage(nom):
 
 
 #@Name Nouveaux livres : réglages
+#@Group Nouveaux livres
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key nouveaux-livres-reglages
 #@Description Étiquette ajoutée aux nouveaux livres, complément depuis le nom du fichier.
@@ -77,6 +79,8 @@ def _vide(v):
 
 
 #@Name Nouveaux livres : étiquette et série depuis le nom
+#@Group Nouveaux livres
+#@Menu Étiquette et série depuis le nom
 #@Hook NewBooks
 #@Key nouveaux-livres
 #@Description Après une analyse : étiquette « à lire » et série/numéro/année depuis le nom

@@ -24,18 +24,22 @@ Aucun de ces scripts ne supprime de fichier (sauf la commande « supprimer les d
 | `comic_vine.py` | **Infos depuis Comic Vine** (livres sélectionnés) | Cherche la série puis le numéro sur [Comic Vine](https://comicvine.gamespot.com) (choix demandé si ambigu) et complète titre, résumé, auteurs, dessinateurs, coloristes, date de couverture (année/mois), éditeur, personnages, équipes, lieux, arcs, lien Web. Par défaut, seuls les champs vides sont remplis. | **clé d'API personnelle** (secrète), remplacer les champs remplis, écrire ComicInfo.xml |
 | `automatisme_nouveaux.py` | automatique, après une analyse qui ajoute des livres (`NewBooks`) | Étiquette « à lire » et série/numéro/année depuis le nom du fichier. **Désactivé par défaut** (`#@Enabled false`) : le cocher dans 📜 Scripts ▸ Gérer les scripts. | étiquette, complément depuis le nom |
 | `bedetheque_scraper2.py` (+ dossier `bd2\`) | **Bedetheque Scraper 2** (livres sélectionnés, ou bouton Scripts de la fenêtre « Infos du livre »), **QuickScrape BD2** (lien direct), **Configurer BD2**, **Bedetheque Scraper 2 – tester le site** | Portage du script de ComicRack : informations de [bedetheque.com](https://www.bedetheque.com) (série, numéro, titre, auteurs, éditeur, collection, ISBN, dépôt légal, résumé, genre, note…), choix de la série / de l'album / de l'édition avec couvertures (miniatures du site, chargées une à une après l'ouverture de la fenêtre, gardées en cache dans `data\bedetheque\cache\`), sans fermeture automatique ; QuickScrape : bouton « Coller », type de lien reconnu, aperçu (titre et couverture) du lien. Site changé : message « la page semble avoir changé de structure », expressions d'analyse dans `bd2\motifs.json` (correction possible dans `data\bedetheque\motifs.json`, prioritaire, voir `docs/scripts.md`), commande « tester le site » (rapport ✔/✖ par champ à copier). | mêmes réglages que l'original (3 onglets), import de l'`App.Config` de ComicRack, champs vides seulement |
-| `library_organizer.py` (+ `library_organizer_moteur.py`) | **Library Organizer**, **Library Organizer (Quick)** (livres sélectionnés), **… (Quick) – toute la bibliothèque**, **Configurer Library Organizer**, **… annuler le dernier rangement**, **… supprimer les dossiers vides** | Portage du script de ComicRack : range et renomme les fichiers selon des **profils** (modèles de dossier et de nom avec la syntaxe de l'original `{préfixe<champ>suffixe}`, règles, modes Déplacer / Simuler), doublons (« garder les deux » ou « ne pas déplacer »), journal, annulation. Les déplacements passent par l'aperçu. | profils (nouveau, renommer, dupliquer, supprimer, importer/exporter `.lop`), **import du `losettingsx.dat` de ComicRack** |
+| `library_organizer.py` (+ `library_organizer_moteur.py`) | une entrée **Library Organizer** avec son sous-menu : **Ranger la sélection…**, **Ranger avec le dernier profil** (la sélection, ou toute la bibliothèque s'il n'y a pas de sélection), **Réglages…**, **Annuler le dernier rangement**, **Supprimer les dossiers vides** | Portage du script de ComicRack : range et renomme les fichiers selon des **profils** (modèles de dossier et de nom avec la syntaxe de l'original `{préfixe<champ>suffixe}`, règles, modes Déplacer / Simuler), doublons (« garder les deux » ou « ne pas déplacer »), journal, annulation. Les déplacements passent par l'aperçu. | profils (nouveau, renommer, dupliquer, supprimer, importer/exporter `.lop`), **import du `losettingsx.dat` de ComicRack** |
 | `convertir_webp.py` (+ `convertir_webp_moteur.py`) | **Convertir en WebP** (livres sélectionnés) | Convertit les pages PNG/JPEG/BMP/TIFF des CBZ en WebP (qualité, sans perte, taille maximale, copie de l'original en option), ne grossit jamais une page, demande s'il faut conserver ou recompresser les pages déjà en WebP (conservées par défaut), garde ordre, noms et `ComicInfo.xml`, remplace l'archive atomiquement. **Nécessite Pillow** (non fourni, voir `docs/scripts.md`). Refusé en bibliothèque ComicRack liée en lecture seule. | qualité, sans perte, taille maximale, sauvegarde |
 
-Les réglages se changent avec le bouton **Réglages** du script (fonction `ConfigScript`).
+Depuis ComicRust 1.0.14, le menu Scripts compte **une entrée par script** (fichier `.py`), avec un
+sous-menu de ses commandes. Chaque fonction déclare `#@Group` (titre du script, le même dans tout
+le fichier) et `#@Menu` (libellé court de la commande) ; les versions plus anciennes ignorent ces
+en-têtes. Les réglages se changent avec **Réglages…**, en fin de sous-menu (fonction `ConfigScript`),
+ou avec le bouton **Réglages** de « Gérer les scripts ».
 
 ## Comic Vine
 
 1. Créer un compte gratuit sur <https://comicvine.gamespot.com> puis récupérer la clé
    d'API sur <https://comicvine.gamespot.com/api/>.
-2. Scripts → « Comic Vine : réglages » → coller la clé (saisie masquée ; vide = garder la
+2. Scripts ▸ Comic Vine ▸ « Réglages… » → coller la clé (saisie masquée ; vide = garder la
    clé enregistrée ; enregistrée chiffrée sous Windows).
-3. Sélectionner quelques livres → Scripts → « Infos depuis Comic Vine ».
+3. Sélectionner quelques livres → Scripts ▸ Comic Vine ▸ « Infos depuis Comic Vine ».
 
 Comic Vine limite le nombre de requêtes (environ 200 par heure et par type) : le script
 attend 1,5 s entre deux requêtes et en fait 2 ou 3 par livre. Comic Vine recense surtout
@@ -44,8 +48,8 @@ les comics américains : les BD franco-belges y sont rarement.
 ## Library Organizer
 
 Portage de *Library Organizer* 2.1.13 (Stonepaw, licence Apache 2.0 :
-`LICENCE-library-organizer.txt`). Pour reprendre vos réglages de ComicRack : Scripts →
-« Configurer Library Organizer » → **Importer les réglages de Library Organizer
+`LICENCE-library-organizer.txt`). Pour reprendre vos réglages de ComicRack : Scripts ▸
+Library Organizer ▸ « Réglages… » → **Importer les réglages de Library Organizer
 (ComicRack)…** et choisir `losettingsx.dat` (dans
 `%APPDATA%\cYo\ComicRack Community Edition\Scripts\Library Organizer\` ou
 `%APPDATA%\cYo\ComicRack\Scripts\Library Organizer\`). Les modèles gardent la syntaxe
@@ -55,8 +59,8 @@ de l'original. Différences imposées par ComicRust :
   écraser un fichier (pas de « Remplacer » dans la fenêtre des doublons) ;
 - mode **Copier** et images des livres sans fichier : impossibles depuis un script
   (un profil Copier est exécuté en simulation, c'est signalé) ;
-- dossiers vides : seul le dossier de la série vidé est proposé (option du profil, activée par défaut ; jamais un parent, ni un dossier contenant encore `Thumbs.db`…), listé dans le rapport (et indiqué en simulation) ; après « Appliquer », lancer « Library Organizer
-  – supprimer les dossiers vides » (confirmation ; seuls les dossiers vraiment vides sont
+- dossiers vides : seul le dossier de la série vidé est proposé (option du profil, activée par défaut ; jamais un parent, ni un dossier contenant encore `Thumbs.db`…), listé dans le rapport (et indiqué en simulation) ; après « Appliquer », lancer Library Organizer ▸
+  « Supprimer les dossiers vides » (confirmation ; seuls les dossiers vraiment vides sont
   supprimés) ;
 - année/mois de début, dernier numéro… : calculés sur les livres transmis (lancer depuis
   le menu « bibliothèque » pour tenir compte de toute la bibliothèque) ;

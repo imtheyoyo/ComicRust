@@ -59,6 +59,8 @@ def _reglage(nom):
 
 
 #@Name Ranger les fichiers : réglages
+#@Group Ranger les fichiers
+#@Menu Réglages…
 #@Hook ConfigScript
 #@Key ranger-fichiers-reglages
 #@Description Modèle de nom (avec l'aide des champs utilisables et un aperçu), dossier racine et
@@ -367,6 +369,8 @@ def destination_libre(chemin, source, pris, p=os.path):
 
 
 #@Name Ranger les fichiers
+#@Group Ranger les fichiers
+#@Menu Ranger les fichiers
 #@Hook Books
 #@Key ranger-fichiers
 #@Description Renomme/déplace les fichiers selon le modèle des réglages (aperçu avant
