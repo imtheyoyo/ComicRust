@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.15 (retrait du doublon « Configurer BD2 » de Bedetheque Scraper 2) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.15-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.15-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `210104aa458822dfe2836cda6fe3e8dfb637af72b0d3bc05983f8ade99241da5` |
 | Contenu | Lot de scripts 2026.12.19.2 : la commande « Configurer BD2 » (hook Library) est retirée, « Réglages… » reste |
 | Origine | Demande de Yoyo du 19/12/2026 ; [recette tauri-v1.0.14](tauri-v1.0.14.md) (GO le 19/12/2026) |
 
