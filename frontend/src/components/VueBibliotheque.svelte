@@ -29,6 +29,7 @@
   import PanneauDetails from './PanneauDetails.svelte';
   import VueTableau from './VueTableau.svelte';
   import { scripts } from '../lib/scripts.svelte';
+  import { besoinSelection, entreesScripts, lancerCommande } from '../lib/menuScripts';
   import { jauges } from '../lib/jauges.svelte';
   import { ID_MANQUANTS, manquants } from '../lib/manquants.svelte';
   import BandeauManquants from './BandeauManquants.svelte';
@@ -122,20 +123,10 @@
   /** Menu des scripts ouvert : entrées et livres visés (null : sélection lue au choix). */
   let menuScripts = $state<{ x: number; y: number; entrees: EntreeMenu[]; ids: string[] | null } | null>(null);
 
-  function entreesScriptsLivres(n: number, prefixe = 'books'): EntreeMenu[] {
-    const indispo = scripts.raisonIndisponible;
-    const liste = scripts.scriptsDe('Books');
-    if (liste.length === 0) return [{ id: `${prefixe}-aucun`, libelle: 'Aucun script pour les livres', desactive: true }];
-    return liste.map((s) => ({
-      id: `${prefixe}:${s.id}`, libelle: s.nom, desactive: !!indispo || n === 0,
-      aide: indispo ?? (n === 0 ? 'Sélectionner des livres d\'abord' : s.description),
-    }));
-  }
-
   /** Entrée « Scripts ▸ » du menu contextuel (`n` livres visés) : un sous-menu latéral qui défile s'il
-   *  est long (pas de limite d'affichage). Une entrée par script du hook Books (`books:<id>`), repli
-   *  propre si chargement en cours / indisponible / aucun script, et « Gérer les scripts… »
-   *  (`scripts-gerer`) en bas ; les choix sont traités par `agirSurIds`. */
+   *  est long (pas de limite d'affichage). Une entrée par script (sous-sous-menu de ses commandes,
+   *  voir lib/menuScripts.ts), repli propre si chargement en cours / indisponible / aucun script, et
+   *  « Gérer les scripts… » (`scripts-gerer`) en bas ; les choix sont traités par `agirSurIds`. */
   function entreesScriptsMenu(n: number): EntreeMenu[] {
     const gerer: EntreeMenu = { id: 'scripts-gerer', libelle: 'Gérer les scripts…', separe: true };
     const sousMenu = ((): EntreeMenu[] => {
@@ -143,16 +134,9 @@
         if (scripts.erreur) return [{ id: 'scripts-indispo', libelle: 'Scripts indisponibles', desactive: true, aide: scripts.erreur }, gerer];
         return [{ id: 'scripts-charge', libelle: 'Chargement des scripts…', desactive: true }];
       }
-      const liste = scripts.scriptsDe('Books');
-      if (liste.length === 0) return [{ id: 'scripts-aucun', libelle: 'Aucun script', desactive: true, aide: 'Aucun script actif pour les livres' }, gerer];
-      const indispo = scripts.raisonIndisponible;
-      return [
-        ...liste.map((s): EntreeMenu => ({
-          id: `books:${s.id}`, libelle: s.nom, desactive: !!indispo || n === 0,
-          aide: indispo ?? (n === 0 ? 'Sélectionner des livres d\'abord' : s.description),
-        })),
-        gerer,
-      ];
+      const liste = entreesScripts(n);
+      if (liste.length === 0) return [{ id: 'scripts-aucun', libelle: 'Aucun script', desactive: true, aide: 'Aucun script actif' }, gerer];
+      return [...liste, gerer];
     })();
     return [{ id: 'scripts', libelle: '📜 Scripts', separe: true, sousMenu }];
   }
@@ -160,15 +144,9 @@
   function ouvrirMenuScripts(ev: MouseEvent) {
     const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
     void scripts.charger();
-    const indispo = scripts.raisonIndisponible;
-    const biblio = scripts.scriptsDe('Library');
+    const liste = entreesScripts(nbSel || (sel.curseur >= 0 ? 1 : 0));
     const entrees: EntreeMenu[] = [
-      { id: 'titre-biblio', libelle: 'Toute la bibliothèque', desactive: true },
-      ...(biblio.length
-        ? biblio.map((s) => ({ id: `lib:${s.id}`, libelle: s.nom, desactive: !!indispo, aide: indispo ?? s.description }))
-        : [{ id: 'lib-aucun', libelle: 'Aucun script de bibliothèque', desactive: true }]),
-      { id: 'titre-livres', libelle: nbSel > 0 ? `Livres sélectionnés (${nbSel.toLocaleString('fr-FR')})` : 'Livres sélectionnés (aucun)', desactive: true, separe: true },
-      ...entreesScriptsLivres(nbSel || (sel.curseur >= 0 ? 1 : 0)),
+      ...(liste.length ? liste : [{ id: 'scripts-aucun', libelle: 'Aucun script actif', desactive: true }]),
       { id: 'gerer', libelle: 'Gérer les scripts…', separe: true },
       { id: 'recharger', libelle: '⟳ Recharger les scripts' },
       { id: 'journal', libelle: 'Journal des automatismes…' },
@@ -181,22 +159,18 @@
     if (id === 'gerer') { scripts.ouvrirGestion(); return; }
     if (id === 'journal') { scripts.ouvrirGestion('journal'); return; }
     if (id === 'recharger') { void scripts.recharger(); return; }
-    const [genre, ...reste] = id.split(':');
-    const s = scripts.etat?.scripts.find((x) => x.id === reste.join(':'));
-    if (!s) return;
-    if (genre === 'lib') { void scripts.lancer(s, 'Library', []); return; }
-    if (genre === 'books') {
-      let ids = cible;
-      if (!ids) {
-        try {
-          ids = await idsSelection();
-        } catch (e) {
-          erreurAction = messageErreur(e);
-          return;
-        }
+    if (!['books:', 'lib:', 'both:', 'cfg:'].some((p) => id.startsWith(p))) return;
+    let ids: string[] = cible ?? [];
+    if (besoinSelection(id) && !cible) {
+      try {
+        // Sans sélection ni curseur : liste vide (commande « both » → toute la bibliothèque).
+        ids = await idsSelection();
+      } catch (e) {
+        erreurAction = messageErreur(e);
+        return;
       }
-      if (ids.length) void scripts.lancer(s, 'Books', ids);
     }
+    lancerCommande(id, ids);
   }
   function choixMenu(id: string) {
     const pm = pilesMenu;
@@ -1022,11 +996,7 @@
       scripts.ouvrirGestion();
       return;
     }
-    if (id.startsWith('books:')) {
-      const s = scripts.etat?.scripts.find((x) => x.id === id.slice('books:'.length));
-      if (s) void scripts.lancer(s, 'Books', ids);
-      return;
-    }
+    if (lancerCommande(id, ids)) return;
     if (id === 'infos') {
       infosDe = ids;
       infosCourant = null;

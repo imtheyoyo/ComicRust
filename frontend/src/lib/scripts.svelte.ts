@@ -17,6 +17,57 @@ const MARGE_JOURNAL = 500;
 /** Nombre maximal de lignes gardées dans le journal des automatismes. */
 const MAX_AUTO = 1000;
 
+/** Une commande d'un script (une fonction de son fichier) telle qu'elle apparaît dans son sous-menu. */
+export interface CommandeScript {
+  script: InfoScript;
+  /** Libellé court (`menu`, repli `nom`). */
+  libelle: string;
+  /** Déclare le hook Books (livres sélectionnés). */
+  livres: boolean;
+  /** Déclare le hook Library (toute la bibliothèque). */
+  biblio: boolean;
+}
+
+/** Un script = un fichier : ses points d'entrée regroupés (v1.0.14). */
+export interface GroupeScript {
+  /** Clé du groupe : le fichier. */
+  cle: string;
+  /** Titre du script (`groupe`, repli `nom` de la première entrée). */
+  titre: string;
+  /** Tous les points d'entrée du fichier (ConfigScript, Editor, automatismes compris). */
+  entrees: InfoScript[];
+  /** Commandes lançables depuis les menus (hooks Books et/ou Library), dans l'ordre du fichier. */
+  commandes: CommandeScript[];
+  /** Point d'entrée ConfigScript (« Réglages… »), s'il y en a un. */
+  reglages?: InfoScript;
+  /** Actif si au moins un point d'entrée l'est (l'interrupteur agit sur tout le groupe). */
+  actif: boolean;
+}
+
+/** Regroupe les points d'entrée par fichier (ordre de première apparition). Si `actifsSeulement`,
+ *  les entrées inactives sont ignorées (les menus n'affichent que les scripts actifs). */
+export function grouperScripts(liste: InfoScript[], actifsSeulement = false): GroupeScript[] {
+  const parFichier = new Map<string, InfoScript[]>();
+  for (const s of liste) {
+    const l = parFichier.get(s.fichier);
+    if (l) l.push(s);
+    else parFichier.set(s.fichier, [s]);
+  }
+  const groupes: GroupeScript[] = [];
+  for (const [cle, toutes] of parFichier) {
+    const entrees = actifsSeulement ? toutes.filter((s) => s.actif) : toutes;
+    if (entrees.length === 0) continue;
+    const titre = toutes.find((s) => s.groupe)?.groupe ?? toutes[0].nom;
+    const commandes = entrees
+      .filter((s) => s.hooks.includes('Books') || s.hooks.includes('Library'))
+      .map((s): CommandeScript => ({ script: s, libelle: s.menu || s.nom, livres: s.hooks.includes('Books'), biblio: s.hooks.includes('Library') }));
+    const idCfg = entrees.find((s) => s.reglages)?.reglages;
+    const reglages = (idCfg ? entrees.find((e) => e.id === idCfg) : undefined) ?? entrees.find((s) => s.hooks.includes('ConfigScript'));
+    groupes.push({ cle, titre, entrees, commandes, reglages, actif: entrees.some((s) => s.actif) });
+  }
+  return groupes;
+}
+
 export interface LigneJournal { n: number; genre: GenreJournal; texte: string }
 /** Question en cours. `question` absent pour un message ; pour une question d'un ancien
  *  contrat sans détail, on la traite comme une confirmation. */
@@ -212,6 +263,15 @@ class GestionScripts {
   }
   recharger = () => this.faire(scriptsRecharger);
   activer = (id: string, actif: boolean) => this.faire(() => scriptsActiver(id, actif));
+  /** Active / désactive tout un script (groupe) : un appel par point d'entrée dont l'état diffère. */
+  async activerGroupe(g: GroupeScript, actif: boolean) {
+    for (const s of g.entrees.filter((e) => e.actif !== actif)) await this.activer(s.id, actif);
+  }
+
+  /** Scripts (regroupés par fichier). */
+  groupes(actifsSeulement = false): GroupeScript[] {
+    return grouperScripts(this.etat?.scripts ?? [], actifsSeulement);
+  }
   basculerAuto = (actif: boolean) => this.faire(() => scriptsAuto(actif));
 
   ouvrirGestion(onglet: 'scripts' | 'journal' | 'maj' = 'scripts') {

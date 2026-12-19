@@ -73,16 +73,10 @@
     }
   }
 
-  /** Point d'entrée ConfigScript du fichier de `s` (id dans `s.reglages`, opaque). */
-  function entreeConfig(s: InfoScript): InfoScript | undefined {
-    if (!s.reglages) return undefined;
-    return scripts.script(s.reglages) ?? (s.reglages === s.id ? s : undefined);
-  }
-
-  function configurer(s: InfoScript) {
-    const c = entreeConfig(s);
-    // Un ConfigScript se lance même si le script est désactivé (comme la version egui).
-    if (c) void scripts.lancer(c, 'ConfigScript', []);
+  /** Lance le point d'entrée ConfigScript du script (`GroupeScript.reglages`). Il se lance même si le
+   *  script est désactivé (comme la version egui). */
+  function configurer(c: InfoScript) {
+    void scripts.lancer(c, 'ConfigScript', []);
   }
 
   const peutFermer = () => true;
@@ -222,29 +216,42 @@
         {:else}
           <p class="discret petit" data-testid="dossier-scripts">Dossier : {etat.dossier}</p>
           <ul class="liste" data-testid="liste-scripts">
-            {#each etat.scripts as s (s.id)}
-              <li class:inactif={!s.actif}>
+            {#each scripts.groupes() as g (g.cle)}
+              {@const s = g.entrees[0]}
+              {@const image = imageScriptSure(g.entrees.find((e) => e.image)?.image)}
+              {@const auteur = g.entrees.find((e) => e.auteur)?.auteur}
+              <li class:inactif={!g.actif}>
                 <label class="case nom">
-                  <input type="checkbox" checked={s.actif} onchange={(e) => void scripts.activer(s.id, e.currentTarget.checked)} aria-label="Activer {s.nom}" />
-                  {#if imageScriptSure(s.image)}<img src={imageScriptSure(s.image)} alt="" class="icone" />{/if}
-                  <strong>{s.nom}</strong>
+                  <input type="checkbox" checked={g.actif} onchange={(e) => void scripts.activerGroupe(g, e.currentTarget.checked)} aria-label="Activer {g.titre}" data-testid="activer-{g.cle}" />
+                  {#if image}<img src={image} alt="" class="icone" />{/if}
+                  <strong>{g.titre}</strong>
+                  <span class="etat-actif" class:actif={g.actif}>{g.actif ? 'actif' : 'inactif'}</span>
                 </label>
-                {#if s.description}<p class="petit">{s.description}</p>{/if}
-                <p class="hooks">
-                  {#each s.hooks as h (h)}<span class="hook">{HOOKS[h] ?? h}</span>{/each}
-                  <span class="discret petit">{s.fichier}{s.auteur ? ` — ${s.auteur}` : ''}</span>
-                </p>
+                <p class="discret petit">{g.cle}{auteur ? ` — ${auteur}` : ''}</p>
                 <div class="actions">
-                  {#if entreeConfig(s)}
+                  {#if g.reglages}
                     <button class="mini" disabled={!!scripts.raisonIndisponible} title={scripts.raisonIndisponible ?? 'Fenêtre de configuration du script'}
-                      onclick={() => configurer(s)} data-testid="configurer-{s.id}">⚙ Configurer…</button>
+                      onclick={() => configurer(g.reglages!)} data-testid="configurer-{g.reglages.id}">Réglages</button>
                   {/if}
-                  <button class="mini" onclick={() => void ouvrirReglages(s)} title="Réglages enregistrés du fichier {s.fichier} (communs à ses points d'entrée)"
-                    data-testid="reglages-{s.id}">Réglages…</button>
+                  <button class="mini discret-bouton" onclick={() => void ouvrirReglages(s)} title="Valeurs enregistrées du fichier {g.cle} (communes à ses commandes) : lecture et modification directes, secrets masqués"
+                    data-testid="reglages-{s.id}">Valeurs enregistrées…</button>
                 </div>
+                <!-- Commandes du script, repliées : libellé court, hooks lisibles, description. -->
+                <details class="commandes" data-testid="commandes-{g.cle}">
+                  <summary>{g.entrees.length > 1 ? `${g.entrees.length} commandes` : '1 commande'}</summary>
+                  <ul class="liste-commandes" aria-label="Commandes de {g.titre}">
+                    {#each g.entrees as c (c.id)}
+                      <li>
+                        <span class="libelle-commande"><strong>{c.menu || c.nom}</strong>
+                          {#each c.hooks as h (h)}<span class="hook">{HOOKS[h] ?? h}</span>{/each}</span>
+                        {#if c.description}<span class="petit discret">{c.description}</span>{/if}
+                      </li>
+                    {/each}
+                  </ul>
+                </details>
                 {#if reglages?.script.id === s.id}
                   {@const r = reglages}
-                  <form class="reglages" onsubmit={(e) => { e.preventDefault(); void enregistrerReglages(); }} aria-label="Réglages de {s.nom}" data-testid="reglages-script">
+                  <form class="reglages" onsubmit={(e) => { e.preventDefault(); void enregistrerReglages(); }} aria-label="Réglages de {g.titre}" data-testid="reglages-script">
                     {#if Object.keys(r.lues).length === 0 && !r.erreur}<p class="discret petit">Aucun réglage enregistré pour ce script.</p>{/if}
                     {#each Object.keys(r.lues) as k (k)}
                       {@const v = r.saisies[k]}
@@ -320,6 +327,13 @@
   .hooks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .hook { font-size: 11px; padding: 1px 7px; border: 1px solid var(--cr-accent); border-radius: 999px; }
   .actions { display: flex; gap: 6px; }
+  .etat-actif { font-size: 11px; padding: 1px 7px; border: 1px solid var(--cr-bordure); border-radius: 999px; color: var(--cr-texte-discret); }
+  .etat-actif.actif { border-color: var(--cr-accent); color: inherit; }
+  .commandes summary { cursor: pointer; font-size: 12px; color: var(--cr-texte-discret); }
+  .commandes .liste-commandes { margin-top: 4px; }
+  .commandes .liste-commandes li { padding: 4px 8px; gap: 2px; }
+  .libelle-commande { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .discret-bouton { color: var(--cr-texte-discret); }
   .mini { padding: 2px 8px; font-size: 12px; }
   .journal-auto {
     min-height: 160px; max-height: 360px; overflow-y: auto; padding: 6px 8px; font-size: 12px; font-family: ui-monospace, Consolas, monospace;
