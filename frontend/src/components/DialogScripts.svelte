@@ -231,10 +231,10 @@
                 <div class="actions">
                   {#if g.reglages}
                     <button class="mini" disabled={!!scripts.raisonIndisponible} title={scripts.raisonIndisponible ?? 'Fenêtre de configuration du script'}
-                      onclick={() => configurer(g.reglages!)} data-testid="configurer-{g.reglages.id}">⚙ Configurer…</button>
+                      onclick={() => configurer(g.reglages!)} data-testid="configurer-{g.reglages.id}">Réglages</button>
                   {/if}
-                  <button class="mini" onclick={() => void ouvrirReglages(s)} title="Réglages enregistrés du fichier {g.cle} (communs à ses commandes)"
-                    data-testid="reglages-{s.id}">Réglages…</button>
+                  <button class="mini discret-bouton" onclick={() => void ouvrirReglages(s)} title="Valeurs enregistrées du fichier {g.cle} (communes à ses commandes) : lecture et modification directes, secrets masqués"
+                    data-testid="reglages-{s.id}">Valeurs enregistrées…</button>
                 </div>
                 <!-- Commandes du script, repliées : libellé court, hooks lisibles, description. -->
                 <details class="commandes" data-testid="commandes-{g.cle}">
@@ -333,6 +333,7 @@
   .commandes .liste-commandes { margin-top: 4px; }
   .commandes .liste-commandes li { padding: 4px 8px; gap: 2px; }
   .libelle-commande { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .discret-bouton { color: var(--cr-texte-discret); }
   .mini { padding: 2px 8px; font-size: 12px; }
   .journal-auto {
     min-height: 160px; max-height: 360px; overflow-y: auto; padding: 6px 8px; font-size: 12px; font-family: ui-monospace, Consolas, monospace;
