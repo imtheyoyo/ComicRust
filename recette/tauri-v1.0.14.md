@@ -57,7 +57,7 @@ Sélectionner quelques livres de test.
 
 - [x] **N-01 [B]** Bibliothèque, listes, piles, lecteur, édition d'une fiche : fonctionnement inchangé.
 - [x] **N-02 [M]** Library Organizer, « Ranger la sélection… » en mode Déplacer sur des dossiers de test : déplacements proposés dans l'aperçu, puis proposition de supprimer le dossier laissé vide (dossier nommé comme la série).
-- [ ] **N-04 [M]** Copie liée à ComicRack : le bouton « Lancer le scan » est absent, la bibliothèque s'ouvre en lecture seule. *(Yoyo)*
+- [x] **N-04 [M]** Copie liée à ComicRack : le bouton « Lancer le scan » est absent, la bibliothèque s'ouvre en lecture seule. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
 
@@ -76,11 +76,12 @@ Sélectionner quelques livres de test.
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
 | [B] bloquants | 7 | 7 | 0 |
-| [M] majeurs | 7 | 4 | 0 |
+| [M] majeurs | 7 | 5 | 0 |
 | [m] mineurs | 1 | 1 | 0 |
 
 Vérifié par pilotage automatique (MCP) le 19/12/2026 sur la copie autonome mise à jour en 1.0.14 (lot 2026.12.19.1) : P-01, MN-01 à MN-04, MN-06, GS-01 à GS-04, N-01 et N-02 conformes. MN-03 : sans sélection, toute la bibliothèque est traitée en simulation (rien déplacé) ; avec sélection, vérifié seulement en mode simulé (navigateur) et par les tests automatiques. MN-06 : le sous-menu Scripts du clic droit propose la même organisation, la flèche gauche et Échap ferment un niveau à la fois. N-01 : liste, lecteur, fiche d'informations et piles inchangés. N-02 : trois livres sélectionnés, mode Déplacer, trois déplacements proposés dans l'aperçu, puis proposition de supprimer le dossier laissé vide (nommé comme la série), supprimé après confirmation.
-Non déroulés : MN-05 (aucun script du lot n'a une seule commande sans réglages) ; MJ-01 seulement en partie (un script désactivé le reste après rechargement de l'interface ; le cas « mise à jour du lot » demande un lot plus récent que le 2026.12.19.1, indisponible) ; N-04 est pour Yoyo.
+Non déroulés : MN-05 (aucun script du lot n'a une seule commande sans réglages) ; MJ-01 seulement en partie (un script désactivé le reste après rechargement de l'interface ; le cas « mise à jour du lot » demande un lot plus récent que le 2026.12.19.1, indisponible) .
+N-04 : validé OK par Yoyo le 19/12/2026.
 Remarque : le fichier de réglages garde une ancienne clé de commande désactivée (`nouveaux-livres`) sans effet visible : le script « Nouveaux livres » apparaît actif dans les menus.
 Restes dans la copie autonome : le profil de test « Recette 1013 » de Library Organizer est remis en mode Simuler ; les trois livres « Rangee Gamma » ont été déplacés dans un dossier de test voisin.
 

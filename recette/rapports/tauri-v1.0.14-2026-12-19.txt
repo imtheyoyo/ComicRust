@@ -1,6 +1,7 @@
 Rapport de recette tauri-v1.0.14 (pilotage automatique, copie autonome, lot de scripts 2026.12.19.1)
 Conformes : P-01, MN-01, MN-02, MN-03 (sans sélection), MN-04, MN-06, GS-01, GS-02, GS-03, GS-04, N-01, N-02.
-Non déroulés : MN-05 (sans objet : aucun script du lot n'a une commande seule sans réglages) ; MJ-01 en partie (état désactivé conservé après rechargement ; cas « mise à jour du lot » non testable sans lot plus récent) ; N-04 pour Yoyo.
+Non déroulés : MN-05 (sans objet : aucun script du lot n'a une commande seule sans réglages) ; MJ-01 en partie (état désactivé conservé après rechargement ; cas « mise à jour du lot » non testable sans lot plus récent) .
+N-04 : OK par Yoyo (19/12/2026).
 Anomalie : aucune.
 Remarque : un script avec réglages garde un sous-menu même s'il n'a qu'une commande.
 Remarque : le fichier de réglages garde une ancienne clé de commande désactivée sans effet visible.
