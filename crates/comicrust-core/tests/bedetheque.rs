@@ -515,7 +515,6 @@ fn decouverte_des_points_d_entree() {
         vec![
             ("Bedetheque2".into(), vec![Hook::Books, Hook::Editor], Some("bd2.png".into())),
             ("Bedetheque2Config".into(), vec![Hook::ConfigScript], Some("bd2.png".into())),
-            ("ConfigureBD2".into(), vec![Hook::Library], Some("bd2.png".into())),
             ("QuickScrapeBD2".into(), vec![Hook::Books], Some("bd2q.png".into())),
             ("TesterBD2".into(), vec![Hook::Library], Some("bd2.png".into())),
         ]

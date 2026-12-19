@@ -33,7 +33,7 @@ Points d'entrée (comme l'original) :
   partir de leur lien Web ;
 - « QuickScrape BD2 » (``Books``) : demande un lien bedetheque.com (série, album ou
   revue) pour chaque livre ;
-- « Configurer BD2 » (``ConfigScript`` et ``Library``) : réglages à trois onglets
+- « Configurer BD2 » (``ConfigScript``, commande « Réglages… » du menu) : réglages à trois onglets
   (Préférences, Données, Logging), avec un bouton d'import du fichier ``App.Config`` de
   l'original (réglages de ComicRack) ;
 - « Bedetheque Scraper 2 – tester le site » (``Library``) : lit un album de référence et
@@ -3422,18 +3422,6 @@ def _configurer():
 #@Description Réglages de Bedetheque Scraper 2 (Préférences, Données, Logging), import des réglages de
 #@Description ComicRack (App.Config).
 def ConfigureBD2Quick():
-    return _configurer()
-
-
-#@Name Configurer BD2
-#@Group Bedetheque Scraper 2
-#@Menu Configurer BD2
-#@Hook Library
-#@Key ConfigureBD2
-#@Image bd2/bd2.png
-#@Description Réglages de Bedetheque Scraper 2 depuis le menu Scripts (comme le menu Bibliothèque de
-#@Description ComicRack) ; ne modifie aucun livre.
-def ConfigureBD2(books):
     return _configurer()
 
 

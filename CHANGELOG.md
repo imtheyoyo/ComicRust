@@ -5,6 +5,19 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.15] — 2026-12-19
+
+### Nouveautés
+- **Bedetheque Scraper 2** : la commande « Configurer BD2 » en double disparaît du sous-menu. « Réglages… »
+  ouvre la même fenêtre de réglages (Préférences, Données, Logging, import de l'`App.Config` de ComicRack).
+
+### Corrections
+- Le lot de scripts passe à la version 2026.12.19.2 (application 1.0.14 minimum). Si tu avais désactivé l'ancienne
+  commande « Configurer BD2 », son état n'a plus d'effet.
+
+### Recette
+[`recette/tauri-v1.0.15.md`](recette/tauri-v1.0.15.md).
+
 ## [tauri-v1.0.14] — 2026-12-19
 
 ### Nouveautés

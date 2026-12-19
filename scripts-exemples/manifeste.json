@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.12.19.1",
+  "version": "2026.12.19.2",
   "versionMinimaleApplication": "1.0.14",
   "fichiers": [
     {
@@ -10,8 +10,8 @@
     },
     {
       "chemin": "README.md",
-      "sha256": "8fbaf9b554c790a42a187638856e11a484cab1784e0625497cbfc407d08afe0b",
-      "taille": 8904
+      "sha256": "b6462b2a3a75e7dea157bf7aec245d907809be88477aeeb1589dd15a6c1e9ea4",
+      "taille": 8928
     },
     {
       "chemin": "exemples/automatisme_nouveaux.py",
@@ -40,8 +40,8 @@
     },
     {
       "chemin": "exemples/bedetheque_scraper2.py",
-      "sha256": "bf3e4a7c022c3fcd8b338f043904561b17fa7ffa8ec97d6fc57dbe9f8a37ff80",
-      "taille": 167521
+      "sha256": "7f2a0f3ddb8dab14f282bed0867796a7a855db1b26635c8d0203a3c1d36bcb9b",
+      "taille": 167210
     },
     {
       "chemin": "exemples/comic_vine.py",
