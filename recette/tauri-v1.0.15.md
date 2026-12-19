@@ -25,17 +25,17 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 1. Mise à jour
 
-- [ ] **P-01 [B]** La mise à jour intégrée installe la 1.0.15 et le lot de scripts 2026.12.19.2.
+- [x] **P-01 [B]** La mise à jour intégrée installe la 1.0.15 et le lot de scripts 2026.12.19.2.
 
 ## 2. Bedetheque Scraper 2
 
-- [ ] **BD-01 [B]** Menu « Scripts » ▸ « Bedetheque Scraper 2 » : plus de ligne « Configurer BD2 » ; « Réglages… » reste, en fin de sous-menu.
-- [ ] **BD-02 [M]** « Réglages… » ouvre la fenêtre à trois onglets (Préférences, Données, Logging).
-- [ ] **BD-03 [M]** « Gérer les scripts » : Bedetheque Scraper 2 affiche une commande de moins et son bouton « Réglages » fonctionne.
+- [x] **BD-01 [B]** Menu « Scripts » ▸ « Bedetheque Scraper 2 » : plus de ligne « Configurer BD2 » ; « Réglages… » reste, en fin de sous-menu.
+- [x] **BD-02 [M]** « Réglages… » ouvre la fenêtre à trois onglets (Préférences, Données, Logging).
+- [x] **BD-03 [M]** « Gérer les scripts » : Bedetheque Scraper 2 affiche une commande de moins et son bouton « Réglages » fonctionne.
 
 ## 3. Non-régression
 
-- [ ] **N-01 [M]** Menus Scripts (barre d'outils et clic droit), Library Organizer et « Gérer les scripts » inchangés.
+- [x] **N-01 [M]** Menus Scripts (barre d'outils et clic droit), Library Organizer et « Gérer les scripts » inchangés.
 
 ## Limites connues (acceptées pour cette version)
 
@@ -51,7 +51,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 2 | | |
-| [M] majeurs | 3 | | |
+| [B] bloquants | 2 | 2 | 0 |
+| [M] majeurs | 3 | 3 | 0 |
+
+Vérifié par pilotage automatique (MCP) le 19/12/2026 sur la copie autonome : mise à jour en 1.0.15 avec le lot de scripts 2026.12.19.2 installé ; sous-menu de Bedetheque Scraper 2 sans « Configurer BD2 » (Chercher, QuickScrape, Tester le site, Réglages… en dernier) ; « Réglages… » et le bouton « Réglages » de « Gérer les scripts » ouvrent la fenêtre à trois onglets ; Bedetheque Scraper 2 passe de 5 à 4 commandes ; menu Scripts, sous-menu de Library Organizer et « Gérer les scripts » inchangés. Toute la recette est faite.
 
 **Décision :** à prononcer (GO / NO-GO).

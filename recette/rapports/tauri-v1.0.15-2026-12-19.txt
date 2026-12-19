@@ -1,0 +1,4 @@
+Rapport de recette tauri-v1.0.15 (pilotage automatique, copie autonome, lot de scripts 2026.12.19.2)
+Conformes : P-01, BD-01, BD-02, BD-03, N-01.
+Non déroulés : aucun.
+Anomalie : aucune.
