@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.14 (un script = une entrée de menu, « Gérer les scripts » simplifié, Library Organizer regroupé) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.14-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.14-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `c105eaaa55d3f964f0824458332d1f5119fb9d76be6aef5c99cc28980802fb19` |
 | Contenu | Menus « Scripts » à une entrée par script avec sous-menu ; « Ranger avec le dernier profil » (sélection ou bibliothèque entière) ; « Réglages » ; fenêtre « Gérer les scripts » en une ligne par script ; en-têtes `#@Group` et `#@Menu` |
 | Origine | Demande de Yoyo du 14/12/2026 ; [recette tauri-v1.0.13](tauri-v1.0.13.md) (GO le 14/12/2026) |
 
