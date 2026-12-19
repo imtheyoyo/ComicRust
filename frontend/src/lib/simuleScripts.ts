@@ -97,45 +97,77 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
 
   let auto = false;
   const nombreux = (): InfoScript[] => Array.from({ length: 30 }, (_, k) => ({
-    id: `lot${k}.py:lancer`, nom: `Script de lot n° ${String(k + 1).padStart(2, '0')}`, fichier: `lot${k}.py`, hooks: ['Books'], actif: true,
+    id: `lot${k}.py:lancer`, nom: `Script de lot n° ${String(k + 1).padStart(2, '0')}`, groupe: `Script de lot n° ${String(k + 1).padStart(2, '0')}`, fichier: `lot${k}.py`, hooks: ['Books'], actif: true,
     description: `Script simulé ${k + 1} sur 30.`,
   }));
   let scripts: InfoScript[] = variante === 'vide' ? [] : variante === 'beaucoup' ? nombreux() : [
     {
-      id: 'nettoyage.py:nettoyer', nom: 'Nettoyage des titres', fichier: 'nettoyage.py', hooks: ['Books'], actif: true,
+      id: 'nettoyage.py:nettoyer', nom: 'Nettoyage des titres', groupe: 'Nettoyage des titres', menu: 'Nettoyer les titres', fichier: 'nettoyage.py', hooks: ['Books'], actif: true,
       description: 'Retire les espaces en trop et corrige la casse des titres.', auteur: 'ComicRust',
     },
     {
-      id: 'bedetheque/bd2.py:scraper', nom: 'Bedetheque Scraper 2', fichier: 'bedetheque/bd2.py', hooks: ['Books', 'Editor'], actif: true,
+      id: 'bedetheque/bd2.py:scraper', nom: 'Bedetheque Scraper 2', groupe: 'Bedetheque Scraper 2', menu: 'Remplir les fiches', fichier: 'bedetheque/bd2.py', hooks: ['Books', 'Editor'], actif: true,
       description: 'Remplit les fiches depuis bedetheque.com (série, album, auteurs, résumé).',
       image: imagePng('BD2', 30, 32, 32), reglages: 'BD2_CONFIG',
     },
     {
       // #@Key : identifiant libre (opaque pour le front).
-      id: 'BD2_CONFIG', nom: 'Configurer BD2', fichier: 'bedetheque/bd2.py', hooks: ['ConfigScript'], actif: true,
+      id: 'BD2_CONFIG', nom: 'Configurer BD2', groupe: 'Bedetheque Scraper 2', menu: 'Réglages', fichier: 'bedetheque/bd2.py', hooks: ['ConfigScript'], actif: true,
       description: 'Options de Bedetheque Scraper 2.', reglages: 'BD2_CONFIG',
     },
     {
       // Vraie fenêtre de réglages du script d'exemple (spec réelle du backend, tauri-v0.9.1).
-      id: 'bedetheque/bd2.py:ConfigureBD2', nom: 'Configurer BD2 (fenêtre complète)', fichier: 'bedetheque/bd2.py', hooks: ['Library'], actif: true,
+      id: 'bedetheque/bd2.py:ConfigureBD2', nom: 'Configurer BD2 (fenêtre complète)', groupe: 'Bedetheque Scraper 2', menu: 'Réglages complets (bibliothèque)', fichier: 'bedetheque/bd2.py', hooks: ['Library'], actif: true,
       description: 'Réglages de Bedetheque Scraper 2 (Préférences, Données, Logging) : formulaire réel du script d\'exemple.',
     },
     {
-      id: 'rangement.py:ranger', nom: 'Rangement de la bibliothèque', fichier: 'rangement.py', hooks: ['Library'], actif: true,
+      id: 'rangement.py:ranger', nom: 'Rangement de la bibliothèque', groupe: 'Rangement de la bibliothèque', menu: 'Ranger', fichier: 'rangement.py', hooks: ['Library'], actif: true,
       description: 'Renomme les fichiers d\'après « Série - Numéro - Titre ».',
     },
     {
-      id: 'casse.py:lancer', nom: `Script en erreur ${PIEGE}`, fichier: 'casse.py', hooks: ['Books'], actif: true,
+      // Script à plusieurs commandes (hooks Books, Library, ou les deux) et réglages : une seule ligne
+      // dans les menus, ses commandes dans un sous-menu (v1.0.14).
+      id: 'library_organizer.py:ranger_series', nom: 'Library Organizer - Ranger par série', groupe: 'Library Organizer', menu: 'Ranger par série',
+      fichier: 'library_organizer.py', hooks: ['Library'], actif: true, reglages: 'LO_CONFIG', description: 'Range toute la bibliothèque dans un dossier par série.',
+    },
+    {
+      id: 'library_organizer.py:renommer', nom: 'Library Organizer - Renommer les fichiers', groupe: 'Library Organizer', menu: 'Renommer les fichiers',
+      fichier: 'library_organizer.py', hooks: ['Books', 'Library'], actif: true, reglages: 'LO_CONFIG',
+      description: 'Renomme les fichiers d\'après « Série - Numéro - Titre ».',
+    },
+    {
+      id: 'library_organizer.py:doublons', nom: 'Library Organizer - Chercher les doublons', groupe: 'Library Organizer', menu: 'Chercher les doublons',
+      fichier: 'library_organizer.py', hooks: ['Library'], actif: true, reglages: 'LO_CONFIG', description: 'Repère les livres présents en double.',
+    },
+    {
+      id: 'library_organizer.py:titres', nom: 'Library Organizer - Normaliser les titres', groupe: 'Library Organizer', menu: 'Normaliser les titres',
+      fichier: 'library_organizer.py', hooks: ['Books'], actif: true, reglages: 'LO_CONFIG', description: 'Uniformise la casse et les espaces des titres.',
+    },
+    {
+      id: 'library_organizer.py:numeros', nom: 'Library Organizer - Corriger la numérotation', groupe: 'Library Organizer', menu: 'Corriger la numérotation',
+      fichier: 'library_organizer.py', hooks: ['Books'], actif: true, reglages: 'LO_CONFIG', description: 'Complète les numéros par des zéros (01, 02…).',
+    },
+    {
+      id: 'library_organizer.py:rapport', nom: 'Library Organizer - Rapport', groupe: 'Library Organizer', menu: 'Exporter un rapport',
+      fichier: 'library_organizer.py', hooks: ['Library'], actif: true, reglages: 'LO_CONFIG', description: 'Écrit un rapport sur l\'état de la bibliothèque.',
+    },
+    {
+      id: 'LO_CONFIG', nom: 'Library Organizer - Réglages', groupe: 'Library Organizer', menu: 'Réglages',
+      fichier: 'library_organizer.py', hooks: ['ConfigScript'], actif: true, reglages: 'LO_CONFIG', description: 'Options de Library Organizer.',
+    },
+    {
+      id: 'casse.py:lancer', nom: `Script en erreur ${PIEGE}`, groupe: `Script en erreur ${PIEGE}`, menu: 'Échouer', fichier: 'casse.py', hooks: ['Books'], actif: true,
       description: 'Échoue exprès (exception Python).',
     },
     {
-      id: 'nouveaux.py:marquer', nom: 'Marquer les nouveaux livres', fichier: 'nouveaux.py', hooks: ['NewBooks', 'BookOpened'], actif: false,
+      id: 'nouveaux.py:marquer', nom: 'Marquer les nouveaux livres', groupe: 'Marquer les nouveaux livres', menu: 'Marquer', fichier: 'nouveaux.py', hooks: ['NewBooks', 'BookOpened'], actif: false,
       description: 'Automatisme : ajoute la valeur personnalisée « nouveau ».',
     },
   ];
   const avertissements = variante === 'vide' ? [] : ['vieux.py : ligne 3 : #@Hook inconnu « Bookz » (ignoré)'];
   /** Réglages par fichier (communs à tous les points d'entrée du fichier). */
   const reglages: Record<string, Record<string, unknown>> = {
+    'library_organizer.py': { dossierSortie: 'D:\\BD\\Rangees', simulation: true },
     'bedetheque/bd2.py': { langue: 'fr', delai: 2, couverture: true, cleApi: 'secret-simule', dossier: 'D:\\BD\\Couvertures' },
   };
   const reglagesDe = (id: string): Record<string, unknown> | undefined => {
@@ -457,7 +489,8 @@ export function creerScriptsSimules(ctx: ContexteScripts) {
       : id === 'bedetheque/bd2.py:scraper' ? () => bedetheque(e, ids, editeur)
       : id === 'BD2_CONFIG' ? () => configurer(e)
       : id === 'bedetheque/bd2.py:ConfigureBD2' ? () => configurerReel(e)
-      : id.startsWith('rangement') ? () => rangement(e)
+      : id.startsWith('rangement') || id.startsWith('library_organizer') ? () => rangement(e)
+      : id === 'LO_CONFIG' ? () => rangement(e)
       : () => casse(e);
     // Démarrage après la réponse (comme le backend : les premiers événements peuvent la suivre de peu).
     setTimeout(() => {

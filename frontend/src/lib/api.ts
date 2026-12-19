@@ -1211,6 +1211,11 @@ export interface InfoScript {
    *  front, à rendre tel quel au backend. Un fichier peut déclarer plusieurs points d'entrée. */
   id: string;
   nom: string;
+  /** Titre du script (v1.0.14) : partagé par toutes les fonctions d'un même fichier. Absent
+   *  (ancien backend) : repli sur le `nom` de la première entrée du fichier. */
+  groupe?: string;
+  /** Libellé court de la commande dans le sous-menu du script (v1.0.14). Absent : `nom`. */
+  menu?: string;
   description?: string;
   auteur?: string;
   hooks: HookScript[];
