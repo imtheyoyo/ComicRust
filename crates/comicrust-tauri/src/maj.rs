@@ -267,29 +267,107 @@ pub fn sha256_of(path: &Path) -> std::io::Result<String> {
 
 // ─────────────────────────────── Installation ───────────────────────────────
 
-/// Extrait le zip dans `dest` (vidé d'abord) ; chemins relatifs uniquement (une entrée
-/// `../x` ou absolue est ignorée). Renvoie les fichiers extraits (relatifs à `dest`).
+/// Nombre maximal d'entrées d'un paquet de mise à jour.
+const EXTRACT_MAX_ENTREES: usize = 20_000;
+/// Taille décompressée maximale d'un fichier du paquet (octets).
+const EXTRACT_MAX_FICHIER: u64 = 1 << 30;
+/// Taille décompressée maximale du paquet entier (octets).
+const EXTRACT_MAX_TOTAL: u64 = 4 << 30;
+/// Rapport maximal taille décompressée / taille compressée d'un fichier (au-delà d'une taille
+/// minimale) : un fichier légitime (exe, DLL, scripts, images) reste très en deçà.
+const EXTRACT_MAX_RATIO: u64 = 200;
+/// En dessous de cette taille décompressée, le rapport n'est pas contrôlé (petits fichiers très redondants).
+const EXTRACT_RATIO_A_PARTIR_DE: u64 = 4 << 20;
+
+/// Chemin relatif sûr d'une entrée de zip, ou raison du refus. Les deux séparateurs (`/` et `\`)
+/// sont admis ; refusés : chemin absolu ou UNC, lettre de lecteur ou flux alternatif (`:`),
+/// composante `..`, nom vide ou octet nul, composante finissant par un point ou une espace
+/// (Windows les supprime : `..␠` ou `x.` ne désigneraient pas ce qu'on croit).
+fn chemin_entree_sur(nom: &str) -> Result<PathBuf, String> {
+    if nom.is_empty() || nom.contains('\0') {
+        return Err("nom d'entrée vide ou invalide".into());
+    }
+    if nom.starts_with(['/', '\\']) {
+        return Err("chemin absolu".into());
+    }
+    if nom.contains(':') {
+        return Err("lettre de lecteur ou flux alternatif".into());
+    }
+    let mut rel = PathBuf::new();
+    for c in nom.split(['/', '\\']) {
+        match c {
+            "" | "." => {}
+            ".." => return Err("composante « .. »".into()),
+            c if c.ends_with(['.', ' ']) => return Err("composante finissant par un point ou une espace".into()),
+            c => rel.push(c),
+        }
+    }
+    if rel.as_os_str().is_empty() {
+        return Err("chemin vide".into());
+    }
+    Ok(rel)
+}
+
+/// Extrait le zip dans `dest` (vidé d'abord). Le paquet vient du réseau : toute entrée douteuse
+/// (chemin absolu ou sortant de `dest`, lien symbolique, taille ou rapport de compression
+/// démesurés, trop d'entrées) fait échouer l'extraction **entière** ; `dest` est alors supprimé
+/// (jamais de fichiers à moitié extraits). Les tailles annoncées par le zip ne sont pas crues :
+/// la copie elle-même est plafonnée. Renvoie les fichiers extraits (relatifs à `dest`).
 pub fn extract(zip_path: &Path, dest: &Path) -> Result<Vec<PathBuf>, String> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(zip_path).map_err(|e| e.to_string())?)
         .map_err(|e| format!("zip invalide : {e}"))?;
+    if zip.len() > EXTRACT_MAX_ENTREES {
+        return Err(format!("paquet refusé : {} entrées (maximum {EXTRACT_MAX_ENTREES})", zip.len()));
+    }
     let _ = std::fs::remove_dir_all(dest);
+    let resultat = extraire_entrees(&mut zip, dest);
+    if resultat.is_err() {
+        let _ = std::fs::remove_dir_all(dest);
+    }
+    resultat
+}
+
+fn extraire_entrees(zip: &mut zip::ZipArchive<std::fs::File>, dest: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
+    let mut total: u64 = 0;
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
-        let Some(rel) = entry.enclosed_name() else { continue };
-        if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
-            continue;
+        let mut entry = zip.by_index(i).map_err(|e| format!("entrée {i} illisible : {e}"))?;
+        let nom = entry.name().to_string();
+        let refus = |raison: &str| format!("paquet refusé : entrée « {nom} » : {raison}");
+        let rel = chemin_entree_sur(&nom).map_err(|r| refus(&r))?;
+        // Lien symbolique (mode Unix S_IFLNK) : on ne les crée jamais.
+        if entry.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+            return Err(refus("lien symbolique non admis"));
         }
         let out = dest.join(&rel);
         if entry.is_dir() {
             std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
             continue;
         }
+        let (taille, compresse) = (entry.size(), entry.compressed_size());
+        if taille > EXTRACT_MAX_FICHIER {
+            return Err(refus("fichier décompressé trop volumineux"));
+        }
+        if taille >= EXTRACT_RATIO_A_PARTIR_DE && taille / compresse.max(1) > EXTRACT_MAX_RATIO {
+            return Err(refus("rapport de compression suspect"));
+        }
         if let Some(p) = out.parent() {
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
         let mut f = std::fs::File::create(&out).map_err(|e| format!("{} : {e}", out.display()))?;
-        std::io::copy(&mut entry, &mut f).map_err(|e| e.to_string())?;
+        // Plafond réel de la copie, quelle que soit la taille annoncée : un octet de plus que
+        // la limite suffit à le constater.
+        let reste = EXTRACT_MAX_TOTAL - total;
+        let limite = EXTRACT_MAX_FICHIER.min(reste);
+        let ecrit = std::io::copy(&mut (&mut entry).take(limite + 1), &mut f).map_err(|e| e.to_string())?;
+        if ecrit > limite {
+            return Err(refus(if limite == reste {
+                "taille totale du paquet démesurée"
+            } else {
+                "fichier décompressé trop volumineux"
+            }));
+        }
+        total += ecrit;
         files.push(rel);
     }
     Ok(files)
@@ -1324,9 +1402,33 @@ mod reseau {
             if manuel {
                 (self.sortie)(EvenementMaj::Statut(StatutMaj::simple(EtatStatut::Verification, true)));
             }
+            let (url, version) = (self.url_api.clone(), self.version_comparee.clone());
+            self.lancer_verification(move || chercher(&url, &version));
+        }
+
+        /// Tests : met l'état en `verification` puis lance la vérification avec `source`.
+        #[cfg(test)]
+        pub(crate) fn verification_simulee<F>(&self, manuel: bool, source: F)
+        where
+            F: FnOnce() -> Result<Option<Release>, String> + Send + 'static,
+        {
+            self.verrou().statut = StatutMaj::simple(EtatStatut::Verification, manuel);
+            self.lancer_verification(source);
+        }
+
+        /// Exécute `source` (la recherche de release) dans un fil dédié puis termine la vérification.
+        /// Un panic de la recherche (réponse inattendue, bogue d'une dépendance…) est rattrapé et
+        /// devient une erreur lisible : sans cela le fil mourait sans rien émettre et l'interface
+        /// restait indéfiniment sur « Recherche… » (état `verification` jamais quitté).
+        fn lancer_verification<F>(&self, source: F)
+        where
+            F: FnOnce() -> Result<Option<Release>, String> + Send + 'static,
+        {
             let moi = self.clone();
             std::thread::spawn(move || {
-                let resultat = chercher(&moi.url_api, &moi.version_comparee);
+                let resultat = std::panic::catch_unwind(std::panic::AssertUnwindSafe(source)).unwrap_or_else(|_| {
+                    Err("la vérification des mises à jour a rencontré une erreur interne ; réessayer plus tard".into())
+                });
                 // `manuel` relu : une demande manuelle a pu se rattacher entre-temps.
                 let manuel = {
                     let g = moi.verrou();

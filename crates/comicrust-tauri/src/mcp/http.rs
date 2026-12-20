@@ -12,7 +12,13 @@ use serde_json::Value;
 use super::protocol::Server;
 use crate::garde_mcp;
 
-const MAX_BODY: usize = 16 * 1024 * 1024;
+/// Taille maximale d'un corps de requête (les messages JSON-RPC d'outils tiennent en quelques Ko ;
+/// `eval_js` et `type_text` portent le plus de texte).
+const MAX_BODY: usize = 1024 * 1024;
+/// Longueur maximale d'une ligne de requête ou d'en-tête (octets, fin de ligne comprise).
+const MAX_LIGNE: u64 = 8 * 1024;
+/// Nombre maximal d'en-têtes d'une requête.
+const MAX_ENTETES: usize = 64;
 
 /// Lance l'écoute sur 127.0.0.1 ; renvoie l'adresse réelle.
 pub fn serve(server: Server) -> io::Result<SocketAddr> {
@@ -37,23 +43,35 @@ struct Request {
     body: Vec<u8>,
 }
 
-fn read_request(stream: &mut BufReader<TcpStream>) -> io::Result<Option<Request>> {
-    let mut line = String::new();
-    if stream.read_line(&mut line)? == 0 {
+/// Lit une ligne d'au plus [`MAX_LIGNE`] octets ; `Ok(None)` en fin de flux. Une ligne plus
+/// longue (sans fin de ligne dans la limite) est refusée : la mémoire reste bornée.
+fn lire_ligne<R: BufRead>(flux: &mut R) -> io::Result<Option<String>> {
+    let mut brut = Vec::new();
+    let n = flux.by_ref().take(MAX_LIGNE).read_until(b'\n', &mut brut)?;
+    if n == 0 {
         return Ok(None);
     }
+    if brut.last() != Some(&b'\n') && n as u64 >= MAX_LIGNE {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "ligne de requête trop longue"));
+    }
+    Ok(Some(String::from_utf8_lossy(&brut).into_owned()))
+}
+
+fn read_request<R: BufRead>(stream: &mut R) -> io::Result<Option<Request>> {
+    let Some(line) = lire_ligne(stream)? else { return Ok(None) };
     let mut parts = line.split_whitespace();
     let method = parts.next().unwrap_or_default().to_string();
     let path = parts.next().unwrap_or_default().to_string();
     let mut headers = HashMap::new();
-    loop {
-        let mut h = String::new();
-        if stream.read_line(&mut h)? == 0 {
-            break;
-        }
+    let mut nb = 0;
+    while let Some(h) = lire_ligne(stream)? {
         let h = h.trim_end();
         if h.is_empty() {
             break;
+        }
+        nb += 1;
+        if nb > MAX_ENTETES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "trop d'en-têtes"));
         }
         if let Some((k, v)) = h.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
@@ -143,4 +161,44 @@ pub fn post(addr: SocketAddr, token: Option<&str>, body: &str) -> io::Result<(u1
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
     let status = head.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
     Ok((status, body.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lire(brut: &[u8]) -> io::Result<Option<Request>> {
+        read_request(&mut BufReader::new(brut))
+    }
+
+    #[test]
+    fn requete_normale() {
+        let r = lire(b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}").unwrap().unwrap();
+        assert_eq!((r.method.as_str(), r.path.as_str(), r.body.as_slice()), ("POST", "/mcp", &b"{}"[..]));
+    }
+
+    #[test]
+    fn corps_trop_gros_refuse_sans_allocation() {
+        let req = format!("POST /mcp HTTP/1.1\r\nContent-Length: {}\r\n\r\n", MAX_BODY + 1);
+        assert!(lire(req.as_bytes()).is_err());
+        let req = "POST /mcp HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n";
+        assert!(lire(req.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn ligne_ou_entetes_demesures_refuses() {
+        let longue = format!("GET /{} HTTP/1.1\r\n\r\n", "a".repeat(MAX_LIGNE as usize));
+        assert!(lire(longue.as_bytes()).is_err());
+        let mut req = String::from("GET / HTTP/1.1\r\n");
+        for i in 0..=MAX_ENTETES {
+            req.push_str(&format!("X-{i}: v\r\n"));
+        }
+        req.push_str("\r\n");
+        assert!(lire(req.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn flux_vide() {
+        assert!(lire(b"").unwrap().is_none());
+    }
 }

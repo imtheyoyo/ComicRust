@@ -24,6 +24,24 @@ Lancer `ComicRust-Tauri-mcp.exe --mcp` (dans le dossier portable, à côté de `
 
 Sans `--mcp`, la variante se comporte exactement comme `ComicRust-Tauri.exe`.
 
+### Sécurité du serveur
+
+- **Écoute** : strictement `127.0.0.1` (jamais `0.0.0.0` ni une adresse du réseau). En plus, les
+  en-têtes `Host` et `Origin` doivent désigner la machine locale, et un POST doit être en
+  `application/json` (parades au « DNS rebinding » et aux pages web malveillantes).
+- **Jeton facultatif** : sans `--mcp-token` ni `MCP_TOKEN`, le comportement est inchangé (aucun
+  jeton exigé, pratique pour le débogage). S'il est défini, toute requête doit porter
+  `Authorization: Bearer JETON` (ou `X-MCP-Token: JETON`), sinon `401`. Le jeton est comparé sans
+  sortie anticipée, n'est écrit dans aucun journal et ne doit jamais être mis dans le dépôt.
+  Préférer la variable d'environnement `MCP_TOKEN` à l'option `--mcp-token=` : une ligne de
+  commande est lisible par les autres processus de la machine. La passerelle `--mcp-stdio`
+  transmet le jeton à l'application qu'elle lance par l'environnement.
+- **Bornes** : corps de requête 1 Mio, ligne d'en-tête 8 Kio, 64 en-têtes au plus ; coordonnées et
+  défilements de ±100 000 pixels CSS, `index` de 0 à 10 000, textes de recherche d'élément 1 000
+  caractères, zone de capture de 16 384 pixels CSS de côté (largeur de sortie 64 à 4 096 px) ;
+  attentes plafonnées (`wait` 20 s, `wait_for` 25 s). Une valeur hors bornes renvoie une erreur
+  claire sans rien exécuter.
+
 ### Deux copies en même temps (autonome et liée)
 
 Chaque copie doit écouter sur **son propre port**, sinon la seconde ne démarre pas son serveur et

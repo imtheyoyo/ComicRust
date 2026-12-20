@@ -59,8 +59,10 @@ pub fn passerelle_stdio() -> bool {
     let lancer = || {
         let mut cmd = std::process::Command::new(std::env::current_exe()?);
         cmd.arg(format!("--mcp={port}"));
+        // Jeton par l'environnement, pas en argument : la ligne de commande est lisible par les
+        // autres processus de la machine.
         if let Some(t) = &jeton {
-            cmd.arg(format!("--mcp-token={t}"));
+            cmd.env("MCP_TOKEN", t);
         }
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

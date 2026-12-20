@@ -221,3 +221,15 @@ fn reglages_ranger_les_fichiers_aide_et_apercu() {
     let s = hote.enregistres.lock().unwrap();
     assert_eq!(s[0].values["modele"], "{series}[ v{volume}][ #{number}][ ({year})]");
 }
+
+/// La CSP de `tauri.conf.json` interdit `<base>`, `<form action>`, `<object>` et `<iframe>` :
+/// l'interface n'en utilise aucun (les formulaires sont validés par `onsubmit`). Une directive
+/// retirée ou affaiblie ici doit être un choix délibéré.
+#[test]
+fn csp_interdit_base_formulaires_objets_et_cadres() {
+    let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let csp = conf["app"]["security"]["csp"].as_str().expect("csp").to_string();
+    for d in ["default-src 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'", "frame-src 'none'"] {
+        assert!(csp.split(';').any(|x| x.trim() == d), "directive absente de la CSP : {d}");
+    }
+}
