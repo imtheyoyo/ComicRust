@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.16 (interface : barre d'outils allégée, filtres rapides, icônes dessinées, accessibilité) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.16-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.16-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `9c78ed3728be2fa1e8c2b30e3fa6b96882f27e466285ce3b111c7e14061cb24c` |
 | Contenu | Menu « Plus », puces de filtre (non lus, en cours, lus, manquants), états vides actionnables, toasts, icônes SVG, raccourcis Échap / Maj+R / Maj+U / Ctrl+molette, accessibilité de la grille et du tableau |
 | Origine | Relecture du code du 20/12/2026 ; [recette tauri-v1.0.15](tauri-v1.0.15.md) (GO le 20/12/2026) |
 
