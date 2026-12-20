@@ -27,6 +27,7 @@
   import { ID_MANQUANTS, NOEUD_MANQUANTS, manquants } from './lib/manquants.svelte';
   import DialogManquants from './components/DialogManquants.svelte';
   import PastilleOperation from './components/PastilleOperation.svelte';
+  import PileToasts from './components/PileToasts.svelte';
   import { chargerPreferences, enregistrerDerniereListe, enregistrerPreference, preferences, rouvrirDerniereListe } from './lib/prefs';
   import { appliquerTheme, messageTheme, themeMemorise } from './lib/theme';
 
@@ -180,6 +181,12 @@
   const borneListes = (l: number) =>
     Math.round(Math.min(Math.max(l, LISTES_MIN), Math.max(LISTES_MIN, Math.min(LISTES_MAX, window.innerWidth * 0.6))));
 
+  /** Fenêtre redimensionnée : la colonne ne doit pas dépasser 60 % de la nouvelle largeur (la valeur
+   *  enregistrée n'est pas touchée : seule une action de l'utilisateur la change). */
+  function rebornerListes() {
+    largeurListes = borneListes(largeurListes);
+  }
+
   function fixerLargeurListes(l: number) {
     largeurListes = borneListes(l);
     enregistrerPreference({ largeurListes });
@@ -330,7 +337,7 @@
 </script>
 
 <!-- F11, Échap (sortie du plein écran) et Ctrl+O hors lecteur ; phase de capture : avant les touches de la vue. -->
-<svelte:window onkeydowncapture={gererClavierFenetre} onkeydown={clavierListes} />
+<svelte:window onkeydowncapture={gererClavierFenetre} onkeydown={clavierListes} onresize={rebornerListes} />
 {#if erreur && choisirAutre}
   <PremierDemarrage onpret={pret} probleme={erreur} onretour={() => void ouvrir()} />
 {:else if erreur}
@@ -387,7 +394,7 @@
     ></div>
     {/if}
     {#if section === 'bibliotheque' || listeAffichee}
-      <VueBibliotheque {scan} bind:nbLivres {rafraichir} {listes} liste={listeAffichee} mode={etat.mode} />
+      <VueBibliotheque {scan} bind:nbLivres {rafraichir} {listes} liste={listeAffichee} mode={etat.mode} ondossiers={() => dossiers?.ouvrir()} />
     {:else if section === 'listes'}
       <main class="bientot">
         <h1>Listes</h1>
@@ -408,7 +415,11 @@
   <DialogAPropos bind:this={apropos} />
   <DialogTransfert bind:this={transfert} onbibliotheque={bibliothequeRouverte} />
   <DialogManquants />
-  <PastilleOperation />
+  <!-- Notifications en bas à droite : pastille de l'opération de fond au-dessus, messages passagers dessous. -->
+  <div class="notifications">
+    <PastilleOperation />
+    <PileToasts />
+  </div>
   {#if scripts.gestionOuverte}
     <DialogScripts />
   {/if}
@@ -429,6 +440,7 @@
   .superposition { position: fixed; inset: 0; z-index: 50; overflow: auto; background: var(--cr-fond); }
   .avis-theme { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px; font-size: 12px; color: var(--cr-texte-discret); border-bottom: 1px solid var(--cr-bordure); }
   .avis-theme button { border: none; background: none; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; }
+  .notifications { position: fixed; right: 12px; bottom: 34px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; }
   .appli { flex: 1; min-height: 0; display: flex; }
   .poignee-listes { flex: none; width: 5px; margin-left: -5px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; }
   .poignee-listes:hover, .poignee-listes:focus-visible { background: var(--cr-accent); outline: none; }

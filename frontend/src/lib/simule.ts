@@ -21,7 +21,11 @@ import { COMMANDES_FENETRE, creerFenetreSimulee } from './simuleFenetre';
 import { COMMANDES_RECENTS, creerRecentsSimules } from './simuleLecteur';
 import { comparerTitres, titreGroupe } from './simuleGroupes';
 
-const NB_LIVRES = Number(new URLSearchParams(location.search).get('n')) || 5000;
+// `?n=<nombre>` : taille de la bibliothèque simulée (défaut 5000) ; `?n=0` : bibliothèque vide.
+const NB_LIVRES = (() => {
+  const n = new URLSearchParams(location.search).get('n');
+  return n !== null && n !== '' && Number.isFinite(Number(n)) ? Math.max(0, Math.floor(Number(n))) : 5000;
+})();
 const LATENCE_MS = 12;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -162,17 +166,28 @@ let ordre: LivreInterne[] = LIVRES;
 function ordonner(q: RequeteLivres): LivreInterne[] {
   // Étape 5 : livres d'une liste (contenu recalculé à chaque requête : les listes changent).
   const membres = q.liste === '@manquants' ? mq.membres() : q.liste ? listes.livresDe(q.liste) : null;
-  const k = JSON.stringify([q.recherche ?? '', q.tri, q.sensTri, q.groupe ?? 'aucun']);
+  const k = JSON.stringify([q.recherche ?? '', q.filtre ?? '', q.tri, q.sensTri, q.groupe ?? 'aucun']);
   if (!membres && k === ordreCle) return ordre;
   const position = new Map((membres ?? []).map((id, i) => [id, i]));
   const base = membres ? membres.map((id) => LIVRES[Number(id) - 1]).filter((l) => l && !mq.retire(l.id)) : mq.nbRetires() ? LIVRES.filter((l) => !mq.retire(l.id)) : LIVRES;
   const mot = (q.recherche ?? '').trim().toLowerCase();
+  // Filtre rapide de lecture, même sémantique que le backend : lu = lu ; en cours = progression
+  // entamée sans être lu ; non lu = aucune progression ; manquant = fichier introuvable.
+  const filtre = q.filtre;
+  const apresFiltre = !filtre ? base : base.filter((l) => {
+    switch (filtre) {
+      case 'lu': return l.lu;
+      case 'en_cours': return !l.lu && avancementDe(l) > 0;
+      case 'non_lu': return !l.lu && avancementDe(l) === 0;
+      case 'manquant': return mq.est(l.id);
+    }
+  });
   const liste = mot
-    ? base.filter((l) => {
+    ? apresFiltre.filter((l) => {
         const texte = `${l.titre} ${l.serie ?? ''} ${l.editeur ?? ''} ${l.fichier}`.toLowerCase();
         return mot.split(/\s+/).every((m) => texte.includes(m)); // tous les mots requis, comme le backend
       })
-    : base.slice();
+    : apresFiltre.slice();
   const sens = q.sensTri === 'desc' ? -1 : 1;
   const groupe = q.groupe && q.groupe !== 'aucun' ? q.groupe : null;
   if (membres && q.tri === 'ordre') {
