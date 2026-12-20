@@ -1,0 +1,4 @@
+Rapport de recette tauri-v1.0.19 (pilotage automatique, copie autonome)
+Conformes : P-01 (mise à jour intégrée vers la 1.0.19, version confirmée), FI-01 (scan : 0 ajouté, 0 mis à jour, 61 livres conservés), SE-01 (« à jour » après la mise à jour, aucune erreur d'extraction), SE-02 (captures, clics, saisie, attente), SE-03 (journal de la page vide), N-01 (filtres rapides Tous 61, Non lus 54, En cours 3, Lus 4, Manquants 17 ; vue tableau et grille), N-02 (menus Scripts et Plus inchangés).
+Non déroulés : FI-02 (cache d'index tronqué), FI-03 (Library Organizer en mode réel), FI-04 (fermeture de l'application, à faire par Yoyo), FI-05 (fermer et rouvrir), N-04 (Yoyo).
+Anomalie : aucune.
