@@ -299,6 +299,32 @@ pub fn fetch_records(cfg: &DbConfig, ids: &[String]) -> Result<HashMap<String, R
     Ok(out)
 }
 
+/// Ligne brute de `comics` : `id`, `update_counter`, `data` (XML).
+type RawRow = (String, Option<i64>, Option<String>);
+
+/// Lignes lues avant d'être analysées en parallèle (borne la mémoire et garde l'avancement fluide).
+const LOT_ANALYSE: usize = 1024;
+
+/// Analyse le XML de chaque ligne : (id, compteur, livre). `None` : fiche absente ou illisible.
+/// L'identifiant du livre, s'il est vide, est celui de la ligne. Ordre de `lot` conservé.
+fn parse_rows(lot: Vec<RawRow>) -> Vec<(String, i64, Option<LibraryBook>)> {
+    use rayon::prelude::*;
+    lot.into_par_iter().map(parse_row).collect()
+}
+
+fn parse_row((id, counter, data): RawRow) -> (String, i64, Option<LibraryBook>) {
+    let book = match data.as_deref().map(LibraryBook::from_xml) {
+        Some(Ok(mut book)) => {
+            if book.id.is_empty() {
+                book.id = id.clone();
+            }
+            Some(book)
+        }
+        _ => None,
+    };
+    (id, counter.unwrap_or(0), book)
+}
+
 impl ComicDatabase {
     /// Charge toutes les fiches (lecture seule).
     pub fn load(cfg: &DbConfig, progress: Option<&LoadProgress>) -> Result<Self, Error> {
@@ -313,24 +339,32 @@ impl ComicDatabase {
         }
         let mut db = ComicDatabase { counters, ..Default::default() };
         let rows = conn.query_iter("SELECT id, update_counter, data FROM comics").map_err(db_err)?;
+        // Lecture séquentielle (une seule connexion), analyse du XML en parallèle par lots :
+        // le résultat (ordre compris) est le même qu'une analyse ligne à ligne.
+        let mut lot: Vec<RawRow> = Vec::with_capacity(LOT_ANALYSE);
         for row in rows {
-            let (id, counter, data): (String, Option<i64>, Option<String>) =
-                mysql::from_row_opt(row.map_err(db_err)?).map_err(db_err)?;
-            db.rows.insert(id.to_ascii_lowercase(), counter.unwrap_or(0));
-            match data.as_deref().map(LibraryBook::from_xml) {
-                Some(Ok(mut book)) => {
-                    if book.id.is_empty() {
-                        book.id = id;
-                    }
-                    db.push(book);
-                }
-                _ => db.unreadable += 1,
-            }
-            if let Some(p) = progress {
-                p.done.fetch_add(1, Ordering::Relaxed);
+            lot.push(mysql::from_row_opt(row.map_err(db_err)?).map_err(db_err)?);
+            if lot.len() >= LOT_ANALYSE {
+                db.absorb(std::mem::replace(&mut lot, Vec::with_capacity(LOT_ANALYSE)), progress);
             }
         }
+        db.absorb(lot, progress);
         Ok(db)
+    }
+
+    /// Analyse un lot de lignes (en parallèle) puis l'ajoute dans l'ordre de lecture.
+    fn absorb(&mut self, lot: Vec<RawRow>, progress: Option<&LoadProgress>) {
+        let n = lot.len();
+        for (id, counter, book) in parse_rows(lot) {
+            self.rows.insert(id.to_ascii_lowercase(), counter);
+            match book {
+                Some(book) => self.push(book),
+                None => self.unreadable += 1,
+            }
+        }
+        if let Some(p) = progress {
+            p.done.fetch_add(n, Ordering::Relaxed);
+        }
     }
 
     pub fn from_books(books: Vec<LibraryBook>) -> Self {
@@ -485,6 +519,90 @@ pub(crate) mod tests {
         assert_eq!(super::safe_test_url(url("comicrack"), "absent"), None);
         assert_eq!(super::safe_test_url(None, "absent"), None);
         assert_eq!(super::safe_test_url(url("comicrust_test"), "absent"), url("comicrust_test"));
+    }
+
+    /// Lignes synthétiques : fiches valides, XML cassé, donnée absente, `Id` vide, compteur nul.
+    fn lignes_synthetiques(n: usize) -> Vec<RawRow> {
+        (0..n)
+            .map(|i| {
+                let id = format!("{:08X}-0000-0000-0000-{:012}", i, i);
+                let data = match i % 7 {
+                    3 => Some("<pas du xml".to_string()),
+                    5 => None,
+                    4 => Some(
+                        format!("<ComicBook Id=\"\"><Series>Sans id {i}</Series><Number>{i}</Number></ComicBook>")
+                    ),
+                    _ => Some(format!(
+                        "<ComicBook Id=\"{id}\" File=\"Z:\\bd\\Série {i}.cbz\"><Series>Série é {}</Series><Number>{i}</Number><Volume>{}</Volume><Year>{}</Year><Writer>A, B</Writer></ComicBook>",
+                        i % 500,
+                        i % 5,
+                        1950 + i % 70
+                    )),
+                };
+                (id, if i % 11 == 0 { None } else { Some(i as i64) }, data)
+            })
+            .collect()
+    }
+
+    /// Analyse ligne à ligne d'origine (avant la version parallèle), pour comparaison.
+    fn analyse_sequentielle(lot: Vec<RawRow>) -> ComicDatabase {
+        let mut db = ComicDatabase::default();
+        for (id, counter, data) in lot {
+            db.rows.insert(id.to_ascii_lowercase(), counter.unwrap_or(0));
+            match data.as_deref().map(LibraryBook::from_xml) {
+                Some(Ok(mut book)) => {
+                    if book.id.is_empty() {
+                        book.id = id;
+                    }
+                    db.push(book);
+                }
+                _ => db.unreadable += 1,
+            }
+        }
+        db
+    }
+
+    /// L'analyse parallèle par lots donne exactement la base de l'analyse séquentielle.
+    #[test]
+    fn analyse_parallele_identique_a_la_sequentielle() {
+        let lot = lignes_synthetiques(3 * LOT_ANALYSE + 123);
+        let attendu = analyse_sequentielle(lot.clone());
+        let progress = LoadProgress::default();
+        let mut db = ComicDatabase::default();
+        for morceau in lot.chunks(LOT_ANALYSE) {
+            db.absorb(morceau.to_vec(), Some(&progress));
+        }
+        assert_eq!(progress.get().0, lot.len());
+        assert_eq!(format!("{:?}", db.books), format!("{:?}", attendu.books), "mêmes livres, même ordre");
+        assert_eq!(db.rows, attendu.rows);
+        assert_eq!(db.unreadable, attendu.unreadable);
+        assert_eq!(db.by_id, attendu.by_id, "index identique");
+        assert!(
+            db.unreadable > 0 && db.books.iter().any(|b| b.series.as_deref().is_some_and(|s| s.starts_with("Sans id")))
+        );
+    }
+
+    /// Mesure (à lancer à la main : `cargo test -p comicrust-core --release mesure_analyse -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn mesure_analyse_50000_livres() {
+        let lot = lignes_synthetiques(50_000);
+        // Meilleur de 5 passes (machine partagée), copie des lignes hors chronomètre.
+        let (mut seq, mut par) = (Duration::MAX, Duration::MAX);
+        for _ in 0..5 {
+            let l = lot.clone();
+            let t = Instant::now();
+            let _ = analyse_sequentielle(l);
+            seq = seq.min(t.elapsed());
+            let morceaux: Vec<Vec<RawRow>> = lot.chunks(LOT_ANALYSE).map(<[RawRow]>::to_vec).collect();
+            let t = Instant::now();
+            let mut db = ComicDatabase::default();
+            for m in morceaux {
+                db.absorb(m, None);
+            }
+            par = par.min(t.elapsed());
+        }
+        println!("50 000 fiches : séquentiel {seq:?}, parallèle {par:?} ({} threads)", rayon::current_num_threads());
     }
 
     /// Fiche au format exact de ComicRack CE (`XmlUtility.ToString(ComicBook)`).
