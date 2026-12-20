@@ -1,0 +1,4 @@
+Rapport de recette tauri-v1.0.18 (pilotage automatique, copie autonome)
+Conformes : P-01, PE-04, PE-05, PE-08, PE-09, N-01 (bibliothèque, listes, filtres, lecteur), N-02.
+Non déroulés : PE-01 (état après fermeture), PE-02, PE-03, PE-06, PE-07 (modification externe du fichier), piles, scan et glisser-déposer de N-01, N-04.
+Anomalie : aucune.

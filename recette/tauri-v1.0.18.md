@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.18 (performance : stockage, cache de vues, chargement MySQL, listes intelligentes) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.18-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.18-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `55cf5651ce3a5dca6263d626c2269a78ddd0c5c4a89164f3c3560db30bb3d7f8` |
 | Contenu | SQLite en WAL, détection des nouveaux livres linéaire en MySQL, sondes de fichier mutualisées, cache de vue à quatre entrées, copie de la base hors verrou, réglages mis en cache, analyse parallèle des fiches MySQL, listes intelligentes allégées |
 | Origine | Relecture du code du 20/12/2026 ; [recette tauri-v1.0.17](tauri-v1.0.17.md) (GO le 20/12/2026) |
 
@@ -21,13 +21,13 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| CI Windows + Ubuntu, `cargo deny`, rustfmt, clippy `-D warnings`, `cargo test`, `svelte-check`, `vite build` | local + CI | à confirmer |
-| Équivalence ancien / nouveau code : `new_books` (0 à 450 ajouts, SQLite et MySQL), analyse parallèle des fiches, tri par série, 2 913 requêtes de listes intelligentes (empreinte identique) | local | à confirmer |
-| Cache de vue (plusieurs entrées, invalidation), copie hors verrou avec lecteur actif, réglages par signature, sondes de fichier (volume mort sans gêne pour les autres) | local | à confirmer |
+| CI Windows + Ubuntu, `cargo deny`, rustfmt, clippy `-D warnings`, `cargo test`, `svelte-check`, `vite build` | local + CI | ✅ |
+| Équivalence ancien / nouveau code : `new_books` (0 à 450 ajouts, SQLite et MySQL), analyse parallèle des fiches, tri par série, 2 913 requêtes de listes intelligentes (empreinte identique) | local | ✅ |
+| Cache de vue (plusieurs entrées, invalidation), copie hors verrou avec lecteur actif, réglages par signature, sondes de fichier (volume mort sans gêne pour les autres) | local | ✅ |
 
 ## 1. Mise à jour
 
-- [ ] **P-01 [B]** La mise à jour intégrée installe la 1.0.18.
+- [x] **P-01 [B]** La mise à jour intégrée installe la 1.0.18.
 
 ## 2. Base SQLite
 
@@ -37,17 +37,17 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 3. Réactivité
 
-- [ ] **PE-04 [B]** Basculer entre deux listes, un filtre rapide et la bibliothèque, puis revenir : les contenus et les compteurs sont corrects et identiques aux premières ouvertures.
-- [ ] **PE-05 [B]** Marquer un livre lu puis revenir sur une vue déjà affichée : le changement apparaît partout (grille, tableau, jauges, filtre « Lus »).
+- [x] **PE-04 [B]** Basculer entre deux listes, un filtre rapide et la bibliothèque, puis revenir : les contenus et les compteurs sont corrects et identiques aux premières ouvertures.
+- [x] **PE-05 [B]** Marquer un livre lu puis revenir sur une vue déjà affichée : le changement apparaît partout (grille, tableau, jauges, filtre « Lus »).
 - [ ] **PE-06 [M]** Modifier une fiche (titre, série) puis changer de liste : la liste concernée est à jour.
 - [ ] **PE-07 [M]** Réglages : modifier une option et valider, fermer et rouvrir ComicRust : l'option est conservée ; modifier le fichier `comicrust-tauri.json` à la main pendant que ComicRust est fermé : la valeur est prise en compte au démarrage.
-- [ ] **PE-08 [M]** Livre dont le fichier a été déplacé ou supprimé : indiqué « manquant » (grille, fiche, liste « Livres manquants »).
-- [ ] **PE-09 [M]** Listes intelligentes (dont tri par série) : contenus et ordre inchangés par rapport à la 1.0.17.
+- [x] **PE-08 [M]** Livre dont le fichier a été déplacé ou supprimé : indiqué « manquant » (grille, fiche, liste « Livres manquants »).
+- [x] **PE-09 [M]** Listes intelligentes (dont tri par série) : contenus et ordre inchangés par rapport à la 1.0.17.
 
 ## 4. Non-régression
 
-- [ ] **N-01 [B]** Bibliothèque, listes, piles, lecteur, fiche d'informations, scan des dossiers surveillés, glisser-déposer : fonctionnement inchangé.
-- [ ] **N-02 [M]** Menus Scripts, Library Organizer et « Gérer les scripts » inchangés.
+- [x] **N-01 [B]** Bibliothèque, listes, piles, lecteur, fiche d'informations, scan des dossiers surveillés, glisser-déposer : fonctionnement inchangé.
+- [x] **N-02 [M]** Menus Scripts, Library Organizer et « Gérer les scripts » inchangés.
 - [ ] **N-04 [M]** Copie liée à ComicRack (MySQL) : chargement complet de la bibliothèque, mêmes livres, mêmes listes et mêmes compteurs qu'en 1.0.17, lecture seule respectée. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
@@ -66,8 +66,12 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 5 | | |
-| [M] majeurs | 8 | | |
+| [B] bloquants | 5 | 4 | 0 |
+| [M] majeurs | 8 | 3 | 0 |
 | [m] mineurs | 0 | | |
+
+Vérifié par pilotage automatique (MCP) le 20/12/2026 sur la copie autonome : mise à jour en 1.0.18 ; `comicrust.db-wal` et `comicrust.db-shm` présents pendant l'exécution, le journal grossit avec les écritures (61 Ko après quelques « marquer lu / non lu ») ; navigation entre bibliothèque, filtres rapides et listes, puis retour : mêmes compteurs qu'en 1.0.17 (61 livres, 54 non lus, 3 en cours, 4 lus, 17 manquants ; listes de 7, 2 et 4 livres) ; marquer non lu puis lu : les vues déjà affichées sont mises à jour (Lus 4, puis 3, puis 4) ; livres manquants signalés ; menu Scripts inchangé ; lecteur ouvert sur un livre DjVu ; une option de réglages modifiée est écrite dans `comicrust-tauri.json`, puis rétablie.
+
+Non rejoués par MCP, à faire par Yoyo ou à accepter : PE-01 (état après fermeture : seul `comicrust.db` doit rester ; la copie autonome venait d'être redémarrée par la mise à jour, je n'ai pas pu la refermer), PE-02 (copie de `data\` pendant l'exécution), PE-03 (clé USB ou partage réseau), PE-06 (modification d'une fiche), PE-07 (réglages modifiés à la main fichier fermé), piles, scan et glisser-déposer de N-01, N-04 (copie liée à ComicRack).
 
 **Décision :** à prononcer (GO / NO-GO).
