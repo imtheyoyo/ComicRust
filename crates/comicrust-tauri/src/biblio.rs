@@ -459,6 +459,9 @@ impl EvenementScan {
 /// et filtre rapide.
 type CleVue = (String, ClefTri, bool, Regroupement, u64, u64, Option<String>, u64, Option<FiltreRapide>);
 
+/// Nombre de vues gardées en cache (liste, filtre, recherche, tri différents).
+const VUES_EN_CACHE: usize = 4;
+
 /// Vue calculée : livres affichés (indices dans la base) et rang de chaque livre dans la liste
 /// affichée (`u32::MAX` : hors de la liste).
 #[derive(Debug, Clone, PartialEq)]
@@ -485,7 +488,9 @@ struct Interne {
     /// Augmente à chaque changement du contenu des fiches (base remplacée, fiches modifiées,
     /// lecture notée) : invalide le contenu calculé des listes intelligentes.
     contenu: u64,
-    vue: Option<(CleVue, Arc<Vue>)>,
+    /// Cache des dernières vues calculées, la plus récente en tête (au plus [`VUES_EN_CACHE`]) :
+    /// changer de liste ou de filtre puis revenir ne recalcule rien. Vidé à chaque modification.
+    vue: Vec<(CleVue, Arc<Vue>)>,
     scan_en_cours: bool,
     /// Drapeau d'arrêt de l'analyse en cours (`None` : pas d'analyse) ; voir [`Biblio::arreter_scan`].
     annulation_scan: Option<Arc<AtomicBool>>,
@@ -750,7 +755,7 @@ impl Biblio {
             g.ouverte = None;
             g.generation += 1;
             g.contenu += 1;
-            g.vue = None;
+            g.vue.clear();
         }
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).clear();
         true
@@ -868,7 +873,7 @@ impl Biblio {
         g.ouverte = None;
         g.generation += 1;
         g.contenu += 1;
-        g.vue = None;
+        g.vue.clear();
         drop(g);
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
@@ -918,7 +923,9 @@ impl Biblio {
     pub fn lister_piles(&self, req: &RequeteLivres) -> Result<PagePiles, String> {
         let (base, vue) = self.vue_complete(req)?;
         let groupe = regroupement(req.groupe);
-        let revs = self.revisions.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // Verrou des révisions gardé pendant la boucle (pas de copie de toute la table) : aucun appel
+        // à d'autres verrous dans la boucle.
+        let revs = self.revisions.lock().unwrap_or_else(|e| e.into_inner());
         let mut position: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut piles: Vec<Pile> = Vec::new();
         for &i in &vue.indices {
@@ -969,14 +976,16 @@ impl Biblio {
         // `etat_listes` / `arbre_listes` (appelés régulièrement par le front).
         let version_connue = if liste.is_some() && !virtuelle { self.listes_lues().1 } else { 0 };
         let contenu_avant = {
-            let g = self.verrou();
+            let mut g = self.verrou();
             let base = g.base.clone().ok_or("aucune bibliothèque ouverte")?;
             let cle: CleVue =
                 (recherche.clone(), clef, desc, groupe, g.generation, g.contenu, liste.clone(), version_connue, filtre);
-            if let Some((c, v)) = &g.vue {
-                if *c == cle {
-                    return Ok((base, v.clone()));
-                }
+            if let Some(pos) = g.vue.iter().position(|(c, _)| *c == cle) {
+                // Remontée en tête (la plus récemment utilisée).
+                let entree = g.vue.remove(pos);
+                let v = entree.1.clone();
+                g.vue.insert(0, entree);
+                return Ok((base, v));
             }
             g.contenu
         };
@@ -1026,10 +1035,24 @@ impl Biblio {
             && g.contenu == contenu_avant
             && Arc::ptr_eq(g.base.as_ref().unwrap_or(&base), &base)
         {
-            g.vue =
-                Some(((recherche, clef, desc, groupe, generation, contenu_avant, liste, version, filtre), vue.clone()));
+            let cle: CleVue = (recherche, clef, desc, groupe, generation, contenu_avant, liste, version, filtre);
+            g.vue.retain(|(c, _)| *c != cle);
+            g.vue.insert(0, (cle, vue.clone()));
+            g.vue.truncate(VUES_EN_CACHE);
         }
         Ok((base, vue))
+    }
+
+    /// Tests : nombre de détenteurs de la base affichée.
+    #[cfg(test)]
+    pub(crate) fn detenteurs_base_pour_test(&self) -> usize {
+        self.verrou().base.as_ref().map_or(0, Arc::strong_count)
+    }
+
+    /// Tests : vide le cache de vue.
+    #[cfg(test)]
+    pub(crate) fn verrou_vider_vue_pour_test(&self) {
+        self.verrou().vue.clear();
     }
 
     /// Tests : change la révision des fiches **sans** vider le cache de vue (course simulée entre
@@ -1335,7 +1358,7 @@ impl Biblio {
                 g.base = Some(Arc::new(neuve));
                 g.generation += 1;
                 g.contenu += 1;
-                g.vue = None;
+                g.vue.clear();
             }
             g.ajoutes = rapport.added.iter().map(|b| b.id.clone()).collect();
         }
@@ -1408,11 +1431,43 @@ impl Biblio {
         Ok(GardeEdition(self.interne.clone()))
     }
 
+    /// Prépare une écriture en mémoire sur la bibliothèque : si des lecteurs en cours partagent
+    /// encore la base (`Arc`), la copie profonde est faite ICI, hors du verrou, puis installée si
+    /// la base n'a pas changé entre-temps. L'écriture qui suit (`Arc::make_mut` sous verrou) ne
+    /// clone alors plus rien, sauf nouvelle course (toujours correct, juste plus lent).
+    /// Pendant une analyse, la base reste partagée exprès (`Arc::ptr_eq` à la fin) : rien n'est fait.
+    pub(crate) fn degager_base(&self) {
+        for _ in 0..3 {
+            let partagee = {
+                let g = self.verrou();
+                if g.scan_en_cours {
+                    return;
+                }
+                match g.base.as_ref() {
+                    Some(b) if Arc::strong_count(b) > 1 => b.clone(),
+                    _ => return,
+                }
+            };
+            // Copie profonde hors du verrou : les lecteurs (couvertures, listes) ne sont pas bloqués.
+            let copie = Arc::new((*partagee).clone());
+            let mut g = self.verrou();
+            if g.scan_en_cours {
+                return;
+            }
+            // Un écrivain concurrent aurait cloné (la base était partagée) : pointeur changé.
+            if g.base.as_ref().is_some_and(|b| Arc::ptr_eq(b, &partagee)) {
+                g.base = Some(copie);
+                return;
+            }
+        }
+    }
+
     /// Reporte dans la bibliothèque affichée des fiches relues après écriture (la plus récente
     /// l'emporte) ; avec `couvertures`, leurs couvertures sont oubliées (cache disque, cache
     /// négatif, révision de l'URL). Renvoie les identifiants mis à jour.
     pub fn remplacer_fiches(&self, fiches: &[LibraryBook], couvertures: bool) -> Vec<String> {
         let mut faits = Vec::new();
+        self.degager_base();
         {
             let mut g = self.verrou();
             if let Some(base) = g.base.as_mut() {
@@ -1426,7 +1481,7 @@ impl Biblio {
             }
             if !faits.is_empty() {
                 g.contenu += 1;
-                g.vue = None;
+                g.vue.clear();
             }
         }
         for f in fiches.iter().filter(|f| couvertures && faits.contains(&f.id)) {
@@ -1477,6 +1532,7 @@ impl Biblio {
     /// dernière page lue, date d'ouverture), sans la recharger. Pendant une analyse, rien n'est
     /// changé : la base rechargée à la fin de l'analyse contient déjà la lecture.
     pub fn noter_lecture(&self, id: &str, courante: u32, derniere: u32, ouvert: &str) {
+        self.degager_base();
         let mut g = self.verrou();
         if g.scan_en_cours {
             return;
@@ -1488,7 +1544,7 @@ impl Biblio {
             b.opened = Some(ouvert.to_string());
             // Les tris « lecture » / « avancement » changent : vue recalculée.
             g.contenu += 1;
-            g.vue = None;
+            g.vue.clear();
         }
     }
 }

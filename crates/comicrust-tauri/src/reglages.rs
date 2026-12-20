@@ -912,7 +912,29 @@ fn verrou() -> MutexGuard<'static, ()> {
 /// petit) mais n'est analysé à nouveau que si son texte a changé ; [`ecrire`] y met ce qu'il vient
 /// d'écrire. Comparer le texte, et non la date, reste juste même pour deux écritures dans la
 /// même milliseconde (horloge des fichiers grossière).
-type EnMemoire = Option<(PathBuf, String, Reglages)>;
+///
+/// Chemin rapide : la signature du fichier (date de modification, taille) est gardée avec le texte.
+/// Si elle n'a pas bougé ET que le fichier n'a pas été touché depuis plus de [`FRAICHEUR_SIGNATURE`]
+/// (au-delà, l'horloge grossière des fichiers ne peut plus cacher une seconde écriture), le fichier
+/// n'est même plus relu : un `stat` suffit. Sinon, comparaison du texte comme avant.
+type EnMemoire = Option<(PathBuf, String, Reglages, Option<Signature>)>;
+
+/// Date de modification et taille du fichier de réglages.
+type Signature = (std::time::SystemTime, u64);
+
+/// Délai après lequel une signature inchangée prouve que le fichier n'a pas changé.
+const FRAICHEUR_SIGNATURE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Signature actuelle du fichier `p` (`None` : absent ou date indisponible).
+fn signature(p: &Path) -> Option<Signature> {
+    let m = std::fs::metadata(p).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+/// Vrai si la signature est assez ancienne pour qu'une modification ultérieure la change forcément.
+fn signature_fiable(s: &Signature) -> bool {
+    std::time::SystemTime::now().duration_since(s.0).is_ok_and(|d| d >= FRAICHEUR_SIGNATURE)
+}
 static EN_MEMOIRE: Mutex<EnMemoire> = Mutex::new(None);
 
 fn en_memoire() -> MutexGuard<'static, EnMemoire> {
@@ -999,14 +1021,22 @@ fn texte_reglages(data: &Path) -> Result<Option<String>, String> {
 /// sauf si sa copie de secours se relit.
 pub fn lire(data: &Path) -> Result<Reglages, String> {
     let p = chemin_reglages(data);
+    // Chemin rapide : signature identique et fiable → ni lecture ni analyse du fichier.
+    let sig = signature(&p);
+    if let (Some(avant), Some((c, _, r, Some(gardee)))) = (sig.as_ref(), en_memoire().as_ref()) {
+        if *c == p && gardee == avant && signature_fiable(avant) {
+            return Ok(r.clone());
+        }
+    }
     let Some(texte) = texte_reglages(data)? else { return Ok(Reglages::default()) };
-    if let Some((c, t, r)) = en_memoire().as_ref() {
+    if let Some((c, t, r, _)) = en_memoire().as_ref() {
         if *c == p && *t == texte {
             return Ok(r.clone());
         }
     }
     let r = analyser(&p, &texte)?;
-    *en_memoire() = Some((p, texte, r.clone()));
+    // Signature prise AVANT la lecture : une écriture entre-temps la rend périmée (relecture).
+    *en_memoire() = Some((p, texte, r.clone(), sig));
     Ok(r)
 }
 
@@ -1055,7 +1085,8 @@ pub fn ecrire(data: &Path, r: &Reglages) -> Result<(), String> {
     std::fs::create_dir_all(data).map_err(|e| format!("{} : {e}", data.display()))?;
     ecrire_atomique(&p, texte.as_bytes(), Some(&chemin_secours(data)))?;
     // Gardé en mémoire tel qu'il sera relu (mot de passe passé par le coffre), jamais `r` lui-même.
-    *en_memoire() = analyser(&p, &texte).ok().map(|relu| (p, texte, relu));
+    let sig = signature(&p);
+    *en_memoire() = analyser(&p, &texte).ok().map(|relu| (p, texte, relu, sig));
     Ok(())
 }
 
@@ -1357,6 +1388,62 @@ mod tests {
         // Même longueur, aussitôt (même tic d'horloge des fichiers) : relu quand même.
         std::fs::write(chemin_reglages(d.path()), r#"{"mode":"comicrack"}"#).unwrap();
         assert_eq!(lire(d.path()).unwrap().mode, Some(Mode::Comicrack));
+    }
+
+    /// Chemin rapide par signature : fichier ancien et inchangé → même résultat sans relecture ;
+    /// modification externe (même de même taille) ou écriture → relu.
+    #[test]
+    fn reglages_chemin_rapide_par_signature_reste_exact() {
+        let d = tempfile::tempdir().unwrap();
+        let p = chemin_reglages(d.path());
+        std::fs::write(&p, r#"{"mode":"autonome"}"#).unwrap();
+        let vieux = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        let regler_date = |t: std::time::SystemTime| {
+            std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_modified(t).unwrap();
+        };
+        regler_date(vieux);
+        let a = lire(d.path()).unwrap();
+        assert_eq!(a.mode, Some(Mode::Autonome));
+        let sig = signature(&p).unwrap();
+        assert!(signature_fiable(&sig), "fichier ancien : signature fiable");
+        // Deuxième lecture (chemin rapide) identique.
+        assert_eq!(lire(d.path()).unwrap().mode, a.mode);
+        // Modification externe de même taille, date remise à l'identique : seul le texte la trahirait.
+        // Ici la date change (cas réel) : relu.
+        std::fs::write(&p, r#"{"mode":"comicrack"}"#).unwrap();
+        regler_date(vieux + std::time::Duration::from_secs(5));
+        assert_eq!(lire(d.path()).unwrap().mode, Some(Mode::Comicrack));
+        // Fichier supprimé : réglages vides.
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(lire(d.path()).unwrap().mode, None);
+        // Écriture par l'application puis relecture.
+        let r = Reglages { mode: Some(Mode::Autonome), ..Default::default() };
+        ecrire(d.path(), &r).unwrap();
+        assert_eq!(lire(d.path()).unwrap().mode, Some(Mode::Autonome));
+    }
+
+    /// Mesure : `cargo test -p comicrust-tauri --release mesure_lecture_reglages -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn mesure_lecture_reglages() {
+        let d = tempfile::tempdir().unwrap();
+        let r = Reglages { mode: Some(Mode::Autonome), ..Default::default() };
+        ecrire(d.path(), &r).unwrap();
+        let p = chemin_reglages(d.path());
+        let vieux = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_modified(vieux).unwrap();
+        lire(d.path()).unwrap();
+        let t = std::time::Instant::now();
+        for _ in 0..5000 {
+            lire(d.path()).unwrap();
+        }
+        eprintln!("lire x5000, chemin rapide : {:?}", t.elapsed());
+        let t = std::time::Instant::now();
+        for _ in 0..5000 {
+            // Ancien chemin : relecture + validation JSON du fichier à chaque appel.
+            texte_reglages(d.path()).unwrap();
+        }
+        eprintln!("relecture seule x5000 (ancien chemin, hors comparaison) : {:?}", t.elapsed());
     }
 
     /// Vue propre à chaque liste : fusion liste par liste, `null` efface, lecture tolérante,
