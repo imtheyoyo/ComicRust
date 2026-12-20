@@ -78,4 +78,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 Vérifié par pilotage automatique (MCP) le 20/12/2026 sur la copie autonome : mise à jour en 1.0.16 ; menu « Plus » (Ouvrir un fichier, Récents, Lancer le scan, Relire) ; puces de filtre (Non lus 54, En cours 3, Lus 4 sur 61 livres ; Manquants 17), combinées à la recherche et à l'empilement ; état vide avec « Effacer la recherche et le filtre » ; Échap, Maj+R, Maj+U et aide F1 ; Ctrl+molette (taille 150 puis 160) ; critère de tri sous le titre ; tri au clavier des en-têtes du tableau et menu des colonnes fermé par Échap ; aucun emoji dans les boutons ; thèmes clair, classique et sombre ; liste, piles, lecteur, fiche d'informations, menus Scripts (barre et clic droit), Library Organizer et « Gérer les scripts ». Non rejoués par MCP : BO-04 (erreur réelle) et le glisser-déposer de livres dans une liste (inclus dans N-01, couvert par les tests automatisés). N-04 : fait par Yoyo le 20/12/2026, OK.
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 20/12/2026, avec correction de IC-03 et CL-03 dans la [tauri-v1.0.17](tauri-v1.0.17.md).
