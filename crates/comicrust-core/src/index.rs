@@ -276,6 +276,9 @@ impl FileIndex {
             Err(_) => work(),
         };
 
+        // Le cache est reconstruit à partir de ce qui existe : les fichiers supprimés ou déplacés
+        // ne s'y accumulent plus (les entrées encore valables sont réinsérées ci-dessous).
+        cache_file.files.clear();
         let mut idx = FileIndex::default();
         for Scanned { path, stamp, info, from_cache } in results {
             idx.stats.files += 1;
@@ -296,7 +299,8 @@ impl FileIndex {
                 let _ = std::fs::create_dir_all(dir);
             }
             if let Ok(json) = serde_json::to_vec(&cache_file) {
-                let _ = std::fs::write(p, json);
+                // Atomique : un plantage en cours d'écriture ne laisse jamais un cache tronqué.
+                let _ = crate::atomic::ecrire_atomique(p, &json);
             }
         }
         idx
@@ -549,5 +553,50 @@ mod tests {
         assert_eq!(again.stats.from_cache, 3);
         assert!(again.find("Thalor Quest", "2", None, None).is_some());
         assert!(again.summary().contains("3 déjà en cache"));
+    }
+
+    #[test]
+    fn cache_tronque_ou_corrompu_est_ignore_puis_reconstruit() {
+        let dir = tempfile::tempdir().unwrap();
+        cbz(&dir.path().join("Warrick 09.cbz"), None);
+        let cache = dir.path().join("index.json");
+        FileIndex::scan_with(dir.path(), Some(&cache), None);
+        let complet = std::fs::read(&cache).unwrap();
+        // Fichier coupé en plein milieu, puis déchets, puis fichier vide : jamais de panique.
+        for abime in [&complet[..complet.len() / 2], b"\xff\xfe pas du json".as_slice(), b"".as_slice()] {
+            std::fs::write(&cache, abime).unwrap();
+            let idx = FileIndex::scan_with(dir.path(), Some(&cache), None);
+            assert_eq!(idx.stats.from_cache, 0);
+            assert!(idx.find("Warrick", "9", None, None).is_some());
+            // Le cache a été réécrit entier et relisible.
+            let relu = FileIndex::scan_with(dir.path(), Some(&cache), None);
+            assert_eq!(relu.stats.from_cache, 1);
+        }
+        // Aucun temporaire d'écriture atomique ne traîne.
+        let restes: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".comicrust-tmp"))
+            .collect();
+        assert!(restes.is_empty());
+    }
+
+    #[test]
+    fn cache_oublie_les_fichiers_disparus_et_relit_un_fichier_modifie() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("Warrick 09.cbz");
+        let b = dir.path().join("Thalor 01.cbz");
+        cbz(&a, None);
+        cbz(&b, None);
+        let cache = dir.path().join("index.json");
+        FileIndex::scan_with(dir.path(), Some(&cache), None);
+        std::fs::remove_file(&b).unwrap();
+        // Fichier modifié (taille différente) : pas servi depuis le cache.
+        cbz(&a, Some(&info("Warrick", 9, 1990)));
+        let idx = FileIndex::scan_with(dir.path(), Some(&cache), None);
+        assert_eq!(idx.stats.from_cache, 0);
+        let texte = std::fs::read_to_string(&cache).unwrap();
+        assert!(!texte.contains("Thalor"), "entrée du fichier supprimé encore en cache");
+        assert!(texte.contains("Warrick"));
     }
 }

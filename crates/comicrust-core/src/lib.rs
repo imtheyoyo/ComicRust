@@ -15,6 +15,7 @@
 //!   (déplacement, modèles de nom), pour les scripts et l'interface
 //! - [`scripting`]  ↔ `ScriptUtility` / `PythonCommand` (scripts Python, processus séparé)
 
+pub mod atomic;
 pub mod cbl;
 pub mod comic_info;
 pub mod comic_lists;

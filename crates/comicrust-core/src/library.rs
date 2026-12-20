@@ -12,6 +12,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::cbl::ReadingList;
 
+/// Cache des valeurs proposées (déduites du nom de fichier). Il dépend de `file` : un **clone
+/// repart vide**, car on clone une fiche pour en changer le fichier (déplacement, relocalisation,
+/// réécriture) et le cache copié serait alors périmé. À remettre à zéro (`Default::default()`)
+/// si `file` est modifié sur place après un appel à [`LibraryBook::proposed`].
+#[derive(Debug, Default)]
+pub struct ProposedCache(std::sync::OnceLock<crate::name_info::NameInfo>);
+
+impl Clone for ProposedCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct LibraryBook {
     #[serde(rename = "@Id")]
@@ -155,7 +168,7 @@ pub struct LibraryBook {
     pub enable_proposed: Option<bool>,
     /// Valeurs proposées, calculées au premier besoin (cache ; laisser par défaut).
     #[serde(skip)]
-    pub proposed_cache: std::sync::OnceLock<crate::name_info::NameInfo>,
+    pub proposed_cache: ProposedCache,
     /// Fichier signalé manquant par ComicRack.
     #[serde(rename = "Missing", default, skip_serializing_if = "Option::is_none")]
     pub missing: Option<bool>,
@@ -271,7 +284,7 @@ impl LibraryBook {
 
     /// Valeurs déduites du nom du fichier (`ComicNameInfo` de ComicRack).
     pub fn proposed(&self) -> &crate::name_info::NameInfo {
-        self.proposed_cache.get_or_init(|| crate::name_info::from_file_path(self.file.as_deref().unwrap_or("")))
+        self.proposed_cache.0.get_or_init(|| crate::name_info::from_file_path(self.file.as_deref().unwrap_or("")))
     }
 
     fn use_proposed(&self) -> bool {
@@ -588,5 +601,18 @@ mod tests {
         assert_eq!(r2, [Some("V2"), Some("V1")]);
         assert_eq!(r[1].unwrap().id, "BBB");
         assert!(r[2].is_none());
+    }
+
+    #[test]
+    fn valeurs_proposees_suivent_le_fichier_apres_clone() {
+        let a = LibraryBook { file: Some("Z:/BD/Thalor Quest 01.cbz".into()), ..Default::default() };
+        let serie_a = a.proposed().series.clone();
+        assert!(serie_a.contains("Thalor"), "{serie_a:?}");
+        // Déplacement/renommage = clone puis nouveau chemin : pas de valeur périmée.
+        let mut b = a.clone();
+        b.file = Some("Z:/BD/Warrick 09.cbz".into());
+        assert!(b.proposed().series.contains("Warrick"), "{:?}", b.proposed().series);
+        // L'original garde ses valeurs.
+        assert_eq!(a.proposed().series, serie_a);
     }
 }

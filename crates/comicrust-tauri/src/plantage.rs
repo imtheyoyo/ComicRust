@@ -251,9 +251,7 @@ fn tronquer_si_besoin(p: &Path, max: usize, garde: usize) -> std::io::Result<()>
     debut += coupe.map_or(0, |c| c + 1);
     let mut nouveau = MARQUE_TRONQUE.as_bytes().to_vec();
     nouveau.extend_from_slice(&octets[debut..]);
-    let tmp = p.with_extension("txt.tmp");
-    std::fs::write(&tmp, &nouveau)?;
-    std::fs::rename(&tmp, p)
+    comicrust_core::atomic::ecrire_atomique(p, &nouveau)
 }
 
 /// Écrit un incident (horodatage local, version et système de cette application).
