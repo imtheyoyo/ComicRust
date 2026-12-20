@@ -1029,3 +1029,109 @@ fn filtre_rapide_fait_partie_de_la_cle_du_cache() {
     b.noter_lecture("E1", 99, 99, "2026-01-01T00:00:00");
     assert_eq!(ids_filtres(&b, &avec_filtre(Some("en_cours"))), ["E2", "E3"]);
 }
+
+/// Bibliothèque synthétique de `n` livres (séries `Serie 0..`, aucun fichier réel).
+fn base_synthetique(n: usize) -> Biblio {
+    let d = tempfile::tempdir().unwrap();
+    let b = Biblio::nouvelle(d.path().to_path_buf());
+    let livres = (0..n)
+        .map(|i| LibraryBook {
+            id: format!("00000000-0000-0000-0000-{i:012}"),
+            series: Some(format!("Serie {}", i % 200)),
+            number: Some((i / 200).to_string()),
+            ..Default::default()
+        })
+        .collect();
+    b.installer(Mode::Autonome, ComicDatabase::from_books(livres), None);
+    b
+}
+
+/// Cache de vue à plusieurs entrées : changer de recherche puis revenir ressert la même vue ;
+/// la plus ancienne sort au-delà de la limite ; toute modification de fiche vide le cache.
+#[test]
+fn cache_de_vue_garde_plusieurs_entrees_et_s_invalide() {
+    let b = base_synthetique(300);
+    let r = |q: &str| requete("serie", SensTri::Asc, None, Some(q));
+    let (_, a1) = b.vue_complete(&r("serie 1")).unwrap();
+    let (_, b1) = b.vue_complete(&r("serie 2")).unwrap();
+    let (_, a2) = b.vue_complete(&r("serie 1")).unwrap();
+    assert!(Arc::ptr_eq(&a1, &a2), "retour sur la première vue : pas de recalcul");
+    assert!(Arc::ptr_eq(&b1, &b.vue_complete(&r("serie 2")).unwrap().1));
+    // Résultat identique à un calcul à froid.
+    let froid = base_synthetique(300);
+    assert_eq!(*froid.vue_complete(&r("serie 1")).unwrap().1, *a1);
+    // Au-delà de 4 entrées, la moins récemment utilisée sort.
+    for q in ["serie 3", "serie 4", "serie 5", "serie 6"] {
+        b.vue_complete(&r(q)).unwrap();
+    }
+    assert!(!Arc::ptr_eq(&a1, &b.vue_complete(&r("serie 1")).unwrap().1), "évincée : recalculée");
+    // Modification d'une fiche : toutes les vues sont recalculées.
+    let (_, v) = b.vue_complete(&r("serie 6")).unwrap();
+    let mut fiche = b.livre("00000000-0000-0000-0000-000000000001").unwrap();
+    fiche.series = Some("Autre".into());
+    assert_eq!(b.remplacer_fiches(&[fiche], false).len(), 1);
+    let (_, v2) = b.vue_complete(&r("serie 6")).unwrap();
+    assert!(!Arc::ptr_eq(&v, &v2));
+    b.noter_lecture("00000000-0000-0000-0000-000000000002", 3, 3, "2020-01-01T00:00:00");
+    assert!(!Arc::ptr_eq(&v2, &b.vue_complete(&r("serie 6")).unwrap().1));
+}
+
+/// Une écriture pendant qu'un lecteur garde la base : le lecteur garde son instantané intact,
+/// la base affichée reçoit la modification, et la copie n'est plus faite sous verrou.
+#[test]
+fn ecriture_avec_lecteur_garde_instantane_coherent() {
+    let b = base_synthetique(500);
+    let id = "00000000-0000-0000-0000-000000000007";
+    let (lecteur, _) = b.vue_complete(&requete("serie", SensTri::Asc, None, None)).unwrap();
+    assert!(Arc::strong_count(&lecteur) >= 2);
+    b.noter_lecture(id, 5, 5, "2020-01-01T00:00:00");
+    assert_eq!(lecteur.get(id).unwrap().current_page, None, "instantané du lecteur intact");
+    assert_eq!(b.livre(id).unwrap().current_page, Some(5));
+    // Base dégagée : plus partagée, l'écriture suivante n'a rien à copier.
+    drop(lecteur);
+    assert_eq!(b.detenteurs_base_pour_test(), 1);
+}
+
+/// `lister_piles` : une pile par série, ordre de la vue, ids complets.
+#[test]
+fn lister_piles_regroupe_par_serie() {
+    let b = base_synthetique(400);
+    let p = b.lister_piles(&requete("serie", SensTri::Asc, None, None)).unwrap();
+    assert_eq!(p.total_livres, 400);
+    assert_eq!(p.piles.len(), 200);
+    assert!(p.piles.iter().all(|x| x.nb_livres == 2 && x.ids.len() == 2));
+}
+
+/// Mesure (synthétique, 5 000 livres) : `cargo test -p comicrust-tauri --release mesure_cache -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn mesure_cache_de_vue() {
+    use std::time::Instant;
+    let b = base_synthetique(5000);
+    let (ra, rb) = (requete("serie", SensTri::Asc, None, Some("serie 1")), requete("titre", SensTri::Desc, None, None));
+    let t = Instant::now();
+    for _ in 0..20 {
+        b.vue_complete(&ra).unwrap();
+        b.vue_complete(&rb).unwrap();
+        b.verrou_vider_vue_pour_test();
+    }
+    eprintln!("sans cache : {:?} pour 40 vues", t.elapsed());
+    b.vue_complete(&ra).unwrap();
+    b.vue_complete(&rb).unwrap();
+    let t = Instant::now();
+    for _ in 0..20 {
+        b.vue_complete(&ra).unwrap();
+        b.vue_complete(&rb).unwrap();
+    }
+    eprintln!("avec cache à 4 entrées : {:?} pour 40 vues (alternance A/B)", t.elapsed());
+    let (lecteur, _) = b.vue_complete(&ra).unwrap();
+    let t = Instant::now();
+    b.noter_lecture("00000000-0000-0000-0000-000000000007", 1, 1, "x");
+    eprintln!("écriture avec lecteur actif : {:?}", t.elapsed());
+    drop(lecteur);
+    let t = Instant::now();
+    for _ in 0..20 {
+        b.lister_piles(&rb).unwrap();
+    }
+    eprintln!("lister_piles x20 (vue en cache) : {:?}", t.elapsed());
+}

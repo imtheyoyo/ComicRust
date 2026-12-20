@@ -17,6 +17,7 @@ impl Biblio {
     /// La base n'est pas écrite ici (voir `Manquants::appliquer_resultat`) ; la vue et le contenu
     /// calculé des listes sont invalidés si quelque chose a changé.
     pub(crate) fn marquer_manquants(&self, marques: &[Marque]) -> Vec<String> {
+        self.degager_base();
         let mut g = self.verrou();
         // Pendant une analyse, la base est partagée avec elle (`Arc::ptr_eq` à la fin) : ne pas la cloner ;
         // l'analyse recalcule de toute façon les marques « manquant ».
@@ -50,7 +51,7 @@ impl Biblio {
             ids.push(db.books[i].id.clone());
         }
         g.contenu += 1;
-        g.vue = None;
+        g.vue.clear();
         ids
     }
 
@@ -58,12 +59,13 @@ impl Biblio {
     /// la bibliothèque »). Renvoie le nombre de fiches retirées. Le contenu calculé des listes
     /// est invalidé : un livre retiré disparaît des listes de lecture (identifiant inconnu).
     pub(crate) fn retirer_fiches_memoire(&self, ids: &[String]) -> usize {
+        self.degager_base();
         let mut g = self.verrou();
         let Some(base) = g.base.as_mut() else { return 0 };
         let n = Arc::make_mut(base).remove(ids);
         if n > 0 {
             g.contenu += 1;
-            g.vue = None;
+            g.vue.clear();
         }
         n
     }

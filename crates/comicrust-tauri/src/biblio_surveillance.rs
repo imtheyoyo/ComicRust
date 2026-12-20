@@ -87,6 +87,7 @@ impl Biblio {
         ch: Changes,
     ) -> Result<(Applied, Vec<String>), Ecartees> {
         let ids: Vec<String> = ch.updated.iter().map(|b| b.id.clone()).collect();
+        self.degager_base();
         let (bilan, anciens) = {
             let mut g = self.verrou();
             if g.generation != generation {
@@ -107,7 +108,7 @@ impl Biblio {
             let bilan = base.apply(ch);
             if bilan.added + bilan.modified + bilan.removed > 0 {
                 g.contenu += 1;
-                g.vue = None;
+                g.vue.clear();
             }
             (bilan, anciens)
         };
