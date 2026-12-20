@@ -1,0 +1,6 @@
+Rapport de recette tauri-v1.0.16 (pilotage automatique, copie autonome)
+Conformes : P-01, BO-01, BO-02, BO-03, CL-01, CL-02, CL-03, CL-04, IC-01, IC-02, N-01, N-02.
+Non déroulés : BO-04 (aucune erreur réelle provoquée), glisser-déposer de N-01, N-04 (copie liée, laissé à Yoyo).
+Anomalies :
+- IC-03 [M] : titre d'un livre manquant illisible dans une ligne sélectionnée du tableau (thèmes clair et classique).
+- CL-03 [m] : espace manquant avant le séparateur dans « n° 1· 1 p. ».

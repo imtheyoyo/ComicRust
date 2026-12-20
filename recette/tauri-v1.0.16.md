@@ -26,32 +26,32 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## 1. Mise à jour
 
-- [ ] **P-01 [B]** La mise à jour intégrée installe la 1.0.16.
+- [x] **P-01 [B]** La mise à jour intégrée installe la 1.0.16.
 
 ## 2. Barre d'outils et filtres
 
-- [ ] **BO-01 [B]** La rangée principale tient sur une ligne en fenêtre large ; le menu « Plus » contient Ouvrir un fichier…, Récents, Lancer le scan des dossiers, Relire ; « Scripts » reste sur la barre.
-- [ ] **BO-02 [B]** Les puces Tous / Non lus / En cours / Lus / Manquants filtrent la liste affichée (compteur « filtré »), se combinent avec la recherche et fonctionnent aussi avec « Empiler par série ».
-- [ ] **BO-03 [M]** Bibliothèque ou liste sans résultat (recherche absurde) : bouton « Effacer la recherche et le filtre » qui rétablit la liste.
+- [x] **BO-01 [B]** La rangée principale tient sur une ligne en fenêtre large ; le menu « Plus » contient Ouvrir un fichier…, Récents, Lancer le scan des dossiers, Relire ; « Scripts » reste sur la barre.
+- [x] **BO-02 [B]** Les puces Tous / Non lus / En cours / Lus / Manquants filtrent la liste affichée (compteur « filtré »), se combinent avec la recherche et fonctionnent aussi avec « Empiler par série ».
+- [x] **BO-03 [M]** Bibliothèque ou liste sans résultat (recherche absurde) : bouton « Effacer la recherche et le filtre » qui rétablit la liste.
 - [ ] **BO-04 [M]** Une erreur (par exemple marquer lu en copie liée en lecture seule) reste affichée jusqu'au clic sur ✕ ; une confirmation disparaît seule.
 
 ## 3. Clavier et grille
 
-- [ ] **CL-01 [M]** Échap vide la sélection ; Maj+R marque la sélection lue, Maj+U non lue ; ils sont listés dans l'aide (F1).
-- [ ] **CL-02 [M]** Ctrl+molette sur la grille change la taille des couvertures (comme le curseur) sans zoomer la page.
-- [ ] **CL-03 [m]** Tri par note, pages ou parution : la valeur du critère s'affiche sous le titre.
-- [ ] **CL-04 [M]** Tableau : les en-têtes se trient au clavier (Tab, Entrée) ; le menu des colonnes prend le focus, Échap le ferme.
+- [x] **CL-01 [M]** Échap vide la sélection ; Maj+R marque la sélection lue, Maj+U non lue ; ils sont listés dans l'aide (F1).
+- [x] **CL-02 [M]** Ctrl+molette sur la grille change la taille des couvertures (comme le curseur) sans zoomer la page.
+- [x] **CL-03 [m]** Tri par note, pages ou parution : la valeur du critère s'affiche sous le titre.
+- [x] **CL-04 [M]** Tableau : les en-têtes se trient au clavier (Tab, Entrée) ; le menu des colonnes prend le focus, Échap le ferme.
 
 ## 4. Icônes et thèmes
 
-- [ ] **IC-01 [B]** Plus aucun emoji dans la barre d'outils, la barre latérale, les menus et le lecteur : des icônes dessinées, alignées avec le texte.
-- [ ] **IC-02 [M]** Les icônes changent de couleur avec le thème (clair, sombre, classique) et restent lisibles au survol et à la sélection.
+- [x] **IC-01 [B]** Plus aucun emoji dans la barre d'outils, la barre latérale, les menus et le lecteur : des icônes dessinées, alignées avec le texte.
+- [x] **IC-02 [M]** Les icônes changent de couleur avec le thème (clair, sombre, classique) et restent lisibles au survol et à la sélection.
 - [ ] **IC-03 [M]** Le titre d'une couverture ou d'une ligne sélectionnée (thème clair) reste lisible.
 
 ## 5. Non-régression
 
-- [ ] **N-01 [B]** Bibliothèque, listes, piles, lecteur, fiche d'informations, glisser-déposer de livres dans une liste : fonctionnement inchangé.
-- [ ] **N-02 [M]** Menus Scripts (barre et clic droit), Library Organizer et « Gérer les scripts » inchangés.
+- [x] **N-01 [B]** Bibliothèque, listes, piles, lecteur, fiche d'informations, glisser-déposer de livres dans une liste : fonctionnement inchangé.
+- [x] **N-02 [M]** Menus Scripts (barre et clic droit), Library Organizer et « Gérer les scripts » inchangés.
 - [ ] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, bouton « Lancer le scan » absent du menu « Plus ». *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
@@ -64,14 +64,18 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Test | Gravité | Constat | Correctif prévu |
 |---|---|---|---|
-| — | — | — | — |
+| IC-03 | [M] | Thèmes clair et classique : le titre d'un livre manquant dans une ligne sélectionnée du tableau garde la couleur grisée des livres manquants (environ 1,4:1 sur le fond de sélection) et devient illisible. Les autres lignes sélectionnées restent lisibles (blanc, 4,55:1). | Corriger dans la 1.0.17 : couleur de texte de sélection imposée aussi aux cellules « manquant ». |
+| CL-03 | [m] | Sous le titre, le critère de tri est collé au numéro (« n° 1· 1 p. ») : il manque l'espace avant le séparateur. | Corriger dans la 1.0.17. |
+| BO-04 | [M] | Non rejoué : aucune erreur réelle n'a pu être provoquée sur la copie autonome (le comportement est couvert par le test automatisé `ergonomie-v1.0.16`). | À rejouer par Yoyo si une erreur survient. |
 
 ## Bilan
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 5 | | |
-| [M] majeurs | 9 | | |
-| [m] mineurs | 1 | | |
+| [B] bloquants | 5 | 5 | 0 |
+| [M] majeurs | 9 | 6 | 1 |
+| [m] mineurs | 1 | 1 | 0 |
+
+Vérifié par pilotage automatique (MCP) le 20/12/2026 sur la copie autonome : mise à jour en 1.0.16 ; menu « Plus » (Ouvrir un fichier, Récents, Lancer le scan, Relire) ; puces de filtre (Non lus 54, En cours 3, Lus 4 sur 61 livres ; Manquants 17), combinées à la recherche et à l'empilement ; état vide avec « Effacer la recherche et le filtre » ; Échap, Maj+R, Maj+U et aide F1 ; Ctrl+molette (taille 150 puis 160) ; critère de tri sous le titre ; tri au clavier des en-têtes du tableau et menu des colonnes fermé par Échap ; aucun emoji dans les boutons ; thèmes clair, classique et sombre ; liste, piles, lecteur, fiche d'informations, menus Scripts (barre et clic droit), Library Organizer et « Gérer les scripts ». Non rejoués par MCP : BO-04 (erreur réelle) et le glisser-déposer de livres dans une liste (inclus dans N-01, couvert par les tests automatisés). N-04 est laissé à Yoyo.
 
 **Décision :** à prononcer (GO / NO-GO).
