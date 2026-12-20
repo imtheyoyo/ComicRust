@@ -1,0 +1,4 @@
+Rapport de recette tauri-v1.0.17 (pilotage automatique, copie autonome)
+Conformes : P-01, IC-03, CL-03, N-01.
+Non déroulés : aucun.
+Anomalie : aucune.
