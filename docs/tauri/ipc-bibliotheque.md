@@ -38,6 +38,13 @@ interface RequeteLivres {
   serie?: string;          // pile ouverte (vue empilée) : seulement les livres de cette série, titre d'une
                            // `Pile` (« (sans série) » pour les livres sans série). Filtre appliqué à la vue
                            // (liste, recherche, tri, groupe) : `total` et les index sont ceux de la pile.
+  filtre?: 'non_lu' | 'en_cours' | 'lu' | 'manquant'; // filtre rapide (puces) ; absent ou null = tous les
+                           // livres. Autre valeur : erreur « filtre inconnu ». Se combine (ET) avec
+                           // recherche, liste, groupe et pile ouverte ; appliqué à `lister_livres`,
+                           // `lister_piles` et au `total`. 'lu' = lu à 95 % ou plus (seuil de ComicRack) ;
+                           // 'en_cours' = page courante ou dernière page lue > 0 sans être lu ; 'non_lu' =
+                           // aucune progression ; 'manquant' = fiche avec fichier marqué introuvable
+                           // (état déjà en mémoire, aucun accès disque). Fait partie de la clé du cache de vue.
 }
 
 interface LivreResume {

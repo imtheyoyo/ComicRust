@@ -57,6 +57,7 @@ fn titres(b: &Biblio) -> Vec<String> {
         nombre: 100,
         liste: None,
         serie: None,
+        filtre: None,
     };
     b.lister(&req).unwrap().livres.into_iter().map(|l| l.titre).collect()
 }

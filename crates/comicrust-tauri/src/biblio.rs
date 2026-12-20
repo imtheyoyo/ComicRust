@@ -94,6 +94,55 @@ pub struct RequeteLivres {
     /// que renvoyé par `lister_piles` (`(sans série)` pour les livres sans série).
     #[serde(default)]
     pub serie: Option<String>,
+    /// Filtre rapide (puces du front) : `"non_lu"`, `"en_cours"`, `"lu"` ou `"manquant"`. Absent ou
+    /// `null` : tous les livres. Autre valeur : erreur. Se combine (ET) avec `recherche`, `liste`
+    /// et la pile ouverte, et s'applique à `lister_livres`, `lister_piles` et au total. Voir
+    /// [`FiltreRapide`] pour la définition de chaque valeur.
+    #[serde(default)]
+    pub filtre: Option<String>,
+}
+
+/// Filtre rapide d'une requête de livres (champ `filtre` de [`RequeteLivres`]).
+///
+/// Les trois états de lecture sont disjoints et complets pour un livre qui a un fichier :
+/// - `Lu` : livre lu (`has_been_read`, seuil de 95 % comme ComicRack) ;
+/// - `EnCours` : progression > 0 (page courante ou dernière page lue) sans être lu ;
+/// - `NonLu` : aucune progression et pas lu ;
+/// - `Manquant` : fichier introuvable, d'après l'état « manquant » déjà en mémoire (même règle que
+///   la liste « Livres manquants » : [`crate::manquants::est_manquant`]), sans accès au disque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FiltreRapide {
+    NonLu,
+    EnCours,
+    Lu,
+    Manquant,
+}
+
+impl FiltreRapide {
+    /// Interprète la valeur de l'IPC ; `None` (ou texte vide) : pas de filtre.
+    pub(crate) fn depuis_texte(t: Option<&str>) -> Result<Option<Self>, String> {
+        match t.map(str::trim) {
+            None | Some("") => Ok(None),
+            Some("non_lu") => Ok(Some(Self::NonLu)),
+            Some("en_cours") => Ok(Some(Self::EnCours)),
+            Some("lu") => Ok(Some(Self::Lu)),
+            Some("manquant") => Ok(Some(Self::Manquant)),
+            Some(autre) => {
+                Err(format!("filtre inconnu : « {autre} » (valeurs acceptées : non_lu, en_cours, lu, manquant)"))
+            }
+        }
+    }
+
+    /// Le livre est-il retenu par ce filtre ? Calcul en mémoire uniquement.
+    pub(crate) fn retient(self, b: &LibraryBook) -> bool {
+        let avance = b.last_page_read.unwrap_or(0) > 0 || b.current_page.unwrap_or(0) > 0;
+        match self {
+            Self::Lu => b.has_been_read(),
+            Self::EnCours => avance && !b.has_been_read(),
+            Self::NonLu => !avance && !b.has_been_read(),
+            Self::Manquant => crate::manquants::est_manquant(b),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -406,8 +455,9 @@ impl EvenementScan {
 // ───────────────────────────── État ─────────────────────────────
 
 /// Clé du cache de vue : recherche normalisée, tri, sens, groupe, génération de la base, révision
-/// des fiches (le contenu des listes intelligentes en dépend), liste affichée et version des listes.
-type CleVue = (String, ClefTri, bool, Regroupement, u64, u64, Option<String>, u64);
+/// des fiches (le contenu des listes intelligentes en dépend), liste affichée, version des listes
+/// et filtre rapide.
+type CleVue = (String, ClefTri, bool, Regroupement, u64, u64, Option<String>, u64, Option<FiltreRapide>);
 
 /// Vue calculée : livres affichés (indices dans la base) et rang de chaque livre dans la liste
 /// affichée (`u32::MAX` : hors de la liste).
@@ -862,7 +912,7 @@ impl Biblio {
         Ok(PageLivres { total, livres })
     }
 
-    /// Piles de la vue décrite par la requête (recherche, liste, tri, groupe ; `debut`, `nombre` et
+    /// Piles de la vue décrite par la requête (recherche, filtre, liste, tri, groupe ; `debut`, `nombre` et
     /// `serie` sont ignorés) : une pile par série, dans l'ordre d'apparition de la série dans la vue,
     /// comme `stacks()` de la version egui.
     pub fn lister_piles(&self, req: &RequeteLivres) -> Result<PagePiles, String> {
@@ -904,9 +954,10 @@ impl Biblio {
         Ok((base, Arc::new(Vue { indices, rangs: vue.rangs.clone() })))
     }
 
-    /// Vue complète décrite par la requête (liste, recherche, tri, groupe), en cache.
+    /// Vue complète décrite par la requête (liste, recherche, filtre rapide, tri, groupe), en cache.
     pub(crate) fn vue_complete(&self, req: &RequeteLivres) -> Result<(Arc<ComicDatabase>, Arc<Vue>), String> {
         let clef = ClefTri::depuis_texte(&req.tri)?;
+        let filtre = FiltreRapide::depuis_texte(req.filtre.as_deref())?;
         let desc = req.sens_tri == SensTri::Desc;
         let groupe = regroupement(req.groupe);
         let recherche = req.recherche.as_deref().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
@@ -921,7 +972,7 @@ impl Biblio {
             let g = self.verrou();
             let base = g.base.clone().ok_or("aucune bibliothèque ouverte")?;
             let cle: CleVue =
-                (recherche.clone(), clef, desc, groupe, g.generation, g.contenu, liste.clone(), version_connue);
+                (recherche.clone(), clef, desc, groupe, g.generation, g.contenu, liste.clone(), version_connue, filtre);
             if let Some((c, v)) = &g.vue {
                 if *c == cle {
                     return Ok((base, v.clone()));
@@ -961,7 +1012,10 @@ impl Biblio {
         for &i in &ordre {
             dans[i] = true;
         }
-        let mut indices: Vec<usize> = tri::filtrer(&base.books, &recherche).into_iter().filter(|&i| dans[i]).collect();
+        let mut indices: Vec<usize> = tri::filtrer(&base.books, &recherche)
+            .into_iter()
+            .filter(|&i| dans[i] && filtre.is_none_or(|f| f.retient(&base.books[i])))
+            .collect();
         let rang = |i: usize| rangs.get(i).copied().filter(|r| *r != u32::MAX).map(|r| r as usize);
         tri::trier(&mut indices, &base.books, clef, desc, groupe, &rang);
         let vue = Arc::new(Vue { indices, rangs });
@@ -972,7 +1026,8 @@ impl Biblio {
             && g.contenu == contenu_avant
             && Arc::ptr_eq(g.base.as_ref().unwrap_or(&base), &base)
         {
-            g.vue = Some(((recherche, clef, desc, groupe, generation, contenu_avant, liste, version), vue.clone()));
+            g.vue =
+                Some(((recherche, clef, desc, groupe, generation, contenu_avant, liste, version, filtre), vue.clone()));
         }
         Ok((base, vue))
     }

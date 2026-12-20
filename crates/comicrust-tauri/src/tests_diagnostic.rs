@@ -67,6 +67,7 @@ fn requete(recherche: Option<&str>) -> RequeteLivres {
         nombre: 100,
         liste: None,
         serie: None,
+        filtre: None,
     }
 }
 

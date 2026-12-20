@@ -83,6 +83,7 @@ mod tests {
             nombre: 0,
             liste: None,
             serie: None,
+            filtre: None,
         }
     }
 

@@ -83,6 +83,7 @@ fn requete(liste: Option<&str>) -> RequeteLivres {
         nombre: 100,
         liste: liste.map(str::to_string),
         serie: None,
+        filtre: None,
     }
 }
 

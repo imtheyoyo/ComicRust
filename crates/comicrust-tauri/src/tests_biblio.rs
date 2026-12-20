@@ -38,6 +38,7 @@ fn requete(tri: &str, sens: SensTri, groupe: Option<Groupe>, recherche: Option<&
         nombre: 100,
         liste: None,
         serie: None,
+        filtre: None,
     }
 }
 
@@ -907,4 +908,124 @@ fn pile_dont_la_couverture_est_sans_fichier() {
     assert!(sans.sans_fichier && !avec.sans_fichier);
     assert_eq!(serde_json::to_value(sans).unwrap()["sansFichier"], true);
     assert!(serde_json::to_value(avec).unwrap().get("sansFichier").is_none());
+}
+
+// --- Filtre rapide (puces non lu / en cours / lu / manquant) ---
+
+/// Livre synthétique de 100 pages : `(id, série, dernière page lue, page courante, manquant)`.
+fn livre_filtre(id: &str, serie: &str, derniere: u32, courante: u32, manquant: bool) -> LibraryBook {
+    LibraryBook {
+        id: id.into(),
+        file: Some(format!("Z:/Test/{id}.cbz")),
+        series: Some(serie.into()),
+        page_count: Some(100),
+        last_page_read: Some(derniere),
+        current_page: Some(courante),
+        missing: manquant.then_some(true),
+        ..Default::default()
+    }
+}
+
+/// Bibliothèque synthétique : N1 neuf, E1 à 10 %, E2 (page courante seule), E3 à 94 % (juste sous le
+/// seuil), L1 à 100 %, L2 à 95 % (seuil atteint), M1 manquant non lu, M2 manquant et lu.
+fn biblio_filtre() -> Biblio {
+    let d = tempfile::tempdir().unwrap();
+    let b = Biblio::nouvelle(d.path().to_path_buf());
+    let livres = vec![
+        livre_filtre("N1", "Alpha", 0, 0, false),
+        livre_filtre("E1", "Alpha", 9, 9, false),
+        livre_filtre("E2", "Bravo", 0, 3, false),
+        livre_filtre("E3", "Bravo", 93, 93, false),
+        livre_filtre("L1", "Alpha", 99, 99, false),
+        livre_filtre("L2", "Bravo", 94, 94, false),
+        livre_filtre("M1", "Charlie", 0, 0, true),
+        livre_filtre("M2", "Charlie", 99, 99, true),
+    ];
+    b.installer(Mode::Autonome, ComicDatabase::from_books(livres), None);
+    // Le dossier temporaire reste vivant le temps du test (la base est en mémoire).
+    std::mem::forget(d);
+    b
+}
+
+fn avec_filtre(f: Option<&str>) -> RequeteLivres {
+    RequeteLivres { filtre: f.map(str::to_string), ..requete("serie", SensTri::Asc, None, None) }
+}
+
+fn ids_filtres(b: &Biblio, req: &RequeteLivres) -> Vec<String> {
+    let mut ids: Vec<String> = b.lister(req).unwrap().livres.into_iter().map(|l| l.id).collect();
+    ids.sort();
+    ids
+}
+
+/// Chacune des quatre valeurs, et l'absence de filtre (tous les livres).
+#[test]
+fn filtre_rapide_chaque_valeur() {
+    let b = biblio_filtre();
+    assert_eq!(ids_filtres(&b, &avec_filtre(None)).len(), 8);
+    assert_eq!(ids_filtres(&b, &avec_filtre(Some("non_lu"))), ["M1", "N1"]);
+    assert_eq!(ids_filtres(&b, &avec_filtre(Some("en_cours"))), ["E1", "E2", "E3"]);
+    assert_eq!(ids_filtres(&b, &avec_filtre(Some("lu"))), ["L1", "L2", "M2"]);
+    assert_eq!(ids_filtres(&b, &avec_filtre(Some("manquant"))), ["M1", "M2"]);
+    // Le total suit le filtre.
+    assert_eq!(b.lister(&avec_filtre(Some("lu"))).unwrap().total, 3);
+}
+
+/// Un livre sans fichier n'est jamais « manquant » (même règle que la liste « Livres manquants »).
+#[test]
+fn filtre_rapide_manquant_exige_un_fichier() {
+    let d = tempfile::tempdir().unwrap();
+    let b = Biblio::nouvelle(d.path().to_path_buf());
+    let sans_fichier = LibraryBook { id: "S1".into(), missing: Some(true), ..Default::default() };
+    b.installer(Mode::Autonome, ComicDatabase::from_books(vec![sans_fichier]), None);
+    assert!(ids_filtres(&b, &avec_filtre(Some("manquant"))).is_empty());
+}
+
+/// Valeur inconnue : erreur en français, pour `lister` comme pour `lister_piles` ; texte vide = aucun filtre.
+#[test]
+fn filtre_rapide_valeur_invalide() {
+    let b = biblio_filtre();
+    let e = b.lister(&avec_filtre(Some("termine"))).unwrap_err();
+    assert!(e.contains("filtre inconnu") && e.contains("termine") && e.contains("non_lu"), "{e}");
+    assert!(b.lister_piles(&avec_filtre(Some("LU"))).is_err(), "valeurs sensibles à la casse");
+    assert_eq!(b.lister(&avec_filtre(Some(""))).unwrap().total, 8);
+}
+
+/// ET logique avec la recherche, et cohérence piles / pile ouverte / total.
+#[test]
+fn filtre_rapide_combine_avec_recherche_et_piles() {
+    let b = biblio_filtre();
+    let req = RequeteLivres { recherche: Some("bravo".into()), ..avec_filtre(Some("en_cours")) };
+    assert_eq!(ids_filtres(&b, &req), ["E2", "E3"]);
+    let req = RequeteLivres { recherche: Some("alpha".into()), ..avec_filtre(Some("lu")) };
+    assert_eq!(ids_filtres(&b, &req), ["L1"]);
+
+    // Piles : seules les séries qui ont au moins un livre retenu, avec leurs seuls livres retenus.
+    let piles = b.lister_piles(&avec_filtre(Some("en_cours"))).unwrap();
+    assert_eq!(piles.total_livres, 3);
+    let v: Vec<_> = piles.piles.iter().map(|p| (p.serie.as_str(), p.nb_livres)).collect();
+    assert_eq!(v, [("Alpha", 1), ("Bravo", 2)]);
+
+    // Pile ouverte : la pile et le filtre se combinent.
+    let ouverte = RequeteLivres { serie: Some("Bravo".into()), ..avec_filtre(Some("lu")) };
+    assert_eq!(ids_filtres(&b, &ouverte), ["L2"]);
+}
+
+/// Clé du cache de vue : deux filtres différents ne partagent pas la vue, y compris en alternant.
+#[test]
+fn filtre_rapide_fait_partie_de_la_cle_du_cache() {
+    let b = biblio_filtre();
+    let (_, tous) = b.vue_complete(&avec_filtre(None)).unwrap();
+    let (_, lus) = b.vue_complete(&avec_filtre(Some("lu"))).unwrap();
+    let (_, manquants) = b.vue_complete(&avec_filtre(Some("manquant"))).unwrap();
+    assert_eq!((tous.indices.len(), lus.indices.len(), manquants.indices.len()), (8, 3, 2));
+    // Retour à la vue précédente : bien recalculée, pas la dernière en cache.
+    assert_eq!(b.vue_complete(&avec_filtre(None)).unwrap().1.indices.len(), 8);
+    // Même filtre : la vue en cache est réutilisée.
+    let (_, a) = b.vue_complete(&avec_filtre(Some("lu"))).unwrap();
+    let (_, c) = b.vue_complete(&avec_filtre(Some("lu"))).unwrap();
+    assert!(Arc::ptr_eq(&a, &c));
+    // Lire un livre invalide la vue : le filtre « en cours » le voit passer à « lu ».
+    assert_eq!(b.lister(&avec_filtre(Some("en_cours"))).unwrap().total, 3);
+    b.noter_lecture("E1", 99, 99, "2026-01-01T00:00:00");
+    assert_eq!(ids_filtres(&b, &avec_filtre(Some("en_cours"))), ["E2", "E3"]);
 }
