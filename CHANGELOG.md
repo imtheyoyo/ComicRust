@@ -5,6 +5,16 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.17] — 2026-12-20
+
+### Corrections
+- **Tableau, thèmes clair et classique** : le titre d'un livre manquant dans une ligne sélectionnée reprend la couleur de la
+  sélection et redevient lisible (il restait grisé sur le fond de sélection).
+- **Grille** : sous le titre, l'espace manquant avant le séparateur du critère de tri est rétabli (« n° 1 · 1 p. »).
+
+### Recette
+[recette/tauri-v1.0.17.md](recette/tauri-v1.0.17.md)
+
 ## [tauri-v1.0.16] — 2026-12-20
 
 ### Nouveautés

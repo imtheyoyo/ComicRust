@@ -229,7 +229,7 @@
           {#if l}
             <div class="titre" title={l.titre}>{l.titre}</div>
             {@const valeur = valeurTri(l)}
-            <div class="sous">{l.serie ?? '—'}{l.numero ? ` · n° ${l.numero}` : ''}{#if valeur}<span class="valeur-tri" data-testid="valeur-tri"> · {valeur}</span>{/if}</div>
+            <div class="sous">{l.serie ?? '—'}{l.numero ? ` · n° ${l.numero}` : ''}{#if valeur}{' '}<span class="valeur-tri" data-testid="valeur-tri">· {valeur}</span>{/if}</div>
           {:else}
             <div class="squelette"></div>
           {/if}

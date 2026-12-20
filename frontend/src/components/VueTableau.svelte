@@ -378,6 +378,8 @@
   .ligne:hover { background: var(--cr-fond-survol); }
   .ligne.selectionne { background: var(--cr-accent); color: var(--cr-accent-texte); }
   .ligne.selectionne .discret { color: inherit; }
+  /* Ligne sélectionnée : le titre grisé d'un livre manquant et son avertissement reprennent la couleur de sélection (lisibilité). */
+  .ligne.selectionne .cellule.manquant, .ligne.selectionne .alerte-manquant { color: inherit; }
   .ligne.courant:not(.selectionne) { box-shadow: inset 0 0 0 1px var(--cr-accent); }
   .ligne.debut-groupe { border-top: 2px solid var(--cr-accent); }
   .tete-groupe { font-weight: 600; color: var(--app-accent-lisible); cursor: pointer; }

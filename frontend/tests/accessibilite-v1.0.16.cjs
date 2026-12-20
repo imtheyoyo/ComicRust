@@ -34,6 +34,8 @@ async function testGrille(browser) {
   await page.waitForTimeout(600);
   const v = await page.locator('[data-testid=valeur-tri]').first().textContent();
   ok(/\d+ p\./.test(v ?? ''), `tri par pages : légende « ${v?.trim()} »`);
+  const sous = await page.locator('[data-testid=grille] .sous', { has: page.locator('[data-testid=valeur-tri]') }).first().textContent();
+  ok(/\S \u00b7 \d+ p\./.test(sous ?? ''), `tri par pages : espace avant le séparateur (« ${sous?.trim()} »)`);
   await page.selectOption('[data-testid=tri]', 'parution');
   await page.waitForTimeout(600);
   const p = await page.locator('[data-testid=valeur-tri]').first().textContent();
