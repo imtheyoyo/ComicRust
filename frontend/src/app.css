@@ -10,6 +10,10 @@
   --cr-texte-inverse: var(--cr-accent-texte);
   --cr-focus: var(--cr-accent);
   --cr-accent-survol: color-mix(in srgb, var(--cr-accent) 85%, var(--cr-texte));
+  /* Accent utilisé comme couleur de TEXTE sur le fond (titre sélectionné, en-tête de groupe) : mêlé au
+     texte courant pour atteindre 4,5:1 même quand l'accent seul est trop clair (thème clair : accent
+     #2f6fed sur #f5f6f8 = 4,21:1 ; mêlé = 5,39:1). Un thème peut le définir lui-même. */
+  --cr-accent-lisible: color-mix(in srgb, var(--cr-accent) 80%, var(--cr-texte));
   --cr-succes: #2e7d32;
   --cr-avertissement: #b26a00;
   --cr-etoile: #f2b01e;
@@ -24,6 +28,16 @@
   --cr-jauge-non-lus-texte: #1d2330;
   --cr-jauge-total-fond: #2e7d32;
   --cr-jauge-total-texte: #ffffff;
+  /* Échelles facultatives (aucun composant n'est tenu de les employer) : espacements et tailles de texte. */
+  --cr-espace-1: 4px;
+  --cr-espace-2: 8px;
+  --cr-espace-3: 12px;
+  --cr-espace-4: 16px;
+  --cr-espace-5: 24px;
+  --cr-taille-1: 11px;
+  --cr-taille-2: 12px;
+  --cr-taille-3: 14px;
+  --cr-taille-4: 18px;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -49,6 +63,14 @@ input[type='url'], input[type='email'], input[type='date'] {
 button { cursor: pointer; }
 button:hover:not(:disabled) { background: var(--cr-fond-survol); }
 button:disabled { opacity: 0.5; cursor: default; }
+/* Variantes facultatives (classe à ajouter au bouton ; les boutons existants ne changent pas).
+   Primaire : accent du thème (texte `accent-texte`, 4,5:1 garanti par le contrat de thème).
+   Danger : couleur d'erreur en texte et en bordure sur le fond du bouton (contraste vérifié sur les
+   thèmes livrés : de 4,5:1 à 6,5:1, y compris au survol). */
+button.primaire { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
+button.primaire:hover:not(:disabled) { background: var(--cr-accent-survol); border-color: var(--cr-accent-survol); }
+button.danger { color: var(--cr-erreur); border-color: var(--cr-erreur); }
+button.danger:hover:not(:disabled) { background: var(--cr-fond-survol); }
 select option { color: var(--cr-texte); background: var(--cr-fond-panneau); }
 select[size], select[multiple] { color-scheme: inherit; }
 /* Option sélectionnée d'une liste (« Déplacer dans… ») : Chromium la peint en blanc sur gris clair
@@ -103,6 +125,7 @@ body.rectangle-selection, body.rectangle-selection * { user-select: none !import
 @media (forced-colors: active) {
   button, select, textarea, input, dialog { border: 1px solid ButtonText; }
   button:disabled { opacity: 1; color: GrayText; border-color: GrayText; }
+  button.primaire, button.danger { background: ButtonFace; color: ButtonText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
   /* Bouton bascule enfoncé : marqué par la couleur de sélection, pas seulement par le thème. */
   button[aria-pressed='true'] { background: Highlight; color: HighlightText; border-color: Highlight; }

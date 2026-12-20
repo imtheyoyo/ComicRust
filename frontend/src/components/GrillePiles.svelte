@@ -147,6 +147,17 @@
   });
   $effect(() => () => rectangle.detruire());
 
+  // Position de défilement : une écriture par image affichée au plus (et non une par événement).
+  let image = 0;
+  function defiler() {
+    if (image) return;
+    image = requestAnimationFrame(() => {
+      image = 0;
+      if (zone && zone.scrollTop !== haut) haut = zone.scrollTop;
+    });
+  }
+  $effect(() => () => { if (image) cancelAnimationFrame(image); });
+
   function afficher(i: number) {
     if (!zone) return;
     const haute = disposition.place[i]?.y ?? MARGE;
@@ -200,7 +211,7 @@
   bind:this={zone}
   bind:clientWidth={largeur}
   bind:clientHeight={hauteur}
-  onscroll={() => (haut = zone!.scrollTop)}
+  onscroll={defiler}
   onkeydown={clavier}
   onpointerdown={rectangle.appui}
   role="listbox"
@@ -246,7 +257,7 @@
           {#if p.nbLivres > 2}<span class="fond" style:left="{2 * DECALAGE}px" style:bottom="{2 * DECALAGE}px"></span>{/if}
           {#if pile}<span class="fond" style:left="{DECALAGE}px" style:bottom="{DECALAGE}px"></span>{/if}
           <span class="devant" class:seule={!pile}>
-            <img src={p.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: p.serie, sansFichier: p.sansFichier }} />
+            <img src={p.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: p.serie, sansFichier: p.sansFichier }} />
             {#if pile}<span class="nombre" data-testid="nombre-pile">{p.nbLivres}</span>{/if}
             <span
               class="lecture"

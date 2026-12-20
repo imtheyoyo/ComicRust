@@ -1,5 +1,6 @@
 <script lang="ts">
   // Tableau virtualisé (lignes de hauteur fixe) : mêmes données paginées que la grille.
+  import { untrack } from 'svelte';
   import { couverture } from '../lib/couverture';
   import { cibleDans } from '../lib/cible';
   import type { ClefTri } from '../lib/api';
@@ -98,7 +99,10 @@
       if (!cibleDans(e, '[data-testid="colonnes-menu"], [data-testid="colonnes-bouton"]', false)) menu = null;
     };
     const echap = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') menu = null;
+      if (e.key !== 'Escape') return;
+      menu = null;
+      // Le focus revient au bouton « Colonnes » (sinon il se perdrait avec le menu retiré).
+      document.querySelector<HTMLElement>('[data-testid="colonnes-bouton"]')?.focus();
     };
     window.addEventListener('pointerdown', hors, true);
     window.addEventListener('keydown', echap);
@@ -107,6 +111,18 @@
       window.removeEventListener('keydown', echap);
     };
   });
+
+  // À l'ouverture, le focus passe à la première case du menu.
+  let menuEl = $state<HTMLDivElement>();
+  $effect(() => {
+    if (menuEl) menuEl.querySelector<HTMLElement>('input:not(:disabled)')?.focus();
+  });
+  /** Le focus quitte le menu (Tab) : il se referme, sans voler le focus. */
+  function sortieMenu(e: FocusEvent) {
+    const vers = e.relatedTarget as Node | null;
+    if (vers && (menuEl?.contains(vers) || (vers as HTMLElement).dataset?.testid === 'colonnes-bouton')) return;
+    if (vers) menu = null;
+  }
 
   let zone = $state<HTMLDivElement>();
   let piste = $state<HTMLDivElement>();
@@ -121,8 +137,13 @@
     return liste;
   });
 
+  // `assurer` lit les pages chargées (SvelteMap) : sans `untrack`, l'effet se relancerait à chaque page
+  // chargée ou évincée. Seuls la fenêtre visible et le total le déclenchent.
   $effect(() => {
-    if (bib.total > 0) bib.assurer(premier, dernier);
+    const total = bib.total;
+    const a = premier;
+    const b = dernier;
+    if (total > 0) untrack(() => bib.assurer(a, b));
   });
   $effect(() => {
     bib.version;
@@ -140,6 +161,17 @@
   });
   $effect(() => () => rectangle.detruire());
 
+  // Position de défilement : une écriture par image affichée au plus (et non une par événement).
+  let image = 0;
+  function defiler() {
+    if (image) return;
+    image = requestAnimationFrame(() => {
+      image = 0;
+      if (zone && zone.scrollTop !== haut) haut = zone.scrollTop;
+    });
+  }
+  $effect(() => () => { if (image) cancelAnimationFrame(image); });
+
   function afficher(i: number) {
     if (!zone) return;
     const h = i * HAUT_LIGNE;
@@ -149,6 +181,8 @@
   }
 
   function clavier(e: KeyboardEvent) {
+    // En-têtes et menu des colonnes : leurs boutons et cases gèrent eux-mêmes Entrée, Espace et les flèches.
+    if ((e.target as HTMLElement).closest?.('.entete, .menu-colonnes')) return;
     if (e.key === 'Enter' && sel.curseur >= 0) {
       e.preventDefault();
       onouvrir(sel.curseur);
@@ -178,6 +212,10 @@
   }
 
 
+  /** `aria-sort` d'un en-tête : sens du tri si c'est la colonne triée, « none » si elle est triable, rien sinon. */
+  const sens = (clef: ClefTri | null): 'ascending' | 'descending' | 'none' | undefined =>
+    !clef ? undefined : bib.params.tri !== clef ? 'none' : bib.params.sensTri === 'asc' ? 'ascending' : 'descending';
+
   const fleche = (clef: ClefTri | null) =>
     clef && bib.params.tri === clef ? (bib.params.sensTri === 'asc' ? ' ▲' : ' ▼') : '';
 </script>
@@ -186,7 +224,7 @@
   class="zone"
   bind:this={zone}
   bind:clientHeight={hauteur}
-  onscroll={() => (haut = zone!.scrollTop)}
+  onscroll={defiler}
   onkeydown={clavier}
   onpointerdown={rectangle.appui}
   role="grid"
@@ -200,16 +238,17 @@
   <div class="entete" role="row" tabindex="-1" style:height="{HAUT_ENTETE}px" style:grid-template-columns={gabarit} style:min-width="{largeurTotale}px"
     oncontextmenu={(e) => { e.preventDefault(); ouvrirMenu(e.clientX, e.clientY); }}>
     {#if avecRang}
-      <div role="columnheader" class="cel-entete num"><button class="ch num" onclick={() => ontri('ordre')} tabindex="-1" title="Ordre de la liste">#{fleche('ordre')}</button></div>
+      <div role="columnheader" class="cel-entete num" aria-sort={sens('ordre')}><button class="ch num" onclick={() => ontri('ordre')} title="Ordre de la liste">#{fleche('ordre')}</button></div>
     {/if}
-    <div role="columnheader" class="cel-entete"><button class="ch bouton-colonnes" type="button" tabindex="-1" aria-label="Choisir les colonnes" title="Choisir les colonnes" aria-haspopup="menu"
-      aria-expanded={!!menu} data-testid="colonnes-bouton"
+    <div role="columnheader" class="cel-entete"><button class="ch bouton-colonnes" type="button" aria-label="Choisir les colonnes" title="Choisir les colonnes"
+      aria-expanded={!!menu} aria-controls="menu-colonnes"
+ data-testid="colonnes-bouton"
       onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (menu) menu = null; else ouvrirMenu(r.left, r.bottom + 2); }}>☰</button></div>
     {#each colonnes as c, i (c.id)}
-      <div class="cel-entete {c.num ? 'num' : ''}" role="columnheader" data-colonne={c.id}>
+      <div class="cel-entete {c.num ? 'num' : ''}" role="columnheader" data-colonne={c.id} aria-sort={sens(c.tri)}>
         {#if c.tri}
           {@const clef = c.tri}
-          <button class="ch {c.num ? 'num' : ''}" onclick={() => ontri(clef)} tabindex="-1"
+          <button class="ch {c.num ? 'num' : ''}" onclick={() => ontri(clef)} title="Trier par {c.titre.toLowerCase()}"
             >{c.titre}{fleche(c.tri)}</button
           >
         {:else}
@@ -222,7 +261,9 @@
     {/each}
   </div>
   {#if menu}
-    <div class="menu-colonnes" role="menu" aria-label="Colonnes du tableau" data-testid="colonnes-menu" style:left="{menu.x}px" style:top="{menu.y}px">
+    <!-- Fenêtre flottante (pas un menu ARIA : cases à cocher ordinaires, Tab pour circuler, Échap pour fermer). -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="menu-colonnes" role="group" aria-label="Colonnes du tableau" id="menu-colonnes" bind:this={menuEl} onfocusout={sortieMenu} data-testid="colonnes-menu" style:left="{menu.x}px" style:top="{menu.y}px">
       {#each COLONNES as c (c.id)}
         <label>
           <input type="checkbox" checked={colonnes.some((x) => x.id === c.id)} disabled={colonnes.length === 1 && colonnes[0].id === c.id}
@@ -236,6 +277,7 @@
   <div class="piste" bind:this={piste} style:height="{bib.total * HAUT_LIGNE}px" style:min-height="{Math.max(0, hauteur - HAUT_ENTETE)}px" style:min-width="{largeurTotale}px">
     {#each indices as i (i)}
       {@const l = bib.livre(i)}
+      {@const debut = l ? bib.debutGroupe(i) : false}
       <!-- Le clavier est géré par la zone du tableau. -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div
@@ -243,7 +285,7 @@
         class:selectionne={sel.contient(i)}
         class:courant={i === sel.curseur}
         data-index={i}
-        class:debut-groupe={bib.debutGroupe(i)}
+        class:debut-groupe={debut}
         style:transform="translateY({i * HAUT_LIGNE}px)"
         style:grid-template-columns={gabarit}
         style:height="{HAUT_LIGNE}px"
@@ -258,8 +300,8 @@
       >
         {#if l}
           {#if avecRang}<span class="cellule num discret" role="gridcell">{l.rang ?? ''}</span>{/if}
-          <span class="mini" role="gridcell"><img src={l.urlCouverture} alt="" loading="lazy" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} /></span>
-          {#if bib.debutGroupe(i) && !(bib.params.groupe === 'serie' && colonnes.some((c) => c.id === 'serie'))}
+          <span class="mini" role="gridcell"><img src={l.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} /></span>
+          {#if debut && !(bib.params.groupe === 'serie' && colonnes.some((c) => c.id === 'serie'))}
             <!-- En-tête du groupe (autre regroupement que la série, ou colonne Série masquée) : étiquette au-dessus de
                  la première ligne ; clic = tout le groupe, on peut la glisser aussitôt. -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -270,7 +312,7 @@
           {#each colonnes as c (c.id)}
             {#if c.id === 'titre'}
               <span class="cellule" role="gridcell" class:manquant={l.manquant} title={l.manquant ? `${l.titre} — fichier introuvable` : l.titre}>{#if l.manquant}<span class="alerte-manquant" data-testid="indicateur-manquant" aria-label="Fichier introuvable">⚠ </span>{/if}{l.titre}</span>
-            {:else if c.id === 'serie' && bib.debutGroupe(i) && bib.params.groupe === 'serie'}
+            {:else if c.id === 'serie' && debut && bib.params.groupe === 'serie'}
               <!-- En-tête de la série (vue groupée) : clic = toute la série ; on peut la glisser aussitôt. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <span class="cellule tete-groupe" role="gridcell" tabindex="-1" title="{bib.nomGroupe(l)} — cliquer pour sélectionner toute la série (Ctrl : l'ajouter)" data-groupe={i}
@@ -336,7 +378,7 @@
   .ligne.selectionne .discret { color: inherit; }
   .ligne.courant:not(.selectionne) { box-shadow: inset 0 0 0 1px var(--cr-accent); }
   .ligne.debut-groupe { border-top: 2px solid var(--cr-accent); }
-  .tete-groupe { font-weight: 600; color: var(--cr-accent); cursor: pointer; }
+  .tete-groupe { font-weight: 600; color: var(--cr-accent-lisible); cursor: pointer; }
   .ligne.selectionne .tete-groupe { color: inherit; }
   .cellule { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .discret { color: var(--cr-texte-discret); }
