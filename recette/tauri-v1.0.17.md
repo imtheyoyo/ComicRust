@@ -56,4 +56,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 Vérifié par pilotage automatique (MCP) le 20/12/2026 sur la copie autonome : mise à jour en 1.0.17 ; légende de la grille triée par pages « n° 25 · 1 p. » avec espace avant le séparateur ; ligne manquante sélectionnée du tableau, titre et avertissement en blanc sur le fond de sélection (contraste 4,55:1 en thème clair, fond orange du thème classique lisible) ; thème sombre rétabli. Toute la recette est faite.
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 20/12/2026.
