@@ -11,6 +11,7 @@
   // imbriqués, limite, livres retirés à la main dans ComicRack, aperçu du nombre de livres (calculé
   // par le backend 250 ms après la dernière modification). Consultation seule en lecture seule.
   // Échap ne ferme pas s'il y a des modifications (Annuler pour fermer).
+  import Icone from './Icone.svelte';
   import { onDestroy, onMount } from 'svelte';
   import {
     apercuCriteres, catalogueCriteres, enregistrerCriteres, lireCriteres, messageErreur,
@@ -145,7 +146,7 @@
   {:else if !criteres || !catalogue}
     <p class="discret">Chargement…</p>
   {:else}
-    {#if lectureSeule}<p class="lecture-seule" role="status">🔒 Consultation seulement : {lectureSeule}</p>{/if}
+    {#if lectureSeule}<p class="lecture-seule" role="status"><Icone nom="cadenas" /> Consultation seulement : {lectureSeule}</p>{/if}
     <fieldset class="corps" disabled={!!lectureSeule}>
       <div class="entete">
         <label for="nom-liste">Nom</label>

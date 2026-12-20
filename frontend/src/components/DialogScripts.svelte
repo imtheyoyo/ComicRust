@@ -6,6 +6,7 @@
   // réglage secret est toujours un champ mot de passe, même non défini, avec un bouton pour
   // afficher la saisie), journal des automatismes (événement scripts:auto) et, depuis tauri-v1.0.6,
   // onglet « Mises à jour » des scripts d'exemple (docs/tauri/ipc-scripts-maj.md).
+  import Icone from './Icone.svelte';
   import {
     CLE_SECRETS, imageScriptSure, messageErreur, scriptReglagesEcrire, scriptReglagesLire, SECRET_MASQUE, type HookScript, type InfoScript,
   } from '../lib/api';
@@ -125,7 +126,7 @@
         {@const b = majScripts.bilan}
         <div class="note" role="status" data-testid="maj-scripts-bilan">
           {#if b.installes.length}
-            <p>✔ {b.installes.length} fichier(s) installé(s) (lot {b.versionLot}). Les scripts ont été rechargés.</p>
+            <p><Icone nom="coche" /> {b.installes.length} fichier(s) installé(s) (lot {b.versionLot}). Les scripts ont été rechargés.</p>
           {:else}
             <p>Aucun fichier à installer.</p>
           {/if}
@@ -163,7 +164,7 @@
                   {#if c.etat === 'modifie' && !c.nouvelleVersion}
                     <span id="avert-{c.chemin}" class="discret petit">Vous avez modifié ce fichier ; aucune nouvelle version n'est publiée. Cochez-le seulement pour revenir à la version d'origine (votre version sera sauvegardée).</span>
                   {:else if c.etat === 'modifie'}
-                    <span id="avert-{c.chemin}" class="avertissement"><span aria-hidden="true">⚠</span> Vous avez modifié ce fichier : si vous le cochez, votre version sera sauvegardée puis remplacée.</span>
+                    <span id="avert-{c.chemin}" class="avertissement"><Icone nom="avertissement" /> Vous avez modifié ce fichier : si vous le cochez, votre version sera sauvegardée puis remplacée.</span>
                   {:else if c.etat === 'supprime'}
                     <span id="avert-{c.chemin}" class="discret petit">Vous aviez supprimé ce fichier : cochez-le pour le réinstaller{c.nouvelleVersion ? ' (une nouvelle version est publiée)' : ''}.</span>
                   {/if}
@@ -196,20 +197,20 @@
       {#if etat}
         <div class="python">
           {#if etat.python.erreur}
-            <p class="erreur" role="alert" data-testid="python-erreur"><span aria-hidden="true">⚠</span> {etat.python.erreur}</p>
+            <p class="erreur" role="alert" data-testid="python-erreur"><Icone nom="avertissement" /> {etat.python.erreur}</p>
           {:else}
             <p class="discret petit" data-testid="python-chemin">Python : {etat.python.chemin ?? 'trouvé'}</p>
           {/if}
-          <button onclick={() => void scripts.recharger()} data-testid="recharger-scripts"><span aria-hidden="true">⟳</span> Recharger</button>
+          <button onclick={() => void scripts.recharger()} data-testid="recharger-scripts"><Icone nom="relire" /> Recharger</button>
         </div>
         {#if !etat.ecritureAutorisee}
-          <p class="note" role="note">🔒 {etat.motifLectureSeule ?? 'Bibliothèque en lecture seule'} — les scripts peuvent montrer un aperçu mais rien ne sera appliqué.</p>
+          <p class="note" role="note"><Icone nom="cadenas" /> {etat.motifLectureSeule ?? 'Bibliothèque en lecture seule'} — les scripts peuvent montrer un aperçu mais rien ne sera appliqué.</p>
         {/if}
         <label class="case" title="Scripts lancés tout seuls (livre ouvert ou fermé, nouveaux livres, démarrage)">
           <input type="checkbox" checked={etat.auto} onchange={(e) => void scripts.basculerAuto(e.currentTarget.checked)} data-testid="scripts-auto" />
           Exécuter les scripts automatiques
         </label>
-        {#each etat.avertissements as a, k (k)}<p class="avertissement"><span aria-hidden="true">⚠</span> {a}</p>{/each}
+        {#each etat.avertissements as a, k (k)}<p class="avertissement"><Icone nom="avertissement" /> {a}</p>{/each}
 
         {#if etat.scripts.length === 0}
           <p class="discret">Aucun script : place des fichiers .py dans le dossier « scripts » de ComicRust{etat.dossier ? ` (${etat.dossier})` : ''}, puis « Recharger ».</p>
@@ -267,7 +268,7 @@
                           <button type="button" class="mini oeil" aria-pressed={visibles.has(k)} aria-controls={idc}
                             aria-label={visibles.has(k) ? `Masquer la saisie de ${k}` : `Afficher la saisie de ${k}`}
                             title={visibles.has(k) ? 'Masquer la saisie' : 'Afficher la saisie (la valeur enregistrée n\'est jamais renvoyée)'}
-                            onclick={() => basculerVisible(k)} data-testid="oeil-{k}">{visibles.has(k) ? '🙈' : '👁'}</button>
+                            onclick={() => basculerVisible(k)} data-testid="oeil-{k}"><Icone nom={visibles.has(k) ? 'oeil-barre' : 'oeil'} /></button>
                         </span>
                       {:else if k in r.json}
                         <textarea id={idc} rows="3" bind:value={r.json[k]}></textarea>

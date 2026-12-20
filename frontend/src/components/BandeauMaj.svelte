@@ -4,6 +4,7 @@
   // lancement), Ignorer cette version (mémorisé par le backend). Second bandeau (tauri-v1.0.6) :
   // mises à jour des scripts d'exemple trouvées par la vérification au démarrage (rien n'est
   // installé sans passer par « Gérer les scripts… ▸ Mises à jour »).
+  import Icone from './Icone.svelte';
   import { miseAJour } from '../lib/maj.svelte';
   import { majScripts } from '../lib/scriptsMaj.svelte';
 
@@ -18,7 +19,7 @@
 
 {#if miseAJour.bandeau && miseAJour.release}
   <div class="bandeau" role="status" aria-label="Nouvelle version" data-testid="bandeau-maj">
-    <span class="texte"><span aria-hidden="true">⬆</span> ComicRust {miseAJour.release.tag} est disponible</span>
+    <span class="texte"><Icone nom="haut" /> ComicRust {miseAJour.release.tag} est disponible</span>
     {#if miseAJour.etat}<span class="discret">(version actuelle : {miseAJour.etat.version})</span>{/if}
     <span class="boutons">
       {#if installable}
@@ -33,7 +34,7 @@
 
 {#if majScripts.bandeau && majScripts.verif}
   <div class="bandeau" role="status" aria-label="Mises à jour des scripts" data-testid="bandeau-scripts-maj">
-    <span class="texte"><span aria-hidden="true">⬆</span> Mises à jour des scripts d'exemple disponibles ({majScripts.verif.disponibles})</span>
+    <span class="texte"><Icone nom="haut" /> Mises à jour des scripts d'exemple disponibles ({majScripts.verif.disponibles})</span>
     <span class="boutons">
       <button type="button" class="principal" onclick={() => majScripts.ouvrir()} data-testid="bandeau-scripts-maj-voir">Voir…</button>
       <button type="button" onclick={() => (majScripts.bandeau = false)} title="Masquer jusqu'au prochain lancement" data-testid="bandeau-scripts-maj-plus-tard">Plus tard</button>

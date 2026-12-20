@@ -3,6 +3,7 @@
   // l'application : « Fichier introuvable » (ouverture d'un livre), « Retrouver le fichier » (chemin
   // saisi), « Chercher dans un dossier » (avancement, Arrêter), confirmation des propositions,
   // « Retirer de la bibliothèque » et message d'information. L'état est dans `manquants`.
+  import Icone from './Icone.svelte';
   import { manquants, selecteurs } from '../lib/manquants.svelte';
   import { modale } from '../lib/modale';
 
@@ -120,7 +121,7 @@
             <span class="chemin" title={p.ancien}>avant : {p.ancien}</span>
             <span class="chemin" title={p.nouveau}>après : {p.nouveau}</span>
             <span class="discret">{p.correspondance}{p.autres ? ` · ${p.autres} autre${p.autres > 1 ? 's' : ''} fichier${p.autres > 1 ? 's' : ''} possible${p.autres > 1 ? 's' : ''}` : ''}</span>
-            {#if p.doublon}<span class="erreur">⚠ {p.doublon}</span>{/if}
+            {#if p.doublon}<span class="erreur"><Icone nom="avertissement" /> {p.doublon}</span>{/if}
           </span>
         </label>
       {/each}

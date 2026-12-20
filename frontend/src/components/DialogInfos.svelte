@@ -7,6 +7,7 @@
   // - OK : enregistre puis ferme (rien à enregistrer : ferme) ; Appliquer : enregistre, garde la
   //   fenêtre et relit les fiches (un OK ensuite n'écrit donc rien de plus) ; Annuler : ferme.
   // Aucune logique métier ici : valeurs, validation et suggestions viennent du backend.
+  import Icone from './Icone.svelte';
   import { couverture } from '../lib/couverture';
   import { onDestroy, onMount, tick } from 'svelte';
   import {
@@ -383,7 +384,7 @@
 
     {#if lectureSeule}
       <div class="lecture-seule" role="note">
-        <strong>{connexion.enLigne ? '🔒 Consultation seulement : cette bibliothèque est en lecture seule.' : '⚠ Base injoignable : consultation seulement pour le moment (tes saisies sont gardées).'}</strong>
+        <strong><Icone nom={connexion.enLigne ? 'cadenas' : 'avertissement'} /> {connexion.enLigne ? 'Consultation seulement : cette bibliothèque est en lecture seule.' : 'Base injoignable : consultation seulement pour le moment (tes saisies sont gardées).'}</strong>
         <span>{lectureSeule}</span>
       </div>
     {/if}
@@ -432,7 +433,7 @@
                   <span class="etoiles" role="group" aria-label="{c.libelle} en étoiles">
                     {#each [1, 2, 3, 4, 5] as s (s)}
                       <button type="button" class="etoile" disabled={!modifiable} aria-label="{s} sur 5" title="{s} / 5"
-                        onclick={() => saisir(c, String(s))}>{etoiles(c) >= s - 0.25 ? '★' : '☆'}</button>
+                        onclick={() => saisir(c, String(s))}><Icone nom={etoiles(c) >= s - 0.25 ? 'etoile' : 'etoile-vide'} /></button>
                     {/each}
                   </span>
                   <input id={idc} type="text" class="court" value={textes[nom]} placeholder={indication(c)} disabled={!modifiable}
@@ -447,14 +448,14 @@
                 {/if}
                 {#if m}
                   <button type="button" class="mini" disabled={!modifiable} onclick={() => revenir(c)} title="Revenir à la valeur enregistrée"
-                    aria-label="Revenir à la valeur enregistrée de {c.libelle}">↺</button>
+                    aria-label="Revenir à la valeur enregistrée de {c.libelle}"><Icone nom="annuler" /></button>
                 {:else if c.multiple || (estPerso && c.valeur !== '')}
                   <button type="button" class="mini" disabled={!modifiable} onclick={() => viderPourTous(c)}
                     title={estPerso && !c.multiple ? 'Supprimer cette valeur' : 'Vider ce champ pour tous les livres'}
-                    aria-label="Vider {c.libelle}">✖</button>
+                    aria-label="Vider {c.libelle}"><Icone nom="fermer" /></button>
                 {/if}
               </div>
-              {#if erreurs[nom]}<span class="erreur-champ" role="alert">⚠ {erreurs[nom]}</span>{/if}
+              {#if erreurs[nom]}<span class="erreur-champ" role="alert"><Icone nom="avertissement" /> {erreurs[nom]}</span>{/if}
             </div>
           {/if}
         {/each}
@@ -462,7 +463,7 @@
       {#if estPerso}
         <form class="nouvelle" onsubmit={(e) => { e.preventDefault(); void ajouterPerso(); }}>
           <input type="text" bind:value={nouvelleCle} placeholder="Nom de la nouvelle valeur" disabled={!modifiable} aria-label="Nom de la nouvelle valeur personnalisée" />
-          <button type="submit" disabled={!modifiable || !nouvelleCle.trim()}><span aria-hidden="true">➕</span> Ajouter</button>
+          <button type="submit" disabled={!modifiable || !nouvelleCle.trim()}><Icone nom="plus" /> Ajouter</button>
         </form>
       {/if}
     </div>
@@ -486,8 +487,8 @@
     <div class="rang">
       {#if fiche && !fiche.multiple && onvoisin}
         {@const indice = sale ? ' (les modifications sont enregistrées)' : ''}
-        <button disabled={!peutOk || !avoisin?.(-1)} onclick={() => void enregistrer(-1)} title="Livre précédent de la vue{indice}"><span aria-hidden="true">◀</span> Précédent</button>
-        <button disabled={!peutOk || !avoisin?.(1)} onclick={() => void enregistrer(1)} title="Livre suivant de la vue{indice}">Suivant ▶</button>
+        <button disabled={!peutOk || !avoisin?.(-1)} onclick={() => void enregistrer(-1)} title="Livre précédent de la vue{indice}"><Icone nom="chevron-gauche" /> Précédent</button>
+        <button disabled={!peutOk || !avoisin?.(1)} onclick={() => void enregistrer(1)} title="Livre suivant de la vue{indice}">Suivant <Icone nom="chevron-droit" /></button>
         <span class="separateur"></span>
       {/if}
       <label class="case" title={fiche?.ecrireDansFichierPossible
@@ -511,7 +512,7 @@
       <span class="espace"></span>
       {#if fiche && !fiche.multiple && scriptsEditeur.length}
         <button disabled={!modifiable || scriptEnCours} onclick={ouvrirMenuScripts} aria-haspopup="menu"
-          title={scriptEnCours ? 'Script en cours' : 'Lancer un script qui remplit les champs (rien n\'est enregistré avant OK)'} data-testid="infos-scripts"><span aria-hidden="true">📜</span> Scripts<span aria-hidden="true"> ▾</span></button>
+          title={scriptEnCours ? 'Script en cours' : 'Lancer un script qui remplit les champs (rien n\'est enregistré avant OK)'} data-testid="infos-scripts"><Icone nom="script" /> Scripts <Icone nom="chevron-bas" /></button>
       {/if}
       <button class="principal" disabled={!peutOk} title={peutOk ? 'Enregistrer et fermer (Ctrl+Entrée)' : raisonBlocage}
         onclick={() => void enregistrer('fermer')} data-testid="infos-ok">OK</button>

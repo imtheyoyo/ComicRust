@@ -2,6 +2,7 @@
   // Pile des messages passagers (lib/toast.svelte.ts) : erreurs jusqu'à fermeture, succès qui
   // disparaissent seuls. Chaque message est sa propre région vive (`alert` pour une erreur, `status`
   // pour un succès) : le conteneur n'en est pas une, sinon les lecteurs d'écran annonceraient deux fois.
+  import Icone from './Icone.svelte';
   import { toasts } from '../lib/toast.svelte';
 </script>
 
@@ -10,7 +11,7 @@
     {#each toasts.liste as t (t.id)}
       <div class="toast {t.type}" role={t.type === 'erreur' ? 'alert' : 'status'} data-testid={t.testid ?? (t.type === 'erreur' ? 'toast-erreur' : 'toast-info')}>
         <span class="texte">{t.texte}</span>
-        <button class="fermer" onclick={() => toasts.fermer(t.id)} aria-label="Fermer" title="Fermer" data-testid="toast-fermer"><span aria-hidden="true">✕</span></button>
+        <button class="fermer" onclick={() => toasts.fermer(t.id)} aria-label="Fermer" title="Fermer" data-testid="toast-fermer"><Icone nom="fermer" /></button>
       </div>
     {/each}
   </div>

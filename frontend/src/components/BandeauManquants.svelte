@@ -2,6 +2,7 @@
   // Bandeau de la vue « Livres manquants » (lot L3) : actions globales (vérifier, chercher dans un
   // dossier, retirer), avancement de la vérification, avertissements (volume injoignable, disparition
   // massive : livres non marqués) et raison d'une éventuelle lecture seule.
+  import Icone from './Icone.svelte';
   import { manquants } from '../lib/manquants.svelte';
 
   interface Props {
@@ -16,10 +17,10 @@
 
 <div class="bandeau" data-testid="bandeau-manquants">
   <div class="ligne">
-    <button type="button" onclick={() => manquants.retourBibliotheque()} data-testid="manquants-toute"><span aria-hidden="true">✖</span> Toute la bibliothèque</button>
-    <button type="button" onclick={() => void manquants.verifier()} disabled={!!v} data-testid="manquants-verifier"><span aria-hidden="true">🔄</span> Vérifier à nouveau</button>
-    <button type="button" onclick={() => manquants.demanderDossier([])} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison} data-testid="manquants-dossier"><span aria-hidden="true">🔍</span> Rechercher dans un dossier…</button>
-    <button type="button" onclick={onretirer} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison ?? 'Retire les fiches (jamais les fichiers) : la sélection, ou tous les livres affichés'} data-testid="manquants-retirer"><span aria-hidden="true">🗑</span> Retirer…</button>
+    <button type="button" onclick={() => manquants.retourBibliotheque()} data-testid="manquants-toute"><Icone nom="fermer" /> Toute la bibliothèque</button>
+    <button type="button" onclick={() => void manquants.verifier()} disabled={!!v} data-testid="manquants-verifier"><Icone nom="relire" /> Vérifier à nouveau</button>
+    <button type="button" onclick={() => manquants.demanderDossier([])} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison} data-testid="manquants-dossier"><Icone nom="recherche" /> Rechercher dans un dossier…</button>
+    <button type="button" onclick={onretirer} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison ?? 'Retire les fiches (jamais les fichiers) : la sélection, ou tous les livres affichés'} data-testid="manquants-retirer"><Icone nom="corbeille" /> Retirer…</button>
     {#if v}
       <span class="avancement" role="status" aria-live="polite" data-testid="manquants-avancement">
         Vérification {v.fait.toLocaleString('fr-FR')} / {v.total.toLocaleString('fr-FR')}
@@ -29,8 +30,8 @@
       <span class="discret" data-testid="manquants-resume">{d.resume}</span>
     {/if}
   </div>
-  {#if manquants.raison}<p class="avis" data-testid="manquants-lecture-seule">🔒 {manquants.raison}</p>{/if}
-  {#each manquants.avertissements as a (a)}<p class="avis" role="status" data-testid="manquants-avertissement">{a}</p>{/each}
+  {#if manquants.raison}<p class="avis" data-testid="manquants-lecture-seule"><Icone nom="cadenas" /> {manquants.raison}</p>{/if}
+  {#each manquants.avertissements as a (a)}<p class="avis" role="status" data-testid="manquants-avertissement"><Icone nom="avertissement" /> {a}</p>{/each}
   {#if d?.avertissement}<p class="avis" role="status">{d.avertissement}</p>{/if}
 </div>
 

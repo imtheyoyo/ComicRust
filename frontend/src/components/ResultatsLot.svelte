@@ -11,6 +11,7 @@
 
 <script lang="ts">
   // Bilan d'une opération d'édition (BilanOperation) : résumé, résultats par livre, rapport à copier.
+  import Icone from './Icone.svelte';
   import type { BilanOperation } from '../lib/api';
 
   interface Props {
@@ -36,7 +37,7 @@
 
 <div class="bilan" class:echec={!bilan.complet} data-testid="bilan" role="status">
   <p class="resume">
-    {bilan.complet ? '✓' : '⚠'} {bilan.resume}{bilan.interrompu ? ' (opération arrêtée)' : ''}
+    <Icone nom={bilan.complet ? 'coche' : 'avertissement'} /> {bilan.resume}{bilan.interrompu ? ' (opération arrêtée)' : ''}
   </p>
   {#if bilan.livres.length > 0}
     <details open={!replie || problemes > 0}>

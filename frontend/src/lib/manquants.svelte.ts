@@ -105,8 +105,8 @@ class Manquants {
     const d = this.etat?.derniere;
     if (!d) return [];
     return [
-      ...d.injoignables.map((u) => `⚠ ${u.racine} inaccessible : ${u.livres} livre${u.livres > 1 ? 's' : ''} non vérifié${u.livres > 1 ? 's' : ''}.`),
-      ...d.bloques.map((b) => `⚠ ${b.racine} : ${b.disparus} livres sur ${b.livres} auraient disparu d'un coup ; non marqués (partage partiellement monté ?).`),
+      ...d.injoignables.map((u) => `${u.racine} inaccessible : ${u.livres} livre${u.livres > 1 ? 's' : ''} non vérifié${u.livres > 1 ? 's' : ''}.`),
+      ...d.bloques.map((b) => `${b.racine} : ${b.disparus} livres sur ${b.livres} auraient disparu d'un coup ; non marqués (partage partiellement monté ?).`),
     ];
   }
 

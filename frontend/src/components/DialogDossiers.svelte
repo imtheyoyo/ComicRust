@@ -1,5 +1,6 @@
 <script lang="ts">
   // Dossiers surveillés : liste, ajout, retrait, lancement du scan avec barre de progression.
+  import Icone from './Icone.svelte';
   import { fermerModale, modale } from '../lib/modale';
   import { ajouterDossier, lancerScan, listerDossiers, retirerDossier, messageErreur } from '../lib/api';
   import type { SuiviScan } from '../lib/bibliotheque.svelte';
@@ -153,7 +154,7 @@
       {:else}
         <p class="discret">Aucune erreur.</p>
       {/if}
-      <button onclick={() => void copierBilan()} data-testid="copier-bilan"><span aria-hidden="true">📋</span> Copier le bilan</button>
+      <button onclick={() => void copierBilan()} data-testid="copier-bilan"><Icone nom="copier" /> Copier le bilan</button>
       {#if copie}<p class="discret" role="status">{copie}</p>{/if}
     </section>
   {/if}

@@ -1750,7 +1750,7 @@ export interface ConfigurationBiblio {
 export const infosDiagnostic = () => appeler<InfosDiagnostic>('infos_diagnostic');
 export const texteDiagnostic = () => appeler<string>('texte_diagnostic');
 export const configurationBiblio = () => appeler<ConfigurationBiblio>('configuration_biblio');
-/** « ⟳ Relire » : recharge la bibliothèque depuis sa source. */
+/** « Relire » : recharge la bibliothèque depuis sa source. */
 export const relireBibliotheque = () => appeler<EtatBiblio>('relire_bibliotheque');
 /** « 📋 Copier les livres » : rapport texte des livres affichés. */
 export const rapportLivres = (requete: RequeteLivres, titre: string) => appeler<string>('rapport_livres', { requete, titre });

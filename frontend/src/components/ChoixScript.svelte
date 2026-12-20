@@ -5,6 +5,7 @@
   // une seule fois, et arrivent par script:vignette. Clavier : ↑ ↓ Début Fin, Espace (choix
   // multiple), Entrée = choisir, Échap = annuler ; double-clic = choisir. Délai de choix
   // automatique (timeout) arrêté par toute action de l'utilisateur.
+  import Icone from './Icone.svelte';
   import { elementCible, cibleDans } from '../lib/cible';
   import { onDestroy, onMount, tick } from 'svelte';
   import { imageScriptSure, type ChooseSpecScript } from '../lib/api';
@@ -169,7 +170,7 @@
 
 <dialog class="choix" aria-labelledby={titreId} use:modale={{ peutFermer: () => true, fermer: () => repondre(null), ouvrirAuMontage: true }}
   onkeydown={clavier} onpointerdown={action} data-testid="choix-script">
-  <p class="script">📜 {nomScript}</p>
+  <p class="script"><Icone nom="script" /> {nomScript}</p>
   <h2 id={titreId}>{spec.title || 'Choisir'}</h2>
   {#if spec.message}<p class="message">{spec.message}</p>{/if}
   <div class="outils">
@@ -193,7 +194,7 @@
         {#if multi}<span></span>{/if}
         {#if avecVignettes}<span></span>{/if}
         {#each colonnes as c, k (k)}
-          <button type="button" class="tete" onclick={() => trierPar(k)} aria-label="Trier par {c || `colonne ${k + 1}`}">{c}{tri?.col === k ? (tri.sens === 1 ? ' ▲' : ' ▼') : ''}</button>
+          <button type="button" class="tete" onclick={() => trierPar(k)} aria-label="Trier par {c || `colonne ${k + 1}`}">{c}{#if tri?.col === k} <Icone nom={tri.sens === 1 ? 'triangle-haut' : 'triangle-bas'} />{/if}</button>
         {/each}
       </div>
     {/if}
@@ -226,7 +227,7 @@
 
   <footer>
     {#if reste !== null}<span class="delai" role="status">Choix automatique dans {reste} s (toute action l'arrête)</span>{/if}
-    <button type="button" class="arret" onclick={onarreter}><span aria-hidden="true">⏹</span> Arrêter le script</button>
+    <button type="button" class="arret" onclick={onarreter}><Icone nom="arret" /> Arrêter le script</button>
     <span class="espace"></span>
     <button type="button" onclick={() => repondre(null)} data-testid="choix-annuler">Annuler</button>
     <button type="button" class="principal" disabled={!peutValider} onclick={valider} data-testid="choix-valider">Choisir{multi ? ` (${choisis.size})` : ''}</button>

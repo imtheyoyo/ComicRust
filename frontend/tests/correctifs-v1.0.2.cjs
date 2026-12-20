@@ -63,14 +63,14 @@ async function testB1Infos(browser) {
   await page.waitForTimeout(400);
   await page.locator('[data-testid=dialogue-infos] [data-champ="Series"]').first().fill('ZZZ fin de liste');
   await page.waitForTimeout(500);
-  await page.getByRole('button', { name: 'Suivant ▶' }).click();
+  await page.getByRole('button', { name: 'Suivant' }).click();
   await page.waitForTimeout(1500);
   const fenetre = (await page.locator('#titre-infos').innerText()).replace(/^Infos — /, '');
   const vue = await titreDetails(page);
   ok(fenetre === t[2], `Suivant ouvre le livre qui suivait (« ${fenetre} » / attendu « ${t[2]} »)`);
   ok(fenetre === vue, `fenêtre et vue sur le même livre (« ${fenetre} » / « ${vue} »)`);
   // Le livre modifié est parti en fin de vue : Précédent va au livre qui précède MAINTENANT.
-  await page.getByRole('button', { name: '◀ Précédent' }).click();
+  await page.getByRole('button', { name: 'Précédent' }).click();
   await page.waitForTimeout(1200);
   const prec = (await page.locator('#titre-infos').innerText()).replace(/^Infos — /, '');
   ok(prec === t[0] && prec === (await titreDetails(page)), `Précédent : livre précédent dans la vue, fenêtre et vue d'accord (« ${prec} »)`);
@@ -105,7 +105,7 @@ async function testB3(browser) {
   const page = await ouvrir(browser, '?n=100000');
   await page.selectOption('[data-testid=groupe]', 'editeur');
   await page.waitForTimeout(1000);
-  await page.getByRole('button', { name: '☰ Tableau' }).click();
+  await page.getByRole('button', { name: 'Tableau', exact: true }).click();
   await page.waitForSelector('[data-testid=tableau] [data-index]');
   await page.locator('[data-testid=tableau]').evaluate((z) => (z.scrollTop = 9000 * 40));
   await page.waitForTimeout(1200);
@@ -193,7 +193,7 @@ async function testB9(browser) {
   await page.waitForTimeout(500);
   const t1 = await titreCellule(page, 1);
   await page.evaluate(() => { window.__comicrustSimule.retardsApres.lire_fiches = [400, 0]; });
-  const suivant = page.getByRole('button', { name: 'Suivant ▶' });
+  const suivant = page.getByRole('button', { name: 'Suivant' });
   await suivant.click();
   await page.waitForTimeout(80);
   ok(await suivant.isDisabled(), 'Suivant grisé pendant le chargement du voisin');
@@ -212,7 +212,7 @@ async function testB10(browser) {
   await page.waitForTimeout(400);
   const ref = await page.locator('[data-testid=grille]').getAttribute('aria-activedescendant');
   ok(ref === null || (await page.locator(`#${ref}`).count()) === 1, `aria-activedescendant jamais vers un élément absent (${ref})`);
-  await page.getByRole('button', { name: '☰ Tableau' }).click();
+  await page.getByRole('button', { name: 'Tableau', exact: true }).click();
   await page.waitForSelector('[data-testid=tableau] [data-index]');
   const r = await page.evaluate(() => {
     const lignes = [...document.querySelectorAll('[data-testid=tableau] [role=row]')];

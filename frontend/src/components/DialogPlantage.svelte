@@ -6,6 +6,7 @@
   // rapport » ouvre le journal, « Copier » met les rapports non vus dans le presse-papiers, « Signaler
   // le problème » ouvre la page des signalements du dépôt ; la fermeture les marque comme vus (le
   // journal est gardé). Créé au démarrage de l'application, avant même le choix de la bibliothèque.
+  import Icone from './Icone.svelte';
   import { onMount } from 'svelte';
   import {
     acquitterPlantage,
@@ -87,7 +88,7 @@
     {#if erreur}<p class="alerte" role="alert">{erreur}</p>{/if}
     <div class="pied">
       <button type="button" onclick={() => void ouvrir()} data-testid="plantage-ouvrir">Ouvrir le rapport</button>
-      <button type="button" onclick={() => void copier()} data-testid="plantage-copier">{copie ? 'Copié ✓' : 'Copier'}</button>
+      <button type="button" onclick={() => void copier()} data-testid="plantage-copier">{#if copie}Copié <Icone nom="coche" />{:else}Copier{/if}</button>
       <button type="button" onclick={() => void signaler()} title={PAGE_SIGNALEMENTS} data-testid="plantage-signaler">Signaler le problème (GitHub)</button>
       <button type="button" class="principal" onclick={fermer} data-testid="plantage-fermer">Fermer</button>
     </div>

@@ -3,6 +3,7 @@
   // partent dans script_repondre : objet des valeurs (+ clé réservée « $bouton » : bouton cliqué),
   // ou null si l'utilisateur annule (bouton d'annulation, Échap). Entrée : premier bouton qui
   // valide ; la validation locale (obligatoire, bornes, doublons) reprend celle du cœur.
+  import Icone from './Icone.svelte';
   import { cibleDans } from '../lib/cible';
   import { tick } from 'svelte';
   import { CLE_BOUTON_FORMULAIRE, type FormSpecScript } from '../lib/api';
@@ -77,7 +78,7 @@
 
 <dialog bind:this={dialogue} class="formulaire" aria-labelledby={titreId} style:width={spec.width ? `min(${Math.min(spec.width + 40, 4000)}px, calc(100vw - 32px))` : undefined}
   use:modale={{ peutFermer: () => true, fermer: () => repondre(null), ouvrirAuMontage: true }} onkeydown={clavier} data-testid="formulaire-script">
-  <p class="script">📜 {nomScript}</p>
+  <p class="script"><Icone nom="script" /> {nomScript}</p>
   <h2 id={titreId}>{spec.title || 'Formulaire du script'}</h2>
   {#if spec.message}<p class="message">{spec.message}</p>{/if}
   <div class="corps">
@@ -85,7 +86,7 @@
   </div>
   {#if essaye && nbErreurs > 0}<p class="resume-erreurs" role="alert">{nbErreurs} champ(s) à corriger avant de continuer.</p>{/if}
   <footer>
-    <button type="button" class="arret" onclick={onarreter} title="Arrêter le script"><span aria-hidden="true">⏹</span> Arrêter le script</button>
+    <button type="button" class="arret" onclick={onarreter} title="Arrêter le script"><Icone nom="arret" /> Arrêter le script</button>
     <span class="espace"></span>
     {#each b.liste as bt, i (bt)}
       <button type="button" class:principal={i === b.liste.findIndex((_, k) => k !== b.annuler)} onclick={() => void cliquer(bt, true, i === b.annuler)}

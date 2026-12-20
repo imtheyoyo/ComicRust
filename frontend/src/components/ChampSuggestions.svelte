@@ -2,6 +2,7 @@
   // Champ texte avec suggestions (comme `suggest_edit` de la version egui) : la saisie en cours
   // (dernière valeur d'une liste) est complétée par les valeurs de la bibliothèque, que calcule le
   // backend (proposer_valeurs) ; ↑/↓ puis Entrée, ou clic. « ▾ » montre toutes les valeurs.
+  import Icone from './Icone.svelte';
   import { proposerValeurs, type Proposition } from '../lib/api';
 
   interface Props {
@@ -106,7 +107,7 @@
   />
   {#if suggestions}
     <button type="button" class="tout" tabindex="-1" {disabled} onmousedown={(e) => e.preventDefault()} onclick={basculerTout}
-      title="Valeurs déjà présentes dans la bibliothèque" aria-label="Valeurs de la bibliothèque pour {libelle}">▾</button>
+      title="Valeurs déjà présentes dans la bibliothèque" aria-label="Valeurs de la bibliothèque pour {libelle}"><Icone nom="chevron-bas" /></button>
   {/if}
   {#if ouverte}
     <ul class="liste" id={idListe} role="listbox" aria-label="Suggestions pour {libelle}" data-testid="suggestions">

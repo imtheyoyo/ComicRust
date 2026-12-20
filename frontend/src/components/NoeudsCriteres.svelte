@@ -3,6 +3,7 @@
   // (Non, champ, opérateur, valeur(s), casse, monter / descendre / supprimer), groupes imbriqués
   // avec leur « tous / au moins un » et leur case Non (comme MatcherGroupEditor de ComicRack).
   // Le changement de champ est calculé par le backend (nouveau_critere).
+  import Icone from './Icone.svelte';
   import { messageErreur, nouveauCritere, type CatalogueCriteres, type Critere, type GroupeCriteres, type NoeudCritere } from '../lib/api';
   import NoeudsCriteres from './NoeudsCriteres.svelte';
 
@@ -61,18 +62,18 @@
           </select>
           des critères suivants
           <span class="actions">
-            <button type="button" class="petit" disabled={k === 0} onclick={() => deplacer(k, -1)} title="Monter" aria-label="Monter le groupe">↑</button>
-            <button type="button" class="petit" disabled={k === noeuds.length - 1} onclick={() => deplacer(k, 1)} title="Descendre" aria-label="Descendre le groupe">↓</button>
-            <button type="button" class="petit" onclick={() => noeuds.splice(k, 1)} title="Supprimer le groupe" aria-label="Supprimer le groupe">✖</button>
+            <button type="button" class="petit" disabled={k === 0} onclick={() => deplacer(k, -1)} title="Monter" aria-label="Monter le groupe"><Icone nom="haut" /></button>
+            <button type="button" class="petit" disabled={k === noeuds.length - 1} onclick={() => deplacer(k, 1)} title="Descendre" aria-label="Descendre le groupe"><Icone nom="bas" /></button>
+            <button type="button" class="petit" onclick={() => noeuds.splice(k, 1)} title="Supprimer le groupe" aria-label="Supprimer le groupe"><Icone nom="fermer" /></button>
           </span>
         </legend>
         <NoeudsCriteres noeuds={n.noeuds} {catalogue} profondeur={profondeur + 1} {onerreur} />
       </fieldset>
     {:else if !n.modifiable}
       <div class="critere brut" data-testid="critere">
-        <span title="Conservé tel quel à l'enregistrement ; modifiable seulement dans ComicRack.">⚠ {n.non ? 'Non : ' : ''}{n.libelle ?? n.type}</span>
+        <span title="Conservé tel quel à l'enregistrement ; modifiable seulement dans ComicRack."><Icone nom="avertissement" /> {n.non ? 'Non : ' : ''}{n.libelle ?? n.type}</span>
         <span class="actions">
-          <button type="button" class="petit" onclick={() => noeuds.splice(k, 1)} title="Supprimer le critère" aria-label="Supprimer le critère">✖</button>
+          <button type="button" class="petit" onclick={() => noeuds.splice(k, 1)} title="Supprimer le critère" aria-label="Supprimer le critère"><Icone nom="fermer" /></button>
         </span>
       </div>
     {:else}
@@ -109,19 +110,19 @@
           <label class="casse" title="Ignorer la différence entre majuscules et minuscules"><input type="checkbox" bind:checked={n.ignorerCasse} /> Aa</label>
         {/if}
         {#if i && !i.evalue}
-          <span class="non-evalue" title="ComicRust ne sait pas encore évaluer ce critère (ComicRack, oui)">⚠</span>
+          <span class="non-evalue" title="ComicRust ne sait pas encore évaluer ce critère (ComicRack, oui)"><Icone nom="avertissement" /></span>
         {/if}
         <span class="actions">
-          <button type="button" class="petit" disabled={k === 0} onclick={() => deplacer(k, -1)} title="Monter" aria-label="Monter le critère">↑</button>
-          <button type="button" class="petit" disabled={k === noeuds.length - 1} onclick={() => deplacer(k, 1)} title="Descendre" aria-label="Descendre le critère">↓</button>
-          <button type="button" class="petit" onclick={() => noeuds.splice(k, 1)} title="Supprimer le critère" aria-label="Supprimer le critère">✖</button>
+          <button type="button" class="petit" disabled={k === 0} onclick={() => deplacer(k, -1)} title="Monter" aria-label="Monter le critère"><Icone nom="haut" /></button>
+          <button type="button" class="petit" disabled={k === noeuds.length - 1} onclick={() => deplacer(k, 1)} title="Descendre" aria-label="Descendre le critère"><Icone nom="bas" /></button>
+          <button type="button" class="petit" onclick={() => noeuds.splice(k, 1)} title="Supprimer le critère" aria-label="Supprimer le critère"><Icone nom="fermer" /></button>
         </span>
       </div>
     {/if}
   {/each}
   <div class="ajouts">
-    <button type="button" onclick={() => noeuds.push(critereVide())} title="Nouveau critère" data-testid="ajouter-critere"><span aria-hidden="true">➕</span> Critère</button>
-    <button type="button" onclick={() => noeuds.push(groupeVide())} title="Nouveau groupe de critères" data-testid="ajouter-groupe"><span aria-hidden="true">➕</span> Groupe</button>
+    <button type="button" onclick={() => noeuds.push(critereVide())} title="Nouveau critère" data-testid="ajouter-critere"><Icone nom="plus" /> Critère</button>
+    <button type="button" onclick={() => noeuds.push(groupeVide())} title="Nouveau groupe de critères" data-testid="ajouter-groupe"><Icone nom="plus" /> Groupe</button>
   </div>
 </div>
 

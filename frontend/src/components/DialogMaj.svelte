@@ -2,6 +2,7 @@
   // Fenêtre « Mise à jour de ComicRust » (comme `update_window` de la version egui) : version
   // installée, vérification au démarrage, recherche manuelle, notes de version, téléchargement avec
   // progression en Mo, bilan et redémarrage. Créée à la demande (`miseAJour.fenetre`).
+  import Icone from './Icone.svelte';
   import { majOuvrirPage, type BilanMaj } from '../lib/api';
   import { fermerModale, modale } from '../lib/modale';
   import { enMo, miseAJour } from '../lib/maj.svelte';
@@ -51,7 +52,7 @@
     {:else if statut.etat === 'verification'}
       <p><span class="roue" aria-hidden="true"></span> Recherche d'une nouvelle version sur GitHub…</p>
     {:else if statut.etat === 'aJour'}
-      <p class="ok">✔ Tu as la dernière version.</p>
+      <p class="ok"><Icone nom="coche" /> Tu as la dernière version.</p>
     {:else if statut.etat === 'disponible' && release}
       <p><strong>ComicRust {release.tag} est disponible.</strong>{#if release.nom && !release.nom.endsWith(release.tag) && release.nom !== release.tag} ({release.nom}){/if}</p>
       <NotesVersion notes={release.notes} />
@@ -84,7 +85,7 @@
         <span class="texte-barre">{enMo(miseAJour.progression?.recu ?? 0)} / {enMo(miseAJour.progression?.total ?? release?.taille ?? 0)}</span>
       </div>
     {:else if statut.etat === 'installee'}
-      <p class="ok">✔ ComicRust {release?.tag ?? ''} est installée. Redémarre ComicRust pour l'utiliser.</p>
+      <p class="ok"><Icone nom="coche" /> ComicRust {release?.tag ?? ''} est installée. Redémarre ComicRust pour l'utiliser.</p>
       {#if statut.bilan}
         <p class="petit" data-testid="maj-bilan">{texteBilan(statut.bilan)}</p>
         {#if statut.bilan.scriptsNouveaux > 0}
@@ -96,11 +97,11 @@
       {/if}
       <button type="button" class="principal" onclick={() => void miseAJour.redemarrer()} data-testid="maj-redemarrer">Redémarrer maintenant</button>
     {:else if statut.etat === 'echec'}
-      <p class="erreur" role="alert" data-testid="maj-erreur">✖ {statut.erreur || 'La mise à jour a échoué.'}</p>
+      <p class="erreur" role="alert" data-testid="maj-erreur"><Icone nom="fermer" /> {statut.erreur || 'La mise à jour a échoué.'}</p>
       {#if release}<p><a href={release.urlPage} onclick={(e) => { e.preventDefault(); void majOuvrirPage(release.urlPage).catch(() => {}); }}>Page de la release sur GitHub</a></p>{/if}
     {/if}
   </div>
-  {#if miseAJour.erreurCommande}<p class="erreur" role="alert" data-testid="maj-erreur-commande">✖ {miseAJour.erreurCommande}</p>{/if}
+  {#if miseAJour.erreurCommande}<p class="erreur" role="alert" data-testid="maj-erreur-commande"><Icone nom="fermer" /> {miseAJour.erreurCommande}</p>{/if}
 
   <div class="pied">
     <button type="button" onclick={() => void miseAJour.verifier()} disabled={miseAJour.occupe} data-testid="maj-rechercher">Rechercher maintenant</button>

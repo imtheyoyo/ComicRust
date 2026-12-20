@@ -2,6 +2,7 @@
   // « À propos / Aide » (lot L7, écart 10) : version, état de PDFium, dossier data, lien du dépôt,
   // raccourcis clavier et « Copier les informations de diagnostic » (sans secret : le texte est fait
   // par le backend, docs/tauri/ipc-reglages-aide.md). F1 ou l'entrée de la barre latérale l'ouvre.
+  import Icone from './Icone.svelte';
   import { infosDiagnostic, majOuvrirPage, messageErreur, texteDiagnostic, type InfosDiagnostic } from '../lib/api';
   import { lecteurAffiche } from '../lib/fenetre';
   import { fermerModale, modale } from '../lib/modale';
@@ -69,7 +70,7 @@
       <dt>Système</dt><dd>{infos.systeme}</dd>
       <dt>PDF (PDFium)</dt>
       <dd data-testid="apropos-pdfium" class:alerte={!infos.pdfium.charge}>
-        {#if infos.pdfium.charge}Chargé ✔{#if infos.pdfium.chemin} — <code>{infos.pdfium.chemin}</code>{:else} (bibliothèque du système){/if}
+        {#if infos.pdfium.charge}Chargé <Icone nom="coche" />{#if infos.pdfium.chemin} — <code>{infos.pdfium.chemin}</code>{:else} (bibliothèque du système){/if}
         {:else}Non chargé : {infos.pdfium.erreur}{#if infos.pdfium.chemin} (<code>{infos.pdfium.chemin}</code>){/if} — les PDF sont indisponibles, le reste fonctionne.{/if}
       </dd>
       <dt>Données</dt><dd data-testid="apropos-data"><code>{infos.dossierData}</code></dd>
@@ -78,7 +79,7 @@
     </dl>
   {/if}
   <div class="ligne">
-    <button type="button" onclick={() => void copier()} data-testid="apropos-copier">{copie ? 'Copié ✓' : 'Copier les informations de diagnostic'}</button>
+    <button type="button" onclick={() => void copier()} data-testid="apropos-copier">{#if copie}Copié <Icone nom="coche" />{:else}Copier les informations de diagnostic{/if}</button>
     <span class="discret petit">Version, système, mode, chemins : aucun mot de passe ni identifiant.</span>
   </div>
   {#if texte}

@@ -2,6 +2,7 @@
   // « Renommer / déplacer » les fichiers de la sélection d'après un modèle de nom (format d'export
   // de ComicRack) : APERÇU calculé par le backend (renommer_deplacer apercu:true) à chaque
   // changement, puis application des seules lignes sans problème (jamais d'écrasement).
+  import Icone from './Icone.svelte';
   import { connexion } from '../lib/connexion.svelte';
   import { modale } from '../lib/modale';
   import { onDestroy, onMount } from 'svelte';
@@ -164,7 +165,7 @@
               <tr class:probleme={!!l.probleme} class:inchange={l.inchange && !l.probleme}>
                 <td title={l.de}>{l.deNom}</td>
                 <td title={l.vers}>
-                  {#if l.probleme}<span class="motif">⚠ {l.probleme}</span>{#if l.versNom}<br /><span class="discret">{l.versNom}</span>{/if}
+                  {#if l.probleme}<span class="motif"><Icone nom="avertissement" /> {l.probleme}</span>{#if l.versNom}<br /><span class="discret">{l.versNom}</span>{/if}
                   {:else if l.inchange}<span class="discret">inchangé</span>
                   {:else}{l.versNom}{/if}
                 </td>

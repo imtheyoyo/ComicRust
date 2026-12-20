@@ -3,6 +3,7 @@
   // (« Écriture des infos : 3/12 — nom du livre », barre, Arrêter), puis message de fin : toast
   // « Infos écrites » quand tout va bien, ou pastille cliquable qui ouvre le détail (erreurs,
   // livres ignorés, arrêt). L'interface reste utilisable pendant l'écriture.
+  import Icone from './Icone.svelte';
   import { onMount } from 'svelte';
   import { modale } from '../lib/modale';
   import { operationFond as op } from '../lib/operationFond.svelte';
@@ -35,12 +36,12 @@
   {:else if op.fin}
     {#if op.fin.probleme}
       <div class="pastille probleme" data-testid="operation-fond-fin">
-        <button class="lien" onclick={() => op.ouvrirDetail()} data-testid="operation-fond-detail">⚠ {op.fin.texte} — voir le détail</button>
+        <button class="lien" onclick={() => op.ouvrirDetail()} data-testid="operation-fond-detail"><Icone nom="avertissement" /> {op.fin.texte} — voir le détail</button>
         <button class="fermer" onclick={() => op.fermerFin()} aria-label="Fermer">×</button>
       </div>
     {:else}
       <div class="pastille ok" role="status" data-testid="operation-fond-fin">
-        <span>✓ {op.fin.texte}</span>
+        <span><Icone nom="coche" /> {op.fin.texte}</span>
         <button class="fermer" onclick={() => op.fermerFin()} aria-label="Fermer">×</button>
       </div>
     {/if}

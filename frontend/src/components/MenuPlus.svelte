@@ -5,6 +5,7 @@
   // un sous-menu ; la liste est tenue par le backend (lib/recents.svelte.ts) et chaque entrée est
   // vérifiée à l'ouverture du menu : un fichier absent est grisé. Le menu « Scripts » reste, lui, sur
   // la barre (sous-menus multi-niveaux, accessible en un clic).
+  import Icone from './Icone.svelte';
   import { onMount } from 'svelte';
   import { recents } from '../lib/recents.svelte';
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
@@ -57,13 +58,13 @@
           { id: 'recents-vider', libelle: 'Vider la liste', separe: true },
         ];
     return [
-      { id: 'ouvrir-fichier', libelle: 'Ouvrir un fichier…', raccourci: 'Ctrl+O', aide: "Lire un fichier qui n'est pas dans la bibliothèque" },
-      { id: 'recents', libelle: '🕘 Récents', aide: 'Derniers fichiers ouverts (15 au plus)', sousMenu: sousRecents },
+      { id: 'ouvrir-fichier', icone: 'dossier-ouvert' as const, libelle: 'Ouvrir un fichier…', raccourci: 'Ctrl+O', aide: "Lire un fichier qui n'est pas dans la bibliothèque" },
+      { id: 'recents', icone: 'horloge' as const, libelle: 'Récents', aide: 'Derniers fichiers ouverts (15 au plus)', sousMenu: sousRecents },
       ...(onscan
-        ? [{ id: 'lancer-scan', libelle: '🔍 Lancer le scan des dossiers', separe: true, desactive: scanEnCours,
+        ? [{ id: 'lancer-scan', icone: 'recherche' as const, libelle: 'Lancer le scan des dossiers', separe: true, desactive: scanEnCours,
             aide: scanEnCours ? 'Un scan est déjà en cours' : 'Analyser les dossiers surveillés : ajoute les nouveaux livres et signale les manquants' }]
         : []),
-      { id: 'relire', libelle: '⟳ Relire la bibliothèque', separe: !onscan, aide: 'Relire toute la bibliothèque depuis sa source' },
+      { id: 'relire', icone: 'relire' as const, libelle: 'Relire la bibliothèque', separe: !onscan, aide: 'Relire toute la bibliothèque depuis sa source' },
     ];
   });
 
@@ -84,7 +85,7 @@
   aria-expanded={!!position}
   title="Ouvrir un fichier, fichiers récents, scan des dossiers, relecture de la bibliothèque"
   data-testid="menu-plus"
->Plus<span aria-hidden="true"> ▾</span></button>
+>Plus <Icone nom="chevron-bas" /></button>
 
 {#if position}
   <MenuContextuel x={position.x} y={position.y} {entrees} onchoix={choisir} onfermer={fermer} />

@@ -1,5 +1,6 @@
 <script lang="ts">
   // Tableau virtualisé (lignes de hauteur fixe) : mêmes données paginées que la grille.
+  import Icone from './Icone.svelte';
   import { untrack } from 'svelte';
   import { couverture } from '../lib/couverture';
   import { cibleDans } from '../lib/cible';
@@ -216,9 +217,10 @@
   const sens = (clef: ClefTri | null): 'ascending' | 'descending' | 'none' | undefined =>
     !clef ? undefined : bib.params.tri !== clef ? 'none' : bib.params.sensTri === 'asc' ? 'ascending' : 'descending';
 
-  const fleche = (clef: ClefTri | null) =>
-    clef && bib.params.tri === clef ? (bib.params.sensTri === 'asc' ? ' ▲' : ' ▼') : '';
 </script>
+
+<!-- Indicateur de tri d'un en-tête : triangle (pointe en haut = croissant) si c'est la colonne triée. -->
+{#snippet fleche(clef: ClefTri | null)}{#if clef && bib.params.tri === clef} <Icone nom={bib.params.sensTri === 'asc' ? 'triangle-haut' : 'triangle-bas'} />{/if}{/snippet}
 
 <div
   class="zone"
@@ -238,18 +240,18 @@
   <div class="entete" role="row" tabindex="-1" style:height="{HAUT_ENTETE}px" style:grid-template-columns={gabarit} style:min-width="{largeurTotale}px"
     oncontextmenu={(e) => { e.preventDefault(); ouvrirMenu(e.clientX, e.clientY); }}>
     {#if avecRang}
-      <div role="columnheader" class="cel-entete num" aria-sort={sens('ordre')}><button class="ch num" onclick={() => ontri('ordre')} title="Ordre de la liste">#{fleche('ordre')}</button></div>
+      <div role="columnheader" class="cel-entete num" aria-sort={sens('ordre')}><button class="ch num" onclick={() => ontri('ordre')} title="Ordre de la liste">#{@render fleche('ordre')}</button></div>
     {/if}
     <div role="columnheader" class="cel-entete"><button class="ch bouton-colonnes" type="button" aria-label="Choisir les colonnes" title="Choisir les colonnes"
       aria-expanded={!!menu} aria-controls="menu-colonnes"
  data-testid="colonnes-bouton"
-      onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (menu) menu = null; else ouvrirMenu(r.left, r.bottom + 2); }}>☰</button></div>
+      onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (menu) menu = null; else ouvrirMenu(r.left, r.bottom + 2); }}><Icone nom="menu" /></button></div>
     {#each colonnes as c, i (c.id)}
       <div class="cel-entete {c.num ? 'num' : ''}" role="columnheader" data-colonne={c.id} aria-sort={sens(c.tri)}>
         {#if c.tri}
           {@const clef = c.tri}
           <button class="ch {c.num ? 'num' : ''}" onclick={() => ontri(clef)} title="Trier par {c.titre.toLowerCase()}"
-            >{c.titre}{fleche(c.tri)}</button
+            >{c.titre}{@render fleche(c.tri)}</button
           >
         {:else}
           <span class="ch {c.num ? 'num' : ''}">{c.titre}</span>
@@ -311,7 +313,7 @@
           {/if}
           {#each colonnes as c (c.id)}
             {#if c.id === 'titre'}
-              <span class="cellule" role="gridcell" class:manquant={l.manquant} title={l.manquant ? `${l.titre} — fichier introuvable` : l.titre}>{#if l.manquant}<span class="alerte-manquant" data-testid="indicateur-manquant" aria-label="Fichier introuvable">⚠ </span>{/if}{l.titre}</span>
+              <span class="cellule" role="gridcell" class:manquant={l.manquant} title={l.manquant ? `${l.titre} — fichier introuvable` : l.titre}>{#if l.manquant}<span class="alerte-manquant" data-testid="indicateur-manquant" aria-label="Fichier introuvable"><Icone nom="avertissement" /> </span>{/if}{l.titre}</span>
             {:else if c.id === 'serie' && debut && bib.params.groupe === 'serie'}
               <!-- En-tête de la série (vue groupée) : clic = toute la série ; on peut la glisser aussitôt. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->

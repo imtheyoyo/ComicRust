@@ -7,6 +7,7 @@
   // ni Annuler ni Fermer (ni Échap) avant le bilan. En lecture seule, l'aperçu reste visible mais Appliquer est désactivé avec le motif.
   // Les fenêtres de question / formulaire / choix sont des <dialog> frères (pas enfants) : Échap
   // n'atteint ainsi que la fenêtre du dessus (voir lib/modale.ts).
+  import Icone, { type NomIcone } from './Icone.svelte';
   import { tick } from 'svelte';
   import type { GenreModif } from '../lib/api';
   import { modale } from '../lib/modale';
@@ -54,12 +55,12 @@
     return { fiche: l.filter((x) => x.genre === 'fiche').length, renommage: l.filter((x) => x.genre === 'renommage').length, comicinfo: l.filter((x) => x.genre === 'comicinfo').length };
   });
   const peutFermer = () => !e.enCours && !e.application && !e.question && !e.formulaire && !e.choix;
-  const etatTexte = $derived.by(() => {
-    if (e.erreur) return { texte: `✖ Lancement impossible : ${e.erreur}`, classe: 'erreur' };
+  const etatTexte = $derived.by((): { icone: NomIcone; texte: string; classe: string } | null => {
+    if (e.erreur) return { icone: 'fermer', texte: `Lancement impossible : ${e.erreur}`, classe: 'erreur' };
     if (!e.fin) return null;
-    if (e.fin.etat === 'termine') return { texte: `✔ Terminé en ${e.duree.toFixed(1).replace('.', ',')} s.`, classe: 'ok' };
-    if (e.fin.etat === 'annule') return { texte: '⏹ Script arrêté.', classe: 'attention' };
-    return { texte: `✖ Erreur : ${e.fin.erreur ?? 'le script a échoué'}`, classe: 'erreur' };
+    if (e.fin.etat === 'termine') return { icone: 'coche', texte: `Terminé en ${e.duree.toFixed(1).replace('.', ',')} s.`, classe: 'ok' };
+    if (e.fin.etat === 'annule') return { icone: 'arret', texte: 'Script arrêté.', classe: 'attention' };
+    return { icone: 'fermer', texte: `Erreur : ${e.fin.erreur ?? 'le script a échoué'}`, classe: 'erreur' };
   });
 
   function basculer(cle: string, oui: boolean) {
@@ -91,7 +92,7 @@
 
 <dialog class="execution" aria-labelledby="titre-execution" use:modale={{ peutFermer, fermer: () => scripts.fermerExecution(), ouvrirAuMontage: true }}
   data-testid="fenetre-script">
-  <h2 id="titre-execution">📜 {e.script.nom}</h2>
+  <h2 id="titre-execution"><Icone nom="script" /> {e.script.nom}</h2>
   <p class="discret petit">{HOOKS[e.hook] ?? e.hook}{e.hook === 'Books' ? ` (${e.ids.length} livre${e.ids.length > 1 ? 's' : ''})` : ''} — {e.script.fichier}</p>
 
   {#if e.enCours || e.application || (!e.apercu && !e.bilan)}
@@ -117,7 +118,7 @@
     {#each e.journal as l (l.n)}<div class="genre-{l.genre}">{l.texte}</div>{:else}<div class="discret">Journal vide pour l'instant.</div>{/each}
   </div>
 
-  {#if etatTexte}<p class="etat {etatTexte.classe}" role="status" data-testid="etat-script">{etatTexte.texte}</p>{/if}
+  {#if etatTexte}<p class="etat {etatTexte.classe}" role="status" data-testid="etat-script"><Icone nom={etatTexte.icone} /> {etatTexte.texte}</p>{/if}
 
   {#if e.fin && !e.editeur && !e.apercu && !e.bilan}
     {#if e.chargementApercu}
@@ -136,8 +137,8 @@
       <h3>Aperçu des modifications</h3>
       <p>{[nb.fiche ? `${nb.fiche} champ(s) de fiche` : '', nb.renommage ? `${nb.renommage} renommage(s)` : '', nb.comicinfo ? `${nb.comicinfo} ComicInfo.xml` : ''].filter(Boolean).join(' · ') || 'Aucune modification.'}</p>
       {#if a.inchanges > 0}<p class="discret petit" data-testid="apercu-inchanges">{a.inchanges} valeur(s) déjà identique(s) à la fiche, ignorée(s).</p>{/if}
-      {#each a.conflits as m, k (k)}<p class="conflit" role="alert">⚠ {m}</p>{/each}
-      {#if a.lectureSeule}<p class="lecture-seule" role="note" data-testid="motif-lecture-seule">🔒 Lecture seule : {a.motif ?? 'la bibliothèque ne peut pas être modifiée.'}</p>{/if}
+      {#each a.conflits as m, k (k)}<p class="conflit" role="alert"><Icone nom="avertissement" /> {m}</p>{/each}
+      {#if a.lectureSeule}<p class="lecture-seule" role="note" data-testid="motif-lecture-seule"><Icone nom="cadenas" /> Lecture seule : {a.motif ?? 'la bibliothèque ne peut pas être modifiée.'}</p>{/if}
       <div class="ligne-outils">
         <button class="mini" disabled={e.application} onclick={() => (cochees = new Set(a.lignes.map((l) => l.cle)))} data-testid="tout-cocher">Tout cocher</button>
         <button class="mini" disabled={e.application} onclick={() => (cochees = new Set())} data-testid="tout-decocher">Tout décocher</button>
@@ -154,7 +155,7 @@
                 <td title={l.libelle && l.libelle !== l.champ ? l.champ : undefined}>{l.libelle || l.champ}</td>
                 <td class="valeur avant">{l.avant}</td>
                 <td aria-hidden="true">→</td>
-                <td class="valeur">{l.apres}{#if l.conflit}<span class="conflit-texte">⚠ {l.conflit}</span>{/if}</td>
+                <td class="valeur">{l.apres}{#if l.conflit}<span class="conflit-texte"><Icone nom="avertissement" /> {l.conflit}</span>{/if}</td>
                 <td><span class="genre g-{l.genre}">{GENRES[l.genre] ?? l.genre}</span></td>
               </tr>
             {/each}
@@ -189,16 +190,16 @@
   {/if}
 
   <footer>
-    {#if e.journal.length}<button class="mini" onclick={() => void copier(e.journal.map((l) => l.texte).join('\n'), 'Journal')}><span aria-hidden="true">📋</span> Copier le journal</button>{/if}
+    {#if e.journal.length}<button class="mini" onclick={() => void copier(e.journal.map((l) => l.texte).join('\n'), 'Journal')}><Icone nom="copier" /> Copier le journal</button>{/if}
     {#if copie}<span class="discret petit" role="status">{copie}</span>{/if}
     <span class="espace"></span>
     {#if e.enCours}
-      {#if e.arretDemande}<span>Arrêt en cours…</span>{:else}<button onclick={() => void scripts.arreterScript()} title="Demande au script de s'arrêter (arrêt forcé après 3 s)" data-testid="arreter-script"><span aria-hidden="true">⏹</span> Arrêter</button>{/if}
+      {#if e.arretDemande}<span>Arrêt en cours…</span>{:else}<button onclick={() => void scripts.arreterScript()} title="Demande au script de s'arrêter (arrêt forcé après 3 s)" data-testid="arreter-script"><Icone nom="arret" /> Arrêter</button>{/if}
     {:else if e.application}
       <!-- Application en cours : seul l'arrêt est proposé (fait entre deux livres), jusqu'au bilan. -->
       <span role="status" data-testid="application-en-cours">Application en cours…</span>
       {#if e.arretApplication}<span data-testid="arret-application">Arrêt après le livre en cours…</span>{:else}<button onclick={() => void scripts.arreterScript()}
-        title="Arrête l'application entre deux livres (jamais au milieu d'un livre)" data-testid="arreter-application"><span aria-hidden="true">⏹</span> Arrêter</button>{/if}
+        title="Arrête l'application entre deux livres (jamais au milieu d'un livre)" data-testid="arreter-application"><Icone nom="arret" /> Arrêter</button>{/if}
     {:else if e.apercu && !e.bilan && !e.abandonne}
       <button onclick={() => scripts.abandonner()} title="Abandonner ces modifications" data-testid="annuler-apercu">Annuler</button>
       <button class="principal" disabled={e.apercu.lectureSeule || cochees.size === 0}

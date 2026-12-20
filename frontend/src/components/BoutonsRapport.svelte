@@ -1,7 +1,8 @@
 <script lang="ts">
   // Lot L7, écart 18 : « 📋 Copier les livres » (rapport des livres affichés pour comparer avec ComicRack,
   // `shown_books_report` de la version egui). Bouton autonome pour ne presque pas toucher VueBibliotheque.
-  // (« ⟳ Relire » est passé dans le menu « Plus » de la barre d'outils, tauri-v1.0.16.)
+  // (« Relire » est passé dans le menu « Plus » de la barre d'outils, tauri-v1.0.16.)
+  import Icone from './Icone.svelte';
   import { messageErreur, rapportLivres, type RequeteLivres } from '../lib/api';
 
   interface Props {
@@ -41,7 +42,7 @@
 {#if type === 'copier'}
   <button type="button" onclick={() => void copier()} disabled={etat === 'occupe'}
     title="Liste des livres affichés (série, numéro, fichier), pour comparer avec ComicRack" data-testid="copier-livres">
-    <span aria-hidden="true">📋</span> Copier les livres
+    <Icone nom="copier" /> Copier les livres
   </button>
 {/if}
 {#if message}<span class={etat === 'erreur' ? 'erreur' : 'ok'} role={etat === 'erreur' ? 'alert' : 'status'} data-testid="{type}-message">{message}</span>{/if}

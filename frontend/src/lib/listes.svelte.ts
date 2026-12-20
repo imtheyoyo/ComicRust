@@ -3,6 +3,7 @@
 // comptes, dépôts possibles, positions, lecture seule viennent du backend.
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { jauges } from './jauges.svelte';
+import type { NomIcone } from '../components/Icone.svelte';
 import { arbreListes, depotLivresPossible, etatListes, messageErreur, type ArbreListes, type NoeudListe, type ResultatListes } from './api';
 
 /** Texte du contrat (refus de réordonner une vue qui n'est pas dans l'ordre de la liste). */
@@ -19,8 +20,8 @@ export interface LigneArbre {
   parent: NoeudListe | null;
 }
 
-export const glypheListe = (n: NoeudListe, ouvert = false): string =>
-  n.type === 'dossier' ? (ouvert ? '📂' : '📁') : n.type === 'lecture' ? '📄' : n.type === 'bibliotheque' ? '▦' : '🔍';
+export const iconeListe = (n: NoeudListe, ouvert = false): NomIcone =>
+  n.type === 'dossier' ? (ouvert ? 'dossier-ouvert' : 'dossier') : n.type === 'lecture' ? 'fichier' : n.type === 'bibliotheque' ? 'bibliotheque' : 'recherche';
 
 const libelles: Record<string, string> = { dossier: 'Dossier', lecture: 'Liste de lecture', intelligente: 'Liste intelligente', bibliotheque: 'Bibliothèque' };
 export const libelleType = (n: NoeudListe): string => libelles[n.type] ?? n.type;
@@ -128,7 +129,7 @@ export class EtatListes {
       const r = await f();
       ++this.numeroArbre; // une relecture partie avant la modification ne doit pas l'effacer
       this.arbre = r.arbre;
-      const texte = [r.info, ...(r.avertissements ?? []).map((a) => `⚠ ${a}`)].filter(Boolean).join('\n');
+      const texte = [r.info, ...(r.avertissements ?? []).map((a) => `Avertissement : ${a}`)].filter(Boolean).join('\n');
       if (texte) this.info = { texte, erreur: false };
       if (r.creee) this.devoiler(r.creee);
       if (r.selection !== undefined) this.surSelection(r.selection);

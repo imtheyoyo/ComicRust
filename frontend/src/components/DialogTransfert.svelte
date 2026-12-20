@@ -3,6 +3,7 @@
   // notes…), des listes et des dossiers de ComicRack dans la base de ComicRust. ComicRack n'est que
   // lu ; le mot de passe MySQL reste dans le backend. Étapes : choix, progression (transfert-
   // progression, Arrêter), bilan. Contrat : docs/tauri/ipc-transfert.md.
+  import Icone from './Icone.svelte';
   import { fermerModale, modale } from '../lib/modale';
   import { onDestroy } from 'svelte';
   import { choisirFichier, dialogueDisponible, dossierDe, FILTRE_TOUS, FILTRE_XML } from '../lib/dialogue';
@@ -163,7 +164,7 @@
     </div>
   {:else if resume}
     <p class:ok={!resume.interrompu} class:avert={resume.interrompu} role="status" data-testid="resume-transfert">
-      {resume.interrompu ? '⏹' : '✔'} {resume.resume}
+      <Icone nom={resume.interrompu ? 'arret' : 'coche'} /> {resume.resume}
     </p>
     <dl class="bilan">
       <dt>Livres dans ComicRust</dt><dd data-testid="bilan-livres">{nb(resume.nbLivresDestination)}</dd>
@@ -173,7 +174,7 @@
     </dl>
     {#if resume.bascule}<p class="discret">ComicRust affiche maintenant sa propre bibliothèque (autonome).</p>{/if}
     {#each resume.avertissements.slice(0, MAX_AVERTISSEMENTS) as a (a)}
-      <p class="avert petit">⚠ {a}</p>
+      <p class="avert petit"><Icone nom="avertissement" /> {a}</p>
     {/each}
     {#if resume.avertissements.length > MAX_AVERTISSEMENTS}
       <p class="discret petit">… et {resume.avertissements.length - MAX_AVERTISSEMENTS} autres avertissements.</p>

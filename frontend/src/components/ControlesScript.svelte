@@ -10,6 +10,7 @@
   // boutons radio, liste à cocher, liste éditable, tableau, chemin, texte fixe, séparateur, image,
   // groupe, colonnes, onglets, bouton. Récursif pour les conteneurs. Tout texte venant du script
   // est inséré comme texte (aucun {@html}) ; les images passent par imageScriptSure.
+  import Icone from './Icone.svelte';
   import { imageScriptSure, type ControleScript } from '../lib/api';
   import {
     celluleVide, choixNormaux, colonnesTable, estSecret, filtresChamp, groupesInsertion, indication, rangChoix, texteValeur,
@@ -196,11 +197,11 @@
               value={texteValeur(valeurs[c.key!])} oninput={(e) => fixer(c.key, e.currentTarget.value)} />
           {/if}
           {#if c.paste && lignes === 1 && !estSecret(c)}
-            <button type="button" disabled={off} onclick={() => void coller(c)} title="Coller le presse-papiers"><span aria-hidden="true">📋</span> Coller</button>
+            <button type="button" disabled={off} onclick={() => void coller(c)} title="Coller le presse-papiers"><Icone nom="copier" /> Coller</button>
           {/if}
           {#if groupes.length}
             <button type="button" disabled={off} aria-expanded={insertionOuverte === i} aria-haspopup="listbox"
-              onclick={() => { insertionOuverte = insertionOuverte === i ? null : i; filtreInsertion = ''; }}>Insérer ▾</button>
+              onclick={() => { insertionOuverte = insertionOuverte === i ? null : i; filtreInsertion = ''; }}>Insérer <Icone nom="chevron-bas" /></button>
           {/if}
         </div>
         {#if insertionOuverte === i && groupes.length}
@@ -286,10 +287,10 @@
             value={saisieListe[c.key!] ?? ''} oninput={(e) => (saisieListe[c.key!] = e.currentTarget.value)}
             onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ajouterListe(c); } }} />
           {#if c.choices?.length}<datalist id="{id}-sugg">{#each c.choices as s, k (k)}<option value={texteValeur(s)}></option>{/each}</datalist>{/if}
-          <button type="button" class="mini" disabled={off} onclick={() => ajouterListe(c)}><span aria-hidden="true">➕</span> Ajouter</button>
-          <button type="button" class="mini" disabled={off} onclick={() => retirerListe(c)} aria-label="Retirer l'élément choisi">➖</button>
-          <button type="button" class="mini" disabled={off} onclick={() => deplacerListe(c, -1)} aria-label="Monter l'élément choisi">⬆</button>
-          <button type="button" class="mini" disabled={off} onclick={() => deplacerListe(c, 1)} aria-label="Descendre l'élément choisi">⬇</button>
+          <button type="button" class="mini" disabled={off} onclick={() => ajouterListe(c)}><Icone nom="plus" /> Ajouter</button>
+          <button type="button" class="mini" disabled={off} onclick={() => retirerListe(c)} aria-label="Retirer l'élément choisi"><Icone nom="moins" /></button>
+          <button type="button" class="mini" disabled={off} onclick={() => deplacerListe(c, -1)} aria-label="Monter l'élément choisi"><Icone nom="haut" /></button>
+          <button type="button" class="mini" disabled={off} onclick={() => deplacerListe(c, 1)} aria-label="Descendre l'élément choisi"><Icone nom="bas" /></button>
         </div>
       {:else if c.type === 'table'}
         {@const cols = colonnesTable(c)}
@@ -318,13 +319,13 @@
                       {/if}
                     </td>
                   {/each}
-                  <td><button type="button" class="mini" disabled={off} onclick={() => retirerLigne(c, r)} aria-label="Supprimer la ligne {r + 1}">✖</button></td>
+                  <td><button type="button" class="mini" disabled={off} onclick={() => retirerLigne(c, r)} aria-label="Supprimer la ligne {r + 1}"><Icone nom="fermer" /></button></td>
                 </tr>
               {/each}
             </tbody>
           </table>
         </div>
-        <div class="ligne"><button type="button" class="mini" disabled={off} onclick={() => ajouterLigne(c)}><span aria-hidden="true">➕</span> Ajouter une ligne</button></div>
+        <div class="ligne"><button type="button" class="mini" disabled={off} onclick={() => ajouterLigne(c)}><Icone nom="plus" /> Ajouter une ligne</button></div>
       {:else if c.type === 'folder' || c.type === 'file'}
         <span class="champ-chemin">
           <input {id} type="text" disabled={off} spellcheck="false" style:width={styleTaille(c.width)} aria-invalid={!!err}
@@ -386,7 +387,7 @@
       {:else}
         <span class="discret">Contrôle inconnu : {c.type}</span>
       {/if}
-      {#if err}<span class="erreur" id="{id}-err" role="alert">⚠ {err}</span>{/if}
+      {#if err}<span class="erreur" id="{id}-err" role="alert"><Icone nom="avertissement" /> {err}</span>{/if}
     </div>
   {/each}
 </div>

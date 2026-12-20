@@ -287,12 +287,12 @@ export class GlisserLivres {
   get badge(): { quoi: string; action: string | null; refus: boolean } {
     const s = (k: number) => (k > 1 ? 's' : '');
     const quoi = this.nbSeries > 0
-      ? `📚 ${this.nbSeries} ${this.ctx.motGroupe?.() ?? 'série'}${s(this.nbSeries)} · ${this.nb} livre${s(this.nb)}`
-      : `📚 ${this.nb} livre${s(this.nb)}`;
+      ? `${this.nbSeries} ${this.ctx.motGroupe?.() ?? 'série'}${s(this.nbSeries)} · ${this.nb} livre${s(this.nb)}`
+      : `${this.nb} livre${s(this.nb)}`;
     const i = this.indication;
     if (!i) return { quoi, action: null, refus: false };
     if (i.type === 'deplacer' || i.type === 'groupes') return { quoi, action: 'Déplacer ici', refus: false };
     if (i.type === 'ajouter') return { quoi, action: `Ajouter à « ${i.nom} »`, refus: false };
-    return { quoi, action: `⛔ ${i.raison}`, refus: true };
+    return { quoi, action: i.raison, refus: true };
   }
 }

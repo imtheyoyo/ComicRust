@@ -1,12 +1,13 @@
 <script lang="ts">
   // Indicateur d'état de la base (étape 6) : « base injoignable, nouvel essai… » avec la cause en
   // info-bulle et un bouton « Réessayer » ; un bref message annonce le retour de la base.
+  import Icone from './Icone.svelte';
   import { connexion } from '../lib/connexion.svelte';
 </script>
 
 {#if !connexion.enLigne}
   <div class="bandeau hors" role="alert" data-testid="bandeau-hors-ligne">
-    <span class="texte">⚠ Base injoignable, nouvel essai…</span>
+    <span class="texte"><Icone nom="avertissement" /> Base injoignable, nouvel essai…</span>
     {#if connexion.essais > 1}<span class="discret">({connexion.essais} échecs)</span>{/if}
     {#if connexion.message}<span class="cause" title={connexion.message}>{connexion.message}</span>{/if}
     <span class="info">Consultation seulement tant que la base ne répond pas : les modifications sont désactivées.</span>
@@ -16,7 +17,7 @@
     {#if connexion.erreur}<span class="cause" role="status">{connexion.erreur}</span>{/if}
   </div>
 {:else if connexion.revenue}
-  <div class="bandeau ok" role="status" data-testid="bandeau-en-ligne">✔ La base répond de nouveau : modifications de nouveau possibles.</div>
+  <div class="bandeau ok" role="status" data-testid="bandeau-en-ligne"><Icone nom="coche" /> La base répond de nouveau : modifications de nouveau possibles.</div>
 {/if}
 
 <style>

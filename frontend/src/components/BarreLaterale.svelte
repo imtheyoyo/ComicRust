@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Icone from './Icone.svelte';
   import type { ModeBiblio } from '../lib/api';
   import type { EtatListes } from '../lib/listes.svelte';
   import { manquants } from '../lib/manquants.svelte';
   import { jauges } from '../lib/jauges.svelte';
   import Jauges from './Jauges.svelte';
+  import type { NomIcone } from './Icone.svelte';
   import PanneauListes from './PanneauListes.svelte';
 
   export type Section = 'bibliotheque' | 'listes';
@@ -34,8 +36,8 @@
   }: Props = $props();
 
   // « Listes » n'est plus une entrée : l'arbre des listes occupe le milieu du panneau.
-  const entrees: Array<{ id: Section; titre: string; glyphe: string }> = [
-    { id: 'bibliotheque', titre: 'Bibliothèque', glyphe: '▦' },
+  const entrees: Array<{ id: Section; titre: string; icone: NomIcone }> = [
+    { id: 'bibliotheque', titre: 'Bibliothèque', icone: 'bibliotheque' },
   ];
 </script>
 
@@ -43,12 +45,12 @@
   <!-- Panneau des listes masqué : colonne étroite, les fonctions restent accessibles. -->
   <nav class="laterale rail" aria-label="Navigation principale" data-testid="barre-reduite">
     <button class="entree" class:actif={section === 'bibliotheque' && !manquants.affiche} aria-current={section === 'bibliotheque' ? 'page' : undefined} onclick={() => onsection('bibliotheque')}
-      title="Bibliothèque ({nbLivres.toLocaleString('fr-FR')} livres)" aria-label="Bibliothèque"><span class="glyphe" aria-hidden="true">▦</span></button>
-    <button class="entree" onclick={() => onbasculerlistes?.()} title="Afficher les listes (Ctrl+Maj+L)" aria-label="Afficher les listes" data-testid="afficher-listes"><span class="glyphe" aria-hidden="true">📂</span></button>
+      title="Bibliothèque ({nbLivres.toLocaleString('fr-FR')} livres)" aria-label="Bibliothèque"><span class="glyphe"><Icone nom="bibliotheque" taille={18} /></span></button>
+    <button class="entree" onclick={() => onbasculerlistes?.()} title="Afficher les listes (Ctrl+Maj+L)" aria-label="Afficher les listes" data-testid="afficher-listes"><span class="glyphe"><Icone nom="dossier-ouvert" taille={18} /></span></button>
     <div class="bas">
-      <button class="entree" onclick={ondossiers} title="Dossiers surveillés" aria-label="Dossiers surveillés"><span class="glyphe" aria-hidden="true">📁</span></button>
-      <button class="entree" onclick={onreglages} title="Réglages" aria-label="Réglages"><span class="glyphe" aria-hidden="true">⚙</span></button>
-      <button class="entree" onclick={() => onaide?.()} title="Aide et à propos (F1)" aria-label="Aide et à propos"><span class="glyphe" aria-hidden="true">?</span></button>
+      <button class="entree" onclick={ondossiers} title="Dossiers surveillés" aria-label="Dossiers surveillés"><span class="glyphe"><Icone nom="dossier" taille={18} /></span></button>
+      <button class="entree" onclick={onreglages} title="Réglages" aria-label="Réglages"><span class="glyphe"><Icone nom="reglages" taille={18} /></span></button>
+      <button class="entree" onclick={() => onaide?.()} title="Aide et à propos (F1)" aria-label="Aide et à propos"><span class="glyphe"><Icone nom="info" taille={18} /></span></button>
     </div>
   </nav>
 {:else}
@@ -58,7 +60,7 @@
     {#each entrees as e (e.id)}
       <li>
         <button class="entree" class:actif={section === e.id && !(e.id === 'bibliotheque' && manquants.affiche)} aria-current={section === e.id ? 'page' : undefined} onclick={() => onsection(e.id)}>
-          <span class="glyphe" aria-hidden="true">{e.glyphe}</span>
+          <span class="glyphe"><Icone nom={e.icone} taille={18} /></span>
           <span class="nom">{e.titre}</span>
           {#if e.id === 'bibliotheque'}
             {#if jauges.racine}<Jauges jauge={jauges.racine} />{:else}<span class="compte">{nbLivres.toLocaleString('fr-FR')}</span>{/if}
@@ -69,10 +71,10 @@
   </ul>
   <PanneauListes {listes} onafficher={onliste} />
   <div class="bas">
-    <button class="entree" onclick={() => onbasculerlistes?.()} title="Masquer le panneau des listes (Ctrl+Maj+L)" data-testid="masquer-listes"><span class="glyphe" aria-hidden="true">📂</span><span class="nom">Masquer les listes</span></button>
-    <button class="entree" onclick={ondossiers}><span class="glyphe" aria-hidden="true">📁</span><span class="nom">Dossiers surveillés</span></button>
-    <button class="entree" onclick={onreglages}><span class="glyphe" aria-hidden="true">⚙</span><span class="nom">Réglages</span></button>
-    <button class="entree" onclick={() => onaide?.()} title="Version, PDFium, raccourcis, diagnostic (F1)" data-testid="ouvrir-apropos"><span class="glyphe" aria-hidden="true">?</span><span class="nom">Aide et à propos</span></button>
+    <button class="entree" onclick={() => onbasculerlistes?.()} title="Masquer le panneau des listes (Ctrl+Maj+L)" data-testid="masquer-listes"><span class="glyphe"><Icone nom="dossier-ouvert" taille={18} /></span><span class="nom">Masquer les listes</span></button>
+    <button class="entree" onclick={ondossiers}><span class="glyphe"><Icone nom="dossier" taille={18} /></span><span class="nom">Dossiers surveillés</span></button>
+    <button class="entree" onclick={onreglages}><span class="glyphe"><Icone nom="reglages" taille={18} /></span><span class="nom">Réglages</span></button>
+    <button class="entree" onclick={() => onaide?.()} title="Version, PDFium, raccourcis, diagnostic (F1)" data-testid="ouvrir-apropos"><span class="glyphe"><Icone nom="info" taille={18} /></span><span class="nom">Aide et à propos</span></button>
     <div class="mode" title="Mode de la bibliothèque">{mode === 'comicrack' ? 'Lié à ComicRack' : 'Autonome'}</div>
   </div>
 </nav>
@@ -94,7 +96,7 @@
   }
   .entree.actif { background: var(--cr-accent); color: var(--cr-accent-texte); }
   .entree.actif:hover:not(:disabled) { background: var(--cr-accent); }
-  .glyphe { width: 18px; text-align: center; }
+  .glyphe { width: 18px; display: inline-flex; justify-content: center; }
   .nom { flex: 1; }
   .compte { font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
   .mode { padding: 8px 10px 0; color: var(--cr-texte-discret); font-size: 12px; }

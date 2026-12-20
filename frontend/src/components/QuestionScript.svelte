@@ -4,6 +4,7 @@
   // veut le backend (docs/tauri/ipc-scripts.md) : texte → chaîne, choix → la chaîne choisie,
   // confirmation → booléen, null → valeur par défaut du script ; message → null.
   // Tout texte venant du script est affiché comme du texte (jamais d'innerHTML).
+  import Icone from './Icone.svelte';
   import { untrack } from 'svelte';
   import { modale } from '../lib/modale';
   import type { QuestionScript } from '../lib/scripts.svelte';
@@ -48,7 +49,7 @@
   use:modale={{ peutFermer: () => true, fermer: () => onrepondre(null), ouvrirAuMontage: true }}
   data-testid="question-script" data-type={type ?? 'message'}>
   <form onsubmit={valider}>
-    <p class="discret petit">📜 {qu.titre || nomScript}</p>
+    <p class="discret petit"><Icone nom="script" /> {qu.titre || nomScript}</p>
     <h2 id="titre-question">{titre}</h2>
     <p id="texte-question" class="texte-question">{qu.texte}</p>
 
@@ -70,7 +71,7 @@
     {/if}
 
     <footer>
-      <button type="button" class="mini" onclick={onarreter}><span aria-hidden="true">⏹</span> Arrêter le script</button>
+      <button type="button" class="mini" onclick={onarreter}><Icone nom="arret" /> Arrêter le script</button>
       <span class="espace"></span>
       {#if type === 'confirmation'}
         <!-- svelte-ignore a11y_autofocus -->

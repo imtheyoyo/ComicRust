@@ -4,6 +4,7 @@
   // Modes : page simple, double page (pages doubles seules, couverture seule), défilement vertical
   // continu ; sens manga ; ajustements ; zoom ; loupe. Clavier et souris comme la version egui
   // (crates/comicrust/src/input.rs et ui/viewer.rs), Échap ferme le lecteur.
+  import Icone from './Icone.svelte';
   import { cibleDans } from '../lib/cible';
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -812,7 +813,7 @@
 {#snippet page(index: number, largeur: number, hauteur: number)}
   <div class="page" data-page={index} style:width="{largeur}px" style:height="{hauteur}px">
     {#if pagesEnErreur.has(index)}
-      <span class="illisible">⚠ Page {index + 1} illisible</span>
+      <span class="illisible"><Icone nom="avertissement" /> Page {index + 1} illisible</span>
     {:else}
       <span class="attente">Chargement…</span>
       {@render image(index, largeur, hauteur, largeurL)}
@@ -925,9 +926,9 @@
       <h2 id="titre-reprise">Reprendre la lecture</h2>
       <p class="nom">{livre.titre}</p>
       <p id="texte-reprise">La bibliothèque et ce poste n'ont pas retenu la même page :</p>
-      <button bind:this={boutonReprise} onclick={() => choisirReprise(q.bibliotheque, 'comicrack')} data-testid="reprise-bibliotheque">📖 Page {q.bibliotheque + 1} — lue dans la bibliothèque</button>
-      <button onclick={() => choisirReprise(q.poste, 'comicrust')} data-testid="reprise-poste">📖 Page {q.poste + 1} — lue dans ComicRust (ce poste)</button>
-      <button onclick={() => choisirReprise(0)}>⏮ Depuis le début</button>
+      <button bind:this={boutonReprise} onclick={() => choisirReprise(q.bibliotheque, 'comicrack')} data-testid="reprise-bibliotheque"><Icone nom="livre-ouvert" /> Page {q.bibliotheque + 1} — lue dans la bibliothèque</button>
+      <button onclick={() => choisirReprise(q.poste, 'comicrust')} data-testid="reprise-poste"><Icone nom="livre-ouvert" /> Page {q.poste + 1} — lue dans ComicRust (ce poste)</button>
+      <button onclick={() => choisirReprise(0)}><Icone nom="debut" /> Depuis le début</button>
       <label><input type="checkbox" bind:checked={toujoursCeChoix} /> Toujours faire ce choix</label>
       <button onclick={() => void fermer()}>Annuler</button>
     </div>
@@ -973,14 +974,14 @@
     role="toolbar"
     aria-label="Outils du lecteur"
   >
-    <button onclick={() => void fermer()} title="Fermer le lecteur (Échap)" aria-label="Fermer le lecteur" data-testid="fermer-lecteur">✖</button>
+    <button onclick={() => void fermer()} title="Fermer le lecteur (Échap)" aria-label="Fermer le lecteur" data-testid="fermer-lecteur"><Icone nom="fermer" /></button>
     <span class="titre" title={livre?.titre}>{livre?.titre ?? ''}</span>
     <span class="numero" data-testid="numero-page">{libellePage}</span>
     <span class="espace"></span>
     <div class="groupe-boutons" role="group" aria-label="Mode d'affichage">
-      <button aria-pressed={mode === 'simple'} class:actif={mode === 'simple'} onclick={() => changerMode('simple')} title="Page simple">▯ Page</button>
-      <button aria-pressed={mode === 'double'} class:actif={mode === 'double'} onclick={() => changerMode('double')} title="Double page (D)">▯▯ Double</button>
-      <button aria-pressed={mode === 'defilement'} class:actif={mode === 'defilement'} onclick={() => changerMode('defilement')} title="Défilement vertical continu (V)">⇕ Défilement</button>
+      <button aria-pressed={mode === 'simple'} class:actif={mode === 'simple'} onclick={() => changerMode('simple')} title="Page simple"><Icone nom="page" /> Page</button>
+      <button aria-pressed={mode === 'double'} class:actif={mode === 'double'} onclick={() => changerMode('double')} title="Double page (D)"><Icone nom="double-page" /> Double</button>
+      <button aria-pressed={mode === 'defilement'} class:actif={mode === 'defilement'} onclick={() => changerMode('defilement')} title="Défilement vertical continu (V)"><Icone nom="defilement" /> Défilement</button>
     </div>
     {#if mode === 'double'}
       <button aria-pressed={couvertureSeule} class:actif={couvertureSeule} onclick={() => (couvertureSeule = !couvertureSeule)} title="Couverture affichée seule en double page">Couv. seule</button>
@@ -988,19 +989,19 @@
     <select value={ajustement} onchange={(e) => changerAjustement(e.currentTarget.value as Ajustement)} aria-label="Ajustement" data-testid="ajustement">
       {#each AJUSTEMENTS as a (a.id)}<option value={a.id}>{a.titre}</option>{/each}
     </select>
-    <button aria-pressed={manga} class:actif={manga} onclick={basculerManga} title="Sens manga, de droite à gauche (M)">⇐ Manga</button>
+    <button aria-pressed={manga} class:actif={manga} onclick={basculerManga} title="Sens manga, de droite à gauche (M)"><Icone nom="fleche-gauche" /> Manga</button>
     <div class="groupe-boutons" role="group" aria-label="Zoom">
       <button onclick={() => void zoomer(zoom / 1.25)} title="Zoom arrière (−, Ctrl+molette)" aria-label="Zoom arrière">−</button>
       <button onclick={() => void zoomer(1)} title="Zoom 100 % (0)" data-testid="zoom">{Math.round(zoom * 100)} %</button>
       <button onclick={() => void zoomer(zoom * 1.25)} title="Zoom avant (+, Ctrl+molette)" aria-label="Zoom avant">+</button>
     </div>
-    <button aria-pressed={loupe} class:actif={loupe} onclick={() => { loupe = !loupe; loupeVue = null; }} title="Loupe (L)" aria-label="Loupe">🔍</button>
+    <button aria-pressed={loupe} class:actif={loupe} onclick={() => { loupe = !loupe; loupeVue = null; }} title="Loupe (L)" aria-label="Loupe"><Icone nom="recherche" /></button>
     {#if loupe}
       <label class="outil" title="Grossissement de la loupe">×{grossissement}<input type="range" min="1.5" max="6" step="0.5" bind:value={grossissement} aria-label="Grossissement de la loupe" /></label>
     {/if}
-    <button aria-pressed={miniatures} class:actif={miniatures} onclick={() => (miniatures = !miniatures)} title="Miniatures (T)" aria-label="Miniatures">▦</button>
-    <button onclick={ouvrirInfos} title="Infos du livre (I)" aria-label="Infos du livre" data-testid="bouton-infos">ℹ</button>
-    <button aria-pressed={pleinEcranActif} class:actif={pleinEcranActif} onclick={() => void basculerPleinEcran()} title="Plein écran (F, F11)" aria-label="Plein écran">⛶</button>
+    <button aria-pressed={miniatures} class:actif={miniatures} onclick={() => (miniatures = !miniatures)} title="Miniatures (T)" aria-label="Miniatures"><Icone nom="grille" /></button>
+    <button onclick={ouvrirInfos} title="Infos du livre (I)" aria-label="Infos du livre" data-testid="bouton-infos"><Icone nom="info" /></button>
+    <button aria-pressed={pleinEcranActif} class:actif={pleinEcranActif} onclick={() => void basculerPleinEcran()} title="Plein écran (F, F11)" aria-label="Plein écran"><Icone nom="plein-ecran" /></button>
     <button onclick={() => (aide = true)} title="Raccourcis du lecteur (?)" aria-label="Aide du lecteur" data-testid="bouton-aide">?</button>
   </header>
 
@@ -1039,7 +1040,7 @@
         {#if tailleCourante}<span data-testid="etat-taille">{tailleCourante}</span>{/if}
       </div>
       <div class="curseur">
-        <button onclick={() => (manga && mode !== 'defilement' ? avancer() : reculer())} title={manga ? 'Page suivante' : 'Page précédente'} aria-label={manga ? 'Page suivante' : 'Page précédente'}>◀</button>
+        <button onclick={() => (manga && mode !== 'defilement' ? avancer() : reculer())} title={manga ? 'Page suivante' : 'Page précédente'} aria-label={manga ? 'Page suivante' : 'Page précédente'}><Icone nom="chevron-gauche" /></button>
         <input
           type="range"
           min="1"
@@ -1051,7 +1052,7 @@
           aria-valuetext={libellePage}
           data-testid="curseur-page"
         />
-        <button onclick={() => (manga && mode !== 'defilement' ? reculer() : avancer())} title={manga ? 'Page précédente' : 'Page suivante'} aria-label={manga ? 'Page précédente' : 'Page suivante'}>▶</button>
+        <button onclick={() => (manga && mode !== 'defilement' ? reculer() : avancer())} title={manga ? 'Page précédente' : 'Page suivante'} aria-label={manga ? 'Page précédente' : 'Page suivante'}><Icone nom="chevron-droit" /></button>
       </div>
     </footer>
   {/if}

@@ -4,6 +4,7 @@
   // clavier (↑ ↓ changent la liste affichée, → déplie / entre, ← replie / remonte, F2, Suppr, Menu),
   // menu contextuel, renommage dans l'arbre, glisser-déposer des listes, cible des livres glissés,
   // import / export .cbl, éditeur de listes intelligentes, messages lecture seule / ComicRack lancé.
+  import Icone from './Icone.svelte';
   import { onDestroy, tick } from 'svelte';
   import {
     analyserCbl, bilanListes, convertirEnLecture, creerListe, decalerListe, deplacerListe, deposerListe, destinationsListe,
@@ -11,7 +12,7 @@
     renommerListe, supprimerListe, type Combinaison, type DestinationListe, type InfosSuppression, type NoeudListe, type PlaceListe,
     type RapportCbl,
   } from '../lib/api';
-  import { glypheListe, infobulleListe, type EtatListes, type LigneArbre } from '../lib/listes.svelte';
+  import { iconeListe, infobulleListe, type EtatListes, type LigneArbre } from '../lib/listes.svelte';
   import { modale } from '../lib/modale';
   import { choisirFichier, dialogueDisponible, dossierDe, enregistrerSous, FILTRE_CBL, FILTRE_TOUS } from '../lib/dialogue';
   import { ID_MANQUANTS, manquants } from '../lib/manquants.svelte';
@@ -254,24 +255,24 @@
     const aide = raison;
     const ro = !!raison;
     const nouvelles: EntreeMenu[] = [
-      { id: 'n-lecture', libelle: '📄 Nouvelle liste de lecture', desactive: ro, aide },
-      { id: 'n-intelligente', libelle: '🔍 Nouvelle liste intelligente…', desactive: ro, aide },
-      { id: 'n-dossier', libelle: '📁 Nouveau dossier', desactive: ro, aide },
+      { id: 'n-lecture', icone: 'fichier' as const, libelle: 'Nouvelle liste de lecture', desactive: ro, aide },
+      { id: 'n-intelligente', icone: 'recherche' as const, libelle: 'Nouvelle liste intelligente…', desactive: ro, aide },
+      { id: 'n-dossier', icone: 'dossier' as const, libelle: 'Nouveau dossier', desactive: ro, aide },
       { id: 'importer', libelle: 'Importer une liste .cbl…', desactive: ro, aide },
     ];
-    if (!n) return [...nouvelles, { id: 'bilan', libelle: '📋 Copier le bilan des listes', separe: true, aide: 'Comptes ComicRust / ComicRack de chaque liste' }];
+    if (!n) return [...nouvelles, { id: 'bilan', icone: 'copier' as const, libelle: 'Copier le bilan des listes', separe: true, aide: 'Comptes ComicRust / ComicRack de chaque liste' }];
     const smart = n.type === 'intelligente';
     return [
       ...nouvelles,
       smart
-        ? { id: 'criteres', libelle: '✏ Modifier les critères…', separe: true, aide: ro ? `${aide} (consultation)` : undefined }
-        : { id: 'modifier', libelle: '✏ Modifier…', separe: true, desactive: ro, aide },
+        ? { id: 'criteres', icone: 'modifier' as const, libelle: 'Modifier les critères…', separe: true, aide: ro ? `${aide} (consultation)` : undefined }
+        : { id: 'modifier', icone: 'modifier' as const, libelle: 'Modifier…', separe: true, desactive: ro, aide },
       { id: 'renommer', libelle: 'Renommer', raccourci: 'F2', desactive: ro, aide },
-      { id: 'dupliquer', libelle: '⎘ Dupliquer', desactive: ro, aide },
-      { id: 'supprimer', libelle: '🗑 Supprimer…', raccourci: 'Suppr', desactive: ro, aide },
-      ...(smart ? [{ id: 'convertir', libelle: '📄 Convertir en liste de lecture…', separe: true, desactive: ro, aide }] : []),
-      { id: 'monter', libelle: '⬆ Monter', desactive: ro || !n.peutMonter, aide: ro ? aide : undefined, separe: true },
-      { id: 'descendre', libelle: '⬇ Descendre', desactive: ro || !n.peutDescendre, aide: ro ? aide : undefined },
+      { id: 'dupliquer', icone: 'dupliquer' as const, libelle: 'Dupliquer', desactive: ro, aide },
+      { id: 'supprimer', icone: 'corbeille' as const, libelle: 'Supprimer…', raccourci: 'Suppr', desactive: ro, aide },
+      ...(smart ? [{ id: 'convertir', icone: 'fichier' as const, libelle: 'Convertir en liste de lecture…', separe: true, desactive: ro, aide }] : []),
+      { id: 'monter', icone: 'haut' as const, libelle: 'Monter', desactive: ro || !n.peutMonter, aide: ro ? aide : undefined, separe: true },
+      { id: 'descendre', icone: 'bas' as const, libelle: 'Descendre', desactive: ro || !n.peutDescendre, aide: ro ? aide : undefined },
       { id: 'deplacer', libelle: 'Déplacer dans…', desactive: ro, aide },
       ...(n.type !== 'dossier'
         ? [{ id: 'exporter', libelle: 'Exporter en .cbl…', separe: true, aide: 'Liste de lecture ComicRack (.cbl), possible en lecture seule' }]
@@ -381,7 +382,7 @@
       const r = await exporterCbl(exportCbl.id, exportCbl.chemin.trim());
       exportCbl.bilan = `${r.livres} livre${r.livres > 1 ? 's' : ''} exporté${r.livres > 1 ? 's' : ''} dans ${r.chemin}`;
       exportCbl.chemin = '';
-      listes.info = { texte: `✔ ${exportCbl.bilan}`, erreur: false };
+      listes.info = { texte: exportCbl.bilan, erreur: false };
     } catch (e) {
       exportCbl.erreur = messageErreur(e);
     }
@@ -478,13 +479,13 @@
 <section class="panneau" aria-label="Listes">
   <div class="tete">
     <span class="titre">Listes</span>
-    {#if lectureSeule}<span class="cadenas" title={lectureSeule} aria-hidden="true">🔒</span>{/if}
+    {#if lectureSeule}<span class="cadenas" title={lectureSeule} aria-hidden="true"><Icone nom="cadenas" /></span>{/if}
     <button class="plus" title="Nouvelle liste, nouveau dossier, import .cbl" aria-label="Nouvelle liste"
       onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 2, id: null }; }}
       data-testid="listes-plus">＋</button>
   </div>
   {#if lectureSeule}
-    <p class="lecture-seule" class:comicrack={etat?.comicrackLance} role="status" data-testid="listes-lecture-seule">🔒 {lectureSeule}</p>
+    <p class="lecture-seule" class:comicrack={etat?.comicrackLance} role="status" data-testid="listes-lecture-seule"><Icone nom="cadenas" /> {lectureSeule}</p>
   {/if}
   {#if etat?.enCours}<p class="discret" role="status">{etat.enCours}…</p>{/if}
 
@@ -534,11 +535,11 @@
         >
           {#if n.type === 'dossier'}
             <button class="triangle" tabindex="-1" aria-label={ouvert ? 'Replier' : 'Déplier'}
-              onclick={(e) => { e.stopPropagation(); basculer(n); }}>{ouvert ? '▾' : '▸'}</button>
+              onclick={(e) => { e.stopPropagation(); basculer(n); }}><Icone nom={ouvert ? 'chevron-bas' : 'chevron-droit'} taille={12} /></button>
           {:else}
             <span class="triangle"></span>
           {/if}
-          <span class="glyphe" aria-hidden="true">{glypheListe(n, ouvert)}</span>
+          <span class="glyphe" aria-hidden="true"><Icone nom={iconeListe(n, ouvert)} /></span>
           {#if listes.renommage?.id === n.id}
             <input class="renommage" type="text" bind:value={listes.renommage.texte} {@attach champRenommage}
               onkeydown={clavierRenommage} onblur={() => void validerRenommage(false)} onclick={(e) => e.stopPropagation()}
@@ -559,15 +560,15 @@
   <!-- Liste virtuelle (lot L3) : toujours présente (discrète à 0) pour pouvoir lancer la vérification. -->
   <button type="button" class="entree-manquants" class:courante={manquants.affiche} class:aucun={manquants.nombre === 0}
     aria-current={manquants.affiche ? 'true' : undefined} title="Livres dont le fichier est introuvable" onclick={() => onafficher(ID_MANQUANTS)} data-testid="liste-manquants">
-    <span class="glyphe" aria-hidden="true">⚠</span>
+    <span class="glyphe" aria-hidden="true"><Icone nom="avertissement" /></span>
     <span class="nom">Livres manquants</span>
     <span class="compte" data-testid="compte-manquants">{manquants.nombre.toLocaleString('fr-FR')}</span>
   </button>
 
   {#if listes.info}
     <p class="info" class:erreur={listes.info.erreur} role={listes.info.erreur ? 'alert' : 'status'} data-testid="listes-info">
-      <span>{listes.info.erreur ? '⚠ ' : ''}{listes.info.texte}</span>
-      <button class="fermer-info" aria-label="Effacer le message" onclick={() => (listes.info = null)}>✖</button>
+      <span>{#if listes.info.erreur}<Icone nom="avertissement" /> {/if}{listes.info.texte}</span>
+      <button class="fermer-info" aria-label="Effacer le message" onclick={() => (listes.info = null)}><Icone nom="fermer" /></button>
     </p>
   {/if}
 </section>
@@ -681,13 +682,13 @@
               {#if r.total - r.trouves > r.manquants.length}<p class="discret">… et {r.total - r.trouves - r.manquants.length} autres (bilan complet : « Copier le bilan »).</p>{/if}
             </details>
           {/if}
-          <button type="button" onclick={() => void navigator.clipboard?.writeText(r.texte)}><span aria-hidden="true">📋</span> Copier le bilan</button>
+          <button type="button" onclick={() => void navigator.clipboard?.writeText(r.texte)}><Icone nom="copier" /> Copier le bilan</button>
         </div>
         {#if !importCbl.importe}
           <label for="nom-cbl">Nom de la nouvelle liste :</label>
           <input id="nom-cbl" type="text" bind:value={importCbl.nom} spellcheck="false" data-testid="nom-cbl" />
         {:else}
-          <p class="ok" role="status">✔ Liste « {importCbl.nom || r.nom} » créée avec {r.trouves} livre{r.trouves > 1 ? 's' : ''}.</p>
+          <p class="ok" role="status"><Icone nom="coche" /> Liste « {importCbl.nom || r.nom} » créée avec {r.trouves} livre{r.trouves > 1 ? 's' : ''}.</p>
         {/if}
       {/if}
       {#if importCbl.erreur}<p class="erreur" role="alert">{importCbl.erreur}</p>{/if}
@@ -718,7 +719,7 @@
         {#if dialogueDisponible()}<button type="button" onclick={() => void parcourirExport()} data-testid="parcourir-export">Parcourir…</button>{/if}
       </div>
       {#if exportCbl.erreur}<p class="erreur" role="alert">{exportCbl.erreur}</p>{/if}
-      {#if exportCbl.bilan}<p class="ok" role="status">✔ {exportCbl.bilan}</p>{/if}
+      {#if exportCbl.bilan}<p class="ok" role="status"><Icone nom="coche" /> {exportCbl.bilan}</p>{/if}
       <div class="pied">
         <button type="button" onclick={() => (exportCbl = null)}>{exportCbl.bilan ? 'Fermer' : 'Annuler'}</button>
         <button type="submit" class="principal" disabled={!exportCbl.chemin.trim()} data-testid="exporter-cbl">Exporter</button>

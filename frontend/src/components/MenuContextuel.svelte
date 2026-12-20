@@ -1,7 +1,12 @@
 <script lang="ts" module>
+  import type { NomIcone } from './Icone.svelte';
+
   export interface EntreeMenu {
     id: string;
+    /** Intitulé (sans pictogramme : l'icône va dans `icone`, le nom accessible reste le texte seul). */
     libelle: string;
+    /** Icône SVG affichée avant le libellé (décorative). */
+    icone?: NomIcone;
     raccourci?: string;
     desactive?: boolean;
     /** Infobulle (raison de la désactivation, par exemple). */
@@ -26,6 +31,7 @@
   // Flèche gauche, Échap (un niveau à la fois) ou en survolant une autre entrée du niveau parent (avec
   // délai, pour ne pas se fermer en traversant le menu en diagonale).
   import { elementCible } from '../lib/cible';
+  import Icone from './Icone.svelte';
   import { onDestroy, onMount, tick } from 'svelte';
   import { origineFocus, restaurerFocus } from '../lib/modale';
 
@@ -211,7 +217,7 @@
         class:ouvert={parent && ouverts[p] === e.id}
         onpointerenter={() => survol(e, p)}
         onclick={() => cliquer(e, p)} data-menu={e.id}>
-        <span>{e.libelle}{#if e.desactive && e.aideVisible && e.aide}<small class="raison">{e.aide}</small>{/if}</span>{#if parent}<span class="chevron" aria-hidden="true">▸</span>{:else if e.raccourci}<kbd>{e.raccourci}</kbd>{/if}
+        <span class="lib">{#if e.icone}<Icone nom={e.icone} />{/if}<span>{e.libelle}{#if e.desactive && e.aideVisible && e.aide}<small class="raison">{e.aide}</small>{/if}</span></span>{#if parent}<span class="chevron" aria-hidden="true">▸</span>{:else if e.raccourci}<kbd>{e.raccourci}</kbd>{/if}
       </button>
     {/if}
   {/each}
@@ -249,6 +255,7 @@
   .menu button.ouvert:not(:disabled) { background: var(--cr-accent); color: var(--cr-accent-texte); }
   .chevron { opacity: 0.75; }
   .titre { padding: 4px 10px 2px; font-size: 12px; opacity: 0.7; }
+  .lib { display: inline-flex; align-items: baseline; gap: 8px; }
   .raison { display: block; font-size: 11px; opacity: 0.8; max-width: 260px; white-space: normal; }
   kbd { font: inherit; font-size: 12px; opacity: 0.75; }
   .separateur { height: 1px; margin: 4px 2px; background: var(--cr-bordure); }

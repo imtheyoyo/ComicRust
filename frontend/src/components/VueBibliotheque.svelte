@@ -1,6 +1,7 @@
 <script lang="ts">
   // Vue Bibliothèque : barre d'outils (recherche, tri, groupement, vue), grille ou tableau
   // virtualisés, panneau de détails et barre d'état. Les données viennent de lister_livres.
+  import Icone, { type NomIcone } from './Icone.svelte';
   import { cibleDans } from '../lib/cible';
   import { onMount, tick, untrack } from 'svelte';
   import {
@@ -9,7 +10,7 @@
     type BibliothequeModifiee, type ClefTri, type FiltreLecture, type LivreResume, type Groupe, type Pile, type VueListe, type NoeudListe, type RequeteLivres, type SourceLecteur,
   } from '../lib/api';
   import { GlisserLivres } from '../lib/glisserLivres.svelte';
-  import { DEPOSER_SUR_LECTURE, TRIER_POUR_REORDONNER, glypheListe, type EtatListes } from '../lib/listes.svelte';
+  import { DEPOSER_SUR_LECTURE, TRIER_POUR_REORDONNER, iconeListe, type EtatListes } from '../lib/listes.svelte';
   import type { Modificateurs } from '../lib/selection.svelte';
   import { Bibliotheque, TAILLE_PAGE, type SuiviScan } from '../lib/bibliotheque.svelte';
   import { enregistrerPreference, enregistrerVueListe, preferences, vueListe } from '../lib/prefs';
@@ -141,7 +142,7 @@
       if (liste.length === 0) return [{ id: 'scripts-aucun', libelle: 'Aucun script', desactive: true, aide: 'Aucun script actif' }, gerer];
       return [...liste, gerer];
     })();
-    return [{ id: 'scripts', libelle: '📜 Scripts', separe: true, sousMenu }];
+    return [{ id: 'scripts', icone: 'script' as const, libelle: 'Scripts', separe: true, sousMenu }];
   }
 
   function ouvrirMenuScripts(ev: MouseEvent) {
@@ -151,7 +152,7 @@
     const entrees: EntreeMenu[] = [
       ...(liste.length ? liste : [{ id: 'scripts-aucun', libelle: 'Aucun script actif', desactive: true }]),
       { id: 'gerer', libelle: 'Gérer les scripts…', separe: true },
-      { id: 'recharger', libelle: '⟳ Recharger les scripts' },
+      { id: 'recharger', icone: 'relire' as const, libelle: 'Recharger les scripts' },
       { id: 'journal', libelle: 'Journal des automatismes…' },
     ];
     menuScripts = { x: r.left, y: r.bottom + 2, entrees, ids: null };
@@ -762,16 +763,16 @@
     const raison = listes.raison;
     const refusOrdre = refusReordonner();
     const entreesListes: EntreeMenu[] = [
-      { id: 'ajouter', libelle: `➕ Ajouter ${quoi} à une liste…`, separe: true, desactive: !!raison, aide: raison },
+      { id: 'ajouter', icone: 'plus' as const, libelle: `Ajouter ${quoi} à une liste…`, separe: true, desactive: !!raison, aide: raison },
       ...(liste?.type === 'lecture'
         ? [
-            { id: 'retirer', libelle: `➖ Retirer ${quoi} de la liste`, raccourci: 'Suppr', desactive: !!raison, aide: raison ?? 'Les fichiers ne sont pas supprimés' },
-            { id: 'monter', libelle: '⬆ Monter dans la liste', desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
-            { id: 'descendre', libelle: '⬇ Descendre dans la liste', desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
+            { id: 'retirer', icone: 'moins' as const, libelle: `Retirer ${quoi} de la liste`, raccourci: 'Suppr', desactive: !!raison, aide: raison ?? 'Les fichiers ne sont pas supprimés' },
+            { id: 'monter', icone: 'haut' as const, libelle: 'Monter dans la liste', desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
+            { id: 'descendre', icone: 'bas' as const, libelle: 'Descendre dans la liste', desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
             ...(bib.params.groupe !== 'aucun'
               ? [
-                  { id: 'monter-serie', libelle: `⬆ Monter ${bib.params.groupe === 'serie' ? 'la série' : 'le groupe'}`, desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
-                  { id: 'descendre-serie', libelle: `⬇ Descendre ${bib.params.groupe === 'serie' ? 'la série' : 'le groupe'}`, desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
+                  { id: 'monter-serie', icone: 'haut' as const, libelle: `Monter ${bib.params.groupe === 'serie' ? 'la série' : 'le groupe'}`, desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
+                  { id: 'descendre-serie', icone: 'bas' as const, libelle: `Descendre ${bib.params.groupe === 'serie' ? 'la série' : 'le groupe'}`, desactive: !!refusOrdre, aide: refusOrdre ?? undefined },
                 ]
               : []),
           ]
@@ -784,7 +785,7 @@
       { id: 'lire', libelle: 'Lire', raccourci: 'Entrée', desactive: plusieurs || sansFichier,
         aide: plusieurs ? 'Un seul livre à la fois' : sansFichier ? 'Fiche sans fichier : rien à lire' : undefined },
       ...entreesLecture(),
-      { id: 'infos', libelle: plusieurs ? `✏ Modifier les infos des ${nbSel.toLocaleString('fr-FR')} livres…` : '✏ Modifier les infos…', raccourci: 'Ctrl+I', separe: true },
+      { id: 'infos', icone: 'modifier' as const, libelle: plusieurs ? `Modifier les infos des ${nbSel.toLocaleString('fr-FR')} livres…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: true },
       { id: 'ecritureInfos', libelle: plusieurs ? 'Écrire les infos dans les fichiers…' : 'Écrire les infos dans le fichier', separe: true,
         desactive: !!raisonFichiers(), aide: raisonFichiers() ?? 'Seuls les CBZ reçoivent les infos (convertir d\'abord en CBZ)' },
       { id: 'conversion', libelle: plusieurs ? 'Convertir les CBR / CB7 / CBT en CBZ…' : 'Convertir en CBZ',
@@ -813,10 +814,10 @@
     const plusieurs = nbSel > 1;
     return [
       ...(livreSelectionne?.manquant && !plusieurs
-        ? [{ id: 'retrouver', libelle: '📂 Retrouver le fichier…', separe: true, desactive: !!raison, aide: raison }]
+        ? [{ id: 'retrouver', icone: 'dossier-ouvert' as const, libelle: 'Retrouver le fichier…', separe: true, desactive: !!raison, aide: raison }]
         : []),
-      { id: 'chercherDossier', libelle: '🔍 Rechercher les fichiers manquants dans un dossier…', separe: !(livreSelectionne?.manquant && !plusieurs), desactive: !!raison, aide: raison },
-      { id: 'retirerBib', libelle: plusieurs ? `🗑 Retirer les ${nbSel.toLocaleString('fr-FR')} livres de la bibliothèque…` : '🗑 Retirer de la bibliothèque…', raccourci: liste?.type === 'lecture' ? undefined : 'Suppr',
+      { id: 'chercherDossier', icone: 'recherche' as const, libelle: 'Rechercher les fichiers manquants dans un dossier…', separe: !(livreSelectionne?.manquant && !plusieurs), desactive: !!raison, aide: raison },
+      { id: 'retirerBib', icone: 'corbeille' as const, libelle: plusieurs ? `Retirer les ${nbSel.toLocaleString('fr-FR')} livres de la bibliothèque…` : 'Retirer de la bibliothèque…', raccourci: liste?.type === 'lecture' ? undefined : 'Suppr',
         desactive: !!raison, aide: raison ?? 'Les fichiers ne sont pas supprimés' },
     ];
   }
@@ -826,8 +827,8 @@
   function entreesLecture(): EntreeMenu[] {
     const raison = manquants.raison;
     return [
-      { id: 'marquerLu', libelle: '✔ Marquer comme lu', desactive: !!raison, aideVisible: true, aide: raison ?? 'Progression à 100 %' },
-      { id: 'marquerNonLu', libelle: '↺ Marquer comme non lu', desactive: !!raison, aideVisible: true, aide: raison ?? 'Remet la progression à zéro' },
+      { id: 'marquerLu', icone: 'coche' as const, libelle: 'Marquer comme lu', desactive: !!raison, aideVisible: true, aide: raison ?? 'Progression à 100 %' },
+      { id: 'marquerNonLu', icone: 'annuler' as const, libelle: 'Marquer comme non lu', desactive: !!raison, aideVisible: true, aide: raison ?? 'Remet la progression à zéro' },
     ];
   }
 
@@ -861,21 +862,21 @@
     const refusHaut = refusDecalerPile(true);
     const refusBas = refusDecalerPile(false);
     return [
-      ...(np === 1 ? [{ id: 'ouvrir', libelle: '📂 Ouvrir la pile', raccourci: 'Entrée' }] : []),
+      ...(np === 1 ? [{ id: 'ouvrir', icone: 'dossier-ouvert' as const, libelle: 'Ouvrir la pile', raccourci: 'Entrée' }] : []),
       ...entreesLecture(),
-      { id: 'infos', libelle: n > 1 ? `✏ Modifier les infos ${quoi.replace(/^les /, 'des ')}…` : '✏ Modifier les infos…', raccourci: 'Ctrl+I', separe: np === 1 },
+      { id: 'infos', icone: 'modifier' as const, libelle: n > 1 ? `Modifier les infos ${quoi.replace(/^les /, 'des ')}…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: np === 1 },
       { id: 'ecritureInfos', libelle: n > 1 ? 'Écrire les infos dans les fichiers…' : 'Écrire les infos dans le fichier', separe: true,
         desactive: !!raisonFichiers(), aide: raisonFichiers() ?? 'Seuls les CBZ reçoivent les infos (convertir d\'abord en CBZ)' },
       { id: 'conversion', libelle: n > 1 ? 'Convertir les CBR / CB7 / CBT en CBZ…' : 'Convertir en CBZ',
         desactive: !!raisonFichiers(), aide: raisonFichiers() ?? 'Seuls les CBR, CB7 et CBT se convertissent' },
       { id: 'renommer', libelle: 'Renommer / déplacer…', desactive: !!raisonFichiers(), aide: raisonFichiers() },
       ...entreesScriptsMenu(n),
-      { id: 'ajouter', libelle: `➕ Ajouter ${quoi} à une liste…`, separe: true, desactive: !!raison, aide: raison },
+      { id: 'ajouter', icone: 'plus' as const, libelle: `Ajouter ${quoi} à une liste…`, separe: true, desactive: !!raison, aide: raison },
       ...(liste?.type === 'lecture'
         ? [
-            { id: 'retirer', libelle: `➖ Retirer ${quoi} de la liste`, raccourci: 'Suppr', desactive: !!raison, aide: raison ?? 'Les fichiers ne sont pas supprimés' },
-            { id: 'monter-pile', libelle: np > 1 ? '⬆ Monter les piles' : '⬆ Monter la pile', raccourci: 'Alt+↑', desactive: !!refusHaut, aide: refusHaut ?? undefined, aideVisible: true },
-            { id: 'descendre-pile', libelle: np > 1 ? '⬇ Descendre les piles' : '⬇ Descendre la pile', raccourci: 'Alt+↓', desactive: !!refusBas, aide: refusBas ?? undefined, aideVisible: true },
+            { id: 'retirer', icone: 'moins' as const, libelle: `Retirer ${quoi} de la liste`, raccourci: 'Suppr', desactive: !!raison, aide: raison ?? 'Les fichiers ne sont pas supprimés' },
+            { id: 'monter-pile', icone: 'haut' as const, libelle: np > 1 ? 'Monter les piles' : 'Monter la pile', raccourci: 'Alt+↑', desactive: !!refusHaut, aide: refusHaut ?? undefined, aideVisible: true },
+            { id: 'descendre-pile', icone: 'bas' as const, libelle: np > 1 ? 'Descendre les piles' : 'Descendre la pile', raccourci: 'Alt+↓', desactive: !!refusBas, aide: refusBas ?? undefined, aideVisible: true },
           ]
         : []),
     ];
@@ -1333,7 +1334,7 @@
     }
   }
 
-  const nomListe = $derived(liste ? `${liste.id === ID_MANQUANTS ? '⚠' : glypheListe(liste)} ${liste.nom}` : '');
+  const iconeTitre = $derived<NomIcone | null>(liste ? (liste.id === ID_MANQUANTS ? 'avertissement' : iconeListe(liste)) : null);
 
   async function fenetreFermee() {
     infosDe = null;
@@ -1349,7 +1350,7 @@
 
 <div class="vue">
   <header class="outils" role="toolbar" aria-label="Outils de la bibliothèque">
-    {#if liste}<h1 class="titre-liste" title={liste.description || liste.nom} data-testid="titre-liste">{nomListe}</h1>
+    {#if liste}<h1 class="titre-liste" title={liste.description || liste.nom} data-testid="titre-liste">{#if iconeTitre}<Icone nom={iconeTitre} /> {/if}{liste.nom}</h1>
       <BoutonsRapport type="copier" requete={{ ...bib.params, debut: 0, nombre: 0 }} titre={liste.nom} />{/if}
     <input
       bind:this={champRecherche}
@@ -1373,7 +1374,7 @@
       onclick={() => changer({ sensTri: bib.params.sensTri === 'asc' ? 'desc' : 'asc' })}
       aria-label={bib.params.sensTri === 'asc' ? 'Tri croissant (cliquer pour décroissant)' : 'Tri décroissant (cliquer pour croissant)'}
       title="Sens du tri"
-    >{bib.params.sensTri === 'asc' ? '▲' : '▼'}</button>
+    ><Icone nom={bib.params.sensTri === 'asc' ? 'triangle-haut' : 'triangle-bas'} /></button>
     <label class="outil">Groupe
       <select value={bib.params.groupe} onchange={(e) => changer({ groupe: e.currentTarget.value as Groupe })} data-testid="groupe">
         {#each groupes as g (g.id)}<option value={g.id}>{g.titre}</option>{/each}
@@ -1386,7 +1387,7 @@
         onclick={() => (empiler = !empiler)}
         title="Une pile par série : un clic la sélectionne, un double-clic (ou Entrée) l'ouvre"
         data-testid="empiler"
-      ><span aria-hidden="true">📚</span> Empiler par série</button>
+      ><Icone nom="bibliotheque" /> Empiler par série</button>
     {/if}
     <span class="espace"></span>
     {#if vue === 'grille'}
@@ -1395,8 +1396,8 @@
       </label>
     {/if}
     <div class="groupe-boutons" role="group" aria-label="Type de vue">
-      <button aria-pressed={vue === 'grille'} class:actif={vue === 'grille'} onclick={() => choisirVue('grille')} title="Grille de couvertures"><span aria-hidden="true">▦</span> Grille</button>
-      <button aria-pressed={vue === 'tableau'} class:actif={vue === 'tableau'} onclick={() => choisirVue('tableau')} title="Tableau"><span aria-hidden="true">☰</span> Tableau</button>
+      <button aria-pressed={vue === 'grille'} class:actif={vue === 'grille'} onclick={() => choisirVue('grille')} title="Grille de couvertures"><Icone nom="grille" /> Grille</button>
+      <button aria-pressed={vue === 'tableau'} class:actif={vue === 'tableau'} onclick={() => choisirVue('tableau')} title="Tableau"><Icone nom="tableau" /> Tableau</button>
     </div>
     <button
       aria-pressed={details}
@@ -1411,7 +1412,7 @@
       scanEnCours={scan.enCours}
       onrelire={() => void relireTout()}
     />
-    <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><span aria-hidden="true">📜</span> Scripts<span aria-hidden="true"> ▾</span></button>
+    <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><Icone nom="script" /> Scripts <Icone nom="chevron-bas" /></button>
   </header>
 
   <div class="filtres" role="group" aria-label="Filtre rapide de lecture" data-testid="filtres">
@@ -1435,8 +1436,8 @@
     <div class="liste">
       {#if pileOuverte && !bib.erreur}
         <div class="barre-pile" data-testid="barre-pile">
-          <button onclick={() => void fermerPile()} title="Revenir aux piles (Échap)" data-testid="fermer-pile"><span aria-hidden="true">←</span> Piles</button>
-          <strong class="nom-pile">📚 {bib.params.serie}</strong>
+          <button onclick={() => void fermerPile()} title="Revenir aux piles (Échap)" data-testid="fermer-pile"><Icone nom="fleche-gauche" /> Piles</button>
+          <strong class="nom-pile"><Icone nom="bibliotheque" /> {bib.params.serie}</strong>
           <span class="discret">{bib.total.toLocaleString('fr-FR')} livre{bib.total > 1 ? 's' : ''}</span>
         </div>
       {/if}
@@ -1535,8 +1536,8 @@
   {@const g = glisserPile.actif ? glisserPile : glisser}
   {@const b = g.badge}
   <div class="badge-glisser" class:refus={b.refus} style:left="{g.x + 14}px" style:top="{g.y + 16}px" data-testid="badge-glisser" aria-hidden="true">
-    <div>{b.quoi}</div>
-    {#if b.action}<div class="action">{b.action}</div>{/if}
+    <div><Icone nom="bibliotheque" /> {b.quoi}</div>
+    {#if b.action}<div class="action">{#if b.refus}<Icone nom="interdit" /> {/if}{b.action}</div>{/if}
   </div>
   {#if g.trait}
     <div class="trait-insertion" style:left="{g.trait.x}px" style:top="{g.trait.y}px" style:width="{g.trait.l}px" style:height="{g.trait.h}px" data-testid="trait-insertion"></div>

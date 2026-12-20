@@ -2,6 +2,7 @@
   // Réglages : choix du thème (fichiers CSS de data\themes : aperçu en direct, OK / Annuler, import,
   // export, suppression, réinitialisation des thèmes livrés), dossiers du mode portable et, en mode
   // lié à ComicRack, l'option « Lecture et écriture » (section `edition` de data\comicrust-tauri.json).
+  import Icone from './Icone.svelte';
   import { fermerModale, modale } from '../lib/modale';
   import {
     enregistrerReglagesEdition, exporterTheme, importerTheme, infos, lireReglagesEdition, listerThemes, messageErreur,
@@ -322,7 +323,7 @@
           </span>
           <span class="nom-theme">{t.nom}</span>
           {#if !t.livre}<span class="badge">perso</span>{/if}
-          {#if t.avertissements.length}<span class="attention" role="img" title="Ce thème contient des constructions ignorées" aria-label="avertissements">⚠</span>{/if}
+          {#if t.avertissements.length}<span class="attention" role="img" title="Ce thème contient des constructions ignorées" aria-label="avertissements"><Icone nom="avertissement" /></span>{/if}
         </label>
       {/each}
     </div>
@@ -361,7 +362,7 @@
     {/if}
     {#if avertissements.length}
       <div class="avis" role="status" data-testid="avertissements-theme">
-        <strong>⚠ Avertissements pour ce thème</strong>
+        <strong><Icone nom="avertissement" /> Avertissements pour ce thème</strong>
         <ul>{#each avertissements as a}<li>{a}</li>{/each}</ul>
       </div>
     {/if}
@@ -384,7 +385,7 @@
       </p>
       {#if confirmerEcriture}
         <div class="avertissement" role="alertdialog" aria-label="Avertissement" use:focusDefaut data-testid="avertissement-ecriture">
-          <p><strong>⚠ ComicRust va écrire dans la base de ComicRack.</strong></p>
+          <p><strong><Icone nom="avertissement" /> ComicRust va écrire dans la base de ComicRack.</strong></p>
           <p>Faites d'abord une sauvegarde de la base (MySQL). Une fiche modifiée entre-temps dans ComicRack n'est jamais écrasée
             (conflit signalé), mais évitez de modifier les mêmes livres dans les deux programmes en même temps.</p>
           <div class="boutons">

@@ -1,5 +1,6 @@
 <script lang="ts">
   // Panneau de détails du livre sélectionné : résumé immédiat, puis détail complet (detail_livre).
+  import Icone from './Icone.svelte';
   import { couverture } from '../lib/couverture';
   import { detailLivre, type LivreDetail, type LivreResume, messageErreur } from '../lib/api';
   import { manquants } from '../lib/manquants.svelte';
@@ -117,7 +118,7 @@
         <button class="ouvrir" onclick={onouvrir} data-testid="details-ouvrir-pile">Ouvrir la pile</button>
         {#if onmodifier}
           <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
-            >✏ Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
+            ><Icone nom="modifier" /> Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
         {/if}
       </div>
     {:else}
@@ -126,7 +127,7 @@
       <div class="actions">
         {#if onmodifier}
           <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
-            >✏ Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
+            ><Icone nom="modifier" /> Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
         {/if}
       </div>
     {/if}
@@ -143,12 +144,12 @@
       {:else}
         <span class="lecture" class:lu={livre.lu}>{livre.lu ? 'Lu' : 'Non lu'}</span>
       {/if}
-      {#if detail?.manquant}<span class="manquant" data-testid="details-manquant">⚠ Fichier manquant</span>
+      {#if detail?.manquant}<span class="manquant" data-testid="details-manquant"><Icone nom="avertissement" /> Fichier manquant</span>
       {:else if detail && !detail.fichierPresent}<span class="discret" title="Le fichier ne répond pas pour l'instant (disque ou partage débranché ?) : le livre n'est pas marqué manquant" data-testid="details-inaccessible">Fichier inaccessible</span>{/if}
       {#if note > 0}
         <span class="etoiles" role="img" aria-label={texteNote} title={texteNote} data-testid="details-note">
           {#each [1, 2, 3, 4, 5] as rang (rang)}
-            <span class="etoile" aria-hidden="true">★<span class="pleine" style:width="{Math.min(1, Math.max(0, note - rang + 1)) * 100}%">★</span></span>
+            <span class="etoile" aria-hidden="true"><Icone nom="etoile" /><span class="pleine" style:width="{Math.min(1, Math.max(0, note - rang + 1)) * 100}%"><Icone nom="etoile" /></span></span>
           {/each}
         </span>
       {/if}
@@ -158,7 +159,7 @@
         title={livre.fichier ? undefined : 'Fiche sans fichier : rien à lire'}>Lire</button>
       {#if onmodifier}
         <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
-          >✏ Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
+          ><Icone nom="modifier" /> Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
       {/if}
     </div>
     {#if nbSelection > 1}<p class="discret multi">{nbSelection.toLocaleString('fr-FR')} livres sélectionnés (détails du livre courant)</p>{/if}

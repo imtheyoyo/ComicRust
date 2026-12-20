@@ -1,6 +1,7 @@
 <script lang="ts">
   // Grille virtualisée : seules les lignes visibles (+ marge) sont dans le DOM ; les données sont
   // chargées par pages via la Bibliotheque (lister_livres debut/nombre).
+  import Icone from './Icone.svelte';
   import { untrack } from 'svelte';
   import { couverture } from '../lib/couverture';
   import { dateCourte, etoiles, parution } from '../lib/colonnes';
@@ -213,8 +214,8 @@
         <div class="couverture" style:height="{hautCouverture}px">
           {#if l}
             <img src={l.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} />
-            {#if l.lu}<span class="lu" title="Lu" aria-hidden="true">✓</span>{/if}
-            {#if l.manquant}<span class="manquant" title="Fichier introuvable" data-testid="badge-manquant" aria-hidden="true">⚠ manquant</span>{/if}
+            {#if l.lu}<span class="lu" title="Lu" aria-hidden="true"><Icone nom="coche" /></span>{/if}
+            {#if l.manquant}<span class="manquant" title="Fichier introuvable" data-testid="badge-manquant" aria-hidden="true"><Icone nom="avertissement" /> manquant</span>{/if}
             {#if debut}
               <!-- En-tête du groupe : clic = toute la série (ou tout l'éditeur) ; on peut la glisser aussitôt. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -8,6 +8,7 @@
   //   Restaurer (Suppr), favori (Ctrl+Maj+B / D), aperçu agrandi (Entrée, double-clic).
   // Toutes les transformations sont calculées par le backend (transformer_pages) ; l'enregistrement
   // se fait avec les champs (OK / Appliquer de la fenêtre, appliquer_modifications).
+  import Icone from './Icone.svelte';
   import { elementCible } from '../lib/cible';
   import { onDestroy, tick } from 'svelte';
   import {
@@ -42,6 +43,9 @@
   let chargement = $state(true);
   let erreur = $state('');
   let message = $state('');
+  /** Texte de `message` quand c'est une erreur (pour l'icône d'avertissement et la couleur). */
+  let messageErreurTexte = $state<string | null>(null);
+  const messageEstErreur = $derived(message !== '' && message === messageErreurTexte);
   let selection = $state<Set<number>>(new Set());
   let ancre = $state<number | null>(null);
   /** Page qui a le « focus » clavier (image). */
@@ -166,7 +170,8 @@
         if (avaitFocus) await tick().then(() => { if (!liste?.contains(document.activeElement)) liste?.focus({ preventScroll: true }); });
         apres?.();
       } catch (e) {
-        message = `⚠ ${messageErreur(e)}`;
+        message = messageErreur(e);
+        messageErreurTexte = message;
       }
     });
     file = suite;
@@ -432,10 +437,10 @@
     const entrees: EntreeMenu[] = [];
     if (!ro) {
       for (const t of livre.types) {
-        entrees.push({ id: `type:${t.valeur}`, libelle: `${k === t.valeur ? '✓ ' : ''}Type : ${t.libelle}`, raccourci: t.raccourci, desactive: aucune });
+        entrees.push({ id: `type:${t.valeur}`, icone: k === t.valeur ? 'coche' : undefined, libelle: `Type : ${t.libelle}`, raccourci: t.raccourci, desactive: aucune });
       }
       livre.rotations.forEach((c, i) => {
-        entrees.push({ id: `rotation:${c.valeur}`, libelle: `${r === Number(c.valeur) ? '✓ ' : ''}Rotation : ${c.libelle}`, raccourci: c.raccourci, desactive: aucune, separe: i === 0 });
+        entrees.push({ id: `rotation:${c.valeur}`, icone: r === Number(c.valeur) ? 'coche' : undefined, libelle: `Rotation : ${c.libelle}`, raccourci: c.raccourci, desactive: aucune, separe: i === 0 });
       });
       entrees.push(
         { id: 'favori', libelle: 'Mettre en favoris…', raccourci: 'Ctrl+Maj+B', desactive: !un, separe: true },
@@ -446,15 +451,15 @@
       );
     }
     entrees.push(
-      { id: 'apercu', libelle: '🔍 Aperçu agrandi', raccourci: 'Entrée', desactive: aucune, separe: true },
-      { id: 'copier', libelle: '📋 Copier la page', raccourci: 'Ctrl+C', desactive: aucune },
+      { id: 'apercu', icone: 'recherche' as const, libelle: 'Aperçu agrandi', raccourci: 'Entrée', desactive: aucune, separe: true },
+      { id: 'copier', icone: 'copier' as const, libelle: 'Copier la page', raccourci: 'Ctrl+C', desactive: aucune },
       { id: 'tout', libelle: 'Tout sélectionner', raccourci: 'Ctrl+A', separe: true },
       { id: 'inverser', libelle: 'Inverser la sélection' },
-      { id: 'rafraichir', libelle: '🔄 Rafraîchir' },
+      { id: 'rafraichir', icone: 'relire' as const, libelle: 'Rafraîchir' },
     );
     if (!ro) {
       const toutes = n > 0 && choisies.every((p) => p.supprimee);
-      entrees.push({ id: 'supprimer', libelle: toutes ? '↺ Restaurer (ne plus marquer Supprimée)' : '✖ Marquer comme Supprimée', raccourci: 'Suppr', desactive: aucune, separe: true });
+      entrees.push({ id: 'supprimer', icone: toutes ? 'annuler' : 'fermer', libelle: toutes ? 'Restaurer (ne plus marquer Supprimée)' : 'Marquer comme Supprimée', raccourci: 'Suppr', desactive: aucune, separe: true });
     }
     menu = { x, y, entrees };
   }
@@ -605,14 +610,14 @@
     </select>
   </div>
 
-  {#if livre?.lectureSeule}<p class="discret petit">🔒 {livre.lectureSeule}</p>{/if}
+  {#if livre?.lectureSeule}<p class="discret petit"><Icone nom="cadenas" /> {livre.lectureSeule}</p>{/if}
 
   {#if livre && livre.modifiable}
     <div class="outils" role="toolbar" aria-label="Pages choisies">
-      <button disabled={!editable || !peutAvant} onclick={() => void op.decaler(-1)} title="Une place vers le début (Alt+←)" aria-label="Déplacer vers le début d'une place" data-testid="pages-avant">◀</button>
-      <button disabled={!editable || !peutApres} onclick={() => void op.decaler(1)} title="Une place vers la fin (Alt+→)" aria-label="Déplacer vers la fin d'une place" data-testid="pages-apres">▶</button>
-      <button disabled={!editable || !peutAvant} onclick={() => void op.debut()} title="Mettre au début (Ctrl+Alt+T)" data-testid="pages-debut"><span aria-hidden="true">⇤</span> Au début</button>
-      <button disabled={!editable || !peutApres} onclick={() => void op.fin()} title="Mettre à la fin (Ctrl+Alt+B)" data-testid="pages-fin">À la fin ⇥</button>
+      <button disabled={!editable || !peutAvant} onclick={() => void op.decaler(-1)} title="Une place vers le début (Alt+←)" aria-label="Déplacer vers le début d'une place" data-testid="pages-avant"><Icone nom="chevron-gauche" /></button>
+      <button disabled={!editable || !peutApres} onclick={() => void op.decaler(1)} title="Une place vers la fin (Alt+→)" aria-label="Déplacer vers la fin d'une place" data-testid="pages-apres"><Icone nom="chevron-droit" /></button>
+      <button disabled={!editable || !peutAvant} onclick={() => void op.debut()} title="Mettre au début (Ctrl+Alt+T)" data-testid="pages-debut"><Icone nom="debut" /> Au début</button>
+      <button disabled={!editable || !peutApres} onclick={() => void op.fin()} title="Mettre à la fin (Ctrl+Alt+B)" data-testid="pages-fin">À la fin <Icone nom="fin" /></button>
       <span class="separateur"></span>
       <label class="champ">Type
         <select disabled={!editable || nbChoisies === 0} value={typeCommun ?? ''} onchange={(e) => void op.type(e.currentTarget.value)} data-testid="pages-type">
@@ -634,10 +639,10 @@
         </select>
       </label>
       <button disabled={!editable || nbChoisies === 0} onclick={() => void op.supprimer()} title="Marquer comme Supprimée / Restaurer (Suppr) : une page supprimée est masquée à la lecture" data-testid="pages-supprimer">
-        {toutesSupprimees ? '↺ Restaurer' : '✖ Supprimer'}
+        {#if toutesSupprimees}<Icone nom="annuler" /> Restaurer{:else}<Icone nom="fermer" /> Supprimer{/if}
       </button>
-      <button disabled={!editable || nbChoisies !== 1} onclick={() => void demanderFavori()} title="Mettre en favoris (Ctrl+Maj+B)" aria-label="Favori">★</button>
-      <button disabled={nbChoisies === 0} onclick={ouvrirApercu} title="Aperçu agrandi (Entrée, double-clic)" aria-label="Aperçu agrandi" data-testid="pages-apercu">🔍</button>
+      <button disabled={!editable || nbChoisies !== 1} onclick={() => void demanderFavori()} title="Mettre en favoris (Ctrl+Maj+B)" aria-label="Favori"><Icone nom="etoile" /></button>
+      <button disabled={nbChoisies === 0} onclick={ouvrirApercu} title="Aperçu agrandi (Entrée, double-clic)" aria-label="Aperçu agrandi" data-testid="pages-apercu"><Icone nom="recherche" /></button>
     </div>
   {/if}
 
@@ -669,18 +674,18 @@
             <span class="cadre">
               <img src={urlImagePage(livre, p)} alt="" loading="lazy" decoding="async" draggable="false"
                 class:quart={p.rotation % 180 === 90} style:transform="translate(-50%, -50%) rotate({p.rotation}deg)" />
-              {#if p.supprimee}<span class="croix" aria-hidden="true">✖</span>{/if}
+              {#if p.supprimee}<span class="croix" aria-hidden="true"><Icone nom="fermer" /></span>{/if}
               <span class="numero">{k + 1}</span>
-              {#if p.double}<span class="badge double" title="Page double">⧉</span>{/if}
+              {#if p.double}<span class="badge double" title="Page double"><Icone nom="double-page" /></span>{/if}
             </span>
-            <span class="legende">{p.favori ? '★ ' : ''}{p.type !== 'Story' ? p.libelleType : ''}{p.position !== 'Default' ? ` · ${libellePosition(p.position)}` : ''}</span>
+            <span class="legende">{#if p.favori}<Icone nom="etoile" /> {/if}{p.type !== 'Story' ? p.libelleType : ''}{p.position !== 'Default' ? ` · ${libellePosition(p.position)}` : ''}</span>
           </div>
         {:else}
           <div class="ligne" class:choisie class:curseur={curseur === p.image} class:supprimee={p.supprimee} id="page-{p.image}"
             role="option" tabindex="-1" aria-selected={choisie} title={glisse?.actif ? undefined : bulle(p, k)} data-image={p.image} data-rang={k}
             onpointerdown={(e) => appui(e, p.image)} oncontextmenu={(e) => { e.stopPropagation(); menuSur(e, p.image); }}>
             <span>{k + 1}</span><span class="nom">{p.nom}</span><span>{p.libelleType}</span><span>{p.rotation ? libelleRotation(p.rotation) : ''}</span>
-            <span>{p.double ? '⧉ ' : ''}{p.position !== 'Default' ? libellePosition(p.position) : ''}</span><span class="nom">{p.favori ?? ''}</span>
+            <span>{#if p.double}<Icone nom="double-page" /> {/if}{p.position !== 'Default' ? libellePosition(p.position) : ''}</span><span class="nom">{p.favori ?? ''}</span>
             <span>{p.largeur && p.hauteur ? `${p.largeur} × ${p.hauteur}` : ''}</span>
           </div>
         {/if}
@@ -693,14 +698,14 @@
 
   <div class="pied">
     <span class="etat" aria-live="polite">
-      {#if message}<span class:erreur={message.startsWith('⚠')}>{message}</span>
+      {#if message}<span class:erreur={messageEstErreur}>{#if messageEstErreur}<Icone nom="avertissement" /> {/if}{message}</span>
       {:else if modifie}<span class="touche">● Pages modifiées : enregistrées par OK ou Appliquer</span>
       {:else if livre}<span class="discret">{resumeSelection}</span>{/if}
     </span>
     <span class="espace"></span>
     {#if livre?.modifiable}
       <button disabled={!editable} onclick={() => void operer({ op: 'ordreOrigine' })} title="Remettre les pages dans l'ordre du fichier" data-testid="pages-reinitialiser">Réinitialiser</button>
-      <button disabled={!editable} onclick={menuReinitialiser} title="Autres réinitialisations" aria-label="Autres réinitialisations" aria-haspopup="menu" data-testid="pages-reinitialiser-plus">▾</button>
+      <button disabled={!editable} onclick={menuReinitialiser} title="Autres réinitialisations" aria-label="Autres réinitialisations" aria-haspopup="menu" data-testid="pages-reinitialiser-plus"><Icone nom="chevron-bas" /></button>
     {/if}
   </div>
 
@@ -724,12 +729,12 @@
     <div class="sur-fenetre apercu" role="dialog" aria-modal="true" aria-label="Aperçu de la page {k + 1}" tabindex="-1"
       onkeydown={clavierApercu} {@attach (n) => { n.focus(); }} data-testid="pages-apercu-grand">
       <div class="barre-apercu">
-        <button onclick={() => (apercu = pages[Math.max(0, k - 1)].image)} disabled={k === 0} aria-label="Page précédente" title="Page précédente (←)">◀</button>
+        <button onclick={() => (apercu = pages[Math.max(0, k - 1)].image)} disabled={k === 0} aria-label="Page précédente" title="Page précédente (←)"><Icone nom="chevron-gauche" /></button>
         <strong>Page {k + 1} / {pages.length}</strong>
         <span class="discret">{pageApercu.nom} · {pageApercu.libelleType}{pageApercu.rotation ? ` · ${libelleRotation(pageApercu.rotation)}` : ''}{pageApercu.double ? ' · page double' : ''}{pageApercu.favori ? ` · ★ ${pageApercu.favori}` : ''}</span>
-        <button onclick={() => (apercu = pages[Math.min(pages.length - 1, k + 1)].image)} disabled={k === pages.length - 1} aria-label="Page suivante" title="Page suivante (→)">▶</button>
+        <button onclick={() => (apercu = pages[Math.min(pages.length - 1, k + 1)].image)} disabled={k === pages.length - 1} aria-label="Page suivante" title="Page suivante (→)"><Icone nom="chevron-droit" /></button>
         <span class="espace"></span>
-        <button onclick={() => { apercu = null; liste?.focus({ preventScroll: true }); }} aria-label="Fermer l'aperçu" title="Fermer (Échap)">✖</button>
+        <button onclick={() => { apercu = null; liste?.focus({ preventScroll: true }); }} aria-label="Fermer l'aperçu" title="Fermer (Échap)"><Icone nom="fermer" /></button>
       </div>
       <div class="image-apercu" class:quart={pageApercu.rotation % 180 === 90}>
         <img src={urlImagePage(livre, pageApercu, 1600)} alt="Page {k + 1}" draggable="false" class:supprimee={pageApercu.supprimee}
