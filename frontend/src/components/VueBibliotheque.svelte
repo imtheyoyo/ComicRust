@@ -4,9 +4,9 @@
   import { cibleDans } from '../lib/cible';
   import { onMount, tick, untrack } from 'svelte';
   import {
-    ajouterLivresListe, creerListe, lancerScan, decalerGroupeListe, decalerLivresListe, decalerPileListe, deplacerGroupesListe, deplacerLivresListe, deplacerPilesListe, ecouter,
+    ajouterLivresListe, creerListe, lancerScan, relireBibliotheque, decalerGroupeListe, decalerLivresListe, decalerPileListe, deplacerGroupesListe, deplacerLivresListe, deplacerPilesListe, ecouter,
     dansTauri, groupesVue, marquerLecture, messageErreur, ouvrirDossierFichier, rangsVue, retirerLivresListe,
-    type BibliothequeModifiee, type ClefTri, type LivreResume, type Groupe, type Pile, type VueListe, type NoeudListe, type RequeteLivres, type SourceLecteur,
+    type BibliothequeModifiee, type ClefTri, type FiltreLecture, type LivreResume, type Groupe, type Pile, type VueListe, type NoeudListe, type RequeteLivres, type SourceLecteur,
   } from '../lib/api';
   import { GlisserLivres } from '../lib/glisserLivres.svelte';
   import { DEPOSER_SUR_LECTURE, TRIER_POUR_REORDONNER, glypheListe, type EtatListes } from '../lib/listes.svelte';
@@ -24,7 +24,8 @@
   import GrillePiles from './GrillePiles.svelte';
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
   import Lecteur from './Lecteur.svelte';
-  import MenuRecents from './MenuRecents.svelte';
+  import MenuPlus from './MenuPlus.svelte';
+  import { toasts } from '../lib/toast.svelte';
   import { trouverVoisin } from '../lib/lecteur';
   import PanneauDetails from './PanneauDetails.svelte';
   import VueTableau from './VueTableau.svelte';
@@ -47,8 +48,10 @@
     liste: NoeudListe | null;
     /** Mode de la bibliothèque ('autonome' ou 'comicrack') : le scan des dossiers n'existe qu'en autonome. */
     mode?: string | null;
+    /** Ouvre le dialogue « Dossiers surveillés » (état vide : « Ajouter un dossier surveillé »). */
+    ondossiers?: () => void;
   }
-  let { scan, nbLivres = $bindable(), rafraichir, listes, liste, mode = null }: Props = $props();
+  let { scan, nbLivres = $bindable(), rafraichir, listes, liste, mode = null, ondossiers }: Props = $props();
 
   /** « Lancer le scan des dossiers » (barre d'outils) : même démarche que le dialogue « Dossiers
    *  surveillés » ; la progression s'affiche dans la barre d'état, sans ouvrir de dialogue. */
@@ -166,7 +169,7 @@
         // Sans sélection ni curseur : liste vide (commande « both » → toute la bibliothèque).
         ids = await idsSelection();
       } catch (e) {
-        erreurAction = messageErreur(e);
+        signalerErreur(messageErreur(e));
         return;
       }
     }
@@ -180,7 +183,12 @@
   let infosDe = $state<string[] | null>(null);
   let operation = $state<{ type: 'conversion' | 'ecritureInfos'; ids: string[] } | null>(null);
   let renommerDe = $state<string[] | null>(null);
-  let erreurAction = $state('');
+  /** Messages de la vue : passent par la pile de toasts partagée (lib/toast.svelte.ts), jamais par la
+   *  barre d'état. Une erreur reste jusqu'à sa fermeture ; une information disparaît seule. */
+  const signalerErreur = (texte: string) => void toasts.erreur(texte, { cle: 'action' });
+  const signalerInfo = (texte: string) => void toasts.info(texte, { cle: 'info-lecture', testid: 'info-lecture' });
+  /** Le message de la vue précédente ou de l'action précédente ne vaut plus. */
+  const effacerMessages = () => toasts.retirerCle('action');
   /** Incrémenté quand des fiches ont changé (bibliotheque-modifiee) ou à la fermeture du lecteur
    *  (progression de lecture) : le panneau relit le détail. */
   let fichesModifiees = $state(0);
@@ -275,7 +283,7 @@
       vue = v.vue;
       empiler = v.empiler;
       bib.regler(v.empiler && v.vue === 'grille');
-      changer({ liste: liste?.id, tri: v.tri, sensTri: v.sensTri, groupe: v.groupe, serie: undefined });
+      changer({ liste: liste?.id, tri: v.tri, sensTri: v.sensTri, groupe: v.groupe, serie: undefined, filtre: undefined });
     });
   });
 
@@ -357,8 +365,8 @@
   });
 
   $effect(() => {
-    // Bibliothèque entière seulement : ni recherche, ni liste, ni pile ouverte, ni erreur (B4).
-    if (bib.params.recherche === '' && !bib.params.liste && bib.params.serie === undefined && !bib.erreur) nbLivres = bib.total;
+    // Bibliothèque entière seulement : ni recherche, ni filtre, ni liste, ni pile ouverte, ni erreur (B4).
+    if (bib.params.recherche === '' && !bib.params.filtre && !bib.params.liste && bib.params.serie === undefined && !bib.erreur) nbLivres = bib.total;
     sel.borner(bib.total);
     selPiles.borner(bib.piles.length);
   });
@@ -392,13 +400,39 @@
     Object.assign(bib.params, patch);
     sel.vider();
     // Message de la vue précédente (« Fiche sans fichier… », erreur d'action) : effacé (recette tauri-v1.0.9).
-    erreurAction = '';
+    effacerMessages();
     if (!garderPiles) {
       selPiles.vider();
       memoPiles = null;
     }
     return bib.reinitialiser().then(() => {});
   }
+
+  /** Filtres rapides de lecture (puces sous la barre d'outils), exclusifs ; `undefined` : « Tous ». */
+  const filtres: Array<{ id: FiltreLecture | undefined; titre: string; aide: string; testid: string }> = [
+    { id: undefined, titre: 'Tous', aide: 'Tous les livres', testid: 'filtre-tous' },
+    { id: 'non_lu', titre: 'Non lus', aide: 'Livres jamais ouverts (aucune progression)', testid: 'filtre-non_lu' },
+    { id: 'en_cours', titre: 'En cours', aide: 'Livres commencés, pas encore terminés', testid: 'filtre-en_cours' },
+    { id: 'lu', titre: 'Lus', aide: 'Livres lus jusqu\'au bout', testid: 'filtre-lu' },
+    { id: 'manquant', titre: 'Manquants', aide: 'Livres dont le fichier est introuvable', testid: 'filtre-manquant' },
+  ];
+
+  /** Change le filtre rapide : la vue est rechargée comme pour une recherche. Il n'est pas mémorisé
+   *  (le backend ne stocke ni ne rend ce réglage) et repasse à « Tous » quand la liste affichée change. */
+  function choisirFiltre(f: FiltreLecture | undefined) {
+    if (bib.params.filtre === f) return;
+    void changer({ filtre: f });
+  }
+
+  /** Efface la recherche ET le filtre (bouton de l'état vide « Aucun résultat »). */
+  function effacerRechercheEtFiltre() {
+    clearTimeout(minuterie);
+    saisie = '';
+    void changer({ recherche: '', filtre: undefined });
+  }
+
+  /** Vue restreinte par la recherche ou le filtre rapide (état vide : « aucun résultat », pas « vide »). */
+  const restreinte = $derived(!!bib.params.recherche || !!bib.params.filtre);
 
   function recherche(v: string) {
     saisie = v;
@@ -421,16 +455,10 @@
    *  livre est ouvert : avant la tauri-v0.8.0, le second s'ouvrait pendant l'enregistrement du
    *  premier, et le Détail du premier, resélectionné tout de suite, montrait l'ancienne page
    *  (recette tauri-v0.7.3, C-05). */
-  /** « Fiche sans fichier : rien à lire. » : message passager, effacé après quelques secondes s'il
-   *  est toujours affiché (recette tauri-v1.0.9 : il restait dans la barre d'état). */
-  const MESSAGE_SANS_FICHIER = 'Fiche sans fichier : rien à lire.';
-  let minuterieSansFichier: ReturnType<typeof setTimeout> | undefined;
+  /** « Fiche sans fichier : rien à lire. » : message passager (toast qui disparaît seul ; recette
+   *  tauri-v1.0.9 : il restait dans la barre d'état). */
   function signalerSansFichier() {
-    erreurAction = MESSAGE_SANS_FICHIER;
-    clearTimeout(minuterieSansFichier);
-    minuterieSansFichier = setTimeout(() => {
-      if (erreurAction === MESSAGE_SANS_FICHIER) erreurAction = '';
-    }, 5000);
+    toasts.info('Fiche sans fichier : rien à lire.', { cle: 'action', duree: 5000 });
   }
 
   async function ouvrir(i: number, deja?: LivreResume) {
@@ -443,7 +471,7 @@
       return;
     }
     // Un livre s'ouvre : l'ancien message ne le concerne plus (recette tauri-v1.0.9).
-    erreurAction = '';
+    effacerMessages();
     const n = ++ouverture;
     // Livres manquants : le fichier est examiné avant l'ouverture (fenêtre « Fichier introuvable »).
     if (!(await manquants.peutOuvrir(l.id)) || n !== ouverture) return;
@@ -479,6 +507,12 @@
     return 'ouvert';
   }
 
+  /** Zone de la liste des livres affichée (grille, tableau ou grille des piles) : cible du focus, du
+   *  glisser-déposer et du clavier. `testid` : une seule de ces trois zones. */
+  const SELECTEUR_LISTE = '[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]';
+  const zoneListe = (testid?: string) =>
+    document.querySelector<HTMLElement>(testid ? `[data-testid="${testid}"]` : SELECTEUR_LISTE);
+
   /** Le focus peut-il être déplacé vers la zone affichée ? Oui s'il est perdu (la grille des piles
    *  ou des livres vient d'être démontée) ou déjà dans la liste ; pas si l'utilisateur est parti
    *  ailleurs (recherche, fenêtre…) pendant le chargement. */
@@ -502,7 +536,7 @@
     if (bib.params.serie !== serie || bib.erreur) return; // autre requête entre-temps
     if (bib.total > 0 && sel.curseur < 0) sel.unique(0);
     await tick();
-    if (focusLibre()) document.querySelector<HTMLElement>('[data-testid="grille"]')?.focus();
+    if (focusLibre()) zoneListe('grille')?.focus();
   }
 
   /** Retour aux piles : la pile qui était ouverte reste sélectionnée, visible (GrillePiles la fait
@@ -511,7 +545,7 @@
     await changer({ serie: undefined }, true);
     if (bib.params.serie !== undefined) return;
     await tick();
-    if (focusLibre()) document.querySelector<HTMLElement>('[data-testid="grille-piles"]')?.focus();
+    if (focusLibre()) zoneListe('grille-piles')?.focus();
   }
 
   /** Lit un fichier ou un dossier hors bibliothèque (séance en cours terminée d'abord). */
@@ -550,7 +584,19 @@
     ouverture++;
     livreLu = null;
     await tick();
-    document.querySelector<HTMLElement>('[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')?.focus();
+    zoneListe()?.focus();
+  }
+
+  /** « Relire la bibliothèque » (menu « Plus ») : recharge tout depuis la source, puis la vue et les listes. */
+  async function relireTout() {
+    try {
+      await relireBibliotheque();
+      toasts.info('Bibliothèque relue.');
+      void relire();
+      void listes.charger();
+    } catch (e) {
+      signalerErreur(messageErreur(e));
+    }
   }
 
   function choisirVue(v: 'grille' | 'tableau') {
@@ -560,6 +606,11 @@
   // Largeur du panneau de détails : poignée à tirer (ou flèches gauche/droite au clavier).
   const borner = (l: number) =>
     Math.round(Math.min(Math.max(l, LARGEUR_MIN), Math.min(LARGEUR_MAX, Math.max(LARGEUR_MIN, window.innerWidth * 0.6))));
+
+  /** Fenêtre redimensionnée : le panneau ne doit pas dépasser 60 % de la nouvelle largeur. */
+  function rebornerDetails() {
+    largeurDetails = borner(largeurDetails);
+  }
 
   function debutRedimension(e: PointerEvent) {
     if (e.button !== 0) return;
@@ -628,9 +679,30 @@
       void fermerPile();
       return;
     }
+    // Échap : vide la sélection (ni pile ouverte, ni menu, ni fenêtre, ni saisie en cours).
+    if (e.key === 'Escape' && !saisieTexte && !menu && !menuScripts && !fenetreOuverte() && (nbSel > 0 || nbPilesSel > 0)) {
+      e.preventDefault();
+      sel.vider();
+      selPiles.vider();
+      return;
+    }
+    // Maj+R / Maj+U : marquer la sélection lue / non lue (mêmes actions que le menu contextuel).
+    if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !saisieTexte && !menu && !menuScripts && !fenetreOuverte()
+      && cibleDans(e, SELECTEUR_LISTE)) {
+      const touche = e.key.toLowerCase();
+      if (touche === 'r' || touche === 'u') {
+        e.preventDefault();
+        const id = touche === 'r' ? 'marquerLu' : 'marquerNonLu';
+        if (manquants.raison) { signalerErreur(manquants.raison); return; } // fiches non modifiables (lecture seule)
+        if (pilesAffichees) {
+          if (nbPilesSel > 0) void agirSurIds(id, idsPiles());
+        } else if (sel.curseur >= 0) void action(id);
+        return;
+      }
+    }
     // Suppr dans une liste de lecture : retirer les livres de la liste (jamais les fichiers).
     if (e.key === 'Delete' && !saisieTexte && !fenetreOuverte() && liste?.type === 'lecture'
-      && cibleDans(e, '[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')) {
+      && cibleDans(e, SELECTEUR_LISTE)) {
       e.preventDefault();
       if (pilesAffichees) {
         if (nbPilesSel > 0) void agirSurIds('retirer', idsPiles());
@@ -640,7 +712,7 @@
     // Suppr ailleurs que dans une liste de lecture : « Retirer de la bibliothèque » (avec confirmation,
     // les fichiers ne sont jamais supprimés), comme la version egui.
     if (e.key === 'Delete' && !saisieTexte && !fenetreOuverte() && liste?.type !== 'lecture'
-      && cibleDans(e, '[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')) {
+      && cibleDans(e, SELECTEUR_LISTE)) {
       e.preventDefault();
       if (pilesAffichees) {
         if (nbPilesSel > 0) void agirSurIds('retirerBib', idsPiles());
@@ -663,7 +735,7 @@
       if (saisie.trim() !== bib.params.recherche) changer({ recherche: saisie.trim() });
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        document.querySelector<HTMLElement>('[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')?.focus();
+        zoneListe()?.focus();
       }
     }
   }
@@ -770,19 +842,14 @@
     try {
       const b = await marquerLecture(ids, lu);
       if (b.ignores.length) {
-        erreurAction = `Livres non modifiés — ${resumeIgnores(b.ignores)}`;
+        signalerErreur(`Livres non modifiés — ${resumeIgnores(b.ignores)}`);
       } else if (b.modifies.length === 0 && b.inchanges > 0) {
-        infoLecture = lu ? 'Déjà marqué comme lu.' : 'Déjà marqué comme non lu.';
-        clearTimeout(minuterieInfo);
-        minuterieInfo = setTimeout(() => (infoLecture = ''), 3000);
+        signalerInfo(lu ? 'Déjà marqué comme lu.' : 'Déjà marqué comme non lu.');
       }
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
     }
   }
-  /** Retour bref quand tous les livres visés sont déjà dans l'état demandé. */
-  let infoLecture = $state('');
-  let minuterieInfo: ReturnType<typeof setTimeout> | undefined;
 
   /** Menu contextuel des piles : les actions portent sur les livres de TOUTES les piles sélectionnées. */
   const entreesPiles = $derived.by<EntreeMenu[]>(() => {
@@ -816,7 +883,7 @@
 
   /** Action du menu des piles (`cible` : retenue à l'ouverture du menu, voir `pilesMenu`). */
   async function actionPiles(id: string, cible: { ids: string[]; serie: string | null; series: string[] }) {
-    erreurAction = '';
+    effacerMessages();
     if (id === 'ouvrir') {
       if (cible.serie !== null) void ouvrirPile(cible.serie);
     } else if (id === 'monter-pile' || id === 'descendre-pile') {
@@ -856,7 +923,7 @@
     try {
       await listes.executer('Réordonnancement de la liste', () => deplacerPilesListe(idl, req, series, insertion));
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
     }
   }
 
@@ -869,7 +936,7 @@
     try {
       await listes.executer('Réordonnancement de la liste', () => decalerPileListe(idl, req, serie, haut));
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
     }
   }
 
@@ -879,12 +946,8 @@
     if (liste?.type !== 'lecture') return;
     const refus = refusDecalerPile(haut);
     if (refus) {
-      if (refusReordonner()) erreurAction = refus;
-      else {
-        infoLecture = refus;
-        clearTimeout(minuterieInfo);
-        minuterieInfo = setTimeout(() => (infoLecture = ''), 3000);
-      }
+      if (refusReordonner()) signalerErreur(refus);
+      else signalerInfo(refus);
     } else void decalerPiles(nbPilesSel > 1 ? seriesPilesSel() : pileSelectionnee !== null ? [pileSelectionnee] : [], haut);
   }
 
@@ -899,7 +962,7 @@
       try {
         await listes.executer('Réordonnancement de la liste', () => deplacerPilesListe(idl, req, series, insertion));
       } catch (e) {
-        erreurAction = messageErreur(e);
+        signalerErreur(messageErreur(e));
       }
     })();
   }
@@ -911,7 +974,7 @@
   }
 
   async function action(id: string) {
-    erreurAction = '';
+    effacerMessages();
     if (id === 'lire') {
       if (sel.curseur >= 0) ouvrir(sel.curseur);
       return;
@@ -930,7 +993,7 @@
         const r = await listes.executer('Réordonnancement de la liste', () => decalerGroupeListe(idl, req, g.titre, id === 'monter-serie'));
         if (r) await selectionnerGroupes([g.titre]);
       } catch (e) {
-        erreurAction = messageErreur(e);
+        signalerErreur(messageErreur(e));
       }
       return;
     }
@@ -938,7 +1001,7 @@
     try {
       ids = await idsSelection();
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
       return;
     }
     if (ids.length === 0) return;
@@ -1008,7 +1071,7 @@
       try {
         await ouvrirDossierFichier(ids[0]);
       } catch (e) {
-        erreurAction = `Ouvrir le dossier : ${messageErreur(e)}`;
+        signalerErreur(`Ouvrir le dossier : ${messageErreur(e)}`);
       }
     }
   }
@@ -1020,7 +1083,7 @@
         : (await bib.livresDe(Array.from({ length: bib.total }, (_, k) => k))).map((l) => l.id);
       if (ids.length) void manquants.demanderRetrait(ids);
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
     }
   }
 
@@ -1119,7 +1182,7 @@
       const [a, b] = await bib.bornesGroupe(i);
       sel.plage(a, b, m.ctrl || m.maj);
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
     }
   }
 
@@ -1127,7 +1190,7 @@
     try {
       await ajouterIdsA(idListe, (await bib.livresDe(indices)).map((l) => l.id));
     } catch (e) {
-      erreurAction = messageErreur(e);
+      signalerErreur(messageErreur(e));
     }
   }
 
@@ -1150,7 +1213,7 @@
         const debut = avant - indices.filter((k) => k < avant).length;
         sel.plage(debut, debut + indices.length - 1, false);
       } catch (e) {
-        erreurAction = messageErreur(e);
+        signalerErreur(messageErreur(e));
       }
     })();
   }
@@ -1179,7 +1242,7 @@
         void groupesVue(requete()).then((g) => {
           groupesGlisser = indexer(g);
           glisser.recalculer();
-        }, (e) => (erreurAction = messageErreur(e)));
+        }, (e) => signalerErreur(messageErreur(e)));
       }
     },
     groupeDe: (i) => groupesGlisser?.find((g) => i >= g.debut && i <= g.fin) ?? null,
@@ -1198,7 +1261,7 @@
     surListe: (id) => ({ refus: listes.depot(id), nom: listes.noeud(id)?.nom ?? '' }),
     refusReordonner,
     horizontal: () => vue === 'grille',
-    zone: () => document.querySelector<HTMLElement>('[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]'),
+    zone: () => zoneListe(),
     ajouter: (idListe, indices) => void ajouterA(idListe, indices),
     deplacer,
   });
@@ -1230,7 +1293,7 @@
     surListe: (id) => ({ refus: listes.depot(id), nom: listes.noeud(id)?.nom ?? '' }),
     refusReordonner: () => (liste?.type === 'lecture' ? refusReordonner() : 'Dépose la pile sur une liste de lecture, dans le panneau des listes.'),
     horizontal: () => true,
-    zone: () => document.querySelector<HTMLElement>('[data-testid="grille-piles"]'),
+    zone: () => zoneListe('grille-piles'),
     ajouter: (idListe) => void ajouterIdsA(idListe, pilesGlissees.flatMap((p) => p.ids)),
     deplacer: () => {},
   });
@@ -1278,11 +1341,11 @@
     operation = null;
     renommerDe = null;
     await tick();
-    document.querySelector<HTMLElement>('[data-testid="grille"], [data-testid="tableau"], [data-testid="grille-piles"]')?.focus();
+    zoneListe()?.focus();
   }
 </script>
 
-<svelte:window onkeydown={clavierGlobal} />
+<svelte:window onkeydown={clavierGlobal} onresize={rebornerDetails} />
 
 <div class="vue">
   <header class="outils" role="toolbar" aria-label="Outils de la bibliothèque">
@@ -1292,7 +1355,8 @@
       bind:this={champRecherche}
       class="recherche"
       type="search"
-      placeholder="Rechercher (série, titre, auteurs, résumé…)  /"
+      placeholder="Rechercher…"
+      title="Rechercher dans la série, le titre, les auteurs, le résumé… (raccourci : /  ou  Ctrl+F)"
       aria-label="Rechercher dans la bibliothèque"
       value={saisie}
       oninput={(e) => recherche(e.currentTarget.value)}
@@ -1340,19 +1404,28 @@
       onclick={() => (details = !details)}
       title="Afficher ou masquer le panneau de détails"
     >Détails</button>
-    <button onclick={() => void demanderOuvertureFichier()} title="Lire un fichier qui n'est pas dans la bibliothèque" data-testid="ouvrir-fichier">Ouvrir un fichier…</button>
-    <MenuRecents onouvrir={ouvrirChemin} />
-    {#if mode !== 'comicrack'}
-      <button
-        onclick={() => void lancerScanDossiers()}
-        disabled={scan.enCours}
-        title="Analyser les dossiers surveillés : ajoute les nouveaux livres et signale les manquants"
-        data-testid="lancer-scan"
-      ><span aria-hidden="true">🔍</span> Lancer le scan des dossiers</button>
-    {/if}
-    <BoutonsRapport type="relire" onrelu={() => { void relire(); void listes.charger(); }} />
+    <MenuPlus
+      onouvrirfichier={() => void demanderOuvertureFichier()}
+      onouvrirrecent={ouvrirChemin}
+      onscan={mode !== 'comicrack' ? () => void lancerScanDossiers() : undefined}
+      scanEnCours={scan.enCours}
+      onrelire={() => void relireTout()}
+    />
     <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><span aria-hidden="true">📜</span> Scripts<span aria-hidden="true"> ▾</span></button>
   </header>
+
+  <div class="filtres" role="group" aria-label="Filtre rapide de lecture" data-testid="filtres">
+    {#each filtres as f (f.testid)}
+      <button
+        class="puce"
+        class:actif={bib.params.filtre === f.id}
+        aria-pressed={bib.params.filtre === f.id}
+        title={f.aide}
+        onclick={() => choisirFiltre(f.id)}
+        data-testid={f.testid}
+      >{f.titre}</button>
+    {/each}
+  </div>
 
   {#if liste?.id === ID_MANQUANTS}
     <BandeauManquants onretirer={() => void retirerTousManquants()} />
@@ -1370,12 +1443,24 @@
       {#if bib.erreur}
         <p class="erreur" role="alert">{bib.erreur}</p>
       {:else if bib.total === 0 && bib.version > 0}
-        <p class="vide">{bib.params.recherche ? 'Aucun livre ne correspond à la recherche.'
-          : liste?.type === 'lecture' ? 'Liste vide : glisse des livres de la bibliothèque sur son nom, dans le panneau des listes.'
-          : liste?.id === ID_MANQUANTS ? 'Aucun livre manquant : tous les fichiers de la bibliothèque sont présents.'
-          : liste?.inconnu ? `ComicRust ne connaît pas encore le contenu de cette liste : ${liste.inconnu}.`
-          : liste ? 'Aucun livre dans cette liste.'
-          : 'La bibliothèque est vide : ajoutez un dossier surveillé, puis lancez un scan.'}</p>
+        <div class="vide" data-testid="etat-vide">
+          <p>{restreinte ? (bib.params.recherche ? 'Aucun livre ne correspond à la recherche' + (bib.params.filtre ? ' et au filtre.' : '.') : 'Aucun livre ne correspond au filtre.')
+            : liste?.type === 'lecture' ? 'Liste vide : glisse des livres de la bibliothèque sur son nom, dans le panneau des listes.'
+            : liste?.id === ID_MANQUANTS ? 'Aucun livre manquant : tous les fichiers de la bibliothèque sont présents.'
+            : liste?.inconnu ? `ComicRust ne connaît pas encore le contenu de cette liste : ${liste.inconnu}.`
+            : liste ? 'Aucun livre dans cette liste.'
+            : 'La bibliothèque est vide : ajoutez un dossier surveillé, puis lancez un scan.'}</p>
+          {#if restreinte}
+            <div class="actions-vide">
+              <button onclick={effacerRechercheEtFiltre} data-testid="vide-effacer">Effacer la recherche et le filtre</button>
+            </div>
+          {:else if !liste && mode !== 'comicrack'}
+            <div class="actions-vide">
+              <button class="principal" onclick={() => ondossiers?.()} data-testid="vide-ajouter-dossier">Ajouter un dossier surveillé</button>
+              <button onclick={() => void lancerScanDossiers()} disabled={scan.enCours} data-testid="vide-lancer-scan">Lancer le scan des dossiers</button>
+            </div>
+          {/if}
+        </div>
       {:else if enPiles && !pileOuverte}
         <GrillePiles piles={bib.piles} sel={selPiles} version={bib.version} {zoom} onouvrir={ouvrirPile}
           onmenu={(x, y) => ouvrirMenu(x, y, true)}
@@ -1410,16 +1495,14 @@
     {/if}
   </div>
 
-  <footer class="etat" aria-live="polite">
+  <footer class="etat">
     <span data-testid="compteur">
       {#if bib.listeChargee !== (liste?.id ?? undefined)}Chargement…{:else}
-        {bib.total.toLocaleString('fr-FR')} livre{bib.total > 1 ? 's' : ''}{liste ? ` dans « ${liste.nom} »` : ''}{bib.params.recherche ? ' (filtré)' : ''}
+        {bib.total.toLocaleString('fr-FR')} livre{bib.total > 1 ? 's' : ''}{liste ? ` dans « ${liste.nom} »` : ''}{restreinte ? ' (filtré)' : ''}
       {/if}
       {#if pilesAffichees}· {bib.piles.length.toLocaleString('fr-FR')} pile{bib.piles.length > 1 ? 's' : ''}{#if nbPilesSel === 1}{' '}· pile « {pileSelectionnee} » · {nbLivresPilesSel.toLocaleString('fr-FR')} livre{nbLivresPilesSel > 1 ? 's' : ''}{:else if nbPilesSel > 1}{' '}· {nbPilesSel.toLocaleString('fr-FR')} piles sélectionnées · {nbLivresPilesSel.toLocaleString('fr-FR')} livres{/if}
       {:else if nbSel > 1}· {nbSel.toLocaleString('fr-FR')} sélectionnés{:else if sel.curseur >= 0}· sélection {(sel.curseur + 1).toLocaleString('fr-FR')}{/if}
     </span>
-    {#if erreurAction}<span class="alerte" role="alert">{erreurAction}</span>{/if}
-    {#if infoLecture}<span role="status" data-testid="info-lecture">{infoLecture}</span>{/if}
     <span class="espace"></span>
     {#if scan.enCours}
       <span class="scan">
@@ -1429,9 +1512,9 @@
         <button class="arret-scan" onclick={() => void scan.arreterAnalyse()} disabled={scan.arretDemande} data-testid="barre-arreter-analyse">{scan.arretDemande ? 'Arrêt…' : 'Arrêter'}</button>
       </span>
     {:else if scan.erreur}
-      <span class="alerte">Échec du scan : {scan.erreur}</span>
+      <span class="alerte" role="alert">Échec du scan : {scan.erreur}</span>
     {:else if scan.resultat}
-      <span data-testid="etat-scan">{scan.arretee ? 'Scan arrêté' : 'Scan terminé'} : {scan.resultat.ajoutes} ajoutés, {scan.resultat.misAJour} mis à jour, {scan.resultat.manquants} manquants{#if scan.bilan && scan.bilan.erreursTotal > 0}{' '}· {scan.bilan.erreursTotal.toLocaleString('fr-FR')} erreur{scan.bilan.erreursTotal > 1 ? 's' : ''} (voir Dossiers){/if}</span>
+      <span role="status" data-testid="etat-scan">{scan.arretee ? 'Scan arrêté' : 'Scan terminé'} : {scan.resultat.ajoutes} ajoutés, {scan.resultat.misAJour} mis à jour, {scan.resultat.manquants} manquants{#if scan.bilan && scan.bilan.erreursTotal > 0}{' '}· {scan.bilan.erreursTotal.toLocaleString('fr-FR')} erreur{scan.bilan.erreursTotal > 1 ? 's' : ''} (voir Dossiers){/if}</span>
     {/if}
   </footer>
 </div>
@@ -1543,6 +1626,14 @@
   .poignee:hover, .poignee:focus-visible { background: var(--cr-accent); outline: none; }
   .liste { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--cr-fond); }
   .vide, .erreur { margin: 40px auto; color: var(--cr-texte-discret); text-align: center; max-width: 420px; }
+  .vide p { margin: 0 0 12px; }
+  .actions-vide { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .actions-vide .principal { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
+  .filtres {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 12px;
+    background: var(--cr-fond-panneau); border-bottom: 1px solid var(--cr-bordure);
+  }
+  .puce { border-radius: 999px; padding: 2px 12px; font-size: 12px; }
   .erreur { color: var(--cr-erreur); }
   .etat {
     display: flex; align-items: center; gap: 16px; padding: 4px 12px; min-height: 28px; font-size: 12px;

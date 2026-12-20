@@ -3,7 +3,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import {
   arreterScan, ecouter, groupesVue, lancerScanAuto, listerLivres, listerPiles, messageErreur, type BilanScan, type ClefTri,
-  type ErreurScan, type Groupe, type LivreResume, type Pile, type ProgressionScan, type ResultatScan, type SensTri,
+  type ErreurScan, type FiltreLecture, type Groupe, type LivreResume, type Pile, type ProgressionScan, type ResultatScan, type SensTri,
 } from './api';
 
 export const TAILLE_PAGE = 200;
@@ -12,6 +12,8 @@ const PAGES_GARDEES = 8;
 
 export interface ParametresRequete {
   recherche: string;
+  /** Filtre rapide de lecture (absent : tous les livres). */
+  filtre?: FiltreLecture;
   tri: ClefTri;
   sensTri: SensTri;
   groupe: Groupe;

@@ -59,7 +59,7 @@
 {/if}
 
 <style>
-  .zone { position: fixed; right: 12px; bottom: 34px; z-index: 40; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+  .zone { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
   .pastille {
     pointer-events: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: min(520px, 90vw);
     padding: 6px 10px; font-size: 12px; background: var(--cr-fond-panneau, var(--cr-fond)); color: var(--cr-texte);

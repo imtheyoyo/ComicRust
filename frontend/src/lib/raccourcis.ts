@@ -37,6 +37,8 @@ export const RACCOURCIS: GroupeRaccourcis[] = [
       { touches: '→ / ← (menu contextuel)', action: 'Ouvrir / refermer un sous-menu (« Scripts ▸ ») ; Échap referme le sous-menu' },
       { touches: 'Suppr', action: 'Retirer de la liste de lecture, ou de la bibliothèque (avec confirmation)' },
       { touches: 'Échap (pile ouverte)', action: 'Revenir aux piles' },
+      { touches: 'Échap (aucune pile ni fenêtre ouverte)', action: 'Vider la sélection' },
+      { touches: 'Maj+R / Maj+U', action: 'Marquer la sélection comme lue / non lue' },
       { touches: 'Alt+↑ / Alt+↓', action: 'Monter / descendre la pile (ou le bloc de piles sélectionnées) dans une liste de lecture ; sans effet en tête / en queue' },
     ],
   },

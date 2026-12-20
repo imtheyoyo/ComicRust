@@ -116,8 +116,15 @@ export type SensTri = 'asc' | 'desc';
  *  état de lecture (`etat`). */
 export type Groupe = 'aucun' | 'serie' | 'editeur' | 'scenariste' | 'annee' | 'arc' | 'genre' | 'format' | 'etat';
 
+/** Filtre rapide de lecture (puces sous la barre d'outils) : absent = tous les livres. `en_cours` :
+ *  progression entamée sans être lu ; `non_lu` : aucune progression ; `manquant` : fichier introuvable.
+ *  Transmis tel quel, sous le nom JSON `filtre`, à toutes les commandes qui partagent la vue. */
+export type FiltreLecture = 'non_lu' | 'en_cours' | 'lu' | 'manquant';
+
 export interface RequeteLivres {
   recherche?: string;
+  /** Filtre rapide de lecture (absent : tous). */
+  filtre?: FiltreLecture;
   tri: ClefTri;
   sensTri: SensTri;
   groupe?: Groupe;
