@@ -56,4 +56,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 Vérifié par pilotage automatique (MCP) le 19/12/2026 sur la copie autonome : mise à jour en 1.0.15 avec le lot de scripts 2026.12.19.2 installé ; sous-menu de Bedetheque Scraper 2 sans « Configurer BD2 » (Chercher, QuickScrape, Tester le site, Réglages… en dernier) ; « Réglages… » et le bouton « Réglages » de « Gérer les scripts » ouvrent la fenêtre à trois onglets ; Bedetheque Scraper 2 passe de 5 à 4 commandes ; menu Scripts, sous-menu de Library Organizer et « Gérer les scripts » inchangés. Toute la recette est faite.
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 20/12/2026.
