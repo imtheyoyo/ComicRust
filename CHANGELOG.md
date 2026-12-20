@@ -5,6 +5,38 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.16] — 2026-12-20
+
+### Nouveautés
+- **Barre d'outils allégée** : la rangée principale garde la recherche, le tri, le groupement, l'empilement, la taille des
+  couvertures, la vue (grille ou tableau), « Détails » et « Scripts ». « Ouvrir un fichier… », « Récents », « Lancer le scan
+  des dossiers » et « Relire » passent dans un menu « Plus ».
+- **Filtres rapides** : des puces « Tous · Non lus · En cours · Lus · Manquants » sous la barre d'outils, qui se combinent
+  avec la recherche, la liste, le tri et les piles.
+- **États vides utiles** : une bibliothèque vide propose « Ajouter un dossier surveillé » et « Lancer le scan des
+  dossiers » ; une recherche ou un filtre sans résultat propose « Effacer la recherche et le filtre ».
+- **Notifications unifiées** : les erreurs restent affichées jusqu'à leur fermeture (✕), les confirmations disparaissent
+  seules après quelques secondes.
+- **Icônes dessinées** à la place des emojis : même rendu sur tous les postes, couleurs du thème respectées.
+- **Raccourcis** : Échap vide la sélection, Maj+R marque lu, Maj+U marque non lu, Ctrl+molette règle la taille des couvertures.
+- **Grille** : sous le titre, la valeur du critère de tri (parution, note, pages, date d'ajout, avancement, fichier).
+- **Accessibilité** : en-têtes du tableau triables au clavier avec leur sens de tri annoncé, état « lu » et « fichier
+  introuvable » annoncé pour chaque couverture, menu des colonnes utilisable au clavier, compteur de sélection sorti de la
+  zone annoncée, texte coloré du thème clair assombri pour atteindre le contraste 4,5:1.
+- Nouvelles variantes de boutons `primaire` et `danger` et variables d'espacement et de taille de texte (facultatives dans
+  les thèmes).
+
+### Corrections
+- Le défilement de la grille et du tableau ne relance plus le chargement à chaque page reçue ou évincée, et les couvertures
+  des lignes proches de l'écran ne sont plus retardées.
+- Les poignées de redimensionnement (panneau de détails, colonne des listes) se rebornent quand la fenêtre est réduite.
+
+### Limites connues
+- Le filtre rapide n'est pas mémorisé : il revient à « Tous » quand on change de liste.
+
+### Recette
+[`recette/tauri-v1.0.16.md`](recette/tauri-v1.0.16.md).
+
 ## [tauri-v1.0.15] — 2026-12-19
 
 ### Nouveautés

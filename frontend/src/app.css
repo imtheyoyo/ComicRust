@@ -13,7 +13,7 @@
   /* Accent utilisé comme couleur de TEXTE sur le fond (titre sélectionné, en-tête de groupe) : mêlé au
      texte courant pour atteindre 4,5:1 même quand l'accent seul est trop clair (thème clair : accent
      #2f6fed sur #f5f6f8 = 4,21:1 ; mêlé = 5,39:1). Un thème peut le définir lui-même. */
-  --cr-accent-lisible: color-mix(in srgb, var(--cr-accent) 80%, var(--cr-texte));
+  --app-accent-lisible: color-mix(in srgb, var(--cr-accent) 80%, var(--cr-texte));
   --cr-succes: #2e7d32;
   --cr-avertissement: #b26a00;
   --cr-etoile: #f2b01e;
@@ -29,15 +29,15 @@
   --cr-jauge-total-fond: #2e7d32;
   --cr-jauge-total-texte: #ffffff;
   /* Échelles facultatives (aucun composant n'est tenu de les employer) : espacements et tailles de texte. */
-  --cr-espace-1: 4px;
-  --cr-espace-2: 8px;
-  --cr-espace-3: 12px;
-  --cr-espace-4: 16px;
-  --cr-espace-5: 24px;
-  --cr-taille-1: 11px;
-  --cr-taille-2: 12px;
-  --cr-taille-3: 14px;
-  --cr-taille-4: 18px;
+  --app-espace-1: 4px;
+  --app-espace-2: 8px;
+  --app-espace-3: 12px;
+  --app-espace-4: 16px;
+  --app-espace-5: 24px;
+  --app-taille-1: 11px;
+  --app-taille-2: 12px;
+  --app-taille-3: 14px;
+  --app-taille-4: 18px;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

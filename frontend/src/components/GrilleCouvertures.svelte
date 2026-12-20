@@ -269,7 +269,7 @@
   .squelette { height: 12px; width: 70%; margin-top: 4px; background: var(--cr-fond-survol); border-radius: var(--cr-rayon); }
   .cellule:hover .couverture { border-color: var(--cr-accent); }
   .cellule.selectionne .couverture { outline: 3px solid var(--cr-accent); outline-offset: 1px; border-color: var(--cr-accent); }
-  .cellule.selectionne .titre { color: var(--cr-accent-lisible); }
+  .cellule.selectionne .titre { color: var(--app-accent-lisible); }
   .cellule.courant:not(.selectionne) .couverture { outline: 2px dashed var(--cr-accent); outline-offset: 1px; }
   .lu {
     position: absolute; right: 6px; bottom: 6px; width: 20px; height: 20px; border-radius: 50%;

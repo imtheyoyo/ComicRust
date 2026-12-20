@@ -183,7 +183,7 @@
 
   function clavier(e: KeyboardEvent) {
     // En-têtes et menu des colonnes : leurs boutons et cases gèrent eux-mêmes Entrée, Espace et les flèches.
-    if ((e.target as HTMLElement).closest?.('.entete, .menu-colonnes')) return;
+    if (cibleDans(e, '.entete, .menu-colonnes', false)) return;
     if (e.key === 'Enter' && sel.curseur >= 0) {
       e.preventDefault();
       onouvrir(sel.curseur);
@@ -380,7 +380,7 @@
   .ligne.selectionne .discret { color: inherit; }
   .ligne.courant:not(.selectionne) { box-shadow: inset 0 0 0 1px var(--cr-accent); }
   .ligne.debut-groupe { border-top: 2px solid var(--cr-accent); }
-  .tete-groupe { font-weight: 600; color: var(--cr-accent-lisible); cursor: pointer; }
+  .tete-groupe { font-weight: 600; color: var(--app-accent-lisible); cursor: pointer; }
   .ligne.selectionne .tete-groupe { color: inherit; }
   .cellule { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .discret { color: var(--cr-texte-discret); }
