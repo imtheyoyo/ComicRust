@@ -107,6 +107,30 @@ fn premier_sondage_donne_letat_en_ligne_sans_modification() {
     assert!(s.sonder().is_empty());
 }
 
+/// Fichiers présents dans le dossier de la base SQLite, triés.
+fn fichiers_de(data: &Path) -> Vec<String> {
+    let mut v: Vec<String> =
+        std::fs::read_dir(data).unwrap().map(|f| f.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn liberer_le_surveillant_ferme_sa_connexion_et_ne_laisse_que_la_base() {
+    let d = tempfile::tempdir().unwrap();
+    let data = d.path().join("data");
+    let b = autonome(&data, &[livre("a", "Alpha")]);
+    let mut s = Sondeur::nouveau(b.clone());
+    s.sonder();
+    // Le sondage a ouvert la connexion du surveillant : le journal WAL existe.
+    assert!(fichiers_de(&data).iter().any(|f| f.ends_with("-wal") || f.ends_with("-shm")), "{:?}", fichiers_de(&data));
+    s.liberer();
+    drop(b);
+    let restants = fichiers_de(&data);
+    assert!(restants.contains(&SQLITE_FILE_NAME.to_string()), "{restants:?}");
+    assert!(!restants.iter().any(|f| f.ends_with("-wal") || f.ends_with("-shm")), "ni -wal ni -shm : {restants:?}");
+}
+
 #[test]
 fn modifications_exterieures_appliquees_et_signalees() {
     let d = tempfile::tempdir().unwrap();

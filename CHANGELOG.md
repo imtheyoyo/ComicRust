@@ -8,6 +8,8 @@ ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa
 ## [tauri-v1.0.19] — 2026-12-20
 
 ### Corrections
+- **Base SQLite fermée** : à la fermeture de ComicRust, la connexion du surveillant de la base est fermée ; il ne reste plus
+  `comicrust.db-wal` ni `comicrust.db-shm` à côté de `comicrust.db` (anomalie PE-01 de la tauri-v1.0.18).
 - **Fiabilité des fichiers de données** : le cache d'index, l'avancement et la troncature du journal de plantage sont écrits
   de façon atomique (fichier temporaire puis renommage). Une coupure ou un plantage en cours d'écriture ne laisse plus de
   fichier tronqué ; un cache d'index illisible est ignoré et reconstruit.

@@ -1469,6 +1469,10 @@ pub fn run() {
                     s.fermer(scripts::ATTENTE_FERMETURE);
                 }
                 app.state::<Lecteur>().fermer_tout();
+                // Connexion SQLite du surveillant de la base fermée : plus de `-wal` ni de `-shm`.
+                if let Some(s) = app.try_state::<Surveillance>() {
+                    s.arreter();
+                }
             }
             _ => {}
         });

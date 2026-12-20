@@ -5,8 +5,8 @@
 | Version | tauri-v1.0.19 (fiabilité et sécurité) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.19-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.19-symboles-pdb.zip`, à part) |
 | SHA-256 | à renseigner après la publication |
-| Contenu | Écritures atomiques (cache d'index, avancement, journal), cache d'index reconstruit à chaque scan, valeurs proposées suivant le fichier déplacé, extraction des mises à jour durcie, panic de vérification rattrapé, CSP durcie, serveur MCP borné |
-| Origine | Relecture du code du 20/12/2026 ; [recette tauri-v1.0.18](tauri-v1.0.18.md) |
+| Contenu | Fermeture de la connexion du surveillant de la base à la sortie (plus de `-wal` ni de `-shm` base fermée), écritures atomiques (cache d'index, avancement, journal), cache d'index reconstruit à chaque scan, valeurs proposées suivant le fichier déplacé, extraction des mises à jour durcie, panic de vérification rattrapé, CSP durcie, serveur MCP borné |
+| Origine | Relecture du code du 20/12/2026 ; [recette tauri-v1.0.18](tauri-v1.0.18.md), anomalie PE-01 |
 
 **Règle de passage :** tous les tests **[B]** (bloquants) doivent être OK. Un test **[M]** (majeur)
 en échec est accepté seulement s'il est noté dans « Anomalies » avec un correctif prévu.
@@ -35,7 +35,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [ ] **FI-01 [B]** Lancer un scan des dossiers : la bibliothèque se charge, les couvertures s'affichent, un second lancement du scan est plus rapide ou égal et ne perd aucun livre.
 - [ ] **FI-02 [M]** Fermer ComicRust, tronquer le fichier de cache d'index du dossier `data\` (le vider), rouvrir : l'application démarre sans erreur et le scan le reconstruit.
 - [ ] **FI-03 [M]** Déplacer un livre avec Library Organizer (mode réel sur un fichier de test), puis ouvrir sa fiche : le nom, la série et le numéro proposés correspondent au nouveau nom de fichier.
-- [ ] **FI-04 [M]** Marquer lu puis fermer et rouvrir ComicRust : l'avancement est conservé.
+- [ ] **FI-04 [B]** Reprise de PE-01 de la 1.0.18 : lancer ComicRust (copie autonome), marquer un livre lu, puis fermer l'application : dans `data\`, `comicrust.db-wal` et `comicrust.db-shm` ont disparu, il ne reste que `comicrust.db` ; la réouverture retrouve les données.
+- [ ] **FI-05 [M]** Marquer lu puis fermer et rouvrir ComicRust : l'avancement est conservé.
 
 ## 3. Sécurité
 
@@ -65,7 +66,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 3 | | |
+| [B] bloquants | 4 | | |
 | [M] majeurs | 8 | | |
 | [m] mineurs | 1 | | |
 

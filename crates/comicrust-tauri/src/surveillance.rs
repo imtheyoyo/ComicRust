@@ -316,6 +316,14 @@ impl Sondeur {
         evenements
     }
 
+    /// Libère le surveillant, donc sa connexion à la base. Base SQLite : sans cela, la connexion
+    /// reste ouverte jusqu'à la fin du processus et `comicrust.db-wal` / `comicrust.db-shm` ne
+    /// sont jamais supprimés à la fermeture.
+    pub(crate) fn liberer(&mut self) {
+        self.cle = None;
+        self.veilleur = None;
+    }
+
     /// État actuel (lu dans la bibliothèque : le dernier sondage fait foi).
     pub fn etat(&self) -> EtatBase {
         self.biblio.etat_base()
@@ -411,6 +419,15 @@ impl Surveillance {
             (self.sortie)(e);
         }
         etat
+    }
+}
+
+impl Surveillance {
+    /// À la fermeture de l'application : arrête le fil de sondage et ferme la connexion du
+    /// surveillant (la base SQLite reporte alors son journal et ne laisse que `comicrust.db`).
+    pub fn arreter(&self) {
+        self.arret.store(true, Ordering::Relaxed);
+        verrou(&self.sondeur).liberer();
     }
 }
 
