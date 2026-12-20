@@ -1616,11 +1616,7 @@ fn source_de(store: &Option<StoreConfig>, cr: &Option<DbConfig>) -> SourceBase {
 
 /// `is_file` avec délai maximal (thread détaché si le disque ne répond pas).
 pub(crate) fn fichier_existe(chemin: PathBuf, delai: Duration) -> bool {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let lance = std::thread::Builder::new().name("comicrust-fichier".into()).spawn(move || {
-        let _ = tx.send(chemin.is_file());
-    });
-    lance.is_ok() && rx.recv_timeout(delai).unwrap_or(false)
+    crate::fichier::fichier_existe(chemin, delai)
 }
 
 fn lire_dossiers(cfg: &StoreConfig) -> Result<Vec<String>, String> {

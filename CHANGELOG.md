@@ -5,6 +5,37 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.18] — 2026-12-20
+
+### Nouveautés
+- **Base SQLite plus rapide** : la base de ComicRust passe en mode WAL (journal séparé). Les écritures successives sont
+  jusqu'à sept fois plus rapides sur les mesures de test. Base fermée, `data\comicrust.db` reste seul et complet ; base
+  ouverte (ou après un plantage), une copie du dossier `data\` doit prendre aussi `comicrust.db-wal` et `comicrust.db-shm`.
+  Sur un support en lecture seule ou un partage réseau qui ne gère pas le WAL, l'ancien mode est conservé sans erreur.
+- **Ajout de nombreux livres en base MySQL** : la détection des nouveaux livres lit les chemins en une fois au lieu de
+  les chercher par paquets (5,5 s contre 0,9 s pour 30 000 ajouts sur les mesures de test).
+- **Vérification des fichiers** : les sondes « le fichier existe-t-il ? » réutilisent un petit groupe de fils au lieu d'en
+  créer un par appel ; un volume réseau injoignable continue d'être signalé comme manquant sans bloquer les autres.
+- **Changement de liste ou de filtre** : les quatre dernières vues sont gardées en mémoire, un retour à une vue déjà
+  affichée est immédiat.
+- **Marquer lu, éditer, scanner** : la copie de la base pour modification se fait hors du verrou quand l'affichage la
+  partage, ce qui évite de bloquer l'interface.
+- **Réglages** : le fichier de réglages n'est plus relu ni analysé tant qu'il n'a pas changé.
+- **Chargement de la base ComicRack (MySQL)** : l'analyse des fiches se fait par lots en parallèle (résultat identique).
+- **Listes intelligentes** : moins de copies de texte, tri par série deux fois plus rapide.
+
+### Corrections
+- Un fichier enregistré en base avec une normalisation Unicode mélangée (NFC et NFD) est maintenant reconnu lors de la
+  détection des nouveaux livres en base MySQL de plus de 200 ajouts.
+
+### Limites connues
+- Le gain du chargement parallèle n'a pas pu être chiffré sur la machine de mesure (un seul cœur utile) ; à confirmer sur
+  un poste multicœur.
+- Le gain de la lecture des réglages n'est pas mesurable sur un petit fichier.
+
+### Recette
+[recette/tauri-v1.0.18.md](recette/tauri-v1.0.18.md)
+
 ## [tauri-v1.0.17] — 2026-12-20
 
 ### Corrections
