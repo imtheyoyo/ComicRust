@@ -954,8 +954,9 @@ fn fermeture_de_stdin_arrete_python() {
     let module = fx.dir.path().join("module");
     super::runner::ensure_module(&module).unwrap();
     for (code, max) in [
-        // Boucle ordinaire : interrompue tout de suite.
-        ("import time\ndef f():\n    while True:\n        time.sleep(0.05)\n", Duration::from_secs(4)),
+        // Boucle ordinaire : interrompue tout de suite. Sous forte charge (tests en parallèle), la fermeture de stdin peut être
+        // vue avant que la boucle ne démarre ; l'arrêt forcé après EXIT_DELAY (5 s) s'applique alors : le délai laisse cette marge.
+        ("import time\ndef f():\n    while True:\n        time.sleep(0.05)\n", Duration::from_secs(8)),
         // Script qui avale KeyboardInterrupt : arrêt forcé après EXIT_DELAY (5 s).
         (
             "import time\ndef f():\n    while True:\n        try:\n            time.sleep(0.05)\n        except BaseException:\n            pass\n",

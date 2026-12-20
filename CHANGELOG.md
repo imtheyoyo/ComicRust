@@ -5,6 +5,35 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.19] — 2026-12-20
+
+### Corrections
+- **Fiabilité des fichiers de données** : le cache d'index, l'avancement et la troncature du journal de plantage sont écrits
+  de façon atomique (fichier temporaire puis renommage). Une coupure ou un plantage en cours d'écriture ne laisse plus de
+  fichier tronqué ; un cache d'index illisible est ignoré et reconstruit.
+- **Cache d'index** : il est reconstruit à chaque scan, les entrées des fichiers supprimés ou déplacés n'y restent plus.
+- **Valeurs proposées par le nom de fichier** : après un déplacement ou une relocalisation d'un livre, elles suivent le
+  nouveau nom (elles gardaient celles de l'ancien chemin).
+- **Vérification des mises à jour** : une erreur interne pendant la vérification n'immobilise plus l'interface sur
+  « vérification en cours » ; un message d'erreur s'affiche.
+
+### Sécurité
+- **Paquets de mise à jour** : l'extraction refuse les chemins dangereux (absolus, `..`, lettres de lecteur, flux
+  alternatifs, liens symboliques) et les archives démesurées (nombre d'entrées, taille, taux de compression). Le paquet est
+  alors refusé en entier, sans rien modifier, avec un message en français. Avant, une entrée dangereuse était ignorée
+  sans bruit.
+- **Politique de sécurité du contenu** : `base-uri`, `form-action`, `object-src` et `frame-src` sont interdits.
+- **Serveur MCP** : comparaison du jeton sans sortie anticipée ; la passerelle `--mcp-stdio` transmet le jeton par variable
+  d'environnement et non plus en argument de ligne de commande ; corps de requête limités à 1 Mio, lignes à 8 Kio, 64
+  en-têtes au plus ; coordonnées, index, textes et zones de capture bornés. Le comportement sans jeton est inchangé.
+
+### Limites connues
+- Pas de limite du nombre de connexions simultanées au serveur MCP.
+- La signature cryptographique des mises à jour et les permissions par commande ne sont pas traitées dans cette version.
+
+### Recette
+[recette/tauri-v1.0.19.md](recette/tauri-v1.0.19.md)
+
 ## [tauri-v1.0.18] — 2026-12-20
 
 ### Nouveautés
