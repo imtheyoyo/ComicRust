@@ -1466,7 +1466,7 @@
           onmenu={(x, y) => ouvrirMenu(x, y, true)}
           onappui={(e, i) => glisserPile.appui(e, i)} ondecaler={decalerPileClavier} />
       {:else if vue === 'grille'}
-        <GrilleCouvertures {bib} {sel} {zoom} onmenu={(_, x, y) => ouvrirMenu(x, y)} onouvrir={ouvrir}
+        <GrilleCouvertures {bib} {sel} {zoom} onzoom={(pas) => (zoom = Math.min(260, Math.max(100, zoom + pas)))} onmenu={(_, x, y) => ouvrirMenu(x, y)} onouvrir={ouvrir}
           onappui={(e, i, g) => glisser.appui(e, i, g)} ongroupe={cliquerGroupe} />
       {:else}
         <VueTableau {bib} {sel} onmenu={(_, x, y) => ouvrirMenu(x, y)} onouvrir={ouvrir} ontri={trier}
