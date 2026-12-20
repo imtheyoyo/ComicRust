@@ -13,6 +13,7 @@
 //! valeurs personnalisées, doublons… — sont signalés : la liste n'est alors pas calculée
 //! plutôt que calculée faussement.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Local, NaiveDate};
@@ -211,7 +212,8 @@ fn bool_yes_no(b: bool) -> YesNo {
 }
 
 enum Getter {
-    Str(fn(&LibraryBook) -> String),
+    /// Texte emprunté au livre quand c'est possible (aucune copie par livre et par critère).
+    Str(for<'a> fn(&'a LibraryBook) -> Cow<'a, str>),
     Num(fn(&LibraryBook) -> f32),
     /// `None` : date absente (`DateTime.MinValue` dans ComicRack).
     Date(fn(&LibraryBook) -> Option<NaiveDate>),
@@ -224,8 +226,8 @@ enum Getter {
     Duplicate,
 }
 
-fn s(v: &Option<String>) -> String {
-    v.clone().unwrap_or_default()
+fn s(v: &Option<String>) -> Cow<'_, str> {
+    Cow::Borrowed(v.as_deref().unwrap_or(""))
 }
 
 /// Nombre au format invariant (« 12 », « 1.5 ») ; -1 si illisible, comme `TryParse`.
@@ -245,13 +247,13 @@ pub fn parse_match_num(v: &str) -> f32 {
     t.parse().unwrap_or(-1.0)
 }
 
-fn file_stem(b: &LibraryBook) -> String {
+fn file_stem(b: &LibraryBook) -> Cow<'_, str> {
     let f = b.file.as_deref().unwrap_or("");
     let name = f.rsplit(['/', '\\']).next().unwrap_or(f);
-    match name.rfind('.') {
-        Some(i) if i > 0 => name[..i].to_string(),
-        _ => name.to_string(),
-    }
+    Cow::Borrowed(match name.rfind('.') {
+        Some(i) if i > 0 => &name[..i],
+        _ => name,
+    })
 }
 
 fn shadow_series(b: &LibraryBook) -> String {
@@ -299,12 +301,12 @@ fn getter(kind: &str) -> Option<Getter> {
         "CoverArtist" => Str(|b| s(&b.cover_artist)),
         "Directory" => Str(|b| {
             let f = b.file.as_deref().unwrap_or("");
-            f.rfind(['/', '\\']).map(|i| f[..i].to_string()).unwrap_or_default()
+            Cow::Borrowed(f.rfind(['/', '\\']).map(|i| &f[..i]).unwrap_or(""))
         }),
         "Editor" => Str(|b| s(&b.editor)),
         "File" => Str(file_stem),
         "FullPath" => Str(|b| s(&b.file)),
-        "Format" => Str(|b| b.shadow_format()),
+        "Format" => Str(|b| Cow::Owned(b.shadow_format())),
         "Genre" => Str(|b| s(&b.genre)),
         "ISBN" => Str(|b| s(&b.isbn)),
         "Imprint" => Str(|b| s(&b.imprint)),
@@ -318,7 +320,7 @@ fn getter(kind: &str) -> Option<Getter> {
         "Review" => Str(|b| s(&b.review)),
         "ScanInformation" => Str(|b| s(&b.scan_information)),
         "SeriesGroup" => Str(|b| s(&b.series_group)),
-        "Series" => Str(shadow_series),
+        "Series" => Str(|b| Cow::Owned(shadow_series(b))),
         "StoryArc" => Str(|b| s(&b.story_arc)),
         "Summary" => Str(|b| s(&b.summary)),
         "Tags" => Str(|b| s(&b.tags)),
@@ -560,11 +562,11 @@ impl<'a> Ctx<'a> {
                     b.shadow_format(),
                     b.shadow_volume(),
                     shadow_number(b),
-                    s(&b.language_iso),
+                    s(&b.language_iso).into_owned(),
                     Some(b.shadow_year()).filter(|y| *y >= 0).unwrap_or(-1),
                     b.month.filter(|m| *m >= 0).unwrap_or(-1),
                     b.day.filter(|d| *d >= 0).unwrap_or(-1),
-                    s(&b.black_and_white),
+                    s(&b.black_and_white).into_owned(),
                 );
                 by_meta.entry(key).or_default().push(i);
                 if let Some(f) = b.file.as_deref().filter(|f| !f.is_empty()) {
@@ -843,11 +845,18 @@ impl AllOption {
 /// Valeurs examinées par « Toutes les propriétés » (`GetOptionValueSet` de ComicRack,
 /// dans le même ordre). Pour `All`, les textes de volume, numéro et année sont
 /// approchés (ComicRack les met en forme selon la langue : « V3 », « 12 (of 20) »).
-fn all_properties_values(b: &LibraryBook, option: AllOption) -> Vec<String> {
-    let f = |v: &Option<String>| s(v);
+fn all_properties_values(b: &LibraryBook, option: AllOption) -> Vec<Cow<'_, str>> {
+    let f = s;
+    let own = Cow::<str>::Owned;
     match option {
         AllOption::Series => {
-            vec![shadow_series(b), f(&b.alternate_series), b.shadow_format(), f(&b.series_group), f(&b.story_arc)]
+            vec![
+                own(shadow_series(b)),
+                f(&b.alternate_series),
+                own(b.shadow_format()),
+                f(&b.series_group),
+                f(&b.story_arc),
+            ]
         }
         AllOption::Writer => vec![f(&b.writer)],
         AllOption::Artists => vec![
@@ -886,7 +895,7 @@ fn all_properties_values(b: &LibraryBook, option: AllOption) -> Vec<String> {
             let year = b.shadow_year();
             let number = shadow_number(b);
             let mut v = vec![
-                shadow_series(b),
+                own(shadow_series(b)),
                 f(&b.alternate_series),
                 f(&b.title),
                 f(&b.series_group),
@@ -906,11 +915,11 @@ fn all_properties_values(b: &LibraryBook, option: AllOption) -> Vec<String> {
                 f(&b.review),
                 f(&b.publisher),
                 f(&b.imprint),
-                if volume != -1 { format!("V{volume}") } else { String::new() },
-                if number == "-" { String::new() } else { number },
+                own(if volume != -1 { format!("V{volume}") } else { String::new() }),
+                own(if number == "-" { String::new() } else { number }),
                 f(&b.alternate_number),
-                if year != -1 { year.to_string() } else { String::new() },
-                b.shadow_format(),
+                own(if year != -1 { year.to_string() } else { String::new() }),
+                own(b.shadow_format()),
                 f(&b.age_rating),
                 f(&b.tags),
                 f(&b.characters),
@@ -928,7 +937,7 @@ fn all_properties_values(b: &LibraryBook, option: AllOption) -> Vec<String> {
             ];
             // Valeurs personnalisées (`a=1,b=deux`) : les valeurs.
             if let Some(store) = &b.custom_values_store {
-                v.extend(store.split(',').filter_map(|kv| kv.split_once('=')).map(|(_, x)| x.to_string()));
+                v.extend(store.split(',').filter_map(|kv| kv.split_once('=')).map(|(_, x)| Cow::Borrowed(x)));
             }
             v
         }
@@ -1004,20 +1013,28 @@ impl SmartQuery {
         let mut out: Vec<usize> = candidates
             .into_iter()
             .filter(|&i| combine(self.mode, &items, i, &ctx))
-            .filter(|&i| !filtered.contains(books[i].id.to_ascii_lowercase().as_str()))
+            .filter(|&i| filtered.is_empty() || !filtered.contains(books[i].id.to_ascii_lowercase().as_str()))
             .collect();
         if let Some(limit) = &self.limit {
             match limit.selection {
                 Selection::Position => {}
-                Selection::SortedBySeries => out.sort_by(|&a, &b| {
-                    let (x, y) = (&books[a], &books[b]);
-                    shadow_series(x)
-                        .to_lowercase()
-                        .cmp(&shadow_series(y).to_lowercase())
-                        .then(x.shadow_format().cmp(&y.shadow_format()))
-                        .then(x.shadow_volume().cmp(&y.shadow_volume()))
-                        .then_with(|| crate::providers::compare_natural(&shadow_number(x), &shadow_number(y)))
-                }),
+                Selection::SortedBySeries => {
+                    // Clés calculées une fois par livre (et non à chaque comparaison) ; tri stable.
+                    let mut keyed: Vec<(usize, String, String, i32, String)> = out
+                        .iter()
+                        .map(|&i| {
+                            let x = &books[i];
+                            (i, shadow_series(x).to_lowercase(), x.shadow_format(), x.shadow_volume(), shadow_number(x))
+                        })
+                        .collect();
+                    keyed.sort_by(|x, y| {
+                        x.1.cmp(&y.1)
+                            .then_with(|| x.2.cmp(&y.2))
+                            .then_with(|| x.3.cmp(&y.3))
+                            .then_with(|| crate::providers::compare_natural(&x.4, &y.4))
+                    });
+                    out = keyed.into_iter().map(|k| k.0).collect();
+                }
                 Selection::Random => {
                     out.sort_by(|&a, &b| books[a].id.cmp(&books[b].id));
                     shuffle(&mut out, limit.seed);
@@ -1262,5 +1279,152 @@ mod tests {
         assert_eq!(huge.select(&books, 0..10).len(), 10);
         let f = SmartQuery { filtered: vec!["id1".into()], ..Default::default() };
         assert_eq!(f.select(&books, 0..3), [0, 2]);
+    }
+
+    /// Livres synthétiques variés (ASCII, accents, sigma final, champs vides, séries communes).
+    fn livres_synthetiques(n: usize) -> Vec<LibraryBook> {
+        const SERIES: [&str; 8] = [
+            "COMET COLLECTION",
+            "Iron Mask",
+            "Épée d'Ébène",
+            "ΟΔΥΣΣΕΥΣ",
+            "the Blackmoor",
+            "",
+            "Ünïcode Saga",
+            "Lanvoral",
+        ];
+        (0..n)
+            .map(|i| {
+                let mut b = book();
+                b.id = format!("ID-{:06}", (i * 7919) % n);
+                b.series = Some(SERIES[i % SERIES.len()].to_string()).filter(|s| !s.is_empty());
+                b.number = Some(format!("{}", i % 300));
+                b.volume = Some((i % 5) as i32);
+                b.year = Some(1950 + (i % 70) as i32);
+                b.writer = (i % 9 != 0).then(|| format!("Auteur {}, Écrivain {} ; ΣΟΦΟΣ {}", i % 40, i % 13, i % 3));
+                b.title = (i % 4 != 0).then(|| format!("Titre n°{i} Çà et là"));
+                b.characters = Some(format!("Thalor; Mort, héros{}", i % 6));
+                b.file = Some(format!("Z:\\BD\\Dossier {}\\Fichier {} (Ünï).cbz", i % 50, i));
+                b.file_size = Some(1_000_000 + (i as u64 % 90) * 1_000_000);
+                b
+            })
+            .collect()
+    }
+
+    fn requetes_synthetiques() -> Vec<SmartQuery> {
+        let mut qs = Vec::new();
+        let valeurs = [
+            "",
+            "comet",
+            "COMET",
+            "mort",
+            "auteur 3",
+            "écrivain 4",
+            "σοφος",
+            "ΣΟΦΟΣ 1",
+            "thalor, mort",
+            "ünï",
+            "dossier 7",
+            "(ünï).cbz",
+            "x, 12",
+        ];
+        for kind in [
+            "ComicBookSeriesMatcher",
+            "ComicBookWriterMatcher",
+            "ComicBookTitleMatcher",
+            "ComicBookCharactersMatcher",
+            "ComicBookFileMatcher",
+            "ComicBookDirectoryMatcher",
+            "ComicBookAllPropertiesMatcher",
+        ] {
+            for op in 0..=7 {
+                for val in valeurs {
+                    for ic in [true, false] {
+                        for not in [false, true] {
+                            let m = Matcher::value(kind, op, val, "", not, ic);
+                            qs.push(SmartQuery { matchers: vec![m], ..Default::default() });
+                        }
+                    }
+                }
+            }
+        }
+        qs
+    }
+
+    /// Condensé des résultats de toutes les requêtes (pour comparer avant/après une optimisation).
+    fn empreinte(books: &[LibraryBook], qs: &[SmartQuery]) -> (usize, u64) {
+        let (mut total, mut h) = (0usize, 0xcbf2_9ce4_8422_2325u64);
+        for q in qs {
+            for i in q.select(books, 0..books.len()) {
+                total += 1;
+                h = (h ^ i as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+            h = (h ^ 0xFFFF).wrapping_mul(0x0100_0000_01b3);
+        }
+        (total, h)
+    }
+
+    /// Tri « par série » : mêmes résultats que le comparateur d'origine (clés recalculées à chaque comparaison).
+    #[test]
+    fn tri_par_serie_identique_a_l_ancien() {
+        let books = livres_synthetiques(400);
+        let tout: Vec<usize> = (0..books.len()).collect();
+        let lim = Limit { kind: LimitKind::Count, value: 1_000_000, selection: Selection::SortedBySeries, seed: 0 };
+        let obtenu = SmartQuery { limit: Some(lim), ..Default::default() }.select(&books, tout.iter().copied());
+        let mut attendu = tout;
+        attendu.sort_by(|&a, &b| {
+            let (x, y) = (&books[a], &books[b]);
+            shadow_series(x)
+                .to_lowercase()
+                .cmp(&shadow_series(y).to_lowercase())
+                .then(x.shadow_format().cmp(&y.shadow_format()))
+                .then(x.shadow_volume().cmp(&y.shadow_volume()))
+                .then_with(|| crate::providers::compare_natural(&shadow_number(x), &shadow_number(y)))
+        });
+        assert_eq!(obtenu, attendu);
+    }
+
+    #[test]
+    #[ignore]
+    fn mesure_listes_50000_livres() {
+        let books = livres_synthetiques(50_000);
+        let mut qs = requetes_synthetiques();
+        qs.retain(|q| matches!(&q.matchers[0], Matcher::Value { value, op, not: false, .. } if value == "comet" || *op == 6 || *op == 7 && value == "mort" || value == "ünï"));
+        let lim = Limit { kind: LimitKind::Count, value: 1000, selection: Selection::SortedBySeries, seed: 0 };
+        qs.push(SmartQuery { limit: Some(lim), filtered: vec!["id-000010".into()], ..Default::default() });
+        let mut best = std::time::Duration::MAX;
+        let mut res = (0, 0);
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            res = empreinte(&books, &qs);
+            best = best.min(t.elapsed());
+        }
+        println!("{} requêtes x 50 000 livres : {best:?} (résultats {res:?})", qs.len());
+    }
+
+    #[test]
+    #[ignore]
+    fn empreinte_complete() {
+        let books = livres_synthetiques(2_000);
+        let mut qs = requetes_synthetiques();
+        let lim = Limit { kind: LimitKind::Count, value: 300, selection: Selection::SortedBySeries, seed: 0 };
+        qs.push(SmartQuery { limit: Some(lim), filtered: vec!["id-000010".into()], ..Default::default() });
+        println!("EMPREINTE {} requêtes {:?}", qs.len(), empreinte(&books, &qs));
+    }
+
+    #[test]
+    #[ignore]
+    fn mesure_tri_50000_livres() {
+        let books = livres_synthetiques(50_000);
+        let lim = Limit { kind: LimitKind::Count, value: 1_000_000, selection: Selection::SortedBySeries, seed: 0 };
+        let q = SmartQuery { limit: Some(lim), ..Default::default() };
+        let mut best = std::time::Duration::MAX;
+        for _ in 0..5 {
+            let t = std::time::Instant::now();
+            let r = q.select(&books, 0..books.len());
+            best = best.min(t.elapsed());
+            assert_eq!(r.len(), 50_000);
+        }
+        println!("TRI 50 000 livres : {best:?}");
     }
 }
