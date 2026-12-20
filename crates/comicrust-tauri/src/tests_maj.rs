@@ -131,7 +131,6 @@ fn paquet(version: &str) -> Vec<u8> {
         ("licences/PDFium-LICENSE.txt", b"lic"),
         ("data/comicrust-tauri.json", b"ne doit pas ecraser"),
         ("data/webview2/Default/Cookies", b"ne doit pas ecraser"),
-        ("../evasion.txt", b"refuse"),
     ])
 }
 
@@ -202,8 +201,6 @@ fn extraction_et_remplacement_gardent_data_et_renomment_en_old() {
 
     let extrait = tmp.path().join("extrait");
     let files = extract(&zip_path, &extrait).unwrap();
-    assert!(!files.iter().any(|f| f.to_string_lossy().contains("evasion")));
-    assert!(!tmp.path().join("evasion.txt").exists());
     assert!(contient_exe_principal(&files));
 
     let bilan = apply(&extrait, &files, &app).unwrap();
@@ -1104,4 +1101,130 @@ fn manifeste_releve_avant_installation_et_premiere_livraison() {
     assert_eq!(std::fs::read(app2.join("scripts/exemples/a.py")).unwrap(), b"a 2");
     assert_eq!(std::fs::read(app2.join("scripts/perso.py")).unwrap(), b"perso");
     assert_eq!(b.chemins_nouveaux, ["scripts/perso.py.nouveau"]);
+}
+
+// ─────────────── Durcissement de l'extraction (zip hostiles construits ici) ───────────────
+
+/// Écrit un zip dans `dir` et tente de l'extraire ; renvoie (résultat, dossier de destination).
+fn extraire_zip(dir: &Path, zip: Vec<u8>) -> (Result<Vec<PathBuf>, String>, PathBuf) {
+    let zip_path = dir.join("hostile.zip");
+    std::fs::write(&zip_path, zip).unwrap();
+    let dest = dir.join("sortie").join("extrait");
+    (extract(&zip_path, &dest), dest)
+}
+
+/// Un refus ne laisse rien : ni dossier de destination, ni fichier hors de `sortie/`.
+fn rien_laisse(dir: &Path, dest: &Path) {
+    assert!(!dest.exists(), "dossier à moitié extrait laissé");
+    for nom in ["evasion.txt", "absolu.txt", "x.txt"] {
+        assert!(!dir.join(nom).exists() && !dir.join("sortie").join(nom).exists(), "{nom} écrit hors de dest");
+    }
+}
+
+#[test]
+fn extraction_refuse_les_chemins_hostiles() {
+    let hostiles = [
+        "../evasion.txt",
+        "a/../../evasion.txt",
+        "..\\evasion.txt",
+        "a\\..\\..\\evasion.txt",
+        "/absolu.txt",
+        "\\absolu.txt",
+        "\\\\serveur\\partage\\x.txt",
+        "C:/absolu.txt",
+        "C:\\absolu.txt",
+        "c:absolu.txt",
+        "a/b.txt:flux",
+        "x.txt.",
+        "dossier /x.txt",
+    ];
+    for nom in hostiles {
+        let tmp = tempfile::tempdir().unwrap();
+        // Une entrée saine d'abord : elle ne doit pas rester après le refus.
+        let (r, dest) = extraire_zip(tmp.path(), zip_of(&[("ComicRust-Tauri.exe", b"exe"), (nom, b"x")]));
+        let e = r.expect_err(nom);
+        assert!(e.contains("paquet refusé") && e.contains("entrée"), "{nom} : {e}");
+        rien_laisse(tmp.path(), &dest);
+    }
+}
+
+#[test]
+fn extraction_normalise_les_separateurs_windows_sains() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (r, dest) = extraire_zip(tmp.path(), zip_of(&[("ComicRust-Tauri.exe", b"exe"), ("licences\\L.txt", b"lic")]));
+    let files = r.unwrap();
+    assert!(files.contains(&PathBuf::from("licences").join("L.txt")));
+    assert_eq!(std::fs::read(dest.join("licences").join("L.txt")).unwrap(), b"lic");
+}
+
+#[test]
+fn extraction_refuse_les_liens_symboliques() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    w.start_file("ComicRust-Tauri.exe", zip::write::SimpleFileOptions::default()).unwrap();
+    w.write_all(b"exe").unwrap();
+    w.add_symlink("lien", "/etc", zip::write::SimpleFileOptions::default()).unwrap();
+    let (r, dest) = extraire_zip(tmp.path(), w.finish().unwrap().into_inner());
+    let e = r.unwrap_err();
+    assert!(e.contains("lien symbolique"), "{e}");
+    rien_laisse(tmp.path(), &dest);
+}
+
+#[test]
+fn extraction_refuse_trop_d_entrees() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for i in 0..=EXTRACT_MAX_ENTREES {
+        w.start_file(format!("f{i}"), o).unwrap();
+    }
+    let (r, dest) = extraire_zip(tmp.path(), w.finish().unwrap().into_inner());
+    assert!(r.unwrap_err().contains("entrées"));
+    rien_laisse(tmp.path(), &dest);
+}
+
+#[test]
+fn extraction_refuse_une_bombe_de_compression() {
+    // 64 Mo de zéros : se compresse à ~64 Ko (rapport ~1000), au-delà du rapport admis.
+    let tmp = tempfile::tempdir().unwrap();
+    let zeros = vec![0u8; 64 << 20];
+    let (r, dest) = extraire_zip(tmp.path(), zip_of(&[("ComicRust-Tauri.exe", b"exe"), ("bombe.bin", &zeros)]));
+    let e = r.unwrap_err();
+    assert!(e.contains("rapport de compression"), "{e}");
+    rien_laisse(tmp.path(), &dest);
+}
+
+#[test]
+fn extraction_accepte_un_gros_fichier_peu_compressible_et_les_petits_redondants() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Petit fichier très redondant (< seuil de contrôle du rapport) : admis.
+    let (r, _) = extraire_zip(tmp.path(), zip_of(&[("ComicRust-Tauri.exe", &vec![0u8; 1 << 20])]));
+    assert_eq!(r.unwrap().len(), 1);
+}
+
+// ─────────────── Panic dans le fil de vérification ───────────────
+
+#[test]
+fn panic_du_fil_de_verification_manuelle_donne_un_echec_lisible() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = installation(tmp.path());
+    let (_journal, s) = sortie();
+    let maj = Maj::nouveau(app.join("data"), app.clone(), false, s);
+    maj.verification_simulee(true, || panic!("panic simulé (test)"));
+    let st = attendre_statut(&maj, &[EtatStatut::Echec]);
+    assert!(st.manuel);
+    let msg = st.erreur.unwrap();
+    assert!(msg.contains("erreur interne"), "{msg}");
+}
+
+#[test]
+fn panic_du_fil_de_verification_automatique_revient_a_inactif() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = installation(tmp.path());
+    let (journal, s) = sortie();
+    let maj = Maj::nouveau(app.join("data"), app.clone(), false, s);
+    maj.verification_simulee(false, || panic!("panic simulé (test)"));
+    attendre_statut(&maj, &[EtatStatut::Inactif]);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(seulement_inactif(&journal), "le retour à inactif doit être émis, pas de verification bloquée");
 }

@@ -105,9 +105,27 @@ pub fn traiter(app: &AppHandle, nom: &str, args: &Value) -> Reply {
     r.unwrap_or_else(Reply::Error)
 }
 
+/// Borne des coordonnées et des décalages en pixels CSS (bien au-delà de tout écran réel).
+const COORD_MAX: f64 = 100_000.0;
+/// Longueur maximale d'un texte de recherche d'élément (libellé, rôle, id, sélecteur).
+const REQUETE_MAX: usize = 1000;
+/// Rang maximal d'un élément trouvé (`index`).
+const INDEX_MAX: u64 = 10_000;
+/// Côté maximal d'une zone de capture, en pixels CSS.
+const CAPTURE_COTE_MAX: f64 = 16_384.0;
+
+/// Nombre fini dans `[-COORD_MAX, COORD_MAX]`, sinon erreur nommant l'argument.
+fn borner(nom: &str, v: f64) -> Result<f64, String> {
+    if v.is_finite() && v.abs() <= COORD_MAX {
+        Ok(v)
+    } else {
+        Err(format!("argument « {nom} » hors bornes (±{COORD_MAX:.0} pixels CSS)"))
+    }
+}
+
 fn position(args: &Value, kx: &str, ky: &str) -> Result<(f64, f64), String> {
     match (args.get(kx).and_then(Value::as_f64), args.get(ky).and_then(Value::as_f64)) {
-        (Some(x), Some(y)) => Ok((x, y)),
+        (Some(x), Some(y)) => Ok((borner(kx, x)?, borner(ky, y)?)),
         _ => Err(format!("arguments « {kx} » et « {ky} » requis (pixels CSS)")),
     }
 }
@@ -178,18 +196,32 @@ fn cliquer(app: &AppHandle, x: f64, y: f64, args: &Value) -> Result<Reply, Strin
     Ok(Reply::Text(format!("ok : {quoi} en ({x:.0}, {y:.0})")))
 }
 
-fn requete(args: &Value) -> Value {
+/// Critères de recherche d'élément transmis au script de la page : textes bornés, `index`
+/// entier de 0 à [`INDEX_MAX`] ; tout autre type est refusé (jamais recopié tel quel dans le script).
+fn requete(args: &Value) -> Result<Value, String> {
     let mut q = json!({});
-    for k in ["label", "role", "index", "id", "selector"] {
-        if let Some(v) = args.get(k) {
-            q[k] = v.clone();
+    for k in ["label", "role", "id", "selector"] {
+        match args.get(k) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(t)) if t.chars().count() <= REQUETE_MAX => q[k] = json!(t),
+            Some(Value::String(_)) => {
+                return Err(format!("argument « {k} » trop long ({REQUETE_MAX} caractères au plus)"))
+            }
+            Some(_) => return Err(format!("argument « {k} » : texte attendu")),
         }
     }
-    q
+    match args.get("index") {
+        None | Some(Value::Null) => {}
+        Some(v) => match v.as_u64() {
+            Some(i) if i <= INDEX_MAX => q["index"] = json!(i),
+            _ => return Err(format!("argument « index » : entier de 0 à {INDEX_MAX} attendu")),
+        },
+    }
+    Ok(q)
 }
 
 fn viser(app: &AppHandle, args: &Value) -> Result<(f64, f64, String), String> {
-    let v = mcp_js(app, &format!("window.__mcp.viser({})", requete(args)))?;
+    let v = mcp_js(app, &format!("window.__mcp.viser({})", requete(args)?))?;
     let x = v.get("x").and_then(Value::as_f64).ok_or("position introuvable")?;
     let y = v.get("y").and_then(Value::as_f64).ok_or("position introuvable")?;
     Ok((x, y, v.get("desc").and_then(Value::as_str).unwrap_or_default().to_string()))
@@ -206,7 +238,7 @@ fn attendre(app: &AppHandle, args: &Value) -> Result<Reply, String> {
     let disparu = args.get("gone").and_then(Value::as_bool).unwrap_or(false);
     let ms = args.get("timeout_ms").and_then(Value::as_u64).unwrap_or(5000).min(25_000);
     let fin = Instant::now() + Duration::from_millis(ms);
-    let appel = format!("window.__mcp.present({})", requete(args));
+    let appel = format!("window.__mcp.present({})", requete(args)?);
     loop {
         let present = mcp_js(app, &appel)?.as_bool().unwrap_or(false);
         if present != disparu {
@@ -238,8 +270,8 @@ fn glisser(app: &AppHandle, args: &Value) -> Result<Reply, String> {
 
 fn defiler(app: &AppHandle, args: &Value) -> Result<Reply, String> {
     let (x, y) = position(args, "x", "y")?;
-    let dx = args.get("dx").and_then(Value::as_f64).unwrap_or(0.0);
-    let dy = args.get("dy").and_then(Value::as_f64).unwrap_or(0.0);
+    let dx = borner("dx", args.get("dx").and_then(Value::as_f64).unwrap_or(0.0))?;
+    let dy = borner("dy", args.get("dy").and_then(Value::as_f64).unwrap_or(0.0))?;
     if dx == 0.0 && dy == 0.0 {
         return Err("indiquer dx et/ou dy (pixels CSS)".into());
     }
@@ -385,16 +417,32 @@ fn invoquer(app: &AppHandle, args: &Value) -> Result<Reply, String> {
     evaluer(app, &format!("window.__TAURI_INTERNALS__.invoke({}, {params})", json!(commande))).map(Reply::Json)
 }
 
+/// Zone de capture demandée (x, y, width, height) ou la page entière ; erreur si elle est hors
+/// bornes (nombres finis, côtés de [`CAPTURE_COTE_MAX`] au plus).
+fn zone_capture(args: &Value, l: f64, h: f64) -> Result<(f64, f64, f64, f64), String> {
+    let num = |k: &str| args.get(k).and_then(Value::as_f64);
+    match (num("x"), num("y"), num("width"), num("height")) {
+        (Some(x), Some(y), Some(w), Some(hh)) if w > 0.0 && hh > 0.0 => {
+            let cote = |nom: &str, v: f64| {
+                if v.is_finite() && v <= CAPTURE_COTE_MAX {
+                    Ok(v)
+                } else {
+                    Err(format!("argument « {nom} » hors bornes ({CAPTURE_COTE_MAX:.0} pixels CSS au plus)"))
+                }
+            };
+            Ok((borner("x", x)?, borner("y", y)?, cote("width", w)?, cote("height", hh)?))
+        }
+        _ => Ok((0.0, 0.0, l, h)),
+    }
+}
+
 fn capture(app: &AppHandle, args: &Value) -> Reply {
     let resultat = (|| -> Result<Reply, String> {
         let m = evaluer(app, "({ l: innerWidth, h: innerHeight, r: devicePixelRatio })")?;
         let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
         let (l, h) = (num(&m, "l").unwrap_or(1280.0), num(&m, "h").unwrap_or(800.0));
         let ratio = num(&m, "r").filter(|r| *r > 0.0).unwrap_or(1.0);
-        let (x, y, w, hh) = match (num(args, "x"), num(args, "y"), num(args, "width"), num(args, "height")) {
-            (Some(x), Some(y), Some(w), Some(hh)) if w > 0.0 && hh > 0.0 => (x, y, w, hh),
-            _ => (0.0, 0.0, l, h),
-        };
+        let (x, y, w, hh) = zone_capture(args, l, h)?;
         let natif = args.get("native").and_then(Value::as_bool).unwrap_or(false);
         let max = args.get("max_width").and_then(Value::as_f64).unwrap_or(1600.0).clamp(64.0, 4096.0);
         // Pixels de sortie = largeur CSS × échelle × ratio : 1 px = 1 pixel CSS par défaut.
@@ -604,6 +652,39 @@ mod tests {
         assert_eq!(analyser_touche("Ctrl+Shift+s").unwrap(), ("s".into(), 10));
         assert_eq!(analyser_touche("Ctrl++").unwrap(), ("+".into(), 2));
         assert!(analyser_touche("Truc+A").is_err());
+    }
+
+    #[test]
+    fn coordonnees_bornees() {
+        assert_eq!(position(&json!({"x": 10, "y": -5.5}), "x", "y").unwrap(), (10.0, -5.5));
+        assert!(position(&json!({"x": 1e12, "y": 0}), "x", "y").is_err());
+        assert!(position(&json!({"x": 0, "y": -1e9}), "x", "y").is_err());
+        assert!(position(&json!({"x": 0}), "x", "y").is_err());
+        assert!(borner("v", f64::NAN).is_err() && borner("v", f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn requete_element_bornee() {
+        let q = requete(&json!({"label": "OK", "index": 3, "inconnu": 1})).unwrap();
+        assert_eq!(q, json!({"label": "OK", "index": 3}));
+        assert!(requete(&json!({"index": -1})).is_err());
+        assert!(requete(&json!({"index": 1.5})).is_err());
+        assert!(requete(&json!({"index": INDEX_MAX + 1})).is_err());
+        assert!(requete(&json!({"label": {"x": 1}})).is_err());
+        assert!(requete(&json!({"selector": "a".repeat(REQUETE_MAX + 1)})).is_err());
+        assert!(requete(&json!({"selector": "a".repeat(REQUETE_MAX)})).is_ok());
+    }
+
+    #[test]
+    fn zone_de_capture_bornee() {
+        assert_eq!(zone_capture(&json!({}), 800.0, 600.0).unwrap(), (0.0, 0.0, 800.0, 600.0));
+        assert_eq!(
+            zone_capture(&json!({"x":1,"y":2,"width":30,"height":40}), 8.0, 6.0).unwrap(),
+            (1.0, 2.0, 30.0, 40.0)
+        );
+        assert!(zone_capture(&json!({"x":0,"y":0,"width":1e9,"height":10}), 8.0, 6.0).is_err());
+        assert!(zone_capture(&json!({"x":0,"y":0,"width":10,"height":20000}), 8.0, 6.0).is_err());
+        assert!(zone_capture(&json!({"x":1e9,"y":0,"width":10,"height":10}), 8.0, 6.0).is_err());
     }
 
     #[test]

@@ -56,6 +56,17 @@ pub fn type_json(content_type: Option<&str>) -> bool {
     content_type.and_then(|c| c.split(';').next()).is_some_and(|t| t.trim().eq_ignore_ascii_case("application/json"))
 }
 
+/// Comparaison de jetons sans sortie anticipée au premier octet différent (le temps de réponse
+/// ne renseigne pas sur la longueur du préfixe correct).
+fn egal_const(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0
+}
+
 /// Contrôle d'une requête (en-têtes en minuscules) avant tout traitement : origine, hôte, jeton
 /// (s'il est configuré), type du corps pour un POST. `Ok(())` : la requête peut être traitée.
 pub fn controler(methode: &str, entetes: &HashMap<String, String>, jeton: Option<&str>) -> Result<(), Refus> {
@@ -69,7 +80,9 @@ pub fn controler(methode: &str, entetes: &HashMap<String, String>, jeton: Option
     if let Some(jeton) = jeton {
         let porteur =
             entete("authorization").and_then(|a| a.strip_prefix("Bearer ").or_else(|| a.strip_prefix("bearer ")));
-        if porteur != Some(jeton) && entete("x-mcp-token") != Some(jeton) {
+        if !porteur.is_some_and(|p| egal_const(p, jeton))
+            && !entete("x-mcp-token").is_some_and(|p| egal_const(p, jeton))
+        {
             return Err(Refus { statut: "401 Unauthorized", message: "jeton manquant ou invalide" });
         }
     }
@@ -121,6 +134,19 @@ mod tests {
         // DNS rebinding : hôte étranger.
         let e = entetes(&[("host", "evil.example:47802"), ("content-type", "application/json")]);
         assert_eq!(controler("POST", &e, None).unwrap_err().statut, "403 Forbidden");
+    }
+
+    #[test]
+    fn comparaison_de_jetons() {
+        assert!(egal_const("s3cret", "s3cret"));
+        assert!(!egal_const("s3cret", "s3cre"));
+        assert!(!egal_const("s3cre", "s3cret"));
+        assert!(!egal_const("s3cret", "s3creT"));
+        assert!(!egal_const("", "x"));
+        let mut e = entetes(&[("host", "localhost"), ("x-mcp-token", "faux")]);
+        assert_eq!(controler("OPTIONS", &e, Some("bon")).unwrap_err().statut, "401 Unauthorized");
+        e.insert("x-mcp-token".into(), "bon".into());
+        assert!(controler("OPTIONS", &e, Some("bon")).is_ok());
     }
 
     #[test]
