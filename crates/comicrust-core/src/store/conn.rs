@@ -137,6 +137,35 @@ fn mysql_params(params: &[Val]) -> mysql::Params {
     }
 }
 
+/// Réglages de performance de la base SQLite (v1.0.18), sans effet visible :
+///
+/// - `journal_mode = WAL` : les écritures vont dans un journal (`comicrust.db-wal`, avec
+///   l'index mémoire partagé `comicrust.db-shm`) au lieu de réécrire le fichier à chaque
+///   transaction ; les lecteurs (surveillance, autre fenêtre) ne bloquent plus l'écrivain.
+///   Le mode est mémorisé dans le fichier. À la fermeture de la **dernière** connexion,
+///   SQLite reporte le journal dans `comicrust.db` et supprime `-wal` et `-shm` : base
+///   fermée, `data\comicrust.db` est donc de nouveau seul et complet (portable, copiable
+///   tel quel). Base **ouverte** (ComicRust lancé, ou plantage), il faut copier les trois
+///   fichiers ensemble : `-wal` contient les dernières écritures. Le fichier reste lisible
+///   par n'importe quelle version de SQLite ≥ 3.7 ;
+/// - `synchronous = NORMAL` (sûr en WAL) : plus de `fsync` à chaque validation, seulement à
+///   chaque point de contrôle. Un plantage de l'application ne perd rien ; une coupure de
+///   courant peut perdre les toutes dernières transactions, sans jamais corrompre la base ;
+/// - `journal_size_limit` : le fichier `-wal` est ramené à 64 Mio après un point de contrôle.
+///
+/// Si le mode WAL n'est pas possible (support en lecture seule, partage réseau sans mémoire
+/// partagée…), SQLite garde son mode d'origine et les réglages restent sans effet : aucune
+/// erreur, comportement d'avant.
+fn regler_sqlite(c: &rusqlite::Connection) {
+    let wal = c
+        .pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get::<_, String>(0))
+        .is_ok_and(|m| m.eq_ignore_ascii_case("wal"));
+    if wal {
+        let _ = c.pragma_update(None, "synchronous", "NORMAL");
+        let _ = c.pragma_update(None, "journal_size_limit", 64 * 1024 * 1024);
+    }
+}
+
 impl Conn {
     pub(crate) fn open_sqlite(path: &std::path::Path) -> Result<Self, Error> {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -149,6 +178,7 @@ impl Conn {
         // plutôt que d'échouer aussitôt.
         c.busy_timeout(Duration::from_secs(15)).map_err(sqlite_err)?;
         c.set_prepared_statement_cache_capacity(32);
+        regler_sqlite(&c);
         Ok(Conn::Sqlite(c))
     }
 

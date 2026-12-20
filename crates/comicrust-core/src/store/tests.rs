@@ -885,6 +885,9 @@ fn mysql_store() {
     targeted_writes_scenario(&cfg);
     drop_tables(&db_cfg);
     added_files_known_meanwhile_scenario(&cfg);
+    // `new_books` : même résultat que l'ancienne logique (v1.0.18).
+    drop_tables(&db_cfg);
+    super::new_books_tests::equivalence_scenario(&cfg);
 
     // Modification des fiches et déplacement des fichiers (module `edit`).
     drop_tables(&db_cfg);
@@ -949,4 +952,65 @@ fn mysql_store() {
     bad.password = "mauvais-mdp".into();
     let err = Store::open(&StoreConfig::MySql(bad)).err().unwrap().to_string();
     assert!(!err.contains("mauvais-mdp"), "le mot de passe ne doit pas apparaître : {err}");
+}
+
+/// SQLite en mode WAL (v1.0.18) : réglages actifs, base fermée = un seul fichier complet
+/// (portable), copie de la base ouverte lisible avec ses `-wal` / `-shm`.
+#[test]
+fn sqlite_wal_mode_and_portability() {
+    let (dir, cfg) = temp_cfg();
+    let chemin = cfg.sqlite_path().unwrap().unwrap();
+    let data = chemin.parent().unwrap().to_path_buf();
+    let reglage = |c: &rusqlite::Connection, p: &str| c.query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, i64>(0));
+    {
+        let mut s = Store::open(&cfg).unwrap();
+        s.upsert(&[simple(1), simple(2)]).unwrap();
+        let Conn::Sqlite(c) = &s.conn else { panic!("SQLite attendu") };
+        let mode: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+        assert_eq!(mode, "wal");
+        assert_eq!(reglage(c, "synchronous").unwrap(), 1, "NORMAL");
+        // Base ouverte : copie du dossier avec les fichiers annexes = base lisible et complète.
+        let copie = dir.path().join("copie");
+        std::fs::create_dir_all(&copie).unwrap();
+        for f in std::fs::read_dir(&data).unwrap() {
+            let f = f.unwrap().path();
+            std::fs::copy(&f, copie.join(f.file_name().unwrap())).unwrap();
+        }
+        let mut s2 = Store::open(&StoreConfig::Sqlite(copie.join(SQLITE_FILE_NAME))).unwrap();
+        assert_eq!(s2.count().unwrap(), 2, "les écritures du -wal suivent la copie");
+        // Autre connexion en lecture pendant qu'on écrit (surveillance) : pas de blocage.
+        let mut lecteur = Store::open(&cfg).unwrap();
+        s.upsert(&[simple(3)]).unwrap();
+        assert_eq!(lecteur.count().unwrap(), 3);
+    }
+    // Toutes les connexions fermées : le journal est reporté, plus rien d'autre que la base.
+    let mut noms: Vec<String> =
+        std::fs::read_dir(&data).unwrap().map(|f| f.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    noms.sort();
+    assert_eq!(noms, [SQLITE_FILE_NAME], "ni -wal ni -shm base fermée : {noms:?}");
+    // Le fichier seul, copié ailleurs, est complet et s'ouvre en mode rollback classique (lecture).
+    let seul = dir.path().join("seul.db");
+    std::fs::copy(&chemin, &seul).unwrap();
+    assert_eq!(Store::open(&StoreConfig::Sqlite(seul)).unwrap().count().unwrap(), 3);
+}
+
+/// Mesure (`-- --ignored --nocapture`) : 300 écritures d'une fiche (une transaction chacune),
+/// mode WAL + `synchronous = NORMAL` contre l'ancien réglage (rollback + `FULL`).
+#[test]
+#[ignore = "mesure de durée, pas un test de non-régression"]
+fn sqlite_wal_chrono() {
+    for (nom, ancien) in [("ancien (DELETE + FULL)", true), ("WAL + NORMAL", false)] {
+        let (_dir, cfg) = temp_cfg();
+        let mut s = Store::open(&cfg).unwrap();
+        if ancien {
+            let Conn::Sqlite(c) = &s.conn else { unreachable!() };
+            c.pragma_update(None, "synchronous", "FULL").unwrap();
+            c.query_row("PRAGMA journal_mode=DELETE", [], |r| r.get::<_, String>(0)).unwrap();
+        }
+        let t = Instant::now();
+        for i in 0..300 {
+            s.upsert(&[simple(i)]).unwrap();
+        }
+        eprintln!("300 écritures SQLite, {nom} : {:?}", t.elapsed());
+    }
 }

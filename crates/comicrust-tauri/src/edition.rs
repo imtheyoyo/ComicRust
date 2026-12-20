@@ -2120,7 +2120,7 @@ impl Edition {
         let b = self.biblio.livre(id).ok_or("livre inconnu")?;
         let f = b.file.as_deref().map(str::trim).filter(|f| !f.is_empty()).ok_or("ce livre n'a pas de fichier")?;
         let chemin = PathBuf::from(f);
-        let present = crate::biblio::fichier_existe(chemin.clone(), Duration::from_secs(2));
+        let present = crate::fichier::fichier_existe(chemin.clone(), Duration::from_secs(2));
         if !present {
             let dossier = chemin.parent().map(Path::to_path_buf).unwrap_or_default();
             let (tx, rx) = std::sync::mpsc::channel();

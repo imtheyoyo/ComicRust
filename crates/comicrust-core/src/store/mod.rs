@@ -38,6 +38,8 @@ mod import_tests;
 mod lists;
 #[cfg(test)]
 mod lists_tests;
+#[cfg(test)]
+mod new_books_tests;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -710,6 +712,9 @@ fn added_file_key(f: &str) -> String {
     scanner::path_key(f).nfc().collect()
 }
 
+/// Taille des paquets de recherche dans `new_books` (identifiants, chemins MySQL).
+const ID_CHUNK: usize = 200;
+
 /// Sépare les livres `added` à insérer de ceux déjà présents en base (même identifiant,
 /// ou même fichier au sens de [`added_file_key`]) ou en double dans la liste. Appelée
 /// dans la transaction d'écriture, après le verrou pris par l'incrément du compteur (que
@@ -726,14 +731,21 @@ fn added_file_key(f: &str) -> String {
 ///   la colonne (insensible à la casse) ramène les candidats, `added_file_key` tranche.
 ///   La comparaison par `REPLACE` parcourt la table côté serveur (quelques dizaines de
 ///   millisecondes pour 50 000 livres, par paquet de 200 ajouts), sans rien transférer.
+///   Au-delà d'un paquet (plus de [`ID_CHUNK`] ajouts, ex. premier scan d'une grosse
+///   collection), ces parcours se répéteraient `ajouts / 200` fois (quadratique) : la table
+///   est alors lue **une seule fois**, comme en SQLite. Le résultat est le même (toute
+///   clé que `REPLACE` aurait ramenée est dans la lecture complète) ; seul un fichier
+///   enregistré avec une normalisation Unicode panachée, que la recherche ciblée ratait,
+///   est en plus reconnu.
 fn new_books<'a>(conn: &mut Conn, added: &'a [LibraryBook]) -> Result<(Vec<&'a LibraryBook>, Vec<String>), Error> {
     let mut known_ids: HashSet<String> = HashSet::new();
     let mut known_keys: HashSet<String> = HashSet::new();
     if added.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let mysql = conn.engine() == Engine::MySql;
-    if !mysql {
+    // Lecture complète des chemins : SQLite toujours ; MySQL dès qu'il y a plus d'un paquet.
+    let ciblee = conn.engine() == Engine::MySql && added.len() <= ID_CHUNK;
+    if !ciblee {
         conn.query_each(&format!("SELECT `file` FROM {BOOKS} WHERE `file` IS NOT NULL"), &[], |r| {
             if let Some(f) = r.into_iter().next().and_then(Val::into_text) {
                 known_keys.insert(added_file_key(&f));
@@ -741,7 +753,7 @@ fn new_books<'a>(conn: &mut Conn, added: &'a [LibraryBook]) -> Result<(Vec<&'a L
             Ok(())
         })?;
     }
-    for chunk in added.chunks(200) {
+    for chunk in added.chunks(ID_CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
         let ids: Vec<Val> = chunk.iter().map(|b| Val::Text(b.id.clone())).collect();
         for r in conn.query(&format!("SELECT `id` FROM {BOOKS} WHERE `id` IN ({marks})"), &ids)? {
@@ -749,7 +761,7 @@ fn new_books<'a>(conn: &mut Conn, added: &'a [LibraryBook]) -> Result<(Vec<&'a L
                 known_ids.insert(id.to_ascii_lowercase());
             }
         }
-        if !mysql {
+        if !ciblee {
             continue;
         }
         let mut files: Vec<Val> = vec![Val::Text("\\".into())];

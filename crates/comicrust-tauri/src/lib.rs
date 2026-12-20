@@ -36,6 +36,7 @@ pub mod couvertures;
 pub mod diagnostic;
 pub mod edition;
 pub mod fenetre;
+pub mod fichier;
 pub mod jauges;
 pub mod lecteur;
 pub mod lecture_etat;
