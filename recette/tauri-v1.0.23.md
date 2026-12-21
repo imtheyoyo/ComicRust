@@ -84,4 +84,4 @@ Utiliser quelques livres de test de la bibliothèque et le script Comic Vine (cl
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | *(à décider par Yoyo)* |
+| **GO / NO-GO** | **GO** prononcé par Yoyo le 21/12/2026 (les tests nécessitant une clé d'API restent à faire avec ses clés) |
