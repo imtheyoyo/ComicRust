@@ -373,8 +373,19 @@ mod tests {
             m.noter(Path::new("A.cbz"), page, page, 10, false).unwrap();
         }
         assert!(!p.exists(), "pas d'écriture à chaque page");
-        std::thread::sleep(Duration::from_millis(600));
-        assert!(std::fs::read_to_string(&p).unwrap().contains(r#""page":5"#));
+        // L'écriture différée part d'un fil de fond : sur une machine chargée (CI Windows), elle
+        // peut tarder bien au-delà du délai. On attend donc le résultat, sans durée fixe.
+        let limite = std::time::Instant::now() + Duration::from_secs(10);
+        let ecrit = loop {
+            if let Ok(t) = std::fs::read_to_string(&p) {
+                if t.contains(r#""page":5"#) {
+                    break t;
+                }
+            }
+            assert!(std::time::Instant::now() < limite, "l'écriture différée n'a pas eu lieu dans les 10 s");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert!(ecrit.contains(r#""page":5"#));
         // Écriture finale (fermeture) sans attendre le délai.
         m.noter(Path::new("A.cbz"), 7, 7, 10, false).unwrap();
         m.vider().unwrap();

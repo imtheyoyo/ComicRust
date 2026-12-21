@@ -1276,6 +1276,11 @@ def _main():
         if ch.cancelled.is_set():
             raise Cancelled()
         ch.started = True
+        # Fermeture de stdin survenue entre la vérification ci-dessus et l'instruction précédente :
+        # _interrupt() a vu « pas démarré » et n'a rien fait. On revérifie donc ici, sinon le
+        # script tournerait jusqu'à l'arrêt forcé (EXIT_DELAY).
+        if ch.cancelled.is_set():
+            raise Cancelled()
         mod = _load_script(script)
         func = getattr(mod, run["function"], None)
         if not callable(func):
