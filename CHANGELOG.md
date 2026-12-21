@@ -5,6 +5,28 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.21] — 2026-12-21
+
+### Mises à jour des dépendances
+- **Base SQLite** : `rusqlite` 0.40 vers 0.43 (SQLite embarqué `libsqlite3-sys` 0.40).
+- **Archives 7z (CB7)** : `sevenz-rust2` 0.24 vers 0.27.
+- **Images HEIF et AVIF** : `oxideav-avif` 0.0.16 vers 0.0.18.
+- **Expressions régulières** : `fancy-regex` 0.14 vers 0.20 (lecteur WebComic, noms de fichiers) ; le code s'adapte au nouveau
+  type de capture.
+- **Autres bibliothèques** : `serde`, `tar`, `pdfium-render`, `ureq`, `chrono`, `tauri-plugin-dialog`, `tauri-build`, et leurs
+  dépendances indirectes (mises à jour mineures et correctifs).
+- **PDF** : `pdfium-render` 0.9.8 attend par défaut une version de PDFium plus récente que celle livrée dans le zip
+  (chromium/8111) ; l'ensemble de fonctions est donc fixé sur celle livrée, pour que les PDF restent lisibles.
+- **Intégration continue** : `actions/setup-node` passe de la version 6 à la version 7.
+- Aucune fonction ne change : cette version ne contient que des mises à jour. La recette vérifie surtout la base, les
+  archives 7z, les images HEIF/AVIF, les expressions régulières et les PDF.
+
+### Limites connues
+- La signature cryptographique des mises à jour reste en attente (choix de gestion de clé).
+
+### Recette
+[recette/tauri-v1.0.21.md](recette/tauri-v1.0.21.md)
+
 ## [tauri-v1.0.20] — 2026-12-21
 
 ### Sécurité

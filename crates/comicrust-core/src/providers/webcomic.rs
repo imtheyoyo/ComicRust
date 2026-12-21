@@ -445,7 +445,7 @@ impl Regexes {
     }
 
     /// `GetValue` : groupe `link` s'il existe, sinon toute la correspondance, nettoyée.
-    fn value(c: &fancy_regex::Captures) -> String {
+    fn value(c: &fancy_regex::Captures<'_, str>) -> String {
         let v = c.name("link").map(|m| m.as_str()).filter(|s| !s.is_empty()).or_else(|| c.get(0).map(|m| m.as_str()));
         v.unwrap_or("").replace(['"', '\'', '\r', '\n'], "").replace("&amp;", "&")
     }
@@ -454,14 +454,14 @@ impl Regexes {
     fn matches(&mut self, text: &str, part: &Part) -> Result<Vec<String>, Error> {
         let mut text = text.to_string();
         if let Some(cut) = part.cut.as_deref().filter(|c| !c.is_empty()) {
-            match self.get(cut)?.captures(&text).ok().flatten() {
+            match self.get(cut)?.captures(text.as_str()).ok().flatten() {
                 Some(c) => text = Self::value(&c),
                 None => return Ok(Vec::new()),
             }
         }
         let rx = self.get(&part.pattern)?;
         Ok(rx
-            .captures_iter(&text)
+            .captures_iter(text.as_str())
             .filter_map(Result::ok)
             .take(part.maximum_matches.unwrap_or(usize::MAX))
             .map(|c| Self::value(&c))

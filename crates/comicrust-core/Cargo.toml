@@ -11,24 +11,27 @@ serde = { version = "1", features = ["derive"] }
 zip = { version = "2", default-features = false, features = ["bzip2", "deflate", "deflate64", "lzma", "zstd"] }
 thiserror = "2"
 regex = "1"
-fancy-regex = "0.14"
+fancy-regex = "0.20"
 url = "2"
 unrar-ng = { version = "0.7", default-features = false }
-sevenz-rust2 = { version = "0.24", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256", "bzip2", "compress", "deflate", "ppmd", "util"] }
 tar = "0.4"
 djvu-rs = "0.43"
 jxl-oxide = "0.12"
 # HEIF / AVIF (pur Rust ; HEIC aussi par le décodeur de Windows, voir providers/heif.rs)
-oxideav-avif = "0.0.16"
+oxideav-avif = "0.0.18"
 heif-oxide = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff", "webp", "rayon"] }
-pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
+# `pdfium_7881` et non `pdfium_latest` : « latest » suit la dernière version de PDFium que connaît pdfium-render (8179 en
+# 0.9.8) et exige alors ces fonctions dans la bibliothèque ; le PDFium livré (PDFIUM_TAG des workflows, chromium/8111)
+# ne les a pas, et PDFium serait indisponible. À remonter avec PDFIUM_TAG.
+pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_7881", "image_latest", "thread_safe"] }
 ureq = "3"
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rayon = "1"
 mysql = { version = "28", default-features = false, features = ["default-rust", "client_ed25519"] }
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1", features = ["v4", "v5"] }
 # Identité physique d'un fichier ou dossier (volume + index sous Windows, dev + inode
 # ailleurs) : reconnaître `Z:\BD` et `\\NAS\BD` comme le même dossier.
