@@ -35,10 +35,17 @@ struct Emplacement(Arc<AtomicUsize>);
 impl Emplacement {
     /// Réserve un emplacement, ou `None` si `max` connexions sont déjà actives.
     fn prendre(compteur: &Arc<AtomicUsize>, max: usize) -> Option<Self> {
-        compteur
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < max).then_some(n + 1))
-            .ok()
-            .map(|_| Self(compteur.clone()))
+        // Boucle de comparaison-échange : `fetch_update` a été renommé selon les versions de Rust.
+        let mut actuel = compteur.load(Ordering::Acquire);
+        loop {
+            if actuel >= max {
+                return None;
+            }
+            match compteur.compare_exchange_weak(actuel, actuel + 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Some(Self(compteur.clone())),
+                Err(n) => actuel = n,
+            }
+        }
     }
 }
 
