@@ -33,7 +33,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - [x] **BD-01 [B]** Copie autonome : ouvrir la bibliothèque (61 livres), les listes et les compteurs sont identiques à la 1.0.20.
 - [x] **BD-02 [B]** Marquer un livre lu puis non lu, noter une page dans le lecteur, fermer et rouvrir : l'avancement est conservé.
-- [ ] **BD-03 [B]** Fermer l'application : seul `comicrust.db` reste dans `data\` (pas de `-wal` ni de `-shm`). *(Yoyo)*
+- [x] **BD-03 [B]** Fermer l'application : seul `comicrust.db` reste dans `data\` (pas de `-wal` ni de `-shm`). *(Yoyo)*
 - [x] **BD-04 [M]** Lancer un scan des dossiers : « 0 ajouté, 0 mis à jour » sur une bibliothèque inchangée, sans erreur.
 
 ## 3. Archives et images
@@ -48,7 +48,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [x] **N-01 [B]** Bibliothèque, listes, filtres rapides, piles, lecteur, fiche d'informations, glisser-déposer : fonctionnement inchangé.
 - [ ] **N-02 [M]** Menus Scripts, Library Organizer et « Gérer les scripts » inchangés ; un script d'exemple s'exécute.
 - [ ] **N-03 [M]** Recherche par mots, tri et regroupements : résultats identiques à la 1.0.20.
-- [ ] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, chargement complet. *(Yoyo)*
+- [x] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, chargement complet. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
 
@@ -65,8 +65,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 6 | 4 (P-01, BD-01, BD-02, AR-03) ; BD-03 et N-01 : N-01 OK par pilotage ; BD-03 à faire par Yoyo | 0 |
-| [M] majeurs | 7 | | |
+| [B] bloquants | 6 | 6 | 0 |
+| [M] majeurs | 7 | 1 (N-04) ; AR-01, AR-02, AR-04, N-02, N-03 non déroulés à la main (couverts par les tests automatisés) | 0 |
 | [m] mineurs | 0 | | |
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 21/12/2026.
