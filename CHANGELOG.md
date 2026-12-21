@@ -5,6 +5,36 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.20] — 2026-12-21
+
+### Sécurité
+- **Permissions par commande** : l'interface ne peut plus appeler que les commandes que l'application déclare
+  (140 commandes listées dans `crates/comicrust-tauri/commandes.txt`, une permission par commande dans
+  `capabilities/default.json`). Un contenu injecté dans la page ne peut plus invoquer une commande non prévue. Des tests
+  vérifient que la liste, les commandes enregistrées, les permissions et les appels de l'interface restent d'accord
+  (`docs/tauri/permissions.md` explique comment ajouter une commande).
+- **Serveur MCP** : 8 connexions simultanées au plus ; la neuvième reçoit une réponse « 503, trop de connexions » puis est
+  fermée, et le compteur se libère même si une connexion tombe en erreur. Le délai de lecture d'une connexion inactive passe
+  de 120 s à 30 s.
+
+### Corrections
+- **Scripts Python** : si ComicRust se fermait juste au démarrage d'un script, l'interruption pouvait être ignorée et le
+  script tournait encore jusqu'à 5 secondes. L'annulation est revérifiée après le démarrage. De plus, si ComicRust
+  était lancé avec le signal d'interruption ignoré (tâche de fond, planificateur), l'arrêt d'un script n'avait aucun effet
+  avant l'arrêt forcé : le gestionnaire est maintenant installé explicitement.
+- **Tests** : le test de l'écriture différée de l'avancement n'attend plus une durée fixe (instable sur la CI Windows).
+
+### Intégration continue
+- `actions/upload-artifact` passe de la version 4 à la version 7 (Node 24), ce qui supprime l'avertissement de GitHub sur
+  Node.js 20.
+
+### Limites connues
+- La signature cryptographique des mises à jour est mise en attente (choix de gestion de clé à faire par Yoyo).
+- Le refus d'une commande par Tauri à l'exécution n'est vérifié que dans l'application Windows (recette PC-01 à PC-03).
+
+### Recette
+[recette/tauri-v1.0.20.md](recette/tauri-v1.0.20.md)
+
 ## [tauri-v1.0.19] — 2026-12-20
 
 ### Corrections

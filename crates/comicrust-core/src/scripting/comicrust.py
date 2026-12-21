@@ -34,6 +34,7 @@ import math
 import os
 import queue
 import re
+import signal
 import string
 import sys
 import threading
@@ -1252,6 +1253,15 @@ def _main():
     os.close(null)
     sys.stdout = sys.stderr
     sys.stdin = io.StringIO("")
+
+    # L'interruption du script (`_thread.interrupt_main`) passe par le gestionnaire de SIGINT. Si le
+    # processus a hérité d'un SIGINT ignoré (lancement en tâche de fond, planificateur), Python
+    # n'installe pas son gestionnaire et l'interruption serait sans effet : le script ne s'arrêterait
+    # qu'à l'arrêt forcé (EXIT_DELAY). On installe donc le gestionnaire explicitement.
+    try:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    except (ValueError, OSError):
+        pass
 
     ch = _Channel(proto_out)
     threading.Thread(target=ch.reader, args=(proto_in,), daemon=True, name="comicrust").start()
