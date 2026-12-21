@@ -3450,9 +3450,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-avif"
-version = "0.0.18"
+version = "0.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fcaf60ff8283c30fc9e84e462fc9a9e016f5f4e4f1ab1817a15cebf2885b1cee"
+checksum = "ed2f686dd07b127da34b88ab4bcbab8abf8ad000da8d32b7f5c35f246b0c0e38"
 dependencies = [
  "oxideav-av1",
  "oxideav-core",
@@ -3472,9 +3472,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-heif"
-version = "0.0.15"
+version = "0.0.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71512adf3a5d85ecf09e3af36c3ee5c012178e26753bbfd77a2f2cd9e38bd2c9"
+checksum = "47bc2393803f402963b2a28584b8fad2425307ccde3447408770c9b7b428968e"
 
 [[package]]
 name = "pango"
