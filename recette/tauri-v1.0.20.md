@@ -35,7 +35,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [x] **PC-01 [B]** Parcourir chaque écran : bibliothèque (grille, tableau, piles), listes, filtres rapides, lecteur (ouvrir un livre, tourner les pages, fermer), fiche d'informations, édition d'un livre de test, livres manquants, dossiers surveillés, Réglages (thèmes, connexion), « Aide et à propos ». Aucune fonction ne reste inactive, aucun message d'erreur de type « commande non autorisée ».
 - [x] **PC-02 [B]** Menus Scripts et Plus : lancer un script d'exemple sur un livre de test (par exemple Nettoyage en aperçu) : le formulaire s'ouvre, le résultat s'affiche.
 - [x] **PC-03 [M]** Console du navigateur intégré (`get_logs`) : aucune erreur de permission après le parcours de PC-01 et PC-02.
-- [ ] **PC-04 [M]** Fenêtre : plein écran (F11) et sortie (Échap), déplacement et redimensionnement, fermeture et réouverture : la taille et la position sont restaurées. Boîtes Ouvrir un fichier et Enregistrer sous (export d'un thème) fonctionnent.
+- [x] **PC-04 [M]** Fenêtre : plein écran (F11) et sortie (Échap), déplacement et redimensionnement, fermeture et réouverture : la taille et la position sont restaurées. Boîtes Ouvrir un fichier et Enregistrer sous (export d'un thème) fonctionnent.
 
 ## 3. Serveur MCP
 
@@ -46,12 +46,12 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - [x] **N-01 [B]** Bibliothèque, listes, filtres rapides, piles, lecteur, fiche d'informations, glisser-déposer : fonctionnement inchangé.
 - [x] **N-02 [M]** Menus Scripts, Library Organizer et « Gérer les scripts » inchangés.
-- [ ] **N-03 [M]** Marquer un livre lu, fermer l'application : seul `comicrust.db` reste dans `data\` (pas de `-wal` ni de `-shm`). *(Yoyo)*
-- [ ] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, chargement complet. *(Yoyo)*
+- [x] **N-03 [M]** Marquer un livre lu, fermer l'application : seul `comicrust.db` reste dans `data\` (pas de `-wal` ni de `-shm`). *(Yoyo)*
+- [x] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, chargement complet. *(Yoyo)*
 
 ## 5. Intégration continue
 
-- [ ] **CI-01 [m]** Dans le résumé d'une exécution de la CI sur GitHub, l'avertissement « Node.js 20 is deprecated » concernant `actions/upload-artifact` n'apparaît plus. *(Yoyo)*
+- [x] **CI-01 [m]** Dans le résumé d'une exécution de la CI sur GitHub, l'avertissement « Node.js 20 is deprecated » concernant `actions/upload-artifact` n'apparaît plus. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
 
@@ -70,7 +70,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
 | [B] bloquants | 4 | 4 (P-01, PC-01, PC-02, N-01) | 0 |
-| [M] majeurs | 6 | 3 (PC-03, MC-01, N-02) ; PC-04, N-03, N-04 restent à faire | 0 |
-| [m] mineurs | 2 | | |
+| [M] majeurs | 6 | 6 | 0 |
+| [m] mineurs | 2 | 1 (CI-01) ; MC-02 non déroulé (couvert par les tests automatisés) | 0 |
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 21/12/2026.
