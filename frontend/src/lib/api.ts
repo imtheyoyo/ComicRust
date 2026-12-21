@@ -589,6 +589,8 @@ export interface PageLivre {
 
 export interface PagesLivre {
   id: string;
+  /** Fichier du livre (chemin complet) : sert à l'extraction de pages. */
+  fichier: string;
   /** Séance de vignettes (protocole cr-page), à fermer par fermer_pages. */
   jeton: string;
   urlBase: string;
@@ -1714,6 +1716,22 @@ export const lireRecents = () => appeler<RecentFichier[]>('lire_recents');
 export const ajouterRecent = (chemin: string) => appeler<RecentFichier[]>('ajouter_recent', { chemin });
 export const retirerRecent = (chemin: string) => appeler<RecentFichier[]>('retirer_recent', { chemin });
 export const viderRecents = () => appeler<RecentFichier[]>('vider_recents');
+
+// ───────────────────────────── Extraction de pages (v1.0.22) ─────────────────────────────
+
+/** Résultat de `extraire_pages`. */
+export interface RapportExtraction {
+  dossier: string;
+  nbExtraites: number;
+  /** Noms des fichiers écrits, dans l'ordre des pages. */
+  fichiers: string[];
+  /** Pages non extraites : « page N : cause ». */
+  erreurs: string[];
+}
+/** Écrit dans `dossier` les images de rang `images` (rang dans le fichier : `PageInfo.image`) du
+ *  livre `fichier`, telles quelles, sans jamais remplacer un fichier existant. */
+export const extrairePages = (fichier: string, images: number[], dossier: string) =>
+  appeler<RapportExtraction>('extraire_pages', { fichier, images, dossier });
 
 // ───────────────────────────── Lot L7 : Réglages, aide et configuration ─────────────────────────────
 // Contrat : docs/tauri/ipc-reglages-aide.md. Aucun secret dans ces réponses.

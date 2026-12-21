@@ -1357,7 +1357,8 @@ pub fn run() {
             crate::cmd_lecteur::lire_recents,
             crate::cmd_lecteur::ajouter_recent,
             crate::cmd_lecteur::retirer_recent,
-            crate::cmd_lecteur::vider_recents
+            crate::cmd_lecteur::vider_recents,
+            crate::cmd_lecteur::extraire_pages
         ])
         .setup(move |app| {
             // Thèmes livrés disponibles dès le premier lancement.

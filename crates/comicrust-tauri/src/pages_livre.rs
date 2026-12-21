@@ -72,6 +72,8 @@ fn par_defaut() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct PagesLivre {
     pub id: String,
+    /// Fichier du livre (chemin complet), pour l'extraction de pages (`extraire_pages`).
+    pub fichier: String,
     pub jeton: String,
     pub url_base: String,
     pub largeur_vignette: u32,

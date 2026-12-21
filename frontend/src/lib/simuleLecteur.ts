@@ -9,6 +9,17 @@ import type { RecentFichier } from './api';
 
 export const COMMANDES_RECENTS = ['lire_recents', 'ajouter_recent', 'retirer_recent', 'vider_recents'];
 
+/** Extraction de pages simulée : rend un rapport plausible, n'écrit rien (`window.__comicrustSimule.extractions` garde les appels). */
+export function extractionSimulee(args: Record<string, unknown>) {
+  const images = (args.images as number[]).slice().sort((a, b) => a - b);
+  const g = globalThis as unknown as { __comicrustSimule?: Record<string, unknown> };
+  g.__comicrustSimule ??= {};
+  const journal = ((g.__comicrustSimule.extractions as unknown[]) ??= []);
+  journal.push({ fichier: args.fichier, images, dossier: args.dossier });
+  const dossier = String(args.dossier);
+  return { dossier, nbExtraites: images.length, fichiers: images.map((i) => `${String(i + 1).padStart(3, '0')}_page.jpg`), erreurs: [] };
+}
+
 const MAX = 15;
 
 const nomDe = (chemin: string) => chemin.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || chemin;

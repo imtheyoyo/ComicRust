@@ -5,6 +5,25 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.22] — 2026-12-21
+
+### Nouveautés
+- **Extraire des pages vers un dossier** : les pages d'un livre peuvent être copiées dans un dossier de votre choix.
+  - Dans le **lecteur** : bouton « dossier » de la barre d'outils ou touche `E`. On choisit la ou les pages affichées,
+    toutes les pages, ou une plage (par exemple `3-7, 10`). Les numéros sont ceux affichés par le lecteur.
+  - Dans les **infos du livre, onglet Pages** : sélectionner des pages, puis « Extraire vers un dossier… » (clic droit)
+    ou le bouton « Extraire… » du bas de l'onglet.
+  - Les images sont copiées telles qu'elles sont dans le livre (sans rotation ni réencodage) ; les PDF et DjVu sont
+    enregistrés en PNG. Les fichiers sont numérotés dans l'ordre du livre (`012_page-12.jpg`).
+  - **Aucun fichier existant n'est remplacé** : si un nom est déjà pris, un suffixe `(2)`, `(3)`… est ajouté. Le livre
+    n'est jamais modifié.
+
+### Limites connues
+- La signature cryptographique des mises à jour reste en attente (choix de gestion de clé).
+
+### Recette
+[recette/tauri-v1.0.22.md](recette/tauri-v1.0.22.md)
+
 ## [tauri-v1.0.21] — 2026-12-21
 
 ### Mises à jour des dépendances

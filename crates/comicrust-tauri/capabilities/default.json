@@ -151,6 +151,7 @@
     "allow-lire-recents",
     "allow-ajouter-recent",
     "allow-retirer-recent",
-    "allow-vider-recents"
+    "allow-vider-recents",
+    "allow-extraire-pages"
   ]
 }

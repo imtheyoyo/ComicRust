@@ -35,6 +35,7 @@ pub mod connexion;
 pub mod couvertures;
 pub mod diagnostic;
 pub mod edition;
+pub mod extraction;
 pub mod fenetre;
 pub mod fichier;
 pub mod jauges;

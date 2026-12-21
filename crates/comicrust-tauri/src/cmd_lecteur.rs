@@ -5,6 +5,7 @@
 //! existe encore peut attendre un disque réseau éteint, ce qui ne doit jamais figer la fenêtre.
 
 use crate::app::DossierData;
+use crate::extraction::{self, RapportExtraction};
 use crate::reglages::{self, Recent};
 
 /// Fichiers récents (le plus récent d'abord), chacun vérifié (`existe`).
@@ -29,4 +30,12 @@ pub fn retirer_recent(data: tauri::State<'_, DossierData>, chemin: String) -> Re
 #[tauri::command(async)]
 pub fn vider_recents(data: tauri::State<'_, DossierData>) -> Result<Vec<Recent>, String> {
     reglages::vider_recents(&data.0)
+}
+
+/// Extrait des pages d'un livre vers un dossier (v1.0.22). `images` : rang des images dans le
+/// fichier (`PageInfo::image`). Les pages sont écrites telles quelles, sans jamais remplacer un
+/// fichier existant. `async` : lire une archive sur un disque réseau peut être long.
+#[tauri::command(async)]
+pub fn extraire_pages(fichier: String, images: Vec<usize>, dossier: String) -> Result<RapportExtraction, String> {
+    extraction::extraire_fichier(&fichier, &images, &dossier)
 }

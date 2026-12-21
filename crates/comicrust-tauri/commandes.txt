@@ -142,3 +142,4 @@ lire_recents
 ajouter_recent
 retirer_recent
 vider_recents
+extraire_pages

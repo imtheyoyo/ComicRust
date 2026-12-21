@@ -262,3 +262,24 @@ est la bibliothèque, un Échap plus loin). Documenté dans l'aide du lecteur (`
 ### Mode simulé
 `?recents=<chemin>;<chemin>` : liste de départ ; un chemin contenant « absent », « introuvable » ou
 « fantome » est un fichier disparu. `window.__comicrustSimule.recents` expose la liste (`simuleLecteur.ts`).
+
+## Extraction de pages vers un dossier (v1.0.22)
+
+Commande `extraire_pages(fichier, images, dossier)` (module `src/extraction.rs`, enveloppe dans
+`src/cmd_lecteur.rs`, appel `extrairePages` de `frontend/src/lib/api.ts`).
+
+- `fichier` : chemin du livre (archive ou dossier d'images). `images` : rang des images dans le fichier
+  (`PageInfo.image` du lecteur, `PageLivre.image` de l'onglet Pages), sans doublon utile : la commande trie et
+  dédoublonne. `dossier` : destination, créée si elle n'existe pas.
+- Les pages sont écrites **telles quelles** (octets d'origine, ni rotation ni réencodage). Les formats « document »
+  (PDF, DjVu) sont rendus puis écrits en PNG.
+- Nom écrit : numéro de page sur au moins 3 chiffres, puis le dernier élément du nom de l'entrée nettoyé
+  (`012_page-12.jpg`) ; `012.png` pour un document rendu.
+- **Aucun fichier existant n'est remplacé** : un nom déjà pris reçoit un suffixe (`012_page-12 (2).jpg`).
+  Le livre est ouvert en lecture seule et n'est jamais modifié.
+- Réponse : `{ dossier, nbExtraites, fichiers, erreurs }`. Une page illisible est notée dans `erreurs` et les autres
+  continuent ; une erreur d'écriture (disque plein, droits) arrête l'extraction. Aucune page extraite : erreur.
+- Interface : lecteur (bouton dossier de la barre ou touche `E` : page(s) affichée(s), toutes les pages, ou plage
+  « 3-7, 10 » ; numéros du lecteur, pages supprimées exclues) et onglet Pages des infos du livre (menu contextuel ou
+  bouton « Extraire… » : pages sélectionnées).
+

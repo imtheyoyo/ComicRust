@@ -15,6 +15,7 @@
   import { modale } from '../lib/modale';
   import { recents } from '../lib/recents.svelte';
   import DialogInfos from './DialogInfos.svelte';
+  import DialogExtraction from './DialogExtraction.svelte';
   import {
     borneZoom, debutPlanche, DELAIS_REESSAI_MINIATURE, DIMENSIONS_DEFAUT, dimensionsAffichees, echelleAjustement,
     LARGEUR_MINIATURE, largeurDemandee, libelleTaille, urlAvecTentative, urlPrechargement, urlSansPrechargement, pagesVisibles, planche, positionDe, precedente, RACCOURCIS_LECTEUR, suivante, type ContexteNavigation, type Dimensions,
@@ -266,6 +267,16 @@
   }
   function infosFermees() {
     infosOuvertes = false;
+    racine?.focus();
+  }
+
+  // ── Extraire des pages vers un dossier (E) ──
+  let extractionOuverte = $state(false);
+  function ouvrirExtraction() {
+    if (livre) extractionOuverte = true;
+  }
+  function extractionFermee() {
+    extractionOuverte = false;
     racine?.focus();
   }
   const allerA = (k: number) => void aller(mode === 'defilement' ? k : debutPlanche(ctx, k));
@@ -557,6 +568,7 @@
       // `L` : loupe (la liste de lecture d'egui est ici la bibliothèque ; voir RACCOURCIS_LECTEUR).
       case 'l': case 'L': loupe = !loupe; if (!loupe) loupeVue = null; break;
       case 'i': case 'I': ouvrirInfos(); break;
+      case 'e': case 'E': ouvrirExtraction(); break;
       case '?': case 'F1': aide = true; break;
       case '+': case '=': void zoomer(zoom * 1.25); break;
       case '-': void zoomer(zoom / 1.25); break;
@@ -950,6 +962,10 @@
     </div>
   {/if}
 
+  {#if extractionOuverte && livre}
+    <DialogExtraction {livre} {visibles} affichees={positions} onfermer={extractionFermee} />
+  {/if}
+
   {#if infosOuvertes && livre}
     {#if livre.id}
       <DialogInfos ids={[livre.id]} onfermer={infosFermees} />
@@ -1001,6 +1017,7 @@
     {/if}
     <button aria-pressed={miniatures} class:actif={miniatures} onclick={() => (miniatures = !miniatures)} title="Miniatures (T)" aria-label="Miniatures"><Icone nom="grille" /></button>
     <button onclick={ouvrirInfos} title="Infos du livre (I)" aria-label="Infos du livre" data-testid="bouton-infos"><Icone nom="info" /></button>
+    <button onclick={ouvrirExtraction} title="Extraire des pages vers un dossier (E)" aria-label="Extraire des pages" data-testid="bouton-extraire"><Icone nom="dossier" /></button>
     <button aria-pressed={pleinEcranActif} class:actif={pleinEcranActif} onclick={() => void basculerPleinEcran()} title="Plein écran (F, F11)" aria-label="Plein écran"><Icone nom="plein-ecran" /></button>
     <button onclick={() => (aide = true)} title="Raccourcis du lecteur (?)" aria-label="Aide du lecteur" data-testid="bouton-aide">?</button>
   </header>

@@ -18,7 +18,7 @@ import { creerManquantsSimules } from './simuleManquants';
 import { creerLectureEtatSimulee } from './simuleLectureEtat';
 import { COMMANDES_THEMES, creerThemesSimules, themesRefuses } from './simuleThemes';
 import { COMMANDES_FENETRE, creerFenetreSimulee } from './simuleFenetre';
-import { COMMANDES_RECENTS, creerRecentsSimules } from './simuleLecteur';
+import { COMMANDES_RECENTS, creerRecentsSimules, extractionSimulee } from './simuleLecteur';
 import { comparerTitres, titreGroupe } from './simuleGroupes';
 
 // `?n=<nombre>` : taille de la bibliothèque simulée (défaut 5000) ; `?n=0` : bibliothèque vide.
@@ -483,6 +483,7 @@ async function appelerSimuleBrut(commande: string, args: Record<string, unknown>
   if (COMMANDES_REGLAGES.includes(commande)) return reglagesSimules.appeler(commande, args);
   if (COMMANDES_FENETRE.includes(commande)) return fenetreSimulee.appeler(commande, args);
   if (COMMANDES_RECENTS.includes(commande)) return recentsSimules.appeler(commande, args);
+  if (commande === 'extraire_pages') return extractionSimulee(args);
   if (commande.startsWith('scripts_maj_')) return scriptsMajSimulee.appeler(commande, args);
   if (commande.startsWith('script')) {
     const rs = scriptsSimules.appeler(commande, args);

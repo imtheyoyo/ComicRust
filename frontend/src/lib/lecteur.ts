@@ -162,6 +162,7 @@ export const RACCOURCIS_LECTEUR: Array<{ touches: string; effet: string }> = [
   { touches: 'T', effet: 'Miniatures' },
   { touches: 'L', effet: 'Loupe. Dans la version egui, L affichait le panneau de la liste de lecture : ici la liste est la bibliothèque, la touche reste donc à la loupe' },
   { touches: 'I', effet: 'Infos du livre' },
+  { touches: 'E', effet: 'Extraire des pages vers un dossier (page affichée, toutes les pages ou une plage)' },
   { touches: 'F · F11', effet: 'Plein écran (Échap pour en sortir)' },
   { touches: 'Échap · Ctrl+W', effet: 'Fermer le lecteur' },
   { touches: '? · F1', effet: 'Cette aide' },

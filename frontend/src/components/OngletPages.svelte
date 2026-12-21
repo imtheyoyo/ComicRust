@@ -11,8 +11,9 @@
   import Icone from './Icone.svelte';
   import { elementCible } from '../lib/cible';
   import { onDestroy, tick } from 'svelte';
+  import { choisirDossier } from '../lib/dialogue';
   import {
-    fermerPages, lirePages, messageErreur, transformerPages, urlImagePage,
+    extrairePages, fermerPages, lirePages, messageErreur, transformerPages, urlImagePage,
     type OperationPages, type PageLivre, type PagesLivre,
   } from '../lib/api';
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
@@ -453,6 +454,7 @@
     entrees.push(
       { id: 'apercu', icone: 'recherche' as const, libelle: 'Aperçu agrandi', raccourci: 'Entrée', desactive: aucune, separe: true },
       { id: 'copier', icone: 'copier' as const, libelle: 'Copier la page', raccourci: 'Ctrl+C', desactive: aucune },
+      { id: 'extraire', icone: 'dossier' as const, libelle: 'Extraire vers un dossier…', desactive: aucune },
       { id: 'tout', libelle: 'Tout sélectionner', raccourci: 'Ctrl+A', separe: true },
       { id: 'inverser', libelle: 'Inverser la sélection' },
       { id: 'rafraichir', icone: 'relire' as const, libelle: 'Rafraîchir' },
@@ -476,6 +478,7 @@
       case 'origine': void operer({ op: 'ordreOrigine' }); break;
       case 'apercu': ouvrirApercu(); break;
       case 'copier': void copier(); break;
+      case 'extraire': void extraire(); break;
       case 'tout': toutSelectionner(); break;
       case 'inverser': inverser(); break;
       case 'rafraichir': void charger(); break;
@@ -545,6 +548,23 @@
   function clavierFavori(e: KeyboardEvent) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); validerFavori(false); }
     else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); validerFavori(true); }
+  }
+
+  /** Extrait les pages choisies vers un dossier (octets d'origine ; aucun fichier existant remplacé). */
+  async function extraire() {
+    if (!livre || nbChoisies === 0) return;
+    message = '';
+    try {
+      const dossier = await choisirDossier({ titre: 'Dossier où extraire les pages' });
+      if (!dossier) return;
+      message = 'Extraction…';
+      const r = await extrairePages(livre.fichier, imagesChoisies, dossier);
+      message = `${r.nbExtraites} page${r.nbExtraites > 1 ? 's' : ''} extraite${r.nbExtraites > 1 ? 's' : ''} dans ${r.dossier}`
+        + (r.erreurs.length > 0 ? ` (${r.erreurs.length} en erreur : ${r.erreurs[0]})` : '.');
+    } catch (e) {
+      message = `Extraction impossible : ${messageErreur(e)}`;
+      messageErreurTexte = message;
+    }
   }
 
   async function copier() {
@@ -703,6 +723,7 @@
       {:else if livre}<span class="discret">{resumeSelection}</span>{/if}
     </span>
     <span class="espace"></span>
+    <button disabled={nbChoisies === 0} onclick={() => void extraire()} title="Copier les pages choisies dans un dossier" data-testid="pages-extraire"><Icone nom="dossier" /> Extraire…</button>
     {#if livre?.modifiable}
       <button disabled={!editable} onclick={() => void operer({ op: 'ordreOrigine' })} title="Remettre les pages dans l'ordre du fichier" data-testid="pages-reinitialiser">Réinitialiser</button>
       <button disabled={!editable} onclick={menuReinitialiser} title="Autres réinitialisations" aria-label="Autres réinitialisations" aria-haspopup="menu" data-testid="pages-reinitialiser-plus"><Icone nom="chevron-bas" /></button>

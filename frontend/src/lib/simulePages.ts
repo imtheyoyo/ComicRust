@@ -144,7 +144,7 @@ export function creerPagesSimulees(ctx: ContextePages) {
           seances.set(jeton, l.id);
           const ro = ctx.lectureSeule();
           const r: PagesLivre = {
-            id: l.id, jeton, urlBase: `simule://vignette/${jeton}`, largeurVignette: 192, nbImages: l.pages,
+            id: l.id, fichier: l.fichier, jeton, urlBase: `simule://vignette/${jeton}`, largeurVignette: 192, nbImages: l.pages,
             pages: fiche(l).map((p, k) => complete(l, jeton, p, k)), modifiable: !ro, lectureSeule: ro,
             ecrireDansFichierPossible: ctx.cbz(l), types: TYPES, rotations: ROTATIONS, positions: POSITIONS,
           };

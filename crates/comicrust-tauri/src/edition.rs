@@ -1402,6 +1402,7 @@ impl Edition {
         let lecture_seule = self.raison_lecture_seule(&self.cible());
         Ok(PagesLivre {
             id: b.id.clone(),
+            fichier: chemin.display().to_string(),
             pages: pages_livre::vers_pages_livre(&liste, &s.noms, &s.doubles, &s.url_base),
             jeton: s.jeton,
             url_base: s.url_base,
