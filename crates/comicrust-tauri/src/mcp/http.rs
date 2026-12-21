@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,20 +20,69 @@ const MAX_BODY: usize = 1024 * 1024;
 const MAX_LIGNE: u64 = 8 * 1024;
 /// Nombre maximal d'en-têtes d'une requête.
 const MAX_ENTETES: usize = 64;
+/// Nombre maximal de connexions simultanées ; au-delà, réponse 503 puis fermeture. Les clients MCP
+/// habituels n'en ouvrent qu'une ou deux.
+const MAX_CONNEXIONS: usize = 8;
+/// Délai de lecture d'une connexion : une connexion muette ou trop lente libère son emplacement.
+const DELAI_LECTURE: Duration = Duration::from_secs(30);
+/// Délai d'écriture de la réponse 503 envoyée aux connexions refusées.
+const DELAI_REFUS: Duration = Duration::from_secs(1);
+
+/// Emplacement de connexion occupé. Le compteur est décrémenté à la destruction, quelle que soit la
+/// sortie du fil de connexion (fin normale, erreur ou panique).
+struct Emplacement(Arc<AtomicUsize>);
+
+impl Emplacement {
+    /// Réserve un emplacement, ou `None` si `max` connexions sont déjà actives.
+    fn prendre(compteur: &Arc<AtomicUsize>, max: usize) -> Option<Self> {
+        compteur
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < max).then_some(n + 1))
+            .ok()
+            .map(|_| Self(compteur.clone()))
+    }
+}
+
+impl Drop for Emplacement {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Boucle d'acceptation : chaque connexion acceptée reçoit un fil et un [`Emplacement`] ; au-delà de
+/// `max`, elle est refusée (503) sans bloquer l'écoute.
+fn accepter(
+    listener: TcpListener,
+    max: usize,
+    compteur: Arc<AtomicUsize>,
+    gestion: Arc<dyn Fn(TcpStream) + Send + Sync>,
+) {
+    for mut stream in listener.incoming().flatten() {
+        let Some(emplacement) = Emplacement::prendre(&compteur, max) else {
+            let _ = stream.set_write_timeout(Some(DELAI_REFUS));
+            let _ = respond(&mut stream, "503 Service Unavailable", "text/plain", b"trop de connexions", false);
+            continue; // `stream` fermé ici
+        };
+        let gestion = gestion.clone();
+        // Si la création du fil échoue, la fermeture (et donc l'emplacement) est détruite.
+        let _ = std::thread::Builder::new().name("mcp-conn".into()).spawn(move || {
+            let _emplacement = emplacement;
+            gestion(stream);
+        });
+    }
+}
 
 /// Lance l'écoute sur 127.0.0.1 ; renvoie l'adresse réelle.
 pub fn serve(server: Server) -> io::Result<SocketAddr> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, server.options().port))?;
     let addr = listener.local_addr()?;
     let server = Arc::new(server);
-    std::thread::Builder::new().name("mcp-http".into()).spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let server = server.clone();
-            let _ = std::thread::Builder::new().name("mcp-conn".into()).spawn(move || {
-                let _ = handle(stream, &server);
-            });
-        }
-    })?;
+    let gestion: Arc<dyn Fn(TcpStream) + Send + Sync> = Arc::new(move |stream| {
+        let _ = handle(stream, &server);
+    });
+    let compteur = Arc::new(AtomicUsize::new(0));
+    std::thread::Builder::new()
+        .name("mcp-http".into())
+        .spawn(move || accepter(listener, MAX_CONNEXIONS, compteur, gestion))?;
     Ok(addr)
 }
 
@@ -99,7 +149,7 @@ fn respond(stream: &mut TcpStream, status: &str, ctype: &str, body: &[u8], keep:
 }
 
 fn handle(stream: TcpStream, server: &Server) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(120)))?;
+    stream.set_read_timeout(Some(DELAI_LECTURE))?;
     let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
     while let Some(req) = read_request(&mut reader)? {
@@ -195,6 +245,81 @@ mod tests {
         }
         req.push_str("\r\n");
         assert!(lire(req.as_bytes()).is_err());
+    }
+
+    /// Lance une boucle d'acceptation (limite `max`) dont le gestionnaire lit jusqu'à la fermeture
+    /// côté client ; renvoie l'adresse et le compteur.
+    fn serveur_test(max: usize, panique: bool) -> (SocketAddr, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let compteur = Arc::new(AtomicUsize::new(0));
+        let c = compteur.clone();
+        let gestion: Arc<dyn Fn(TcpStream) + Send + Sync> = Arc::new(move |mut s| {
+            let mut tampon = [0u8; 16];
+            let _ = s.read(&mut tampon);
+            assert!(!panique, "panique volontaire du fil de connexion");
+        });
+        std::thread::spawn(move || accepter(listener, max, c, gestion));
+        (addr, compteur)
+    }
+
+    fn attendre(compteur: &AtomicUsize, valeur: usize) -> bool {
+        for _ in 0..200 {
+            if compteur.load(Ordering::Acquire) == valeur {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        false
+    }
+
+    fn refusee(addr: SocketAddr) -> bool {
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut reponse = String::new();
+        let _ = s.read_to_string(&mut reponse);
+        reponse.starts_with("HTTP/1.1 503")
+    }
+
+    #[test]
+    fn neuvieme_connexion_refusee_puis_acceptee_apres_liberation() {
+        let (addr, compteur) = serveur_test(MAX_CONNEXIONS, false);
+        let mut tenues: Vec<TcpStream> = (0..MAX_CONNEXIONS).map(|_| TcpStream::connect(addr).unwrap()).collect();
+        assert!(attendre(&compteur, MAX_CONNEXIONS));
+        assert!(refusee(addr), "la 9e connexion doit recevoir un 503");
+        assert_eq!(compteur.load(Ordering::Acquire), MAX_CONNEXIONS, "un refus ne consomme aucun emplacement");
+        // Fermeture d'une connexion : l'emplacement se libère et une nouvelle connexion est acceptée.
+        drop(tenues.pop());
+        assert!(attendre(&compteur, MAX_CONNEXIONS - 1));
+        let _nouvelle = TcpStream::connect(addr).unwrap();
+        assert!(attendre(&compteur, MAX_CONNEXIONS));
+        drop(tenues);
+        drop(_nouvelle);
+        assert!(attendre(&compteur, 0));
+    }
+
+    #[test]
+    fn compteur_revient_a_zero_apres_panique() {
+        let (addr, compteur) = serveur_test(MAX_CONNEXIONS, true);
+        for _ in 0..3 {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(b"x").unwrap();
+        }
+        assert!(attendre(&compteur, 0));
+        // Le serveur continue d'accepter après les paniques.
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.write_all(b"x").unwrap();
+        assert!(attendre(&compteur, 0));
+    }
+
+    #[test]
+    fn emplacement_libere_a_la_destruction() {
+        let c = Arc::new(AtomicUsize::new(0));
+        let a = Emplacement::prendre(&c, 1).unwrap();
+        assert!(Emplacement::prendre(&c, 1).is_none());
+        drop(a);
+        assert_eq!(c.load(Ordering::Acquire), 0);
+        assert!(Emplacement::prendre(&c, 1).is_some());
     }
 
     #[test]

@@ -41,6 +41,11 @@ Sans `--mcp`, la variante se comporte exactement comme `ComicRust-Tauri.exe`.
   caractères, zone de capture de 16 384 pixels CSS de côté (largeur de sortie 64 à 4 096 px) ;
   attentes plafonnées (`wait` 20 s, `wait_for` 25 s). Une valeur hors bornes renvoie une erreur
   claire sans rien exécuter.
+- **Connexions simultanées** : 8 au plus (un client MCP habituel en ouvre une ou deux). La 9e reçoit
+  une réponse `503 Service Unavailable` courte puis est fermée, sans gêner les connexions déjà
+  établies ; l'emplacement se libère dès la fermeture d'une connexion (même en cas d'erreur ou de
+  panique). Une connexion qui n'envoie rien pendant 30 s est fermée (un client HTTP reconnecte
+  alors tout seul).
 
 ### Deux copies en même temps (autonome et liée)
 
