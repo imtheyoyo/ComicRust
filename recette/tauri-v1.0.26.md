@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.26 (Comic Vine : couvertures dans les listes ; Bedetheque : rang devant la série déduite du nom du fichier) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.26-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.26-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la publication |
+| SHA-256 | `3a44d31ca08497e22e724227125ac82a74a12234bd1117a1a650f24a3f01eedc` |
 | Contenu | Listes de choix Comic Vine avec couvertures ; recherche Bedetheque sans le rang du nom de fichier |
 | Origine | Rapport de recette 1.0.25 de Yoyo (BD-01 en échec) et demande du 21/12/2026 |
 
@@ -23,11 +23,11 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | rustfmt, clippy `-D warnings` (deux configurations), `cargo test --all`, `cargo deny`, tests Python, `svelte-check`, `vite build` | local | OK |
 | Comic Vine : liste de choix en fiches (une vignette par ligne), choix de la 2e série, livre ignoré si annulé | local (`scripts_exemples.rs`) | à renseigner |
 | Bedetheque : « 088 - Inconnue (1987) #3.cbz » sans série dans la fiche → recherche « inconnue », jamais « 088 » | local (`bedetheque.rs`) | à renseigner |
-| CI Windows + Ubuntu, build de la release Windows | CI | à renseigner |
+| CI Windows + Ubuntu, build de la release Windows | CI | OK |
 
 ## 1. Mise à jour
 
-- [ ] **P-01 [B]** La mise à jour intégrée installe la 1.0.26 (scripts compris) et l'application redémarre avec la bibliothèque intacte.
+- [x] **P-01 [B]** La mise à jour intégrée installe la 1.0.26 (scripts compris) et l'application redémarre avec la bibliothèque intacte. *(vérifié par Claude sur la copie autonome : version 1.0.26, scripts mis à jour)*
 
 ## 2. Bedetheque Scraper 2
 
