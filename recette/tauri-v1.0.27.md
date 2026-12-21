@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.27 (annuler la dernière action, confirmation sur Suppr en liste de lecture, fenêtre « Retirer » vide, Bedetheque « 0088 », journal Comic Vine) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.27-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.27-symboles-pdb.zip`, à part) |
-| SHA-256 | à renseigner après la release |
+| SHA-256 | `e5b72afe236287a749f21cd06683b08a2ed0f8ed86b07e089365730389e31f62` |
 | Contenu | Historique d'annulation (20 niveaux), bouton « Annuler » et Ctrl+Z ; avertissements et fenêtre de retrait renforcés ; deux corrections de scripts |
 | Origine | Demande de Yoyo du 21/12/2026 (version 1.0.27) et rapport de recette 1.0.26 |
 
@@ -21,12 +21,12 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| rustfmt, clippy `-D warnings` (deux configurations), `cargo test --all`, `cargo deny`, tests Python, `svelte-check`, `vite build` | local | à renseigner |
-| Annulation : listes (création, renommage, suppression avec sous-arbre, déplacement, livres d'une liste), pile de 20, conflit refusé | local (`tests_historique.rs`) | à renseigner |
-| Annulation : fiches, lu / non lu, retrait, renommage | local (tests Rust) | à renseigner |
-| Bedetheque : « 0088 - Inconnue (1987) #3.cbz » → recherche « inconnue » | local (`bedetheque.rs`) | à renseigner |
-| Comic Vine : « Remplacer » = OUI remplace Number et Title ; journal avec mode et champs | local (`scripts_exemples.rs`) | à renseigner |
-| CI Windows + Ubuntu, build de la release Windows | CI | à renseigner |
+| rustfmt, clippy `-D warnings` (deux configurations), `cargo test --all`, `cargo deny`, tests Python, `svelte-check`, `vite build` | local | OK |
+| Annulation : listes (création, renommage, suppression avec sous-arbre, déplacement, livres d'une liste), pile de 20, conflit refusé | local (`tests_historique.rs`) | OK |
+| Annulation : fiches, lu / non lu, retrait, renommage | local (tests Rust) | OK |
+| Bedetheque : « 0088 - Inconnue (1987) #3.cbz » → recherche « inconnue » | local (`bedetheque.rs`) | OK |
+| Comic Vine : « Remplacer » = OUI remplace Number et Title ; journal avec mode et champs | local (`scripts_exemples.rs`) | OK |
+| CI Windows + Ubuntu, build de la release Windows | CI | OK |
 
 ## 1. Mise à jour
 
