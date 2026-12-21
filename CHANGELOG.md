@@ -5,6 +5,28 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.23] — 2026-12-21
+
+### Nouveautés
+- **Traduction automatique en français des informations écrites par les scripts** (par exemple le plugin Comic Vine).
+  Quand un script remplit le **Résumé**, les **Notes**, la **Critique** ou les **Informations de numérisation** avec un
+  texte dans une autre langue, ComicRust le traduit en français et **remplace le texte d'origine**.
+  - **Désactivée par défaut.** À activer dans Réglages, bloc « Traduction automatique » : choisir **DeepL** ou **Google**,
+    saisir votre clé d'API (chiffrée, jamais réaffichée), puis « Tester la connexion ».
+  - La traduction se fait avant l'aperçu : vous voyez déjà le texte français dans la fenêtre de validation et vous pouvez
+    décocher une ligne. `ComicInfo.xml` reçoit aussi la version française.
+  - Les textes déjà en français ne sont pas envoyés, les lignes techniques (adresses, signatures de scraper) restent telles
+    quelles, et en cas d'échec le texte d'origine est gardé avec un avertissement dans le journal du script.
+  - Les textes sont envoyés au service choisi : tenez compte de ses quotas et de ses tarifs.
+
+### Limites connues
+- Les noms de champs et l'interface restent en français ; seule la langue de destination française est gérée.
+- La clé d'API n'est conservée que sous Windows et sur le compte qui l'a saisie (comme le mot de passe MySQL).
+- La signature cryptographique des mises à jour reste en attente (choix de gestion de clé).
+
+### Recette
+[recette/tauri-v1.0.23.md](recette/tauri-v1.0.23.md)
+
 ## [tauri-v1.0.22] — 2026-12-21
 
 ### Nouveautés

@@ -30,6 +30,9 @@ arreter_scan
 lancer_scan_auto
 lire_reglages_analyse
 enregistrer_reglages_analyse
+lire_reglages_traduction
+enregistrer_reglages_traduction
+tester_traduction
 ouvrir_livre
 ouvrir_fichier
 url_page_base

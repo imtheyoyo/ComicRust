@@ -153,6 +153,11 @@ impl Hook {
 pub static EDITABLE_FIELDS: std::sync::LazyLock<Vec<&'static str>> =
     std::sync::LazyLock::new(|| crate::edit::FIELDS.iter().map(|f| f.name).collect());
 
+/// Champs de texte libre qu'une traduction automatique peut remplacer (noms ComicRack) :
+/// résumé, notes, critique et informations de numérisation. L'hôte ne les traduit que si
+/// l'utilisateur l'a demandé ([`runner::ScriptHost::translate_field`]).
+pub const TRANSLATABLE_FIELDS: [&str; 4] = ["Summary", "Notes", "Review", "ScanInformation"];
+
 /// Champs lisibles mais non modifiables par un script ([`crate::edit::READ_ONLY_FIELDS`]).
 pub static READ_ONLY_FIELDS: std::sync::LazyLock<Vec<&'static str>> =
     std::sync::LazyLock::new(|| crate::edit::READ_ONLY_FIELDS.iter().map(|(n, _)| *n).collect());

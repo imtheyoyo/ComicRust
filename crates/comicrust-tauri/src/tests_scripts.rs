@@ -695,3 +695,128 @@ fn rangement_puis_suppression_refusee_ne_supprime_rien() {
     let _py = besoin_python!();
     rangement_puis_dossiers_vides(false);
 }
+
+// ───────────────────── Traduction automatique des textes écrits par les scripts (1.0.23) ─────────────────────
+
+/// Faux service de traduction : préfixe « FR: » et compte les lignes reçues.
+struct FauxService {
+    recues: Arc<Mutex<Vec<String>>>,
+}
+
+impl crate::traduction::Client for FauxService {
+    fn traduire(
+        &self,
+        lignes: &[String],
+    ) -> Result<Vec<crate::traduction::LigneTraduite>, crate::traduction::ErreurService> {
+        self.recues.lock().unwrap().extend_from_slice(lignes);
+        Ok(lignes
+            .iter()
+            .map(|l| crate::traduction::LigneTraduite { texte: format!("FR: {l}"), langue: Some("EN".into()) })
+            .collect())
+    }
+}
+
+const SCRIPT_TRADUCTION: &str = "import comicrust\n\n#@Name Trad\n#@Hook Books\n#@Key trad\ndef t(books):\n    \
+for b in books:\n        b.summary = 'The hero returns home after a long trip.'\n        \
+b.notes = 'Bedetheque.com - 21/12/2026'\n        b.title = 'The hero returns home after a long trip.'\n";
+
+/// Bibliothèque d'un livre, dossier de scripts avec `SCRIPT_TRADUCTION`, service des scripts.
+fn banc_traduction(d: &Path, fabrique: Option<crate::scripts::FabriqueClient>) -> (Scripts, Front, String, PathBuf) {
+    let dossier = d.join("scripts");
+    std::fs::create_dir_all(&dossier).unwrap();
+    std::fs::write(dossier.join("trad.py"), SCRIPT_TRADUCTION).unwrap();
+    let data = d.join("data");
+    let a = livre("aaaaaaaa-0000-0000-0000-000000000001", "/bd/a.cbz");
+    let b = biblio_autonome(&data, std::slice::from_ref(&a));
+    let (sortie, front) = Front::nouveau();
+    let (s, _) = service(&data, &dossier, &b, sortie);
+    let s = match fabrique {
+        Some(f) => s.avec_traduction(f),
+        None => s,
+    };
+    (s, front, a.id, data)
+}
+
+#[test]
+fn traduction_activee_apercu_traduit_puis_application() {
+    let _py = besoin_python!();
+    let d = tempfile::tempdir().unwrap();
+    let recues: Arc<Mutex<Vec<String>>> = Arc::default();
+    let r2 = recues.clone();
+    let (s, front, id, data) = banc_traduction(
+        d.path(),
+        Some(Arc::new(move || Box::new(FauxService { recues: r2.clone() }) as Box<dyn crate::traduction::Client>)),
+    );
+    crate::reglages::enregistrer_reglages_traduction(
+        &data,
+        crate::reglages::ReglagesTraduction {
+            actif: Some(true),
+            cle_deepl: Some("CLE-SECRETE-TEST".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let run = s.lancer("trad", "Books", vec![id.clone()]).unwrap();
+    let (etat, _) = front.fin(&run);
+    assert_eq!(etat, "termine", "{}", front.journal());
+    let ap = s.apercu(&run).unwrap();
+    let apres = |champ: &str| ap.lignes.iter().find(|l| l.champ == champ).map(|l| l.apres.clone());
+    assert_eq!(apres("Summary").as_deref(), Some("FR: The hero returns home after a long trip."));
+    assert_eq!(apres("Notes").as_deref(), Some("Bedetheque.com - 21/12/2026"), "ligne technique intacte");
+    assert_eq!(apres("Title").as_deref(), Some("The hero returns home after a long trip."), "titre jamais traduit");
+    assert_eq!(recues.lock().unwrap().len(), 1, "seule la phrase du résumé est envoyée");
+
+    let cles: Vec<String> = ap.lignes.iter().map(|l| l.cle.clone()).collect();
+    let bilan = s.appliquer(&run, &cles).unwrap();
+    assert!(bilan.erreurs.is_empty(), "{bilan:?}");
+    let cfg = StoreConfig::Sqlite(data.join(SQLITE_FILE_NAME));
+    let relue = Store::open_existing(&cfg).unwrap().get(std::slice::from_ref(&id)).unwrap();
+    assert_eq!(relue[0].summary.as_deref(), Some("FR: The hero returns home after a long trip."));
+
+    // La clé n'apparaît ni côté interface, ni au journal, ni dans l'état renvoyé au front.
+    let tout = format!("{}\n{}", front.tout_en_json(), front.journal());
+    assert!(!tout.contains("CLE-SECRETE-TEST"), "clé divulguée : {tout}");
+    let etat_front = serde_json::to_string(&crate::reglages::lire_reglages_traduction(&data).unwrap()).unwrap();
+    assert!(!etat_front.contains("CLE-SECRETE-TEST"), "{etat_front}");
+    let debug = format!("{:?}", crate::reglages::lire(&data).unwrap());
+    assert!(!debug.contains("CLE-SECRETE-TEST"), "{debug}");
+}
+
+#[test]
+fn traduction_desactivee_par_defaut_aucun_appel() {
+    let _py = besoin_python!();
+    let d = tempfile::tempdir().unwrap();
+    let recues: Arc<Mutex<Vec<String>>> = Arc::default();
+    let r2 = recues.clone();
+    let (s, front, id, _data) = banc_traduction(
+        d.path(),
+        Some(Arc::new(move || Box::new(FauxService { recues: r2.clone() }) as Box<dyn crate::traduction::Client>)),
+    );
+    let run = s.lancer("trad", "Books", vec![id]).unwrap();
+    let (etat, _) = front.fin(&run);
+    assert_eq!(etat, "termine", "{}", front.journal());
+    let ap = s.apercu(&run).unwrap();
+    let resume = ap.lignes.iter().find(|l| l.champ == "Summary").unwrap();
+    assert_eq!(resume.apres, "The hero returns home after a long trip.");
+    assert!(recues.lock().unwrap().is_empty(), "option désactivée : aucun appel au service");
+}
+
+#[test]
+fn traduction_activee_sans_cle_garde_le_texte_et_le_signale() {
+    let _py = besoin_python!();
+    let d = tempfile::tempdir().unwrap();
+    let (s, front, id, data) = banc_traduction(d.path(), None);
+    crate::reglages::enregistrer_reglages_traduction(
+        &data,
+        crate::reglages::ReglagesTraduction { actif: Some(true), ..Default::default() },
+    )
+    .unwrap();
+    let run = s.lancer("trad", "Books", vec![id]).unwrap();
+    let (etat, _) = front.fin(&run);
+    assert_eq!(etat, "termine", "{}", front.journal());
+    let ap = s.apercu(&run).unwrap();
+    let resume = ap.lignes.iter().find(|l| l.champ == "Summary").unwrap();
+    assert_eq!(resume.apres, "The hero returns home after a long trip.");
+    assert!(front.journal().contains("aucune clé d'API DeepL"), "{}", front.journal());
+}

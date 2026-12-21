@@ -678,6 +678,9 @@ async function appelerSimuleBrut(commande: string, args: Record<string, unknown>
     case 'lancer_scan_auto':
     case 'lire_reglages_analyse':
     case 'enregistrer_reglages_analyse':
+    case 'lire_reglages_traduction':
+    case 'enregistrer_reglages_traduction':
+    case 'tester_traduction':
       return scanSimule.appeler(commande, args);
     case 'apercu_transfert':
     case 'lancer_transfert':

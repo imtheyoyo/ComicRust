@@ -9,7 +9,7 @@
 //   dossiers) ; sans ce paramètre elle n'a pas lieu, pour ne pas perturber les autres scénarios ;
 // - `?scanErreurs=N` : nombre d'erreurs du bilan (défaut 2) ;
 // - `?scanLent` : analyse trois fois plus lente (laisse le temps de cliquer sur « Arrêter »).
-import type { BilanScan, ModeBiblio, ReglagesAnalyse } from './api';
+import type { BilanScan, ModeBiblio, ReglagesAnalyse, ReglagesTraduction } from './api';
 
 export interface ContexteScan {
   emettre: (nom: string, charge: unknown) => void;
@@ -27,6 +27,9 @@ export function creerScanSimule(ctx: ContexteScan) {
   let enCours = false;
   let annule = false;
   let reglages: ReglagesAnalyse = { auDemarrage: true, suivreComicrack: true };
+  // Traduction automatique (v1.0.23) : les clés restent ici, en mémoire, et ne sont jamais renvoyées.
+  let traduction: ReglagesTraduction = { actif: false, service: 'deepl', deeplDefinie: false, googleDefinie: false };
+  const cles: { deepl: string; google: string } = { deepl: '', google: '' };
 
   function bilanSimule(arretee: boolean, fait: number): BilanScan {
     const n = q().has('scanErreurs') ? Math.max(0, Number(q().get('scanErreurs')) || 0) : 2;
@@ -89,6 +92,23 @@ export function creerScanSimule(ctx: ContexteScan) {
       case 'enregistrer_reglages_analyse':
         reglages = { ...reglages, ...(args.reglages as Partial<ReglagesAnalyse>) };
         return { ...reglages };
+      case 'lire_reglages_traduction':
+        return { ...traduction };
+      case 'enregistrer_reglages_traduction': {
+        const r = (args.reglages ?? {}) as Partial<ReglagesTraduction>;
+        if (typeof r.actif === 'boolean') traduction.actif = r.actif;
+        if (r.service === 'deepl' || r.service === 'google') traduction.service = r.service;
+        if (typeof args.cleDeepl === 'string') cles.deepl = args.cleDeepl;
+        if (typeof args.cleGoogle === 'string') cles.google = args.cleGoogle;
+        traduction.deeplDefinie = cles.deepl !== '';
+        traduction.googleDefinie = cles.google !== '';
+        return { ...traduction };
+      }
+      case 'tester_traduction':
+        if (!(traduction.service === 'deepl' ? traduction.deeplDefinie : traduction.googleDefinie)) {
+          throw new Error(`aucune clé d'API ${traduction.service === 'deepl' ? 'DeepL' : 'Google'} n'est définie`);
+        }
+        return 'Bonjour, ceci est un test de traduction.';
       default:
         return undefined;
     }

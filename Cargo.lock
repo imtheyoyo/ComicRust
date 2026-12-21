@@ -685,7 +685,7 @@ dependencies = [
 
 [[package]]
 name = "comicrust-tauri"
-version = "1.0.22"
+version = "1.0.23"
 dependencies = [
  "chrono",
  "comicrust-core",

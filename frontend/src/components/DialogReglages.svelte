@@ -8,7 +8,10 @@
     enregistrerReglagesEdition, exporterTheme, importerTheme, infos, lireReglagesEdition, listerThemes, messageErreur,
     reinitialiserThemesLivres, revelerDossierThemes, supprimerTheme, type InfosApplication, type ModeBiblio, type ThemeInfo,
   } from '../lib/api';
-  import { enregistrerReglagesAnalyse, lireReglagesAnalyse, type ChoixReprise, type ReglagesAnalyse } from '../lib/api';
+  import {
+    enregistrerReglagesAnalyse, enregistrerReglagesTraduction, lireReglagesAnalyse, lireReglagesTraduction, testerTraduction,
+    type ChoixReprise, type ReglagesAnalyse, type ReglagesTraduction, type ServiceTraduction,
+  } from '../lib/api';
   import { enregistrerPreference, enregistrerReglagesLecteur, reglagesLecteur, rouvrirDerniereListe } from '../lib/prefs';
   import { jauges } from '../lib/jauges.svelte';
   import {
@@ -78,6 +81,61 @@
       erreurAnalyse = messageErreur(e);
     }
   }
+
+  // ── Bloc « Traduction automatique » (v1.0.23) : s'applique tout de suite, sans OK ──
+  let traduction = $state<ReglagesTraduction>({ actif: false, service: 'deepl', deeplDefinie: false, googleDefinie: false });
+  /** Saisie de la clé : jamais conservée au-delà de l'enregistrement (vidée aussitôt). */
+  let saisieCle = $state('');
+  let erreurTraduction = $state('');
+  let resultatTest = $state('');
+  let testEnCours = $state(false);
+  const cleDefinie = $derived(traduction.service === 'deepl' ? traduction.deeplDefinie : traduction.googleDefinie);
+  const nomService = $derived(traduction.service === 'deepl' ? 'DeepL' : 'Google');
+  async function chargerTraduction() {
+    erreurTraduction = '';
+    try {
+      traduction = await lireReglagesTraduction();
+    } catch (e) {
+      erreurTraduction = messageErreur(e);
+    }
+  }
+  async function changerTraduction(patch: { actif?: boolean; service?: ServiceTraduction }) {
+    erreurTraduction = '';
+    resultatTest = '';
+    if (patch.service) saisieCle = '';
+    const avant = traduction;
+    traduction = { ...traduction, ...patch };
+    try {
+      traduction = await enregistrerReglagesTraduction(patch);
+    } catch (e) {
+      traduction = avant;
+      erreurTraduction = messageErreur(e);
+    }
+  }
+  /** Enregistre (`cle` non vide) ou efface (`''`) la clé du service choisi ; le champ est vidé dans tous les cas. */
+  async function changerCle(cle: string) {
+    erreurTraduction = '';
+    resultatTest = '';
+    const cles = traduction.service === 'deepl' ? { cleDeepl: cle } : { cleGoogle: cle };
+    saisieCle = '';
+    try {
+      traduction = await enregistrerReglagesTraduction({}, cles);
+    } catch (e) {
+      erreurTraduction = messageErreur(e);
+    }
+  }
+  async function tester() {
+    erreurTraduction = '';
+    resultatTest = '';
+    testEnCours = true;
+    try {
+      resultatTest = await testerTraduction();
+    } catch (e) {
+      erreurTraduction = messageErreur(e);
+    } finally {
+      testEnCours = false;
+    }
+  }
   function changerRouvrirListe(v: boolean) {
     rouvrirListe = v;
     enregistrerPreference({ rouvrirDerniereListe: v });
@@ -110,6 +168,7 @@
     ouvert = true;
     dialogue?.showModal();
     void chargerAnalyse();
+    void chargerTraduction();
     await actualiser();
   }
 
@@ -436,6 +495,35 @@
     </label>
     <p class="discret petit">Quand la bibliothèque et ce poste n'ont pas retenu la même page : demander à chaque fois, ou toujours reprendre à la page de ComicRack ou de ComicRust.</p>
     {#if erreurAnalyse}<p class="erreur" role="alert">{erreurAnalyse}</p>{/if}
+  </fieldset>
+  <fieldset class="comicrack" data-testid="reglage-traduction">
+    <legend>Traduction automatique des textes des scripts</legend>
+    <label class="case">
+      <input type="checkbox" checked={traduction.actif} onchange={(e) => void changerTraduction({ actif: e.currentTarget.checked })} data-testid="reglage-traduction-actif" />
+      Traduire en français les textes écrits par les scripts
+    </label>
+    <p class="discret petit">Quand un script (par exemple Comic Vine) renseigne le Résumé, les Notes, la Critique ou les Informations de numérisation, le texte est traduit en français et remplace le texte d'origine. Désactivé par défaut.</p>
+    <label class="ligne-reprise">
+      Service
+      <select value={traduction.service} onchange={(e) => void changerTraduction({ service: e.currentTarget.value as ServiceTraduction })} data-testid="reglage-traduction-service">
+        <option value="deepl">DeepL</option>
+        <option value="google">Google Traduction</option>
+      </select>
+    </label>
+    <label class="ligne-reprise">
+      Clé d'API {nomService}
+      <input type="password" autocomplete="off" spellcheck="false" bind:value={saisieCle}
+        placeholder={cleDefinie ? 'Clé enregistrée : saisir pour la remplacer' : "Coller la clé d'API"} data-testid="reglage-traduction-cle" />
+    </label>
+    {#if cleDefinie}<p class="discret petit" data-testid="reglage-traduction-cle-definie">Clé enregistrée</p>{/if}
+    <div class="ligne-reprise">
+      <button onclick={() => void changerCle(saisieCle.trim())} disabled={saisieCle.trim() === ''} data-testid="reglage-traduction-enregistrer">Enregistrer la clé</button>
+      <button onclick={() => void changerCle('')} disabled={!cleDefinie} data-testid="reglage-traduction-effacer">Effacer la clé</button>
+      <button onclick={() => void tester()} disabled={testEnCours || !cleDefinie} data-testid="reglage-traduction-tester">Tester la connexion</button>
+    </div>
+    {#if resultatTest}<p class="petit" role="status" data-testid="reglage-traduction-resultat">Connexion réussie : « {resultatTest} »</p>{/if}
+    <p class="discret petit"><strong>Confidentialité :</strong> les résumés et notes sont envoyés au service choisi ({nomService}), tiers à ComicRust. Vérifiez ses quotas et ses tarifs avant de l'activer. La clé est conservée dans le coffre Windows ; sans coffre disponible, elle n'est pas conservée et devra être ressaisie à chaque lancement.</p>
+    {#if erreurTraduction}<p class="erreur" role="alert">{erreurTraduction}</p>{/if}
   </fieldset>
   {#if onassistant}
     <fieldset class="comicrack" data-testid="reglage-assistant">

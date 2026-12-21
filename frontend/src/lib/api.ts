@@ -1552,6 +1552,32 @@ export const lireReglagesAnalyse = () => appeler<ReglagesAnalyse>('lire_reglages
 export const enregistrerReglagesAnalyse = (reglages: Partial<ReglagesAnalyse>) =>
   appeler<ReglagesAnalyse>('enregistrer_reglages_analyse', { reglages });
 
+// ───────────────────────────── Traduction automatique des textes des scripts (v1.0.23) ─────────────────────────────
+
+/** Service de traduction (clé d'API fournie par l'utilisateur). */
+export type ServiceTraduction = 'deepl' | 'google';
+
+/** Réglages de traduction. La clé d'API n'est JAMAIS renvoyée : seul son état « définie » l'est. */
+export interface ReglagesTraduction {
+  /** Traduire en français les champs Résumé, Notes, Critique et Informations de numérisation écrits par un script. */
+  actif: boolean;
+  service: ServiceTraduction;
+  deeplDefinie: boolean;
+  googleDefinie: boolean;
+}
+
+/**
+ * Enregistre les réglages et/ou les clés. Clé absente ou `null` : inchangée ; chaîne vide : effacée ;
+ * autre chaîne : remplacée.
+ */
+export const lireReglagesTraduction = () => appeler<ReglagesTraduction>('lire_reglages_traduction');
+export const enregistrerReglagesTraduction = (
+  reglages: Partial<Pick<ReglagesTraduction, 'actif' | 'service'>>,
+  cles: { cleDeepl?: string | null; cleGoogle?: string | null } = {},
+) => appeler<ReglagesTraduction>('enregistrer_reglages_traduction', { reglages, ...cles });
+/** Traduit une phrase test avec le service choisi ; échoue avec un message texte (clé absente, quota…). */
+export const testerTraduction = () => appeler<string>('tester_traduction');
+
 // ───────────────────────────── Fenêtre et lancement (lot L2) ─────────────────────────────
 // Contrat : docs/tauri/ipc-fenetre.md. Logique dans lib/fenetre.ts.
 

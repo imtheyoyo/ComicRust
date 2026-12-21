@@ -122,6 +122,8 @@ pub struct HoteTauri {
     /// de l'eau s'arrête entre deux livres.
     pub stop: Arc<AtomicBool>,
     pub attentes: Arc<Attentes>,
+    /// Traduction automatique des textes libres (`None` : option désactivée).
+    pub traduction: Option<Result<Arc<crate::traduction::Traduction>, String>>,
     pub reglages: Arc<dyn ReglagesScriptsHote>,
     pub renommages: Option<PathBuf>,
     /// Pourquoi les fichiers ne peuvent pas être modifiés (bibliothèque ComicRack liée en lecture
@@ -161,6 +163,14 @@ impl HoteTauri {
 }
 
 impl ScriptHost for HoteTauri {
+    fn translate_field(&self, _field: &str, text: &str) -> Result<Option<String>, String> {
+        match &self.traduction {
+            None => Ok(None),
+            Some(Err(m)) => Err(m.clone()),
+            Some(Ok(t)) => t.traduire(text),
+        }
+    }
+
     fn motif_lecture_seule(&self) -> Option<String> {
         self.lecture_seule.clone()
     }

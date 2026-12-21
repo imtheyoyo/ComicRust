@@ -433,7 +433,12 @@ struct Interne {
     /// Applications de modifications en cours (menu et automatismes).
     applications: Arc<AtomicUsize>,
     compteur: AtomicU64,
+    /// Remplace le service de traduction réel (tests, sans réseau ni clé).
+    fabrique_traduction: Option<FabriqueClient>,
 }
+
+/// Fabrique d'un client de traduction (tests).
+pub type FabriqueClient = Arc<dyn Fn() -> Box<dyn crate::traduction::Client> + Send + Sync>;
 
 /// Service des scripts, partageable entre les commandes et les fils (clonage bon marché).
 #[derive(Clone)]
@@ -456,6 +461,7 @@ impl Scripts {
             fermeture: Arc::default(),
             applications: Arc::default(),
             compteur: AtomicU64::new(0),
+            fabrique_traduction: None,
         }));
         s.recharger_dossier();
         s
@@ -467,6 +473,35 @@ impl Scripts {
         i.ouvreur = ouvreur;
         i.presse_papiers = presse_papiers;
         Scripts(Arc::new(i))
+    }
+
+    /// Remplace le service de traduction par `f` (tests) ; l'option reste à activer dans les réglages.
+    #[cfg(test)]
+    pub fn avec_traduction(self, f: FabriqueClient) -> Self {
+        let Ok(mut i) = Arc::try_unwrap(self.0) else { panic!("Scripts déjà partagé") };
+        i.fabrique_traduction = Some(f);
+        Scripts(Arc::new(i))
+    }
+
+    /// Traducteur de l'exécution d'après les réglages **du moment** (relus à chaque exécution :
+    /// l'option agit sans redémarrage). `None` : option désactivée (aucun appel réseau).
+    /// `Some(Err)` : option activée mais service inutilisable (pas de clé) : chaque texte le signale.
+    fn traduction_pour(&self, arret: &Arc<AtomicBool>) -> Option<Result<Arc<crate::traduction::Traduction>, String>> {
+        use crate::traduction::Traduction;
+        let r = reglages::lire(&self.0.config.data).ok()?.traduction;
+        if !r.actif.unwrap_or(false) {
+            return None;
+        }
+        if let Some(f) = &self.0.fabrique_traduction {
+            return Some(Ok(Arc::new(Traduction::new(f(), arret.clone()))));
+        }
+        #[cfg(any(test, feature = "app"))]
+        {
+            let c = crate::traduction::client(r.service.unwrap_or_default(), r.cle());
+            Some(c.map(|c| Arc::new(Traduction::new(c, arret.clone()))))
+        }
+        #[cfg(not(any(test, feature = "app")))]
+        None
     }
 
     fn etat(&self) -> MutexGuard<'_, Etat> {
@@ -760,6 +795,7 @@ impl Scripts {
             sortie: self.0.sortie.clone(),
             stop: x.stop.clone(),
             attentes: x.attentes.clone(),
+            traduction: self.traduction_pour(&x.stop),
             reglages: self.0.reglages.clone(),
             renommages: Some(self.dossier_renommages()),
             lecture_seule: self.motif_lecture_seule(),

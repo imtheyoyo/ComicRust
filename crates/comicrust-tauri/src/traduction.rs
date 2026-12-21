@@ -1,0 +1,590 @@
+//! Traduction automatique en français des textes que les scripts écrivent dans les champs
+//! Résumé, Notes, Critique et Informations de numérisation (version 1.0.23).
+//!
+//! Principe : l'hôte des scripts ([`crate::scripts::hote`]) passe chaque texte de ces champs à
+//! [`Traduction::traduire`] **avant** de l'accepter. La traduction remplace le texte d'origine ;
+//! elle se fait donc avant l'aperçu, avant toute écriture dans la base et avant l'écriture de
+//! `ComicInfo.xml`. Rien n'est jamais traduit pendant une écriture : aucun verrou de la base
+//! n'est tenu pendant l'attente du réseau.
+//!
+//! L'option est désactivée par défaut ([`crate::reglages::ReglagesTraduction`]). Le service est
+//! au choix DeepL ou Google Cloud Translation, avec la clé d'API de l'utilisateur. La clé :
+//! - est chiffrée dans les réglages (DPAPI, voir `comicrust_core::secret`) ;
+//! - n'est jamais renvoyée à l'interface (seulement « une clé est enregistrée ») ;
+//! - n'est jamais transmise au script Python (code tiers) ;
+//! - n'est jamais écrite dans une adresse, un journal ni un message d'erreur.
+//!
+//! Les textes déjà en français ne sont pas envoyés (détection locale sommaire), les lignes
+//! techniques (adresses, signatures de scraper) restent telles quelles, et l'exécution est
+//! bornée (nombre de caractères, échecs consécutifs, arrêt demandé par l'utilisateur).
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Langue du programme : celle des textes traduits (interface figée en français).
+pub const LANGUE_PROGRAMME: &str = "fr";
+
+/// Caractères envoyés au service au plus, pour une exécution de script (garde-fou de coût).
+pub const MAX_CARACTERES_PAR_EXECUTION: usize = 200_000;
+
+/// Échecs de service consécutifs après lesquels la traduction s'arrête pour l'exécution.
+pub const MAX_ECHECS_CONSECUTIFS: usize = 3;
+
+/// Textes envoyés en une requête (DeepL : 50 au plus ; Google : 128 au plus).
+const TEXTES_PAR_REQUETE: usize = 40;
+
+/// Caractères envoyés en une requête (les deux services acceptent bien plus de 100 Ko).
+const CARACTERES_PAR_REQUETE: usize = 20_000;
+
+/// Service de traduction choisi par l'utilisateur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Service {
+    #[default]
+    DeepL,
+    Google,
+}
+
+impl Service {
+    pub fn nom(self) -> &'static str {
+        match self {
+            Service::DeepL => "DeepL",
+            Service::Google => "Google",
+        }
+    }
+}
+
+/// Résultat du service pour une ligne : texte traduit et langue détectée (code du service).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneTraduite {
+    pub texte: String,
+    pub langue: Option<String>,
+}
+
+/// Échec d'un appel au service, classé pour décider de réessayer ou non.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErreurService {
+    /// Clé refusée (403, 401 ou 400 sur la clé).
+    Cle,
+    /// Quota ou crédit épuisé (456, ou 403 « quota » de Google).
+    Quota,
+    /// Trop de requêtes (429) ou panne passagère (5xx) : un nouvel essai peut réussir.
+    Passagere(String),
+    /// Autre échec (réseau, réponse illisible…) : message sans clé.
+    Autre(String),
+}
+
+impl std::fmt::Display for ErreurService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ErreurService::Cle => f.write_str("clé d'API refusée par le service"),
+            ErreurService::Quota => f.write_str("quota ou crédit du service épuisé"),
+            ErreurService::Passagere(m) | ErreurService::Autre(m) => f.write_str(m),
+        }
+    }
+}
+
+/// Un service de traduction : traduit des lignes de texte brut vers [`LANGUE_PROGRAMME`].
+/// Le résultat a exactement autant de lignes que l'entrée, dans le même ordre.
+pub trait Client: Send + Sync {
+    fn traduire(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, ErreurService>;
+}
+
+// ───────────────────────── Détection locale et découpage des textes ─────────────────────────
+
+/// Mots très fréquents en français, absents (ou rares) en anglais.
+const MOTS_FRANCAIS: &[&str] = &[
+    "le", "la", "les", "un", "une", "des", "du", "de", "et", "est", "sont", "dans", "pour", "avec", "qui", "que", "au",
+    "aux", "sur", "par", "son", "sa", "ses", "il", "elle", "ils", "elles", "mais", "ou", "où", "ce", "cette", "ces",
+    "pas", "plus", "se", "en", "ne", "leur", "leurs", "nous", "vous", "été", "être", "a", "ont", "comme",
+];
+
+/// Mots très fréquents en anglais, absents (ou rares) en français.
+const MOTS_ANGLAIS: &[&str] = &[
+    "the", "and", "of", "to", "in", "is", "are", "was", "were", "with", "for", "that", "this", "his", "her", "their",
+    "from", "by", "on", "as", "at", "an", "it", "its", "who", "which", "has", "have", "had", "he", "she", "they",
+    "but", "not", "be", "been", "after", "when", "into",
+];
+
+fn mots(texte: &str) -> impl Iterator<Item = String> + '_ {
+    texte.split(|c: char| !c.is_alphabetic() && c != '\'' && c != '’').filter(|m| !m.is_empty()).map(str::to_lowercase)
+}
+
+/// Vrai si le texte est manifestement déjà en français : au moins 3 mots français courants, et
+/// nettement plus de mots français courants que de mots anglais courants. Sommaire mais prudent :
+/// dans le doute (texte court, mélange), on laisse le service décider.
+pub fn semble_francais(texte: &str) -> bool {
+    let (mut fr, mut en) = (0usize, 0usize);
+    for m in mots(texte) {
+        if MOTS_FRANCAIS.contains(&m.as_str()) {
+            fr += 1;
+        }
+        if MOTS_ANGLAIS.contains(&m.as_str()) {
+            en += 1;
+        }
+    }
+    fr >= 3 && fr >= en * 3
+}
+
+/// Une ligne mérite d'être traduite si elle contient une phrase (au moins 4 mots) et aucune
+/// adresse web : les signatures techniques (« Bedetheque.com - 12/2026 », « BD2 scraper v1.0 »,
+/// adresses, identifiants) restent donc telles quelles.
+pub fn ligne_a_traduire(ligne: &str) -> bool {
+    let l = ligne.to_lowercase();
+    if l.contains("://") || l.contains("www.") {
+        return false;
+    }
+    mots(ligne).filter(|m| m.chars().any(char::is_alphabetic)).count() >= 4
+}
+
+// ───────────────────────────────────── Traduction d'un texte ─────────────────────────────────────
+
+/// Traducteur d'une exécution de script : client, cache, budget, arrêt.
+pub struct Traduction {
+    client: Box<dyn Client>,
+    /// Texte d'origine → traduction (un script « remplacer » qui repasse sur les mêmes livres
+    /// ne repaie pas deux fois le même texte).
+    cache: Mutex<HashMap<String, Option<String>>>,
+    caracteres: AtomicUsize,
+    echecs: AtomicUsize,
+    /// Arrêt demandé par l'utilisateur : plus aucune requête n'est lancée.
+    arret: Arc<AtomicBool>,
+    /// Pause avant un nouvel essai (réduite dans les tests).
+    pause_essai: std::time::Duration,
+}
+
+impl Traduction {
+    pub fn new(client: Box<dyn Client>, arret: Arc<AtomicBool>) -> Self {
+        Self {
+            client,
+            cache: Mutex::default(),
+            caracteres: AtomicUsize::new(0),
+            echecs: AtomicUsize::new(0),
+            arret,
+            pause_essai: std::time::Duration::from_secs(2),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn avec_pause(mut self, pause: std::time::Duration) -> Self {
+        self.pause_essai = pause;
+        self
+    }
+
+    /// Traduit `texte` en français. `Ok(None)` : rien à changer (déjà en français, aucune phrase à
+    /// traduire, ou le service rend le même texte).
+    pub fn traduire(&self, texte: &str) -> Result<Option<String>, String> {
+        if semble_francais(texte) {
+            return Ok(None);
+        }
+        if let Some(deja) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(texte) {
+            return Ok(deja.clone());
+        }
+        if self.echecs.load(Ordering::SeqCst) >= MAX_ECHECS_CONSECUTIFS {
+            return Err(format!(
+                "service de traduction abandonné pour cette exécution après {MAX_ECHECS_CONSECUTIFS} échecs"
+            ));
+        }
+        let fin_de_ligne = if texte.contains("\r\n") { "\r\n" } else { "\n" };
+        let lignes: Vec<&str> = texte.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
+        let rangs: Vec<usize> = (0..lignes.len()).filter(|&i| ligne_a_traduire(lignes[i])).collect();
+        if rangs.is_empty() {
+            return Ok(None);
+        }
+        let envoyees: Vec<String> = rangs.iter().map(|&i| lignes[i].to_string()).collect();
+        let total: usize = envoyees.iter().map(|l| l.chars().count()).sum();
+        if self.caracteres.load(Ordering::SeqCst) + total > MAX_CARACTERES_PAR_EXECUTION {
+            return Err(format!("limite de {MAX_CARACTERES_PAR_EXECUTION} caractères traduits par exécution atteinte"));
+        }
+        let traduites = self.envoyer(&envoyees)?;
+        self.caracteres.fetch_add(total, Ordering::SeqCst);
+        let mut sortie: Vec<String> = lignes.iter().map(|l| l.to_string()).collect();
+        for (rang, t) in rangs.iter().zip(traduites) {
+            // Ligne déjà en français d'après le service : gardée telle quelle.
+            let francais = t.langue.as_deref().is_some_and(|l| l.to_lowercase().starts_with(LANGUE_PROGRAMME));
+            if !francais && !t.texte.trim().is_empty() {
+                sortie[*rang] = t.texte;
+            }
+        }
+        let neuf = sortie.join(fin_de_ligne);
+        let resultat = (neuf != texte).then_some(neuf);
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(texte.to_string(), resultat.clone());
+        Ok(resultat)
+    }
+
+    /// Envoie les lignes par lots ; réessaie deux fois une panne passagère.
+    fn envoyer(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, String> {
+        let mut resultat = Vec::with_capacity(lignes.len());
+        let mut debut = 0;
+        while debut < lignes.len() {
+            let mut fin = debut;
+            let mut taille = 0;
+            while fin < lignes.len() && fin - debut < TEXTES_PAR_REQUETE {
+                let n = lignes[fin].chars().count();
+                if fin > debut && taille + n > CARACTERES_PAR_REQUETE {
+                    break;
+                }
+                taille += n;
+                fin += 1;
+            }
+            resultat.extend(self.lot(&lignes[debut..fin])?);
+            debut = fin;
+        }
+        Ok(resultat)
+    }
+
+    fn lot(&self, lot: &[String]) -> Result<Vec<LigneTraduite>, String> {
+        let mut essai = 0;
+        loop {
+            if self.arret.load(Ordering::SeqCst) {
+                return Err("arrêt demandé".into());
+            }
+            match self.client.traduire(lot) {
+                Ok(v) if v.len() == lot.len() => {
+                    self.echecs.store(0, Ordering::SeqCst);
+                    return Ok(v);
+                }
+                Ok(v) => {
+                    self.echecs.fetch_add(1, Ordering::SeqCst);
+                    return Err(format!("réponse inattendue du service ({} lignes pour {})", v.len(), lot.len()));
+                }
+                Err(ErreurService::Passagere(_)) if essai < 2 => {
+                    essai += 1;
+                    // Attente découpée pour rester réactif à l'arrêt.
+                    let fin = std::time::Instant::now() + self.pause_essai * essai;
+                    while std::time::Instant::now() < fin && !self.arret.load(Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(20).min(self.pause_essai));
+                    }
+                }
+                Err(e) => {
+                    // Clé ou quota : inutile de continuer pour cette exécution.
+                    let definitif = matches!(e, ErreurService::Cle | ErreurService::Quota);
+                    let n = if definitif { MAX_ECHECS_CONSECUTIFS } else { 1 };
+                    self.echecs.fetch_add(n, Ordering::SeqCst);
+                    return Err(e.to_string());
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────────── Services DeepL et Google (réseau) ───────────────────────────────
+
+#[cfg(any(test, feature = "app"))]
+pub use reseau::*;
+
+#[cfg(any(test, feature = "app"))]
+mod reseau {
+    use super::*;
+    use serde_json::{json, Value};
+    use std::time::Duration;
+
+    const DELAI_CONNEXION: Duration = Duration::from_secs(10);
+    const DELAI_REQUETE: Duration = Duration::from_secs(30);
+
+    const URL_DEEPL: &str = "https://api.deepl.com";
+    const URL_DEEPL_GRATUIT: &str = "https://api-free.deepl.com";
+    const URL_GOOGLE: &str = "https://translation.googleapis.com";
+
+    fn est_local(url: &str) -> bool {
+        let reste = url.split_once("://").map_or(url, |(_, r)| r);
+        let hote = reste.split(['/', '?']).next().unwrap_or("");
+        let hote = hote.rsplit_once(':').map_or(hote, |(h, _)| h);
+        matches!(hote, "127.0.0.1" | "localhost" | "[::1]")
+    }
+
+    fn agent(url: &str) -> ureq::Agent {
+        let mut cfg = ureq::Agent::config_builder()
+            .timeout_connect(Some(DELAI_CONNEXION))
+            .timeout_global(Some(DELAI_REQUETE))
+            .user_agent(concat!("ComicRust-Tauri/", env!("CARGO_PKG_VERSION")))
+            // Magasin de certificats du système (antivirus ou proxy d'entreprise qui inspecte le HTTPS).
+            .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+            .max_redirects(0);
+        if est_local(url) {
+            // Faux serveur des tests : jamais par un proxy.
+            cfg = cfg.proxy(None);
+        }
+        cfg.build().into()
+    }
+
+    /// POST JSON ; renvoie le corps de la réponse. La clé voyage dans un en-tête, jamais dans
+    /// l'adresse, et tout message d'erreur en est débarrassé.
+    fn poster(url: &str, en_tete: (&str, &str), corps: &Value, cle: &str) -> Result<Value, ErreurService> {
+        let nettoyer = |m: String| if cle.is_empty() { m } else { m.replace(cle, "***") };
+        let r =
+            agent(url).post(url).header(en_tete.0, en_tete.1).content_type("application/json").send(corps.to_string());
+        let mut resp = match r {
+            Ok(r) => r,
+            Err(ureq::Error::StatusCode(code)) => return Err(classer(code)),
+            Err(e) => return Err(ErreurService::Passagere(nettoyer(format!("service injoignable : {e}")))),
+        };
+        let texte = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| ErreurService::Passagere(nettoyer(format!("réponse interrompue : {e}"))))?;
+        serde_json::from_str(&texte).map_err(|_| ErreurService::Autre("réponse du service illisible".into()))
+    }
+
+    fn classer(code: u16) -> ErreurService {
+        match code {
+            401 | 403 => ErreurService::Cle,
+            456 => ErreurService::Quota,
+            429 | 500..=599 => ErreurService::Passagere(format!("service momentanément indisponible (HTTP {code})")),
+            _ => ErreurService::Autre(format!("le service a refusé la demande (HTTP {code})")),
+        }
+    }
+
+    /// DeepL : clé finissant par `:fx` = offre gratuite (autre serveur).
+    pub struct DeepL {
+        cle: String,
+        url_base: String,
+    }
+
+    impl DeepL {
+        pub fn new(cle: &str) -> Self {
+            let url = if cle.trim().ends_with(":fx") { URL_DEEPL_GRATUIT } else { URL_DEEPL };
+            Self { cle: cle.trim().to_string(), url_base: url.to_string() }
+        }
+
+        /// Serveur d'essai (tests).
+        pub fn avec_url(cle: &str, url_base: &str) -> Self {
+            Self { cle: cle.trim().to_string(), url_base: url_base.trim_end_matches('/').to_string() }
+        }
+
+        /// Serveur utilisé (offre gratuite ou payante, d'après la clé).
+        pub fn url_base(&self) -> &str {
+            &self.url_base
+        }
+    }
+
+    impl Client for DeepL {
+        fn traduire(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, ErreurService> {
+            let url = format!("{}/v2/translate", self.url_base);
+            let corps = json!({ "text": lignes, "target_lang": LANGUE_PROGRAMME.to_uppercase() });
+            let v = poster(&url, ("Authorization", &format!("DeepL-Auth-Key {}", self.cle)), &corps, &self.cle)?;
+            let liste = v.get("translations").and_then(Value::as_array);
+            let liste = liste.ok_or_else(|| ErreurService::Autre("réponse DeepL inattendue".into()))?;
+            Ok(liste
+                .iter()
+                .map(|t| LigneTraduite {
+                    texte: t.get("text").and_then(Value::as_str).unwrap_or_default().to_string(),
+                    langue: t.get("detected_source_language").and_then(Value::as_str).map(str::to_string),
+                })
+                .collect())
+        }
+    }
+
+    /// Google Cloud Translation (API v2, clé d'API).
+    pub struct Google {
+        cle: String,
+        url_base: String,
+    }
+
+    impl Google {
+        pub fn new(cle: &str) -> Self {
+            Self { cle: cle.trim().to_string(), url_base: URL_GOOGLE.to_string() }
+        }
+
+        /// Serveur d'essai (tests).
+        pub fn avec_url(cle: &str, url_base: &str) -> Self {
+            Self { cle: cle.trim().to_string(), url_base: url_base.trim_end_matches('/').to_string() }
+        }
+    }
+
+    impl Client for Google {
+        fn traduire(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, ErreurService> {
+            let url = format!("{}/language/translate/v2", self.url_base);
+            let corps = json!({ "q": lignes, "target": LANGUE_PROGRAMME, "format": "text" });
+            let v = poster(&url, ("x-goog-api-key", &self.cle), &corps, &self.cle)?;
+            let liste = v.pointer("/data/translations").and_then(Value::as_array);
+            let liste = liste.ok_or_else(|| ErreurService::Autre("réponse Google inattendue".into()))?;
+            Ok(liste
+                .iter()
+                .map(|t| LigneTraduite {
+                    texte: t.get("translatedText").and_then(Value::as_str).unwrap_or_default().to_string(),
+                    langue: t.get("detectedSourceLanguage").and_then(Value::as_str).map(str::to_string),
+                })
+                .collect())
+        }
+    }
+
+    /// Client du service choisi, avec la clé donnée ; `Err` si aucune clé n'est enregistrée.
+    pub fn client(service: Service, cle: &str) -> Result<Box<dyn Client>, String> {
+        if cle.trim().is_empty() {
+            return Err(format!("aucune clé d'API {} enregistrée", service.nom()));
+        }
+        Ok(match service {
+            Service::DeepL => Box::new(DeepL::new(cle)),
+            Service::Google => Box::new(Google::new(cle)),
+        })
+    }
+
+    /// Phrase de test du bouton « Tester la connexion ».
+    pub const PHRASE_TEST: &str = "The hero returns home after a long journey across the sea.";
+
+    /// Traduit la phrase de test avec `client` : renvoie la traduction (jamais le texte d'origine
+    /// inchangé : une phrase rendue identique est une erreur).
+    pub fn tester(client: Box<dyn Client>) -> Result<String, String> {
+        let t = Traduction::new(client, Arc::default());
+        match t.traduire(PHRASE_TEST)? {
+            Some(f) => Ok(f),
+            None => Err("le service n'a pas traduit la phrase de test".into()),
+        }
+    }
+}
+
+// ─────────────────────────────────────────── Tests ───────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    /// Faux service : préfixe chaque ligne, compte les appels et les lignes reçues.
+    struct Faux {
+        appels: Arc<AtomicUsize>,
+        lignes: Arc<Mutex<Vec<String>>>,
+        langue: &'static str,
+        pannes: Mutex<Vec<ErreurService>>,
+    }
+
+    impl Faux {
+        fn new() -> (Self, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
+            let a = Arc::new(AtomicUsize::new(0));
+            let l = Arc::new(Mutex::new(Vec::new()));
+            (Self { appels: a.clone(), lignes: l.clone(), langue: "EN", pannes: Mutex::default() }, a, l)
+        }
+    }
+
+    impl Client for Faux {
+        fn traduire(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, ErreurService> {
+            self.appels.fetch_add(1, Ordering::SeqCst);
+            self.lignes.lock().unwrap().extend_from_slice(lignes);
+            if let Some(e) = self.pannes.lock().unwrap().pop() {
+                return Err(e);
+            }
+            Ok(lignes
+                .iter()
+                .map(|l| LigneTraduite { texte: format!("FR: {l}"), langue: Some(self.langue.into()) })
+                .collect())
+        }
+    }
+
+    fn traducteur(f: Faux) -> Traduction {
+        Traduction::new(Box::new(f), Arc::default()).avec_pause(std::time::Duration::from_millis(1))
+    }
+
+    #[test]
+    fn detection_du_francais() {
+        assert!(semble_francais("Le héros revient dans son village et retrouve les amis de son enfance."));
+        assert!(!semble_francais("The hero returns to his village and meets the friends of his childhood."));
+        assert!(!semble_francais("Batman"), "texte trop court : on laisse le service décider");
+        assert!(!semble_francais("Il était once upon a time, the story of a king and his sons who left."));
+    }
+
+    #[test]
+    fn lignes_techniques_gardees() {
+        assert!(!ligne_a_traduire("Bedetheque.com - 21/12/2026"));
+        assert!(!ligne_a_traduire("BD2 scraper v1.0"));
+        assert!(!ligne_a_traduire("See the full story at https://example.org/story and more words here"));
+        assert!(ligne_a_traduire("The hero returns home after a long trip."));
+    }
+
+    #[test]
+    fn traduit_ligne_par_ligne_en_gardant_la_structure() {
+        let (faux, appels, recues) = Faux::new();
+        let t = traducteur(faux);
+        let texte = "The hero returns home after a long trip.\n\nBedetheque.com - 21/12/2026\r\nA second paragraph with more words.";
+        let r = t.traduire(texte).unwrap().unwrap();
+        // Les fins de ligne d'origine (ici « \n » car il y en a une seule forme dominante par texte) sont
+        // reconstituées avec le même séparateur ; la ligne technique et la ligne vide sont intactes.
+        assert!(r.contains("FR: The hero returns home after a long trip."), "{r}");
+        assert!(r.contains("Bedetheque.com - 21/12/2026"), "{r}");
+        assert!(!r.contains("FR: Bedetheque"), "{r}");
+        assert_eq!(appels.load(Ordering::SeqCst), 1, "un seul appel pour tout le texte");
+        assert_eq!(recues.lock().unwrap().len(), 2, "seules les deux phrases sont envoyées");
+    }
+
+    #[test]
+    fn texte_francais_ou_sans_phrase_jamais_envoye() {
+        let (faux, appels, _) = Faux::new();
+        let t = traducteur(faux);
+        assert_eq!(t.traduire("Le héros revient dans son village et retrouve les amis de son enfance.").unwrap(), None);
+        assert_eq!(t.traduire("Scan par Bob").unwrap(), None);
+        assert_eq!(appels.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn langue_detectee_francaise_laisse_la_ligne() {
+        let (mut faux, _, _) = Faux::new();
+        faux.langue = "FR";
+        let t = traducteur(faux);
+        assert_eq!(t.traduire("Hero come home after one long trip with friends.").unwrap(), None);
+    }
+
+    #[test]
+    fn cache_un_seul_appel_pour_le_meme_texte() {
+        let (faux, appels, _) = Faux::new();
+        let t = traducteur(faux);
+        let texte = "The hero returns home after a long trip.";
+        let a = t.traduire(texte).unwrap();
+        let b = t.traduire(texte).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(appels.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn panne_passagere_reessayee() {
+        let (faux, appels, _) = Faux::new();
+        *faux.pannes.lock().unwrap() =
+            vec![ErreurService::Passagere("429".into()), ErreurService::Passagere("503".into())];
+        let t = traducteur(faux);
+        assert!(t.traduire("The hero returns home after a long trip.").unwrap().is_some());
+        assert_eq!(appels.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn cle_refusee_arrete_la_traduction_de_l_execution() {
+        let (faux, appels, _) = Faux::new();
+        *faux.pannes.lock().unwrap() = vec![ErreurService::Cle];
+        let t = traducteur(faux);
+        let e = t.traduire("The hero returns home after a long trip.").unwrap_err();
+        assert!(e.contains("clé"), "{e}");
+        let e2 = t.traduire("Another sentence that has enough words inside.").unwrap_err();
+        assert!(e2.contains("abandonné"), "{e2}");
+        assert_eq!(appels.load(Ordering::SeqCst), 1, "plus aucun appel après le refus de la clé");
+    }
+
+    #[test]
+    fn arret_demande_aucune_requete() {
+        let (faux, appels, _) = Faux::new();
+        let arret = Arc::new(AtomicBool::new(true));
+        let t = Traduction::new(Box::new(faux), arret);
+        assert!(t.traduire("The hero returns home after a long trip.").is_err());
+        assert_eq!(appels.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn plafond_de_caracteres() {
+        let (faux, appels, _) = Faux::new();
+        let t = traducteur(faux);
+        let long = format!("{} end.", "word ".repeat(MAX_CARACTERES_PAR_EXECUTION / 5 + 10));
+        let e = t.traduire(&long).unwrap_err();
+        assert!(e.contains("limite"), "{e}");
+        assert_eq!(appels.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn gros_texte_decoupe_en_lots() {
+        let (faux, appels, recues) = Faux::new();
+        let t = traducteur(faux);
+        let texte: Vec<String> = (0..95).map(|i| format!("Line number {i} has enough words here.")).collect();
+        let r = t.traduire(&texte.join("\n")).unwrap().unwrap();
+        assert_eq!(appels.load(Ordering::SeqCst), 3, "40 + 40 + 15 lignes");
+        assert_eq!(recues.lock().unwrap().len(), 95);
+        assert_eq!(r.lines().count(), 95);
+    }
+}

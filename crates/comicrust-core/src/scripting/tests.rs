@@ -167,6 +167,9 @@ macro_rules! need_python {
     };
 }
 
+/// Traduction simulée : (champ, texte) → résultat de `translate_field`.
+type FauxTraducteur = fn(&str, &str) -> Result<Option<String>, String>;
+
 #[derive(Default)]
 struct TestHost {
     books: HashMap<String, Value>,
@@ -197,9 +200,14 @@ struct TestHost {
     logs: Mutex<usize>,
     /// Durée de chaque application au fil de l'eau (hôte lent : partage réseau…).
     live_delay: Duration,
+    /// Traduction automatique simulée (`translate_field`) ; `None` : l'hôte ne traduit pas.
+    traduire: Option<FauxTraducteur>,
 }
 
 impl ScriptHost for TestHost {
+    fn translate_field(&self, field: &str, text: &str) -> Result<Option<String>, String> {
+        self.traduire.map_or(Ok(None), |f| f(field, text))
+    }
     fn books(&self, ids: &[String]) -> Vec<Value> {
         *self.book_requests.lock().unwrap() += 1;
         ids.iter().filter_map(|i| self.books.get(i).cloned()).collect()
@@ -654,6 +662,57 @@ fn delai_sans_le_temps_de_l_hote() {
     let r = fx.run_with(code, "f", RunContext::new(Hook::NewBooks, ids(3)), Arc::new(host), o);
     assert_eq!(r.state, RunState::Finished, "{:?}", r.failure);
     assert_eq!(r.changes.len(), 3);
+}
+
+/// Les quatre champs de texte libre passent par la traduction de l'hôte ; les autres champs, une
+/// erreur de traduction et un texte vide gardent la valeur du script (v1.0.23).
+#[test]
+fn traduction_des_champs_de_texte_libre() {
+    let py = need_python!();
+    let fx = Fixture::new(py);
+    let mut host = library(1);
+    host.traduire = Some(|champ, texte| match texte {
+        "panne" => Err("service indisponible".into()),
+        t => Ok(Some(format!("FR[{champ}] {t}"))),
+    });
+    let code = r#"
+def f(books):
+    b = books[0]
+    b.summary = "Hello"
+    b.notes = "panne"
+    b.review = "  "
+    b.scan_information = "Scan"
+    b.title = "Hello"
+"#;
+    let r = fx.run(code, "f", RunContext::new(Hook::Books, ids(1)), Arc::new(host));
+    assert_eq!(r.state, RunState::Finished, "{:?}\n{}", r.failure, r.journal_text());
+    let valeur = |champ: &str| {
+        r.changes.iter().find_map(|c| match c {
+            ScriptChange::SetField { field, value, .. } if field == champ => Some(value.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(valeur("Summary"), Some(json!("FR[Summary] Hello")));
+    assert_eq!(valeur("Notes"), Some(json!("panne")), "erreur : texte d'origine gardé");
+    assert_eq!(valeur("Review"), Some(json!("  ")), "texte vide : jamais traduit");
+    assert_eq!(valeur("ScanInformation"), Some(json!("FR[ScanInformation] Scan")));
+    assert_eq!(valeur("Title"), Some(json!("Hello")), "un champ hors liste n'est pas traduit");
+    let journal = r.journal_text();
+    assert!(journal.contains("2 texte(s) traduit(s)"), "{journal}");
+    assert!(journal.contains("service indisponible"), "{journal}");
+}
+
+/// Sans traduction demandée (valeur par défaut de l'hôte), rien ne change.
+#[test]
+fn sans_traduction_les_textes_sont_inchanges() {
+    let py = need_python!();
+    let fx = Fixture::new(py);
+    let host = library(1);
+    let code = "def f(books):\n    books[0].summary = 'Hello'\n";
+    let r = fx.run(code, "f", RunContext::new(Hook::Books, ids(1)), Arc::new(host));
+    assert_eq!(r.state, RunState::Finished, "{:?}", r.failure);
+    assert_eq!(r.changes.len(), 1);
+    assert!(!r.journal_text().contains("traduit"));
 }
 
 /// Au-delà de la taille maximale du journal, plus aucune ligne n'est transmise à l'interface

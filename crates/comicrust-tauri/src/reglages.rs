@@ -61,6 +61,10 @@ pub struct Reglages {
     /// Analyse des dossiers au démarrage et suivi des modifications faites dans ComicRack.
     #[serde(skip_serializing_if = "ReglagesAnalyse::est_vide")]
     pub analyse: ReglagesAnalyse,
+    /// Traduction automatique des textes écrits par les scripts (désactivée par défaut ; clés
+    /// d'API chiffrées).
+    #[serde(skip_serializing_if = "ReglagesTraduction::est_vide")]
+    pub traduction: ReglagesTraduction,
     /// Taille, position et état maximisé de la fenêtre principale (restaurés au démarrage).
     #[serde(skip_serializing_if = "ReglagesFenetre::est_vide")]
     pub fenetre: ReglagesFenetre,
@@ -436,6 +440,128 @@ pub struct ReglagesAnalyseComplets {
 impl From<&ReglagesAnalyse> for ReglagesAnalyseComplets {
     fn from(r: &ReglagesAnalyse) -> Self {
         Self { au_demarrage: r.au_demarrage.unwrap_or(true), suivre_comicrack: r.suivre_comicrack.unwrap_or(true) }
+    }
+}
+
+/// Réglages de la traduction automatique (section `traduction`, `docs/tauri/ipc-traduction.md`) :
+/// - `actif` : traduire en français les textes que les scripts écrivent dans Résumé, Notes,
+///   Critique et Informations de numérisation (absent = **non**) ;
+/// - `service` : DeepL (défaut) ou Google ;
+/// - `cleDeepl`, `cleGoogle` : clés d'API de l'utilisateur, **chiffrées** dans le fichier
+///   (`comicrust_core::secret`) ; illisibles sur un autre PC (à ressaisir) ; jamais renvoyées au front
+///   ni affichées par `Debug`.
+///
+/// Lecture tolérante (champ invalide ignoré).
+#[derive(Clone, Default, PartialEq)]
+pub struct ReglagesTraduction {
+    pub actif: Option<bool>,
+    pub service: Option<crate::traduction::Service>,
+    pub cle_deepl: Option<String>,
+    pub cle_google: Option<String>,
+}
+
+impl std::fmt::Debug for ReglagesTraduction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let masque = |c: &Option<String>| c.as_ref().map(|_| "***");
+        f.debug_struct("ReglagesTraduction")
+            .field("actif", &self.actif)
+            .field("service", &self.service)
+            .field("cle_deepl", &masque(&self.cle_deepl))
+            .field("cle_google", &masque(&self.cle_google))
+            .finish()
+    }
+}
+
+impl Serialize for ReglagesTraduction {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        if let Some(a) = self.actif {
+            m.serialize_entry("actif", &a)?;
+        }
+        if let Some(v) = self.service {
+            m.serialize_entry("service", &v)?;
+        }
+        // Une clé impossible à chiffrer (hors Windows) n'est pas écrite : jamais en clair.
+        for (nom, cle) in [("cleDeepl", &self.cle_deepl), ("cleGoogle", &self.cle_google)] {
+            if let Some(c) = cle.as_deref().map(comicrust_core::secret::protect).filter(|c| !c.is_empty()) {
+                m.serialize_entry(nom, &c)?;
+            }
+        }
+        m.end()
+    }
+}
+
+impl ReglagesTraduction {
+    pub fn est_vide(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Depuis du JSON quelconque (champ invalide ignoré ; clé illisible = absente).
+    pub fn depuis_json(v: &Value) -> Self {
+        let Some(o) = v.as_object() else { return Self::default() };
+        let cle = |nom: &str| {
+            o.get(nom).and_then(Value::as_str).map(comicrust_core::secret::unprotect).filter(|c| !c.is_empty())
+        };
+        Self {
+            actif: o.get("actif").and_then(Value::as_bool),
+            service: o.get("service").and_then(|s| serde_json::from_value(s.clone()).ok()),
+            cle_deepl: cle("cleDeepl"),
+            cle_google: cle("cleGoogle"),
+        }
+    }
+
+    /// Fusion : les champs présents dans `m` remplacent les nôtres ; pour une clé, `Some("")` l'efface.
+    pub fn fusionner(&mut self, m: ReglagesTraduction) {
+        if m.actif.is_some() {
+            self.actif = m.actif;
+        }
+        if m.service.is_some() {
+            self.service = m.service;
+        }
+        for (cible, neuf) in [(&mut self.cle_deepl, m.cle_deepl), (&mut self.cle_google, m.cle_google)] {
+            match neuf {
+                Some(c) if c.trim().is_empty() => *cible = None,
+                Some(c) => *cible = Some(c.trim().to_string()),
+                None => {}
+            }
+        }
+    }
+
+    /// Clé du service choisi (vide si absente).
+    pub fn cle(&self) -> &str {
+        let c = match self.service.unwrap_or_default() {
+            crate::traduction::Service::DeepL => &self.cle_deepl,
+            crate::traduction::Service::Google => &self.cle_google,
+        };
+        c.as_deref().unwrap_or("")
+    }
+}
+
+impl<'de> Deserialize<'de> for ReglagesTraduction {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Self::depuis_json(&Value::deserialize(d)?))
+    }
+}
+
+/// Ce que voit le front : jamais de clé, seulement si elle est enregistrée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReglagesTraductionComplets {
+    pub actif: bool,
+    pub service: crate::traduction::Service,
+    pub deepl_definie: bool,
+    pub google_definie: bool,
+}
+
+impl From<&ReglagesTraduction> for ReglagesTraductionComplets {
+    fn from(r: &ReglagesTraduction) -> Self {
+        Self {
+            actif: r.actif.unwrap_or(false),
+            service: r.service.unwrap_or_default(),
+            deepl_definie: r.cle_deepl.is_some(),
+            google_definie: r.cle_google.is_some(),
+        }
     }
 }
 
@@ -1151,6 +1277,23 @@ pub fn enregistrer_reglages_analyse(data: &Path, m: ReglagesAnalyse) -> Result<R
     })
 }
 
+/// Réglages de la traduction automatique, sans les clés (désactivée par défaut).
+pub fn lire_reglages_traduction(data: &Path) -> Result<ReglagesTraductionComplets, String> {
+    Ok((&lire(data)?.traduction).into())
+}
+
+/// Fusionne `m` dans les réglages de la traduction (clés : `Some("")` efface) ; renvoie l'état à jour
+/// sans clé.
+pub fn enregistrer_reglages_traduction(
+    data: &Path,
+    m: ReglagesTraduction,
+) -> Result<ReglagesTraductionComplets, String> {
+    modifier(data, |r| {
+        r.traduction.fusionner(m);
+        (&r.traduction).into()
+    })
+}
+
 /// Fusionne `m` dans les préférences enregistrées ; renvoie les préférences à jour.
 pub fn enregistrer_preferences_vue(data: &Path, m: PreferencesVue) -> Result<PreferencesVue, String> {
     modifier(data, |r| {
@@ -1256,6 +1399,11 @@ mod tests {
                 valeurs: [("a.py".to_string(), serde_json::json!({"n": 3}))].into(),
             },
             analyse: ReglagesAnalyse { au_demarrage: Some(false), suivre_comicrack: None },
+            traduction: ReglagesTraduction {
+                actif: Some(true),
+                service: Some(crate::traduction::Service::Google),
+                ..Default::default()
+            },
             recents: vec!["D:/BD/x.cbz".to_string()],
             secrets_illisibles: Vec::new(),
         };

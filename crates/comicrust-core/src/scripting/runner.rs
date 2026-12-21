@@ -15,7 +15,10 @@ use serde_json::{json, Map, Value};
 
 use super::forms::{check_url, ChooseSpec, FormAnswer, FormSpec, ProgressDetails};
 use super::protocol::{ChangeItem, FromScript};
-use super::{find_python, Hook, ScriptEntry, EDITABLE_FIELDS, PROTOCOL_VERSION, PYTHON_MODULE, READ_ONLY_FIELDS};
+use super::{
+    find_python, Hook, ScriptEntry, EDITABLE_FIELDS, PROTOCOL_VERSION, PYTHON_MODULE, READ_ONLY_FIELDS,
+    TRANSLATABLE_FIELDS,
+};
 use crate::library::LibraryBook;
 
 /// Nombre maximal de livres par demande `books`.
@@ -351,6 +354,15 @@ pub trait ScriptHost: Send + Sync {
     /// ComicRack liée en lecture seule…), `None` si c'est permis (`comicrust.read_only_reason()`).
     fn motif_lecture_seule(&self) -> Option<String> {
         None
+    }
+
+    /// Traduction automatique d'un champ de texte libre ([`TRANSLATABLE_FIELDS`]) que le script
+    /// veut écrire. `Ok(None)` : rien à traduire (option désactivée, texte déjà dans la langue
+    /// du programme) ; `Ok(Some(t))` : `t` remplace le texte du script ; `Err` : le texte
+    /// d'origine est gardé et l'erreur va au journal. Appelée depuis le fil de l'exécution,
+    /// **avant** tout verrou de la base : elle peut attendre le réseau.
+    fn translate_field(&self, _field: &str, _text: &str) -> Result<Option<String>, String> {
+        Ok(None)
     }
 
     /// Applique tout de suite des modifications (contexte « au fil de l'eau » : automatismes).
@@ -1373,12 +1385,16 @@ impl Session {
         let items = p.get("items").and_then(Value::as_array).ok_or("liste « items » attendue")?;
         let mut accepted = Vec::new();
         let mut rejected = Vec::new();
+        let mut traduits = 0usize;
         for (index, raw) in items.iter().enumerate() {
-            match self.check_change(raw) {
+            match self.check_change(raw).map(|c| self.traduire(c, &mut traduits)) {
                 Ok(c) if self.changes.len() + accepted.len() < MAX_CHANGES => accepted.push(c),
                 Ok(_) => rejected.push((index, "trop de modifications pour une exécution".to_string())),
                 Err(reason) => rejected.push((index, reason)),
             }
+        }
+        if traduits > 0 {
+            self.log(JournalKind::Info, format!("traduction automatique : {traduits} texte(s) traduit(s)"));
         }
         for (index, reason) in &rejected {
             self.log(JournalKind::Warning, format!("modification refusée : {reason}"));
@@ -1423,6 +1439,36 @@ impl Session {
             }
         }
         Ok(json!({ "accepted": accepted }))
+    }
+
+    /// Passe un texte libre écrit par le script par la traduction automatique de l'hôte. Le texte
+    /// d'origine est gardé si l'hôte ne traduit pas, échoue, ou rend une valeur que la
+    /// validation refuserait. Ni le texte ni les clés d'accès ne vont au journal.
+    fn traduire(&self, c: ScriptChange, traduits: &mut usize) -> ScriptChange {
+        let ScriptChange::SetField { book_id, field, value } = c else { return c };
+        let texte = match &value {
+            Value::String(t) if TRANSLATABLE_FIELDS.contains(&field.as_str()) && !t.trim().is_empty() => t.clone(),
+            _ => return ScriptChange::SetField { book_id, field, value },
+        };
+        match self.host.translate_field(&field, &texte) {
+            Ok(Some(t)) if t != texte => {
+                let neuf = Value::String(t);
+                if crate::edit::validate(&super::field_edit(&book_id, &field, &neuf)).is_ok() {
+                    *traduits += 1;
+                    return ScriptChange::SetField { book_id, field, value: neuf };
+                }
+                self.log(
+                    JournalKind::Warning,
+                    format!("traduction de « {field} » refusée par la validation : texte d'origine gardé"),
+                );
+            }
+            Ok(_) => {}
+            Err(e) => self.log(
+                JournalKind::Warning,
+                format!("traduction de « {field} » impossible ({e}) : texte d'origine gardé"),
+            ),
+        }
+        ScriptChange::SetField { book_id, field, value }
     }
 
     fn check_change(&self, raw: &Value) -> Result<ScriptChange, String> {

@@ -58,6 +58,7 @@ pub mod scripts_maj;
 pub mod surveillance;
 pub mod themes;
 pub mod themes_css;
+pub mod traduction;
 pub mod transfert;
 pub mod tri;
 
@@ -85,6 +86,8 @@ mod tests_permissions;
 mod tests_scan;
 #[cfg(test)]
 mod tests_scripts;
+#[cfg(test)]
+mod tests_traduction;
 #[cfg(test)]
 mod tests_transfert;
 
@@ -130,6 +133,8 @@ mod cmd_lecture_etat;
 mod cmd_manquants;
 #[cfg(feature = "app")]
 mod cmd_scan;
+#[cfg(feature = "app")]
+mod cmd_traduction;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 // Garde des requêtes du serveur MCP (origine, hôte, type du corps) : testable sans WebView2.
