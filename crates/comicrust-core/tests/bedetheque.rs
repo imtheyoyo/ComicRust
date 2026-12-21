@@ -87,6 +87,7 @@ fn page(chemin: &str) -> Option<(&'static str, String)> {
         "/bandes_dessinees_i.html" => "lettre_i.html",
         "/search/tout?rechtexte=spirou&rechwhere=7" => "recherche_spirou.html",
         "/search/tout?rechtexte=inconnue&rechwhere=7" => "recherche_vide.html",
+        "/search/tout?rechtexte=blacksad&rechwhere=7" => "recherche_blacksad.html",
         // Noms avec « & », « # » et une lettre accentuée non simplifiée : texte encodé.
         "/search/tout?rechtexte=tif%20%26%20tondu&rechwhere=7"
         | "/search/tout?rechtexte=sillage%20%231&rechwhere=7"
@@ -1091,6 +1092,22 @@ fn page_introuvable() {
     assert!(srv.chemins().iter().any(|c| c == "/search/tout?rechtexte=inconnue&rechwhere=7"));
 }
 
+/// Série précédée d'un rang (« 088 - Inconnue ») : la recherche porte sur le nom, pas sur « 088 ».
+#[test]
+fn serie_precedee_d_un_rang() {
+    let py = need_python!();
+    let srv = serveur();
+    let journaux = tempfile::tempdir().unwrap();
+    let hote = Arc::new(Hote::avec(vec![livre("x", "088 - Inconnue", "3")]).reglages(&srv, journaux.path(), json!({})));
+    let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["x"]), hote.clone());
+    assert_eq!(r.return_value, json!({"traites": 0, "ignores": 1}), "{}", r.journal_text());
+    let chemins = srv.chemins();
+    assert!(chemins.iter().any(|c| c == "/search/tout?rechtexte=inconnue&rechwhere=7"), "{chemins:?}");
+    assert!(!chemins.iter().any(|c| c.contains("rechtexte=088")), "{chemins:?}");
+    let messages = hote.messages.lock().unwrap();
+    assert!(!messages.iter().any(|m| m.contains("changé de structure")), "{messages:?}");
+}
+
 /// QuickScrape : aperçu puis lien d'un album (page lue une seule fois), puis lien (relatif)
 /// d'une série avec choix de l'album ; rescrape depuis le lien Web raccourci.
 #[test]
@@ -1641,20 +1658,27 @@ fn test_du_site_ok() {
         "✔ Couverture : ",
         "✔ Liste des albums : 5 albums (1er : Quelque part entre les ombres)",
         "✔ Résumé de la série : Dans une Amérique",
+        "Recherche de la série « Blacksad »",
+        "✔ http://",
+        "✔ 1 série(s) : Blacksad",
         "Conclusion : Tout est trouvé : les motifs sont à jour.",
     ] {
         assert!(rapport.contains(ligne), "« {ligne} » absent :\n{rapport}");
     }
     assert!(!rapport.contains('✖'), "{rapport}");
     assert_eq!(*hote.presse_papiers.lock().unwrap(), [rapport]);
-    // Pages lues : album, résumé, puis la série après la pause entre deux albums.
+    // Pages lues : album, résumé, série, puis page de la lettre et recherche du site (après
+    // la pause entre deux pages ; « / » = page d'accueil lue pour ouvrir la session).
     let chemins = srv.chemins();
     assert_eq!(
         chemins,
         [
             "/bd-blacksad-tome-1-quelque-part-entre-les-ombres-15161.html",
             "/ajax/resume/album/15161",
-            "/serie-500-bd-blacksad__10000.html"
+            "/serie-500-bd-blacksad__10000.html",
+            "/bandes_dessinees_b.html",
+            "/",
+            "/search/tout?rechtexte=blacksad&rechwhere=7"
         ]
     );
     let t = srv.instants.lock().unwrap();

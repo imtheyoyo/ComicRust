@@ -1571,6 +1571,12 @@ def _articles():
     return "|".join(re.escape(a) for a in str(C("ARTICLES")).split(",") if a != "") or "(?!)"
 
 
+def sans_rang(s):
+    """Retire un rang placé devant le nom de la série (« 088 - Silver Surfer » → « Silver
+    Surfer »). Sans cela, la recherche coupait le nom au premier « - » et cherchait « 088 »."""
+    return re.sub(r"^\s*#?\d{1,3}\s*[-–.]\s+(?=[^\d\s])", "", str(s or ""))
+
+
 def cleanARTICLES(s):
     ns = re.search(r"^(" + _articles() + r")\s*(?<=['\s])((?=[^/\r\n\(:\,!]*(?:\s[-–]\s))[^-–\r\n]*|.[^/\r\n\(:\,!]*)",
                    s, re.IGNORECASE)
@@ -2752,7 +2758,7 @@ def _preparer(book, separateurs):
         S.dlgNumber = prop_num
         S.Shadow2 = True
     if book.series:
-        S.dlgName = titlize(book.series)
+        S.dlgName = titlize(sans_rang(book.series))
     else:
         if prop_serie is None:
             prop_serie, prop_num = _proposition(book)
@@ -3573,6 +3579,41 @@ def tester_site():
         page, erreur = "", _t("arrêté", "stopped")
     section(_t("Série", "Series"), url_serie, _champs_serie(page) if page else
             [(n, "") for n, _ in _champs_serie("")], erreur)
+
+    # Recherche de la série par son nom : les deux chemins utilisés par le scraper (page de la
+    # lettre, puis recherche du site), avec le nom de la série de référence.
+    nom_serie = next((v for n, v in _champs_serie(page) if v and n == _t("Nom de la série", "Series name")), "") if page else ""
+    if nom_serie and not stop():
+        _pause_test(pause)
+    if nom_serie and not stop():
+        comicrust.progress(0.8, _t("Recherche de la série…", "Searching the series…"), detail=nom_serie)
+        lettre = remove_accents(nom_serie[0]).lower()
+        lettre = lettre if re.match("[a-z]", lettre) else "0"
+        url_lettre = GetFullURL("/bandes_dessinees_" + lettre + ".html")
+        page_l, err_l = lire(url_lettre)
+        trouve_l = gabarit("SERIE_URL_PATTERN", checkRegExp(nom_serie)).search(page_l) if page_l else None
+        _pause_test(pause)
+        url_rech = GetFullURL("/search/tout?RechTexte=" + urllib.parse.quote(remove_accents(nom_serie.lower()), safe="")
+                              + "&RechWhere=7")
+        page_r, err_r = lire(url_rech) if not stop() else ("", _t("arrêté", "stopped"))
+        resultats = [checkWebChar(strip_tags(m.group(2))) for m in
+                     gabarit("SERIE_LIST_PATTERN", re.escape(S.base)).finditer(page_r)] if page_r else []
+        lignes.append("")
+        lignes.append(_t("Recherche de la série « %s »", "Search for the series “%s”") % nom_serie)
+        for titre, url, err, valeur in (
+                (_t("Page de la lettre", "Letter page"), url_lettre, err_l,
+                 trouve_l.group(1) if trouve_l else ""),
+                (_t("Résultats de la recherche", "Search results"), url_rech, err_r,
+                 _t("%d série(s) : %s", "%d series: %s") % (len(resultats), ", ".join(resultats[:3])) if resultats else "")):
+            lignes.append("  " + titre + " : " + url)
+            if err:
+                lignes.append("    " + ko + " " + _t("page non lue : ", "page not read: ") + err)
+                illisibles.append(url)
+            elif valeur:
+                lignes.append("    %s %s" % (ok, _court(valeur)))
+            else:
+                lignes.append("    %s %s" % (ko, _t("non trouvé", "not found")))
+                manquants.append(titre)
 
     lignes.append("")
     if illisibles:

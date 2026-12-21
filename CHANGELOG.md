@@ -5,6 +5,22 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.25] — 2026-12-21
+
+### Corrections
+- **Comic Vine : série, numéro et volume sont maintenant récupérés.** Le script ne les écrivait jamais (il remplissait
+  seulement titre, résumé, crédits, date, éditeur et nombre de numéros). Il écrit la série, le numéro et le volume (année
+  de début de la série). Les champs déjà remplis sont gardés, sauf avec l'option « Remplacer » ; sans série ni numéro dans
+  la fiche, ils sont déduits du nom du fichier.
+- **Bedetheque Scraper 2 : séries dont le nom commence par un rang** (par exemple « 088 - Silver Surfer »). Le script coupait
+  le nom au premier tiret et cherchait « 088 », sans résultat (message « la page semble avoir changé de structure »). Le rang
+  est maintenant retiré avant la recherche.
+- **Bedetheque Scraper 2 – tester le site** vérifie aussi la recherche de la série par son nom (page de la lettre et
+  recherche du site), qui n'était pas couverte.
+
+### Recette
+[recette/tauri-v1.0.25.md](recette/tauri-v1.0.25.md)
+
 ## [tauri-v1.0.24] — 2026-12-21
 
 ### Nouveautés

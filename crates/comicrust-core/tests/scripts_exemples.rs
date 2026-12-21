@@ -557,21 +557,25 @@ fn comic_vine() {
     let mut baltazar = livre("b1", "/bd/Baltazar 01.cbz");
     baltazar.series = Some("Baltazar".into());
     baltazar.number = Some("1".into());
+    // Sans série ni numéro dans la fiche : déduits du nom du fichier, puis écrits.
+    let sans_fiche = livre("n", "/bd/Sargo 2 (2012).cbz");
     let mut inconnu = livre("x", "/bd/Inconnue 3.cbz");
     inconnu.series = Some("Inconnue".into());
     inconnu.number = Some("3".into());
 
     let hote = Arc::new(
-        Hote::avec(vec![sargo1, sargo2, baltazar, inconnu])
+        Hote::avec(vec![sargo1, sargo2, baltazar, sans_fiche, inconnu])
             .reglages(json!({"api_key": "CLE-SECRETE", "url_base": url, "delai": 0, "ecrire_fichier": true}))
             // « Baltazar » : deux séries de même nom, sans année → question.
             .reponses(vec![json!("~(2011)")]),
     );
-    let r = lancer(&py, "comic-vine", RunContext::new(Hook::Books, ids(&["s1", "s2", "b1", "x"])), hote.clone());
-    assert_eq!(r.return_value, json!({"trouves": 3, "ignores": 1, "requetes": 10}), "{}", r.journal_text());
+    let r = lancer(&py, "comic-vine", RunContext::new(Hook::Books, ids(&["s1", "s2", "b1", "n", "x"])), hote.clone());
+    assert_eq!(r.return_value, json!({"trouves": 4, "ignores": 1, "requetes": 12}), "{}", r.journal_text());
 
     let s1 = champs(&r, "s1");
     assert!(!s1.contains_key("Title"), "titre existant gardé : {s1:?}");
+    assert!(!s1.contains_key("Series") && !s1.contains_key("Number"), "série et numéro déjà remplis : {s1:?}");
+    assert_eq!(s1["Volume"], json!(2012));
     assert_eq!(s1["Summary"], json!("Une guerre sans fin.\n\nÉditions\n\nFin & suite."));
     assert_eq!(s1["Writer"], json!("Brian K. Vaughan"));
     assert_eq!(s1["Penciller"], json!("Fiona Staples"));
@@ -595,6 +599,10 @@ fn comic_vine() {
     assert_eq!(b1["Penciller"], json!("Greg Capullo"));
     assert_eq!(b1["Colorist"], json!("FCO Plascencia"));
     assert_eq!(b1["Count"], json!(52));
+    let n = champs(&r, "n");
+    assert_eq!(n["Series"], json!("Sargo"), "{n:?}");
+    assert_eq!(n["Number"], json!("2"));
+    assert_eq!(n["Volume"], json!(2012));
     assert!(champs(&r, "x").is_empty());
     let ecrits: Vec<&str> = r
         .changes
@@ -604,7 +612,7 @@ fn comic_vine() {
             _ => None,
         })
         .collect();
-    assert_eq!(ecrits, vec!["s1", "s2", "b1"]);
+    assert_eq!(ecrits, vec!["s1", "s2", "b1", "n"]);
 
     // Une seule question (Baltazar), avec « ignorer » en dernier choix.
     let questions = hote.questions.lock().unwrap();

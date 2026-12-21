@@ -13,7 +13,8 @@ Pour chaque livre sélectionné :
    si plusieurs séries conviennent, l'utilisateur choisit (choix retenu pour les autres
    livres de la même série) ;
 2. recherche du **numéro** dans cette série ;
-3. lecture de la fiche du numéro et remplissage : titre, résumé, scénaristes,
+3. lecture de la fiche du numéro et remplissage : série, numéro, volume (année de début de
+   la série), titre, résumé, scénaristes,
    dessinateurs, encreurs, coloristes, lettreurs, couverture, éditeurs (personnes),
    personnages, équipes, lieux, arcs, date de couverture → Année/Mois, éditeur, nombre
    de numéros, Web = page Comic Vine du numéro.
@@ -367,6 +368,12 @@ def choisir(question, elements, libelle):
 def valeurs_numero(numero, volume):
     """Champs ComicRack tirés de la fiche d'un numéro et de sa série."""
     v = {}
+    # Identité du livre : série, numéro et volume (année de début de la série, comme ComicRack).
+    nom_serie = (volume or {}).get("name") or (numero.get("volume") or {}).get("name")
+    v["Series"] = nom_serie or None
+    v["Number"] = str(numero.get("issue_number") or "").strip() or None
+    debut = _annee((volume or {}).get("start_year"))
+    v["Volume"] = debut
     v["Title"] = numero.get("name") or None
     v["Summary"] = html_en_texte(numero.get("description")) or (numero.get("deck") or None)
     date = numero.get("cover_date") or numero.get("store_date") or ""
