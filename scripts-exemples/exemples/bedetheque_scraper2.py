@@ -1766,8 +1766,8 @@ def _proposition(book):
     m = re.match(r"^(.+?)(?:\s*[-–]\s*|\s+)(?:(?:tome|t|n°|no\.?)\s*|#\s*)?(\d+(?:[.,]\d+)?)"
                  r"(?:\s*[-–:]\s*.+?)?\s*$", reste, re.IGNORECASE)
     if m:
-        return m.group(1).strip(" -–"), m.group(2)
-    return reste, ""
+        return sans_rang(m.group(1).strip(" -–")), m.group(2)
+    return sans_rang(reste), ""
 
 
 # ---------------------------------------------------------------------------------------

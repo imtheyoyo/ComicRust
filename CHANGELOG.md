@@ -5,6 +5,22 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.26] — 2026-12-21
+
+### Nouveautés
+- **Comic Vine : couvertures dans les listes de choix.** Quand plusieurs séries (ou plusieurs numéros) conviennent, la liste
+  est présentée en fiches avec la couverture de chacun, chargée pendant que la fenêtre est ouverte (celle de la ligne survolée
+  d'abord), comme pour Bedetheque. Les colonnes donnent le nom, l'année de début, l'éditeur et le nombre de numéros.
+  « Annuler » ignore le livre.
+
+### Corrections
+- **Bedetheque Scraper 2 : rang devant le nom de la série, quand la série vient du nom du fichier.** La 1.0.25 retirait le rang
+  seulement si la série était écrite dans la fiche. Avec un fichier nommé « 088 - Silver Surfer (1987) #44.cbz » et une fiche
+  sans série, la recherche portait encore sur « 088 ». Le rang est maintenant retiré dans les deux cas.
+
+### Recette
+[recette/tauri-v1.0.26.md](recette/tauri-v1.0.26.md)
+
 ## [tauri-v1.0.25] — 2026-12-21
 
 ### Corrections

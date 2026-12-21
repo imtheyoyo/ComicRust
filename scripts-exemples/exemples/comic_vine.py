@@ -10,8 +10,8 @@ https://comicvine.gamespot.com/api/ ; la saisir avec le bouton « Réglages » d
 Pour chaque livre sélectionné :
 
 1. recherche de la **série** (« volume » chez Comic Vine) par son nom et son année ;
-   si plusieurs séries conviennent, l'utilisateur choisit (choix retenu pour les autres
-   livres de la même série) ;
+   si plusieurs séries conviennent, l'utilisateur choisit dans une liste de fiches avec la
+   couverture de chaque série (choix retenu pour les autres livres de la même série) ;
 2. recherche du **numéro** dans cette série ;
 3. lecture de la fiche du numéro et remplissage : série, numéro, volume (année de début de
    la série), titre, résumé, scénaristes,
@@ -58,10 +58,9 @@ import comicrust
 URL_BASE = "https://comicvine.gamespot.com/api/"
 USER_AGENT = "ComicRust/0.10 (script comic_vine.py ; https://github.com/imtheyoyo/ComicRust)"
 DEFAUTS = {"api_key": "", "remplacer": False, "ecrire_fichier": False, "delai": 1.5, "url_base": ""}
-IGNORER = "(ignorer ce livre)"
 
-CHAMPS_VOLUME = "id,name,start_year,publisher,count_of_issues,site_detail_url"
-CHAMPS_NUMEROS = "id,name,issue_number,cover_date,store_date,volume"
+CHAMPS_VOLUME = "id,name,start_year,publisher,count_of_issues,site_detail_url,image"
+CHAMPS_NUMEROS = "id,name,issue_number,cover_date,store_date,volume,image"
 CHAMPS_NUMERO = ("id,name,issue_number,cover_date,store_date,description,deck,person_credits,"
                  "character_credits,team_credits,location_credits,story_arc_credits,"
                  "site_detail_url,volume")
@@ -350,15 +349,52 @@ def classer_volumes(volumes, serie, annee, numero):
     return tries, None
 
 
-def choisir(question, elements, libelle):
-    """Choix de l'utilisateur parmi ``elements`` (10 au plus) ; ``None`` = ignorer (aussi
+def _url_image(element):
+    """Adresse de la petite couverture d'une série ou d'un numéro (champ ``image``)."""
+    img = (element or {}).get("image") or {}
+    for cle in ("thumb_url", "small_url", "icon_url", "medium_url"):
+        if img.get(cle):
+            return img[cle]
+    return None
+
+
+def _vignette(url):
+    """Couverture téléchargée pendant que la fenêtre de choix est ouverte ; ``None`` si elle
+    ne vient pas (la ligne reste sans image)."""
+    if not url:
+        return None
+    try:
+        return comicrust.http_get(url, headers={"User-Agent": USER_AGENT})
+    except Exception:
+        return None
+
+
+def choisir(question, elements, colonnes, ligne):
+    """Choix de l'utilisateur parmi ``elements`` (10 au plus), avec la couverture de chacun :
+    fenêtre ouverte tout de suite, couvertures chargées ensuite (celle de la ligne survolée
+    d'abord). ``colonnes`` : titres ; ``ligne(élément)`` : cellules. ``None`` = ignorer (aussi
     sans interface : un automatisme ne choisit jamais au hasard)."""
     elements = elements[:10]
-    libelles = [libelle(e) for e in elements]
-    rep = comicrust.ask_choice(question, libelles + [IGNORER], IGNORER)
-    if rep in libelles:
-        return elements[libelles.index(rep)]
+    images = [(lambda u=_url_image(e): _vignette(u)) if _url_image(e) else None for e in elements]
+    rang = comicrust.choose(question, colonnes, [ligne(e) for e in elements],
+                            images=images if any(images) else None, default=0, layout="cards")
+    if isinstance(rang, int) and 0 <= rang < len(elements):
+        return elements[rang]
     return None
+
+
+COLONNES_VOLUME = ["Série", "Début", "Éditeur", "Numéros", "Identifiant"]
+COLONNES_NUMERO = ["Numéro", "Titre", "Date de couverture", "Identifiant"]
+
+
+def _ligne_volume(v):
+    return [v.get("name") or "?", str(v.get("start_year") or "?"),
+            ((v.get("publisher") or {}).get("name")) or "?", str(v.get("count_of_issues") or "?"),
+            str(v.get("id"))]
+
+
+def _ligne_numero(n):
+    return ["#%s" % n.get("issue_number"), n.get("name") or "", n.get("cover_date") or "?", str(n.get("id"))]
 
 
 # ---------------------------------------------------------------------------------------
@@ -468,7 +504,7 @@ def infos_comic_vine(books):
                     tries, sur = classer_volumes(volumes, serie, annee, numero)
                     choix_series[cle_serie] = sur or choisir(
                         "Quelle série Comic Vine pour « %s »%s ?" % (serie, " (%d)" % annee if annee else ""),
-                        tries, _libelle_volume)
+                        tries, COLONNES_VOLUME, _ligne_volume)
             volume = choix_series[cle_serie]
             if volume is None:
                 ignores += 1
@@ -482,7 +518,8 @@ def infos_comic_vine(books):
                 ignores += 1
                 continue
             choisi = numeros[0] if len(numeros) == 1 else choisir(
-                "Plusieurs numéros %s dans %s :" % (numero, volume.get("name")), numeros, _libelle_numero)
+                "Plusieurs numéros %s dans %s :" % (numero, volume.get("name")), numeros,
+                COLONNES_NUMERO, _ligne_numero)
             if choisi is None:
                 ignores += 1
                 continue

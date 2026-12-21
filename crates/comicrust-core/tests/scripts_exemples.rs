@@ -18,8 +18,8 @@ use std::time::Duration;
 
 use comicrust_core::library::LibraryBook;
 use comicrust_core::scripting::{
-    book_json, discover_with_warnings, Hook, JournalKind, Question, QuestionKind, RunContext, RunOptions, RunResult,
-    RunState, ScriptChange, ScriptEntry, ScriptHost, ScriptRunner, ScriptSettings,
+    book_json, discover_with_warnings, ChooseSpec, Hook, JournalKind, Question, QuestionKind, RunContext, RunOptions,
+    RunResult, RunState, ScriptChange, ScriptEntry, ScriptHost, ScriptRunner, ScriptSettings,
 };
 use serde_json::{json, Map, Value};
 
@@ -72,6 +72,9 @@ struct Hote {
     /// désigne le premier choix qui contient la suite.
     reponses: Mutex<Vec<Value>>,
     questions: Mutex<Vec<Question>>,
+    /// Listes de choix (`comicrust.choose`) ouvertes, et rang choisi pour chacune (dans l'ordre).
+    listes: Mutex<Vec<ChooseSpec>>,
+    rangs: Mutex<Vec<usize>>,
     messages: Mutex<Vec<String>>,
     reglages: ScriptSettings,
     enregistres: Mutex<Vec<ScriptSettings>>,
@@ -98,6 +101,15 @@ impl ScriptHost for Hote {
     }
     fn message(&self, text: &str) {
         self.messages.lock().unwrap().push(text.into());
+    }
+    fn choose(&self, choice: &ChooseSpec) -> Option<Vec<usize>> {
+        self.listes.lock().unwrap().push(choice.clone());
+        let mut r = self.rangs.lock().unwrap();
+        if r.is_empty() {
+            None
+        } else {
+            Some(vec![r.remove(0)])
+        }
     }
     fn load_settings(&self, _key: &str) -> ScriptSettings {
         self.reglages.clone()
@@ -126,6 +138,11 @@ impl Hote {
 
     fn reponses(self, r: Vec<Value>) -> Hote {
         *self.reponses.lock().unwrap() = r;
+        self
+    }
+
+    fn rangs(self, r: Vec<usize>) -> Hote {
+        *self.rangs.lock().unwrap() = r;
         self
     }
 }
@@ -437,6 +454,7 @@ fn reponse_comic_vine(chemin: &str, q: &HashMap<String, String>) -> Value {
     let volume = |id: u64, nom: &str, annee: &str, editeur: &str, n: u64| {
         json!({"id": id, "name": nom, "start_year": annee, "count_of_issues": n,
                "publisher": {"id": 1, "name": editeur},
+               "image": {"thumb_url": format!("http://127.0.0.1:1/vignette-{id}.jpg")},
                "site_detail_url": format!("https://comicvine.gamespot.com/x/4050-{id}/")})
     };
     let numero = |id: u64, num: &str, nom: Value, date: &str| {
@@ -566,8 +584,8 @@ fn comic_vine() {
     let hote = Arc::new(
         Hote::avec(vec![sargo1, sargo2, baltazar, sans_fiche, inconnu])
             .reglages(json!({"api_key": "CLE-SECRETE", "url_base": url, "delai": 0, "ecrire_fichier": true}))
-            // « Baltazar » : deux séries de même nom, sans année → question.
-            .reponses(vec![json!("~(2011)")]),
+            // « Baltazar » : deux séries de même nom, sans année → liste de choix (2e ligne).
+            .rangs(vec![1]),
     );
     let r = lancer(&py, "comic-vine", RunContext::new(Hook::Books, ids(&["s1", "s2", "b1", "n", "x"])), hote.clone());
     assert_eq!(r.return_value, json!({"trouves": 4, "ignores": 1, "requetes": 12}), "{}", r.journal_text());
@@ -614,11 +632,13 @@ fn comic_vine() {
         .collect();
     assert_eq!(ecrits, vec!["s1", "s2", "b1", "n"]);
 
-    // Une seule question (Baltazar), avec « ignorer » en dernier choix.
-    let questions = hote.questions.lock().unwrap();
-    assert_eq!(questions.len(), 1, "{questions:?}");
-    assert_eq!(questions[0].choices.len(), 3);
-    assert_eq!(questions[0].choices[2], "(ignorer ce livre)");
+    // Une seule liste de choix (Baltazar), avec la couverture de chaque série chargée après coup.
+    let listes = hote.listes.lock().unwrap();
+    assert_eq!(listes.len(), 1, "{listes:?}");
+    assert_eq!(listes[0].rows.len(), 2);
+    assert_eq!(listes[0].rows[1][..2], ["Baltazar".to_string(), "2011".to_string()]);
+    assert_eq!(listes[0].lazy.len(), 2, "une vignette par ligne : {:?}", listes[0].lazy);
+    assert!(hote.questions.lock().unwrap().is_empty());
 
     // Requêtes : clé, format, User-Agent ; la série Sargo n'est cherchée qu'une fois.
     let releve = releve.lock().unwrap();
