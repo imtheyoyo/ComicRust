@@ -89,8 +89,9 @@
   let erreurTraduction = $state('');
   let resultatTest = $state('');
   let testEnCours = $state(false);
+  const sansCle = $derived(traduction.service === 'gratuit');
   const cleDefinie = $derived(traduction.service === 'deepl' ? traduction.deeplDefinie : traduction.googleDefinie);
-  const nomService = $derived(traduction.service === 'deepl' ? 'DeepL' : 'Google');
+  const nomService = $derived(traduction.service === 'deepl' ? 'DeepL' : traduction.service === 'google' ? 'Google' : 'Google Traduction (gratuit)');
   async function chargerTraduction() {
     erreurTraduction = '';
     try {
@@ -507,9 +508,16 @@
       Service
       <select value={traduction.service} onchange={(e) => void changerTraduction({ service: e.currentTarget.value as ServiceTraduction })} data-testid="reglage-traduction-service">
         <option value="deepl">DeepL</option>
-        <option value="google">Google Traduction</option>
+        <option value="google">Google Traduction (clé d'API)</option>
+        <option value="gratuit">Google Traduction (gratuit, sans clé)</option>
       </select>
     </label>
+    {#if sansCle}
+      <p class="avertissement petit" data-testid="reglage-traduction-avertissement-gratuit"><strong>Service non officiel :</strong> il passe par le site translate.google.com, sans clé. Les conditions d'utilisation de Google n'autorisent pas cet usage automatisé, le service peut être bloqué ou modifié sans préavis, et le débit est limité (une phrase à la fois, 30 000 caractères au plus par exécution d'un script). Pour une grosse bibliothèque, préférez DeepL ou Google avec clé.</p>
+      <div class="ligne-reprise">
+        <button onclick={() => void tester()} disabled={testEnCours} data-testid="reglage-traduction-tester">Tester la connexion</button>
+      </div>
+    {:else}
     <label class="ligne-reprise">
       Clé d'API {nomService}
       <input type="password" autocomplete="off" spellcheck="false" bind:value={saisieCle}
@@ -521,8 +529,9 @@
       <button onclick={() => void changerCle('')} disabled={!cleDefinie} data-testid="reglage-traduction-effacer">Effacer la clé</button>
       <button onclick={() => void tester()} disabled={testEnCours || !cleDefinie} data-testid="reglage-traduction-tester">Tester la connexion</button>
     </div>
+    {/if}
     {#if resultatTest}<p class="petit" role="status" data-testid="reglage-traduction-resultat">Connexion réussie : « {resultatTest} »</p>{/if}
-    <p class="discret petit"><strong>Confidentialité :</strong> les résumés et notes sont envoyés au service choisi ({nomService}), tiers à ComicRust. Vérifiez ses quotas et ses tarifs avant de l'activer. La clé est conservée dans le coffre Windows ; sans coffre disponible, elle n'est pas conservée et devra être ressaisie à chaque lancement.</p>
+    <p class="discret petit"><strong>Confidentialité :</strong> les résumés et notes sont envoyés au service choisi ({nomService}), tiers à ComicRust. Vérifiez ses quotas et ses tarifs avant de l'activer. Une clé est conservée dans le coffre Windows ; sans coffre disponible, elle n'est pas conservée et devra être ressaisie à chaque lancement.</p>
     {#if erreurTraduction}<p class="erreur" role="alert">{erreurTraduction}</p>{/if}
   </fieldset>
   {#if onassistant}

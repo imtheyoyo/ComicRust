@@ -533,6 +533,8 @@ impl ReglagesTraduction {
         let c = match self.service.unwrap_or_default() {
             crate::traduction::Service::DeepL => &self.cle_deepl,
             crate::traduction::Service::Google => &self.cle_google,
+            // Service sans clé.
+            crate::traduction::Service::GoogleGratuit => &None,
         };
         c.as_deref().unwrap_or("")
     }

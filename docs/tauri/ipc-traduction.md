@@ -45,11 +45,18 @@ menu avec aperçu, automatismes au fil de l'eau et hook Editor (fenêtre Infos).
 | DeepL | `https://api.deepl.com/v2/translate` (clé finissant par `:fx` : `https://api-free.deepl.com`) | en-tête `Authorization: DeepL-Auth-Key <clé>` | `{"text":[…],"target_lang":"FR"}` → `translations[].text`, `detected_source_language` |
 | Google | `https://translation.googleapis.com/language/translate/v2` | en-tête `x-goog-api-key: <clé>` | `{"q":[…],"target":"fr","format":"text"}` → `data.translations[].translatedText`, `detectedSourceLanguage` |
 
+| Google gratuit (v1.0.24, `service: "gratuit"`) | `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t` | aucune (service web, non officiel) | formulaire `q=<texte>` (le texte ne passe pas dans l'adresse) → `[[["trad","orig",…],…], null, "langue"]` |
+
+Le service gratuit n'a aucune garantie : une ligne par requête, 600 ms au moins entre deux requêtes, 4 500 caractères au plus par
+ligne (une ligne plus longue reste telle quelle), 30 000 caractères au plus par exécution ; un 429 est traité comme une panne
+passagère (deux nouveaux essais). Un avertissement est affiché dans les Réglages. Il n'a pas de clé : `lire_reglages_traduction`
+renvoie `service: "gratuit"` et les deux « définie » restent inchangés.
+
 La clé n'est jamais dans l'adresse. Les messages d'erreur réseau en sont débarrassés.
 
 ## Réglages (`comicrust-tauri.json`, section `traduction`)
 
-`actif` (absent = non), `service` (`deepl` par défaut ou `google`), `cleDeepl`, `cleGoogle`.
+`actif` (absent = non), `service` (`deepl` par défaut, `google` ou `gratuit`), `cleDeepl`, `cleGoogle`.
 Les clés sont **chiffrées** comme les mots de passe MySQL (`comicrust_core::secret`, DPAPI, liées au compte Windows) :
 illisibles sur un autre PC (à ressaisir) ; hors Windows elles ne sont pas conservées. `Debug` les masque.
 Les réglages sont relus à chaque exécution de script : l'option agit sans redémarrage.

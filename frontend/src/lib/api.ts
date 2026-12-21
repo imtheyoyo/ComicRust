@@ -1555,7 +1555,8 @@ export const enregistrerReglagesAnalyse = (reglages: Partial<ReglagesAnalyse>) =
 // ───────────────────────────── Traduction automatique des textes des scripts (v1.0.23) ─────────────────────────────
 
 /** Service de traduction (clé d'API fournie par l'utilisateur). */
-export type ServiceTraduction = 'deepl' | 'google';
+/** `gratuit` : service web de translate.google.com, sans clé (non officiel, débit limité). */
+export type ServiceTraduction = 'deepl' | 'google' | 'gratuit';
 
 /** Réglages de traduction. La clé d'API n'est JAMAIS renvoyée : seul son état « définie » l'est. */
 export interface ReglagesTraduction {

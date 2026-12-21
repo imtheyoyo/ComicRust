@@ -5,6 +5,26 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.24] — 2026-12-21
+
+### Nouveautés
+- **Traduction automatique : nouveau choix « Google Traduction (gratuit, sans clé) »** (Réglages, bloc « Traduction automatique »).
+  Il utilise le service web de translate.google.com : aucune clé d'API à saisir, même qualité que le site.
+  - **Service non officiel** : les conditions d'utilisation de Google n'autorisent pas l'accès automatisé hors de leur API
+    payante, et le service peut être modifié ou bloquer l'adresse IP sans préavis (erreur 429). Un avertissement est affiché
+    dans les Réglages.
+  - **Débit volontairement limité** : une phrase par requête, au moins 0,6 seconde entre deux requêtes, 30 000 caractères
+    au plus par exécution d'un script. Pour une grosse bibliothèque, DeepL ou Google avec clé restent préférables.
+  - Comme pour les autres services : le texte d'origine est gardé si la traduction échoue, et le texte envoyé ne passe jamais
+    dans une adresse.
+
+### Limites connues
+- Seule la traduction vers le français est gérée.
+- La signature cryptographique des mises à jour reste en attente (choix de gestion de clé).
+
+### Recette
+[recette/tauri-v1.0.24.md](recette/tauri-v1.0.24.md)
+
 ## [tauri-v1.0.23] — 2026-12-21
 
 ### Nouveautés

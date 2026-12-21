@@ -44,7 +44,11 @@ const CARACTERES_PAR_REQUETE: usize = 20_000;
 pub enum Service {
     #[default]
     DeepL,
+    /// Google Cloud Translation (API officielle, clé d'API).
     Google,
+    /// Service web de translate.google.com, sans clé : non officiel, débit limité (v1.0.24).
+    #[serde(rename = "gratuit")]
+    GoogleGratuit,
 }
 
 impl Service {
@@ -52,7 +56,13 @@ impl Service {
         match self {
             Service::DeepL => "DeepL",
             Service::Google => "Google",
+            Service::GoogleGratuit => "Google Traduction (gratuit)",
         }
+    }
+
+    /// Le service demande une clé d'API.
+    pub fn demande_une_cle(self) -> bool {
+        self != Service::GoogleGratuit
     }
 }
 
@@ -90,6 +100,26 @@ impl std::fmt::Display for ErreurService {
 /// Le résultat a exactement autant de lignes que l'entrée, dans le même ordre.
 pub trait Client: Send + Sync {
     fn traduire(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, ErreurService>;
+
+    /// Lignes envoyées au plus en une requête.
+    fn lignes_par_requete(&self) -> usize {
+        TEXTES_PAR_REQUETE
+    }
+
+    /// Caractères au plus pour une requête (une ligne plus longue n'est jamais envoyée).
+    fn caracteres_par_requete(&self) -> usize {
+        CARACTERES_PAR_REQUETE
+    }
+
+    /// Attente entre deux requêtes d'une même exécution (services au débit limité).
+    fn pause_entre_requetes(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+
+    /// Caractères traduits au plus par exécution de script (garde-fou de coût ou de débit).
+    fn plafond_par_execution(&self) -> usize {
+        MAX_CARACTERES_PAR_EXECUTION
+    }
 }
 
 // ───────────────────────── Détection locale et découpage des textes ─────────────────────────
@@ -149,6 +179,8 @@ pub struct Traduction {
     cache: Mutex<HashMap<String, Option<String>>>,
     caracteres: AtomicUsize,
     echecs: AtomicUsize,
+    /// Instant de la dernière requête (intervalle minimal des services au débit limité).
+    derniere: Mutex<Option<std::time::Instant>>,
     /// Arrêt demandé par l'utilisateur : plus aucune requête n'est lancée.
     arret: Arc<AtomicBool>,
     /// Pause avant un nouvel essai (réduite dans les tests).
@@ -162,6 +194,7 @@ impl Traduction {
             cache: Mutex::default(),
             caracteres: AtomicUsize::new(0),
             echecs: AtomicUsize::new(0),
+            derniere: Mutex::new(None),
             arret,
             pause_essai: std::time::Duration::from_secs(2),
         }
@@ -189,14 +222,18 @@ impl Traduction {
         }
         let fin_de_ligne = if texte.contains("\r\n") { "\r\n" } else { "\n" };
         let lignes: Vec<&str> = texte.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
-        let rangs: Vec<usize> = (0..lignes.len()).filter(|&i| ligne_a_traduire(lignes[i])).collect();
+        let max_ligne = self.client.caracteres_par_requete();
+        let rangs: Vec<usize> = (0..lignes.len())
+            .filter(|&i| ligne_a_traduire(lignes[i]) && lignes[i].chars().count() <= max_ligne)
+            .collect();
         if rangs.is_empty() {
             return Ok(None);
         }
         let envoyees: Vec<String> = rangs.iter().map(|&i| lignes[i].to_string()).collect();
         let total: usize = envoyees.iter().map(|l| l.chars().count()).sum();
-        if self.caracteres.load(Ordering::SeqCst) + total > MAX_CARACTERES_PAR_EXECUTION {
-            return Err(format!("limite de {MAX_CARACTERES_PAR_EXECUTION} caractères traduits par exécution atteinte"));
+        let plafond = self.client.plafond_par_execution();
+        if self.caracteres.load(Ordering::SeqCst) + total > plafond {
+            return Err(format!("limite de {plafond} caractères traduits par exécution atteinte"));
         }
         let traduites = self.envoyer(&envoyees)?;
         self.caracteres.fetch_add(total, Ordering::SeqCst);
@@ -221,9 +258,9 @@ impl Traduction {
         while debut < lignes.len() {
             let mut fin = debut;
             let mut taille = 0;
-            while fin < lignes.len() && fin - debut < TEXTES_PAR_REQUETE {
+            while fin < lignes.len() && fin - debut < self.client.lignes_par_requete() {
                 let n = lignes[fin].chars().count();
-                if fin > debut && taille + n > CARACTERES_PAR_REQUETE {
+                if fin > debut && taille + n > self.client.caracteres_par_requete() {
                     break;
                 }
                 taille += n;
@@ -235,12 +272,34 @@ impl Traduction {
         Ok(resultat)
     }
 
+    /// Attend `duree` par petits pas, en s'arrêtant dès que l'arrêt est demandé.
+    fn attendre(&self, duree: std::time::Duration) {
+        let fin = std::time::Instant::now() + duree;
+        while std::time::Instant::now() < fin && !self.arret.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(20).min(duree));
+        }
+    }
+
+    /// Respecte l'intervalle minimal entre deux requêtes du service.
+    fn respirer(&self) {
+        let pause = self.client.pause_entre_requetes();
+        if pause.is_zero() {
+            return;
+        }
+        let derniere = *self.derniere.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(d) = derniere {
+            self.attendre(pause.saturating_sub(d.elapsed()));
+        }
+        *self.derniere.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+    }
+
     fn lot(&self, lot: &[String]) -> Result<Vec<LigneTraduite>, String> {
         let mut essai = 0;
         loop {
             if self.arret.load(Ordering::SeqCst) {
                 return Err("arrêt demandé".into());
             }
+            self.respirer();
             match self.client.traduire(lot) {
                 Ok(v) if v.len() == lot.len() => {
                     self.echecs.store(0, Ordering::SeqCst);
@@ -253,10 +312,7 @@ impl Traduction {
                 Err(ErreurService::Passagere(_)) if essai < 2 => {
                     essai += 1;
                     // Attente découpée pour rester réactif à l'arrêt.
-                    let fin = std::time::Instant::now() + self.pause_essai * essai;
-                    while std::time::Instant::now() < fin && !self.arret.load(Ordering::SeqCst) {
-                        std::thread::sleep(std::time::Duration::from_millis(20).min(self.pause_essai));
-                    }
+                    self.attendre(self.pause_essai * essai);
                 }
                 Err(e) => {
                     // Clé ou quota : inutile de continuer pour cette exécution.
@@ -287,6 +343,7 @@ mod reseau {
     const URL_DEEPL: &str = "https://api.deepl.com";
     const URL_DEEPL_GRATUIT: &str = "https://api-free.deepl.com";
     const URL_GOOGLE: &str = "https://translation.googleapis.com";
+    const URL_GOOGLE_GRATUIT: &str = "https://translate.googleapis.com";
 
     fn est_local(url: &str) -> bool {
         let reste = url.split_once("://").map_or(url, |(_, r)| r);
@@ -411,14 +468,111 @@ mod reseau {
         }
     }
 
-    /// Client du service choisi, avec la clé donnée ; `Err` si aucune clé n'est enregistrée.
+    /// Service web de translate.google.com **sans clé** (v1.0.24) : point d'accès non officiel,
+    /// utilisé par le site lui-même. Les conditions d'utilisation de Google n'autorisent pas
+    /// l'accès automatisé hors de l'API payante, et le service peut changer ou bloquer sans
+    /// préavis (erreur 429, blocage temporaire de l'adresse IP). D'où : une ligne par requête,
+    /// au moins 600 ms entre deux requêtes, 30 000 caractères au plus par exécution.
+    pub struct GoogleGratuit {
+        url_base: String,
+    }
+
+    impl GoogleGratuit {
+        pub fn new() -> Self {
+            Self { url_base: URL_GOOGLE_GRATUIT.to_string() }
+        }
+
+        /// Serveur d'essai (tests).
+        pub fn avec_url(url_base: &str) -> Self {
+            Self { url_base: url_base.trim_end_matches('/').to_string() }
+        }
+    }
+
+    impl Default for GoogleGratuit {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    /// Texte traduit et langue détectée d'une réponse du service web : `[[["trad","orig",…],…], null, "en", …]`.
+    fn lire_reponse_gratuite(v: &Value) -> Option<LigneTraduite> {
+        let segments = v.get(0)?.as_array()?;
+        let texte: String = segments.iter().filter_map(|s| s.get(0)?.as_str()).collect();
+        let langue = v.get(2).and_then(Value::as_str).map(str::to_string);
+        Some(LigneTraduite { texte, langue })
+    }
+
+    impl Client for GoogleGratuit {
+        fn traduire(&self, lignes: &[String]) -> Result<Vec<LigneTraduite>, ErreurService> {
+            let mut sortie = Vec::with_capacity(lignes.len());
+            for ligne in lignes {
+                let url = format!(
+                    "{}/translate_a/single?client=gtx&sl=auto&tl={LANGUE_PROGRAMME}&dt=t&ie=UTF-8&oe=UTF-8",
+                    self.url_base
+                );
+                let v = poster_formulaire(&url, ligne)?;
+                sortie.push(
+                    lire_reponse_gratuite(&v).ok_or_else(|| ErreurService::Autre("réponse Google illisible".into()))?,
+                );
+            }
+            Ok(sortie)
+        }
+
+        fn lignes_par_requete(&self) -> usize {
+            1
+        }
+
+        fn caracteres_par_requete(&self) -> usize {
+            4_500
+        }
+
+        fn pause_entre_requetes(&self) -> Duration {
+            Duration::from_millis(600)
+        }
+
+        fn plafond_par_execution(&self) -> usize {
+            30_000
+        }
+    }
+
+    /// POST `q=<texte>` (formulaire) : le texte ne passe pas dans l'adresse.
+    fn poster_formulaire(url: &str, texte: &str) -> Result<Value, ErreurService> {
+        let corps = format!("q={}", encoder(texte));
+        let r = agent(url).post(url).content_type("application/x-www-form-urlencoded;charset=UTF-8").send(corps);
+        let mut resp = match r {
+            Ok(r) => r,
+            Err(ureq::Error::StatusCode(code)) => return Err(classer(code)),
+            Err(e) => return Err(ErreurService::Passagere(format!("service injoignable : {e}"))),
+        };
+        let texte = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| ErreurService::Passagere(format!("réponse interrompue : {e}")))?;
+        serde_json::from_str(&texte).map_err(|_| ErreurService::Autre("réponse du service illisible".into()))
+    }
+
+    /// Encodage « pourcentage » d'un texte UTF-8 pour un formulaire.
+    fn encoder(texte: &str) -> String {
+        let mut s = String::with_capacity(texte.len() * 3);
+        for b in texte.bytes() {
+            match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => s.push(b as char),
+                _ => s.push_str(&format!("%{b:02X}")),
+            }
+        }
+        s
+    }
+
+    /// Client du service choisi, avec la clé donnée (inutile pour le service gratuit) ; `Err` si
+    /// le service demande une clé et qu'aucune n'est enregistrée.
     pub fn client(service: Service, cle: &str) -> Result<Box<dyn Client>, String> {
-        if cle.trim().is_empty() {
+        if service.demande_une_cle() && cle.trim().is_empty() {
             return Err(format!("aucune clé d'API {} enregistrée", service.nom()));
         }
         Ok(match service {
             Service::DeepL => Box::new(DeepL::new(cle)),
             Service::Google => Box::new(Google::new(cle)),
+            Service::GoogleGratuit => Box::new(GoogleGratuit::new()),
         })
     }
 
@@ -571,7 +725,9 @@ mod tests {
     fn plafond_de_caracteres() {
         let (faux, appels, _) = Faux::new();
         let t = traducteur(faux);
-        let long = format!("{} end.", "word ".repeat(MAX_CARACTERES_PAR_EXECUTION / 5 + 10));
+        // Lignes de 10 000 caractères : 21 lignes dépassent le plafond de 200 000.
+        let ligne = format!("{} end.", "word ".repeat(2_000));
+        let long = vec![ligne; 21].join("\n");
         let e = t.traduire(&long).unwrap_err();
         assert!(e.contains("limite"), "{e}");
         assert_eq!(appels.load(Ordering::SeqCst), 0);

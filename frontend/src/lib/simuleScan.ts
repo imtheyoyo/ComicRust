@@ -97,7 +97,7 @@ export function creerScanSimule(ctx: ContexteScan) {
       case 'enregistrer_reglages_traduction': {
         const r = (args.reglages ?? {}) as Partial<ReglagesTraduction>;
         if (typeof r.actif === 'boolean') traduction.actif = r.actif;
-        if (r.service === 'deepl' || r.service === 'google') traduction.service = r.service;
+        if (r.service === 'deepl' || r.service === 'google' || r.service === 'gratuit') traduction.service = r.service;
         if (typeof args.cleDeepl === 'string') cles.deepl = args.cleDeepl;
         if (typeof args.cleGoogle === 'string') cles.google = args.cleGoogle;
         traduction.deeplDefinie = cles.deepl !== '';
@@ -105,7 +105,7 @@ export function creerScanSimule(ctx: ContexteScan) {
         return { ...traduction };
       }
       case 'tester_traduction':
-        if (!(traduction.service === 'deepl' ? traduction.deeplDefinie : traduction.googleDefinie)) {
+        if (traduction.service !== 'gratuit' && !(traduction.service === 'deepl' ? traduction.deeplDefinie : traduction.googleDefinie)) {
           throw new Error(`aucune clé d'API ${traduction.service === 'deepl' ? 'DeepL' : 'Google'} n'est définie`);
         }
         return 'Bonjour, ceci est un test de traduction.';

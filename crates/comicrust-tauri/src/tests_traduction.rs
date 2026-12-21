@@ -3,7 +3,7 @@
 //! (défauts, fusion, clé jamais affichée ni écrite en clair).
 
 use crate::reglages::{self, ReglagesTraduction};
-use crate::traduction::{Client, DeepL, ErreurService, Google, Service};
+use crate::traduction::{Client, DeepL, ErreurService, Google, GoogleGratuit, Service, Traduction};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -215,4 +215,80 @@ fn reglages_lecture_tolerante_et_debug_masque() {
     // Texte non chiffré (ancienne forme ou saisie à la main) : relu tel quel.
     std::fs::write(reglages::chemin_reglages(d.path()), r#"{"traduction": {"cleDeepl": "abc"}}"#).unwrap();
     assert!(reglages::lire_reglages_traduction(d.path()).unwrap().deepl_definie);
+}
+
+// ───────────────────── Google Traduction gratuit, sans clé (v1.0.24) ─────────────────────
+
+const REPONSE_GRATUITE: &str =
+    r#"[[["Bonjour le monde. ","Hello world. ",null,null,10],["Au revoir.","Goodbye.",null,null,10]],null,"en"]"#;
+
+#[test]
+fn gratuit_format_de_la_requete_et_de_la_reponse() {
+    let (url, vues) = serveur(|_| (200, REPONSE_GRATUITE.into()));
+    let r = GoogleGratuit::avec_url(&url).traduire(&["Hello world. Goodbye.".to_string()]).unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].texte, "Bonjour le monde. Au revoir.", "segments recollés");
+    assert_eq!(r[0].langue.as_deref(), Some("en"));
+    let q = vues.lock().unwrap()[0].clone();
+    assert!(q.chemin.starts_with("/translate_a/single?client=gtx&sl=auto&tl=fr"), "{}", q.chemin);
+    assert!(!q.chemin.contains("Hello"), "le texte ne passe pas dans l'adresse : {}", q.chemin);
+    assert_eq!(q.corps, "q=Hello%20world.%20Goodbye.");
+    assert!(!q.entetes.contains("authorization") && !q.entetes.contains("x-goog-api-key"), "{}", q.entetes);
+}
+
+#[test]
+fn gratuit_accents_et_retours_encodes() {
+    let (url, vues) = serveur(|_| (200, REPONSE_GRATUITE.into()));
+    GoogleGratuit::avec_url(&url).traduire(&["Café & thé".to_string()]).unwrap();
+    assert_eq!(vues.lock().unwrap()[0].corps, "q=Caf%C3%A9%20%26%20th%C3%A9");
+}
+
+#[test]
+fn gratuit_429_est_une_panne_passagere() {
+    let (url, _) = serveur(|_| (429, "{}".into()));
+    let e = GoogleGratuit::avec_url(&url).traduire(&["Hello there my friend.".to_string()]).unwrap_err();
+    assert!(matches!(e, ErreurService::Passagere(_)), "{e:?}");
+}
+
+#[test]
+fn gratuit_sans_cle_et_reglages() {
+    assert!(crate::traduction::client(Service::GoogleGratuit, "").is_ok());
+    assert!(!Service::GoogleGratuit.demande_une_cle());
+    assert_eq!(serde_json::to_string(&Service::GoogleGratuit).unwrap(), "\"gratuit\"");
+    let d = tempfile::tempdir().unwrap();
+    let r = reglages::enregistrer_reglages_traduction(
+        d.path(),
+        ReglagesTraduction { actif: Some(true), service: Some(Service::GoogleGratuit), ..Default::default() },
+    )
+    .unwrap();
+    assert!(r.actif && r.service == Service::GoogleGratuit);
+    assert_eq!(reglages::lire(d.path()).unwrap().traduction.cle(), "");
+}
+
+#[test]
+fn gratuit_une_ligne_par_requete_avec_pause_et_lignes_trop_longues_gardees() {
+    let (url, vues) = serveur(|_| (200, REPONSE_GRATUITE.into()));
+    let t = Traduction::new(Box::new(GoogleGratuit::avec_url(&url)), Arc::default());
+    let longue = format!("{} end.", "word ".repeat(1_000));
+    let texte = format!("The hero returns home after a long trip.\nA second line with enough words inside.\n{longue}");
+    let debut = std::time::Instant::now();
+    let r = t.traduire(&texte).unwrap().unwrap();
+    assert!(debut.elapsed() >= std::time::Duration::from_millis(550), "pause de 600 ms entre deux requêtes");
+    assert_eq!(
+        vues.lock().unwrap().len(),
+        2,
+        "une requête par ligne ; la ligne de plus de 4 500 caractères n'est pas envoyée"
+    );
+    assert!(r.ends_with(&longue), "ligne trop longue gardée telle quelle");
+}
+
+#[test]
+fn gratuit_plafond_de_caracteres_par_execution() {
+    let (url, vues) = serveur(|_| (200, REPONSE_GRATUITE.into()));
+    let t = Traduction::new(Box::new(GoogleGratuit::avec_url(&url)), Arc::default());
+    // Dix lignes de 4 000 caractères dépassent le plafond de 30 000.
+    let lignes: Vec<String> = (0..10).map(|_| format!("{} end.", "word ".repeat(800))).collect();
+    let e = t.traduire(&lignes.join("\n")).unwrap_err();
+    assert!(e.contains("limite de 30000"), "{e}");
+    assert_eq!(vues.lock().unwrap().len(), 0);
 }
