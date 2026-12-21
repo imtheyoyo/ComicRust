@@ -33,10 +33,10 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 ## 2. Fiabilité
 
 - [x] **FI-01 [B]** Lancer un scan des dossiers : la bibliothèque se charge, les couvertures s'affichent, un second lancement du scan est plus rapide ou égal et ne perd aucun livre.
-- [ ] **FI-02 [M]** Fermer ComicRust, tronquer le fichier de cache d'index du dossier `data\` (le vider), rouvrir : l'application démarre sans erreur et le scan le reconstruit.
-- [ ] **FI-03 [M]** Déplacer un livre avec Library Organizer (mode réel sur un fichier de test), puis ouvrir sa fiche : le nom, la série et le numéro proposés correspondent au nouveau nom de fichier.
-- [ ] **FI-04 [B]** Reprise de PE-01 de la 1.0.18 : lancer ComicRust (copie autonome), marquer un livre lu, puis fermer l'application : dans `data\`, `comicrust.db-wal` et `comicrust.db-shm` ont disparu, il ne reste que `comicrust.db` ; la réouverture retrouve les données.
-- [ ] **FI-05 [M]** Marquer lu puis fermer et rouvrir ComicRust : l'avancement est conservé.
+- [x] **FI-02 [M]** Fermer ComicRust, tronquer le fichier de cache d'index du dossier `data\` (le vider), rouvrir : l'application démarre sans erreur et le scan le reconstruit.
+- [x] **FI-03 [M]** Déplacer un livre avec Library Organizer (mode réel sur un fichier de test), puis ouvrir sa fiche : le nom, la série et le numéro proposés correspondent au nouveau nom de fichier.
+- [x] **FI-04 [B]** Reprise de PE-01 de la 1.0.18 : lancer ComicRust (copie autonome), marquer un livre lu, puis fermer l'application : dans `data\`, `comicrust.db-wal` et `comicrust.db-shm` ont disparu, il ne reste que `comicrust.db` ; la réouverture retrouve les données.
+- [x] **FI-05 [M]** Marquer lu puis fermer et rouvrir ComicRust : l'avancement est conservé.
 
 ## 3. Sécurité
 
@@ -48,7 +48,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - [x] **N-01 [B]** Bibliothèque, listes, filtres rapides, piles, lecteur, fiche d'informations, glisser-déposer : fonctionnement inchangé.
 - [x] **N-02 [M]** Menus Scripts, Library Organizer et « Gérer les scripts » inchangés.
-- [ ] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, chargement complet. *(Yoyo)*
+- [x] **N-04 [M]** Copie liée à ComicRack : bibliothèque en lecture seule, chargement complet. *(Yoyo)*
 
 ## Limites connues (acceptées pour cette version)
 
@@ -66,8 +66,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Catégorie | Total | OK | KO |
 |---|---|---|---|
-| [B] bloquants | 4 | 3 (P-01, FI-01, N-01) ; FI-04 à valider par Yoyo | 0 |
-| [M] majeurs | 8 | 3 (SE-01, SE-02, N-02) ; FI-02, FI-03, FI-05, N-04 restent à faire | 0 |
+| [B] bloquants | 4 | 4 | 0 |
+| [M] majeurs | 8 | 8 | 0 |
 | [m] mineurs | 1 | 1 (SE-03) | 0 |
 
-**Décision :** à prononcer (GO / NO-GO).
+**Décision :** GO prononcé par Yoyo le 21/12/2026.

@@ -76,4 +76,4 @@ Non rejoués par MCP, à faire par Yoyo ou à accepter : PE-01 (état après fer
 
 Résultats de Yoyo le 20/12/2026 : PE-02, PE-03, PE-06, PE-07 et N-04 OK ; PE-01 en échec (voir Anomalies).
 
-**Décision :** à prononcer (GO / NO-GO). PE-01 est bloquant : le correctif est dans la tauri-v1.0.19, à valider avant le GO.
+**Décision :** GO prononcé par Yoyo le 21/12/2026 (PE-01 corrigé dans la tauri-v1.0.19).
