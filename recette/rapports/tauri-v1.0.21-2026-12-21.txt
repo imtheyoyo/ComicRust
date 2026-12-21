@@ -1,0 +1,5 @@
+Rapport de recette tauri-v1.0.21 (pilotage automatique, copie autonome)
+Conformes : P-01 (mise à jour intégrée vers la 1.0.21, version confirmée), BD-01 (bibliothèque de 61 livres, 17 manquants, filtres rapides cohérents), BD-02 (marquer lu puis non lu : compteurs 6 puis 7 puis 6, état d'origine restauré ; progression du lecteur enregistrée), BD-04 (scan : 0 ajouté, 0 mis à jour, 0 manquant), AR-03 (PDF : couverture et pages rendues dans le lecteur, changement de page), N-01 (grille, tableau, listes, lecteur, filtres).
+Journal de la page : vide.
+Non déroulés : BD-03 et N-04 (Yoyo), AR-01 (CB7 et 7z), AR-02 (HEIF/AVIF) et AR-04 (WebComic) : ces fichiers de test ne sont pas dans la bibliothèque autonome, couverts par les tests automatisés (fixtures de recette/echantillons), N-02, N-03.
+Anomalie : aucune.
