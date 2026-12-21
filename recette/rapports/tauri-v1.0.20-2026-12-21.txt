@@ -1,0 +1,5 @@
+Rapport de recette tauri-v1.0.20 (pilotage automatique, copie autonome)
+Conformes : P-01 (mise à jour intégrée vers la 1.0.20, version confirmée), PC-01 (bibliothèque, filtres rapides Tous 61, Non lus 53, En cours 3, Lus 5, Manquants 17 ; vue tableau et grille ; panneau de détails ; lecteur : ouverture, changement de page, vignettes, fermeture), PC-02 (formulaire de réglages du script Nettoyage : ouverture, question, arrêt, journal), PC-03 (journal de la page vide), MC-01 (captures, clics, saisie, attente), N-01 (sauf glisser-déposer), N-02 (menus Scripts et Plus).
+Contrôle des permissions : un appel de la page à une commande inexistante est refusé (« not allowed by ACL »), les commandes déclarées fonctionnent.
+Non déroulés : PC-04 (plein écran, position de la fenêtre, boîtes Ouvrir et Enregistrer sous), MC-02 (plus de 8 connexions MCP), N-03, N-04, CI-01 (Yoyo).
+Anomalie : aucune.
