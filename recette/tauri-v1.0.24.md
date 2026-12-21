@@ -65,4 +65,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | *(à décider par Yoyo)* |
+| **GO / NO-GO** | GO prononcé par Yoyo le 21/12/2026 (les tests sur sa bibliothèque réelle restent à faire de son côté) |
