@@ -1572,9 +1572,9 @@ def _articles():
 
 
 def sans_rang(s):
-    """Retire un rang placé devant le nom de la série (« 088 - Silver Surfer » → « Silver
-    Surfer »). Sans cela, la recherche coupait le nom au premier « - » et cherchait « 088 »."""
-    return re.sub(r"^\s*#?\d{1,3}\s*[-–.]\s+(?=[^\d\s])", "", str(s or ""))
+    """Retire un rang placé devant le nom de la série (« 088 - Silver Surfer » ou « 0088 - Silver
+    Surfer » → « Silver Surfer »). Sans cela, la recherche coupait le nom au premier « - » et cherchait « 088 »."""
+    return re.sub(r"^\s*#?(?:0\d+|\d{1,3})\s*[-–.]\s+(?=[^\d\s])", "", str(s or ""))
 
 
 def cleanARTICLES(s):

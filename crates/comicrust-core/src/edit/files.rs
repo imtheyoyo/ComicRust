@@ -477,7 +477,7 @@ pub fn target_path(dir: &Path, template: &str, book: &LibraryBook) -> Result<Pat
 // ---------------------------------------------------------------------------------------
 
 /// Déplacement fait sur le disque (pour le défaire).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovedFile {
     pub from: PathBuf,
     pub to: PathBuf,
@@ -708,6 +708,21 @@ pub fn undo_move(m: &MovedFile) -> Result<(), Error> {
     res
 }
 
+/// Pourquoi [`undo_move`] ne peut pas se faire maintenant (`None` : possible) : le fichier n'est
+/// plus à `to`, ou `from` est occupé par autre chose (un simple changement de casse du même
+/// fichier n'est pas un blocage). `undo_move` ne remplace jamais un fichier ; ce contrôle donne
+/// seulement un refus clair avant de toucher quoi que ce soit.
+pub fn undo_move_blocker(m: &MovedFile) -> Option<String> {
+    if !m.to.is_file() {
+        return Some(format!("{} n'existe plus : le fichier a été déplacé ou supprimé depuis", m.to.display()));
+    }
+    let same = same_file::is_same_file(&m.to, &m.from).unwrap_or(false);
+    if !same && m.from.symlink_metadata().is_ok() {
+        return Some(format!("{} est occupé : un fichier a pris l'emplacement d'origine", m.from.display()));
+    }
+    None
+}
+
 /// Bilan de [`rename_or_move`].
 #[derive(Debug, Clone)]
 pub struct MoveReport {
@@ -721,7 +736,7 @@ pub struct MoveReport {
 }
 
 /// Fiche `book` avec son fichier à `path` (taille et dates relues sur le disque).
-fn moved_book(book: &LibraryBook, path: &Path) -> Result<(LibraryBook, FileState), Error> {
+pub(crate) fn moved_book(book: &LibraryBook, path: &Path) -> Result<(LibraryBook, FileState), Error> {
     let meta = std::fs::metadata(path)?;
     let local = |t: std::io::Result<std::time::SystemTime>| {
         t.ok().map(|t| chrono::DateTime::<chrono::Local>::from(t).fixed_offset())

@@ -566,6 +566,12 @@ pub struct Biblio {
     pub(crate) connexion: Arc<crate::surveillance::Connexion>,
     /// Livres manquants (liste virtuelle), pour `(génération, révision des fiches)`.
     pub(crate) manquants_en_cache: Arc<Mutex<ManquantsEnCache>>,
+    /// Actions annulables (`historique.rs`), partagées avec l'état Tauri.
+    pub(crate) historique: crate::historique::Historique,
+    /// Lecteur branché pour l'annulation (avancement local, libération des fichiers) : voir
+    /// [`Biblio::brancher_lecteur`]. Cycle voulu (le lecteur garde la bibliothèque) : les deux
+    /// vivent autant que l'application.
+    pub(crate) lecteur_annulation: Arc<Mutex<Option<crate::lecteur::Lecteur>>>,
     /// Tests : appelé une fois par `ouvrir` entre le chargement et l'installation de la base
     /// (simule une écriture concurrente).
     #[cfg(test)]
@@ -610,6 +616,8 @@ impl Biblio {
             listes: Arc::default(),
             connexion: Arc::default(),
             manquants_en_cache: Arc::default(),
+            historique: Default::default(),
+            lecteur_annulation: Arc::default(),
             #[cfg(test)]
             crochet_chargement: Arc::default(),
         }
@@ -758,6 +766,7 @@ impl Biblio {
             g.vue.clear();
         }
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.synchroniser_historique();
         true
     }
 
@@ -876,6 +885,7 @@ impl Biblio {
         g.vue.clear();
         drop(g);
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.synchroniser_historique();
     }
 
     /// Base ouverte et état de son contenu (génération, révision des fiches), pour le cache du

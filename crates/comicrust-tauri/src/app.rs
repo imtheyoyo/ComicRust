@@ -246,6 +246,31 @@ fn reessayer_base(surveillance: tauri::State<'_, Surveillance>) -> EtatBase {
 // Contrat : docs/tauri/ipc-listes.md. Une commande = un appel à `listes.rs` (logique dupliquée
 // de la version egui) ; les modifications passent par `comicrust_core::lists_edit`.
 
+// ───────────────────────────── Historique (« Annuler la dernière action ») ─────────────────────────────
+// Module `historique.rs` : pile en mémoire des actions annulables ; l'événement `historique-change`
+// (charge `{ taille }`) est émis à chaque empilement, annulation ou vidage.
+
+/// État de l'historique : annulation possible, libellé de la dernière action, taille de la pile.
+#[tauri::command(async)]
+fn etat_historique(biblio: tauri::State<'_, Biblio>) -> crate::historique::EtatHistorique {
+    biblio.etat_historique()
+}
+
+/// Annule la dernière action de l'historique (`ok = false` et un message si elle est impossible).
+/// Les livres dont la fiche a changé sont annoncés par `bibliotheque-modifiee` (origine `historique`),
+/// comme après l'action d'origine : les vues se rechargent.
+#[tauri::command(async)]
+fn annuler_derniere_action(
+    app: tauri::AppHandle,
+    biblio: tauri::State<'_, Biblio>,
+) -> Result<crate::historique::ResultatAnnulation, String> {
+    let r = biblio.annuler_derniere_action()?;
+    if !r.livres.is_empty() {
+        let _ = app.emit("bibliotheque-modifiee", serde_json::json!({ "ids": r.livres, "origine": "historique" }));
+    }
+    Ok(r)
+}
+
 /// État des listes (source, lecture seule, ComicRack lancé, version).
 #[tauri::command(async)]
 fn etat_listes(biblio: tauri::State<'_, Biblio>) -> EtatListes {
@@ -1160,12 +1185,15 @@ pub fn run() {
 
     let bibliotheque = Biblio::nouvelle(data.clone());
     let lecteur = Lecteur::nouveau(data.clone(), bibliotheque.clone());
+    // Annulation : avancement local et libération des fichiers passent par le lecteur.
+    bibliotheque.brancher_lecteur(lecteur.clone());
     tauri::Builder::default()
         // Dialogues natifs de fichiers (Ouvrir, dossier, Enregistrer sous) : docs/tauri/ipc-dialogue.md.
         .plugin(tauri_plugin_dialog::init())
         .manage(Edition::nouvelle(bibliotheque.clone(), lecteur.clone()))
         .manage(Transfert::nouveau(bibliotheque.clone()))
         .manage(lecteur)
+        .manage(bibliotheque.historique())
         .manage(bibliotheque)
         .manage(EtatFenetre::nouveau(data.clone(), initial))
         .manage(DossierData(data))
@@ -1277,6 +1305,8 @@ pub fn run() {
             bilan_listes,
             creer_liste,
             renommer_liste,
+            etat_historique,
+            annuler_derniere_action,
             modifier_liste,
             dupliquer_liste,
             infos_suppression,
@@ -1431,6 +1461,11 @@ pub fn run() {
                 }),
             );
             cmd_fenetre::restaurer_et_afficher(&principale, &app.state::<EtatFenetre>());
+            // Historique des actions annulables : `historique-change` à chaque changement de la pile.
+            let emetteur_historique = app.handle().clone();
+            app.state::<crate::historique::Historique>().definir_notification(move |taille| {
+                let _ = emetteur_historique.emit("historique-change", serde_json::json!({ "taille": taille }));
+            });
             // Surveillance de la base : modifications extérieures et état en ligne / hors ligne.
             let emetteur = app.handle().clone();
             app.manage(Surveillance::demarrer(

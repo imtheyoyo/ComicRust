@@ -16,8 +16,11 @@
 use crate::avancement::Avancement;
 use crate::biblio::Biblio;
 use crate::edition::{Cible, Edition};
+use crate::historique::{DeltaLecture, Inverse};
+use crate::historique_fiches::{AvancementLocal, DeltaFiches, EntreeFiche};
 use crate::lecteur::Lecteur;
 use comicrust_core::db::{self, BookEdit, Value};
+use comicrust_core::edit::RestoreScope;
 use comicrust_core::library::LibraryBook;
 use comicrust_core::store::Store;
 use serde::Serialize;
@@ -141,6 +144,10 @@ pub fn marquer_lecture(
         }
     }
 
+    // Historique : lecture d'avant des fiches écrites, avec le compteur de leur ligne après l'écriture.
+    let mut avant: Vec<(LibraryBook, i64)> = Vec::new();
+    let ids_a_ecrire: Vec<String> = a_ecrire.iter().map(|(b, _)| b.id.clone()).collect();
+    let compteurs_avant = biblio.compteurs_fiches(&cible, &ids_a_ecrire).unwrap_or_default();
     if !a_ecrire.is_empty() {
         let fraiches: Vec<LibraryBook> = match &cible {
             Cible::Store(cfg) => {
@@ -148,6 +155,7 @@ pub fn marquer_lecture(
                 let mut st = Store::open_existing(cfg).map_err(|e| format!("base ComicRust inaccessible : {e}"))?;
                 // Fiches relues dans la base : seules les colonnes de lecture changent.
                 let mut relues = st.get(&ids_ecrits).map_err(|e| format!("lecture de la base ComicRust : {e}"))?;
+                let relues_avant = relues.clone();
                 for (b, _) in &a_ecrire {
                     if !relues.iter().any(|r| r.id.eq_ignore_ascii_case(&b.id)) {
                         bilan.ignores.push(LivreIgnore { id: b.id.clone(), raison: "absent de la base".into() });
@@ -170,6 +178,7 @@ pub fn marquer_lecture(
                         .upsert(&relues)
                         .map_err(|e| format!("lecture non enregistrée dans la base ComicRust : {e}"))?;
                     biblio.signaler_ecriture_autonome(relues.iter().map(|r| r.id.clone()), Some(compteur));
+                    avant = relues_avant.into_iter().map(|b| (b, compteur)).collect();
                     relues
                 }
             }
@@ -193,6 +202,11 @@ pub fn marquer_lecture(
                     .map_err(|e| format!("base ComicRack inaccessible, lecture non modifiée : {e}"))?;
                 biblio.signaler_rapport_comicrack(&rapport);
                 integrer_rapport(&mut bilan, &rapport);
+                for w in &rapport.written {
+                    if let Some((b, _)) = a_ecrire.iter().find(|(b, _)| b.id.eq_ignore_ascii_case(&w.id)) {
+                        avant.push((b.clone(), w.record.counter));
+                    }
+                }
                 rapport.written.iter().map(|w| w.book.clone()).collect()
             }
             Cible::LectureSeule(m) => return Err(m.clone()),
@@ -201,6 +215,7 @@ pub fn marquer_lecture(
     }
 
     // Avancement local aligné sur la fiche (livres écrits ou déjà dans l'état demandé).
+    let mut locaux: Vec<AvancementLocal> = Vec::new();
     for b in &livres {
         let ecarte = bilan.ignores.iter().any(|i| i.id.eq_ignore_ascii_case(&b.id));
         let Some(f) = b.file.as_deref().filter(|_| !ecarte) else { continue };
@@ -217,11 +232,34 @@ pub fn marquer_lecture(
         } else {
             None
         };
-        if let Err(e) = lecteur.fixer_avancement(Path::new(f), valeur) {
-            bilan
+        let ancien = lecteur.avancement_de(Path::new(f));
+        match lecteur.fixer_avancement(Path::new(f), valeur) {
+            Ok(()) if ancien != valeur => {
+                locaux.push(AvancementLocal { fichier: Path::new(f).to_path_buf(), avant: ancien, apres: valeur })
+            }
+            Ok(()) => {}
+            Err(e) => bilan
                 .ignores
-                .push(LivreIgnore { id: b.id.clone(), raison: format!("avancement local non mis à jour : {e}") });
+                .push(LivreIgnore { id: b.id.clone(), raison: format!("avancement local non mis à jour : {e}") }),
         }
+    }
+    // Historique : rien si aucune fiche ni aucun avancement local n'a changé.
+    if !avant.is_empty() || !locaux.is_empty() {
+        let n = avant.len().max(locaux.len());
+        let delta = DeltaLecture {
+            fiches: DeltaFiches {
+                entrees: avant
+                    .into_iter()
+                    .map(|(b, compteur)| {
+                        EntreeFiche::nouvelle(b, compteur, RestoreScope::Reading, false, &compteurs_avant)
+                    })
+                    .collect(),
+                deplacements: Vec::new(),
+            },
+            avancements: locaux,
+        };
+        let libelle = if lu { "Marquer comme lu" } else { "Marquer comme non lu" };
+        biblio.empiler_inverse(libelle.into(), n, Inverse::Lecture(delta));
     }
     Ok(bilan)
 }

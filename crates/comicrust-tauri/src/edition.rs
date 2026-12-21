@@ -16,12 +16,15 @@
 //! `Store`). Aucune dépendance à Tauri : tout est testé ici.
 
 use crate::biblio::{Biblio, GardeEdition, SourceBiblio};
+use crate::historique_fiches::{libelle_livres, DeltaFiches, Deplacement, EntreeFiche};
 use crate::lecteur::Lecteur;
 use crate::pages_livre::{self, PageModifiee, PagesLivre};
 use crate::reglages::{self, ReglagesEdition};
 use comicrust_core::db::{self, BookEdit, ComicDatabase, DbConfig, FileState, Record, WriteReport};
 use comicrust_core::edit::CUSTOM_VALUE_PREFIX;
-use comicrust_core::edit::{self, files, EditReport, EditTarget, EditValue, FieldDef, FieldEdit, FieldKind};
+use comicrust_core::edit::{
+    self, files, EditReport, EditTarget, EditValue, FieldDef, FieldEdit, FieldKind, RestoreScope,
+};
 use comicrust_core::library::LibraryBook;
 use comicrust_core::store::{Store, StoreConfig};
 use comicrust_core::writer::{self, Outcome};
@@ -826,8 +829,34 @@ pub enum Cible {
     LectureSeule(String),
 }
 
+/// Cible d'écriture des fiches d'après la bibliothèque ouverte et les réglages (partagée par
+/// [`Edition::cible`] et l'annulation, `historique_fiches.rs`).
+pub(crate) fn cible_de(biblio: &Biblio) -> Cible {
+    match biblio.source() {
+        SourceBiblio::Autonome(c) => Cible::Store(c),
+        SourceBiblio::ComicrackMysql(_) => match biblio.config_comicrack_ecriture() {
+            Some(c) => Cible::Comicrack(c),
+            None => Cible::LectureSeule(LECTURE_SEULE_COMICRACK.into()),
+        },
+        SourceBiblio::ComicrackXml => Cible::LectureSeule(LECTURE_SEULE_XML.into()),
+        SourceBiblio::Aucune => Cible::LectureSeule(AUCUNE_BIBLIOTHEQUE.into()),
+    }
+}
+
+/// Écriture dans une base (ComicRust ou ComicRack) : refusée, avec un message lisible, quand la
+/// base est injoignable (surveillance) ou que la configuration MySQL saisie à la main est
+/// incomplète. Rien n'est tenté ni écrit : aucune perte (fichiers et fiches restent d'accord).
+pub(crate) fn refus_ecriture_base(biblio: &Biblio, cible: &Cible) -> Result<(), String> {
+    match cible {
+        Cible::Comicrack(cfg) if !cfg.is_complete() => return Err(crate::surveillance::CONFIG_MYSQL_INCOMPLETE.into()),
+        Cible::Store(_) | Cible::Comicrack(_) => {}
+        Cible::LectureSeule(_) => return Ok(()),
+    }
+    biblio.motif_hors_ligne().map_or(Ok(()), Err)
+}
+
 impl Cible {
-    fn lecture_seule(&self) -> Option<&str> {
+    pub(crate) fn lecture_seule(&self) -> Option<&str> {
         match self {
             Cible::LectureSeule(m) => Some(m),
             _ => None,
@@ -1094,15 +1123,7 @@ impl Edition {
 
     /// Cible d'écriture des fiches, d'après la bibliothèque ouverte et les réglages.
     pub fn cible(&self) -> Cible {
-        match self.biblio.source() {
-            SourceBiblio::Autonome(c) => Cible::Store(c),
-            SourceBiblio::ComicrackMysql(_) => match self.biblio.config_comicrack_ecriture() {
-                Some(c) => Cible::Comicrack(c),
-                None => Cible::LectureSeule(LECTURE_SEULE_COMICRACK.into()),
-            },
-            SourceBiblio::ComicrackXml => Cible::LectureSeule(LECTURE_SEULE_XML.into()),
-            SourceBiblio::Aucune => Cible::LectureSeule(AUCUNE_BIBLIOTHEQUE.into()),
-        }
+        cible_de(&self.biblio)
     }
 
     /// Pourquoi les fiches ne sont pas modifiables maintenant : cible en lecture seule, base
@@ -1126,14 +1147,7 @@ impl Edition {
     /// base est injoignable (surveillance) ou que la configuration MySQL saisie à la main est
     /// incomplète. Rien n'est tenté ni écrit : aucune perte (fichiers et fiches restent d'accord).
     fn refus_ecriture_base(&self, cible: &Cible) -> Result<(), String> {
-        match cible {
-            Cible::Comicrack(cfg) if !cfg.is_complete() => {
-                return Err(crate::surveillance::CONFIG_MYSQL_INCOMPLETE.into())
-            }
-            Cible::Store(_) | Cible::Comicrack(_) => {}
-            Cible::LectureSeule(_) => return Ok(()),
-        }
-        self.biblio.motif_hors_ligne().map_or(Ok(()), Err)
+        refus_ecriture_base(&self.biblio, cible)
     }
 
     /// Signale à la surveillance les fiches que cette opération vient d'écrire (base de ComicRust :
@@ -1319,6 +1333,10 @@ impl Edition {
         }
         let mut res = Resultats::default();
         let mut modifies: Vec<String> = Vec::new();
+        // Fiches d'avant (historique : « Annuler la dernière action »), et compteurs des lignes avant l'écriture.
+        let mut avant: Vec<(LibraryBook, i64)> = Vec::new();
+        let ids_livres: Vec<String> = livres.iter().map(|b| b.id.clone()).collect();
+        let compteurs_avant = self.biblio.compteurs_fiches(&cible, &ids_livres).unwrap_or_default();
         let mut avance = Avance { sortie, operation: Operation::Modification, total: livres.len(), derniere: None };
         if !champs.is_empty() || pages_a_ecrire.is_some() {
             avance.noter(0, &livres[0].caption());
@@ -1341,8 +1359,10 @@ impl Edition {
             let couv = pages_a_ecrire.is_some() || champs.iter().any(|(n, _)| n == "PreferredFrontCover");
             modifies.extend(self.biblio.remplacer_fiches(&rapport.changed, couv));
             noter_rapport_fiches(&mut res, &livres, &rapport);
+            avant = rapport.before;
         }
         let mut interrompu = false;
+        let mut infos_ecrites: Vec<String> = Vec::new();
         if d.ecrire_dans_fichier {
             // Fiches relues après l'écriture : ce sont elles qui vont dans les fichiers.
             let base = self.biblio.base()?;
@@ -1354,13 +1374,46 @@ impl Edition {
                 .collect();
             let (r, m, i) = self.ecrire_infos_interne(&base, &cibles, sortie);
             for x in r {
+                if x.statut == Statut::Ok {
+                    infos_ecrites.push(x.id.clone());
+                }
                 res.noter(x);
             }
             modifies.extend(m);
             interrompu = i;
         }
+        self.empiler_modification(avant, &infos_ecrites, &compteurs_avant);
         self.signaler(sortie, modifies);
         Ok(bilan(Operation::Modification, res.livres(), interrompu, None))
+    }
+
+    /// Historique : empile « Modifier N livre(s) » (rien si aucune fiche n'a changé). Les ComicInfo.xml
+    /// écrits dans les fichiers (`infos_ecrites`) ne sont pas restaurés par l'annulation ; leur écriture
+    /// a changé les lignes des fiches : les compteurs sont relus après coup.
+    fn empiler_modification(
+        &self,
+        avant: Vec<(LibraryBook, i64)>,
+        infos_ecrites: &[String],
+        compteurs_avant: &HashMap<String, i64>,
+    ) {
+        if avant.is_empty() {
+            return;
+        }
+        let n = avant.len();
+        let mut delta = DeltaFiches {
+            entrees: avant
+                .into_iter()
+                .map(|(b, compteur)| {
+                    let info = infos_ecrites.iter().any(|i| i.eq_ignore_ascii_case(&b.id));
+                    EntreeFiche::nouvelle(b, compteur, RestoreScope::Full, info, compteurs_avant)
+                })
+                .collect(),
+            deplacements: Vec::new(),
+        };
+        if !infos_ecrites.is_empty() && !self.biblio.actualiser_compteurs(&mut delta) {
+            return;
+        }
+        self.biblio.empiler_fiches(libelle_livres("Modifier", n), delta);
     }
 
     fn signaler(&self, sortie: Sortie, mut ids: Vec<String>) {
@@ -1979,6 +2032,10 @@ impl Edition {
         let mut avance = Avance { sortie, operation: Operation::Renommage, total: a_renommer, derniere: None };
         let mut fait = 0;
         let mut interrompu = false;
+        // Historique : fichiers déplacés et fiches d'avant (compteurs d'après chaque écriture).
+        let mut delta = DeltaFiches::default();
+        let ids_livres: Vec<String> = livres.iter().map(|b| b.id.clone()).collect();
+        let compteurs_avant = self.biblio.compteurs_fiches(&cible, &ids_livres).unwrap_or_default();
         for (b, l) in livres.iter().zip(&lignes) {
             if !l.applicable() {
                 let (statut, message) = match &l.probleme {
@@ -2011,6 +2068,16 @@ impl Edition {
                     let mut r = resultat(b, Statut::Ok, None);
                     r.fichier = m.book.file.clone();
                     res.noter(r);
+                    if let Some(compteur) = compteur_deplacement(&m) {
+                        delta.entrees.push(EntreeFiche::nouvelle(
+                            b.clone(),
+                            compteur,
+                            RestoreScope::Location,
+                            false,
+                            &compteurs_avant,
+                        ));
+                        delta.deplacements.push(Deplacement { livre: b.id.clone(), fichier: m.moved.clone() });
+                    }
                     fraiches.push(m.book);
                 }
                 Err(e) => res.noter(resultat(b, Statut::Erreur, Some(format!("renommage refusé — {e}")))),
@@ -2019,6 +2086,11 @@ impl Edition {
         }
         avance.noter(a_renommer, "");
         let modifies = self.biblio.remplacer_fiches(&fraiches, false);
+        if !delta.entrees.is_empty() {
+            let n = delta.entrees.len();
+            let libelle = format!("Renommer ou déplacer {n} fichier{}", if n > 1 { "s" } else { "" });
+            self.biblio.empiler_fiches(libelle, delta);
+        }
         self.signaler(sortie, modifies);
         let b = bilan(Operation::Renommage, res.livres(), interrompu, Some(format!("Modèle : {modele}")));
         Ok(ResultatRenommage { lignes, a_renommer, bilan: Some(b) })
@@ -2140,6 +2212,14 @@ impl Edition {
     pub fn ouvrir_dossier_fichier(&self, id: &str) -> Result<(), String> {
         lancer_commande(&self.commande_dossier_fichier(id)?)
     }
+}
+
+/// Compteur de la ligne du livre après son déplacement (base de ComicRust, ou ligne ComicRack écrite).
+pub(crate) fn compteur_deplacement(m: &files::MoveReport) -> Option<i64> {
+    m.store_counter.or_else(|| {
+        let w = m.comicrack.as_ref()?;
+        w.written.iter().find(|x| x.id.eq_ignore_ascii_case(&m.book.id)).map(|x| x.record.counter)
+    })
 }
 
 /// Ajoute une erreur aux résultats des livres `ids`.

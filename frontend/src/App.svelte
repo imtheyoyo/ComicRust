@@ -21,6 +21,7 @@
   import { connexion } from './lib/connexion.svelte';
   import { EtatListes } from './lib/listes.svelte';
   import { jauges } from './lib/jauges.svelte';
+  import { historique } from './lib/historique.svelte';
   import { miseAJour } from './lib/maj.svelte';
   import { majScripts } from './lib/scriptsMaj.svelte';
   import { scripts } from './lib/scripts.svelte';
@@ -174,6 +175,7 @@
       jauges.arreter();
       scripts.arreter();
       manquants.arreter();
+      historique.arreter();
     };
   });
 
@@ -275,6 +277,14 @@
   async function demarrerManquants(mode: string) {
     manquants.surModification = () => void listes.charger();
     manquants.surRetour = () => choisirListe(null);
+    // Annuler (Ctrl+Z, v1.0.27) : listes, jauges et compteur de manquants relus ; la vue des livres se
+    // recharge d'elle-même (compteur `historique.annulations`).
+    historique.surAnnulation = () => {
+      void listes.charger();
+      jauges.rafraichir();
+      void manquants.rafraichir();
+    };
+    void historique.demarrer();
     await manquants.demarrer(mode === 'comicrack');
   }
 

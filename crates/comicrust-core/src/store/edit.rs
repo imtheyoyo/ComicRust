@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use super::conn::{Conn, Engine, Val};
 use super::schema::{self, BOOKS};
 use super::{update_columns, Store, MOVE_COLUMNS};
+use crate::edit::restore::{copy_reading, RestoreItem, RestoreReport, RestoreScope};
 use crate::edit::{self, EditReport};
 use crate::library::LibraryBook;
 use crate::Error;
@@ -41,9 +42,10 @@ impl Store {
             return Ok(report);
         }
         let ids: Vec<String> = groups.iter().map(|g| g.id.clone()).collect();
-        let (changed, counter) = self.conn.write_tx(|conn| {
+        let (changed, counter, avant) = self.conn.write_tx(|conn| {
             let current = read_for_update(conn, &ids)?;
             let mut writes: Vec<(String, Vec<(&'static str, Val)>)> = Vec::new();
+            let mut avant: Vec<LibraryBook> = Vec::new();
             for g in &groups {
                 let Some(before) = current.get(&g.id) else {
                     report.missing.push(g.id.clone());
@@ -69,10 +71,11 @@ impl Store {
                     report.unchanged.push(g.id.clone());
                 } else {
                     writes.push((before.id.clone(), diff));
+                    avant.push(before.clone());
                 }
             }
             if writes.is_empty() {
-                return Ok((Vec::new(), None));
+                return Ok((Vec::new(), None, Vec::new()));
             }
             let counter = schema::bump(conn, "update_counter")?;
             for (id, cols) in &writes {
@@ -88,9 +91,85 @@ impl Store {
             let ids: Vec<String> = writes.into_iter().map(|(id, _)| id).collect();
             let fresh = read_for_update(conn, &ids)?;
             let books = ids.iter().filter_map(|i| fresh.get(&i.to_ascii_lowercase()).cloned()).collect();
-            Ok((books, Some(counter)))
+            Ok((books, Some(counter), avant))
         })?;
         report.changed = changed;
+        report.store_counter = counter;
+        if let Some(c) = counter {
+            report.before = avant.into_iter().map(|b| (b, c)).collect();
+        }
+        Ok(report)
+    }
+
+    /// Restaure des fiches (annulation, voir [`crate::edit::restore`]) en **une** transaction :
+    /// chaque ligne doit être présente et avoir encore le compteur noté après l'action d'origine,
+    /// sinon rien n'est écrit (`missing` / `conflicts`). Sinon tous les livres sont écrits sous un
+    /// nouveau compteur (`store_counter`), selon leur [`RestoreScope`].
+    pub fn restore_books(&mut self, items: &[RestoreItem]) -> Result<RestoreReport, Error> {
+        let mut report = RestoreReport::default();
+        if items.is_empty() {
+            return Ok(report);
+        }
+        let ids: Vec<String> = items.iter().map(|i| i.book.id.clone()).collect();
+        let (written, counter) = self.conn.write_tx(|conn| {
+            let lock = if conn.engine() == Engine::MySql { " FOR UPDATE" } else { "" };
+            let mut current: HashMap<String, (LibraryBook, i64)> = HashMap::new();
+            for chunk in ids.chunks(200) {
+                let marks = vec!["?"; chunk.len()].join(",");
+                let sql = format!("SELECT {} FROM {BOOKS} WHERE `id` IN ({marks}){lock}", schema::column_list());
+                let params: Vec<Val> = chunk.iter().map(|i| Val::Text(i.clone())).collect();
+                conn.query_each(&sql, &params, |row| {
+                    let (b, c) = schema::book_from_row(row);
+                    current.insert(b.id.to_ascii_lowercase(), (b, c));
+                    Ok(())
+                })?;
+            }
+            for it in items {
+                let id = it.book.id.to_ascii_lowercase();
+                match current.get(&id) {
+                    None => report.missing.push(id),
+                    Some((_, c)) if *c != it.counter => report.conflicts.push(id),
+                    Some(_) => {}
+                }
+            }
+            if !report.missing.is_empty() || !report.conflicts.is_empty() {
+                return Ok((Vec::new(), None));
+            }
+            let counter = schema::bump(conn, "update_counter")?;
+            let mut rows: Vec<LibraryBook> = Vec::new();
+            for it in items {
+                let (cur, _) = &current[&it.book.id.to_ascii_lowercase()];
+                match it.scope {
+                    RestoreScope::Full => {
+                        let mut b = it.book.clone();
+                        if it.mark_info_dirty {
+                            b.comic_info_is_dirty = Some(true);
+                        }
+                        rows.push(b);
+                    }
+                    RestoreScope::Reading => {
+                        let mut b = cur.clone();
+                        copy_reading(&mut b, &it.book);
+                        rows.push(b);
+                    }
+                    RestoreScope::Location => {
+                        let path =
+                            it.book.file.as_deref().filter(|f| !f.is_empty()).ok_or_else(|| {
+                                Error::Database(format!("livre {} sans fichier à restaurer", it.book.id))
+                            })?;
+                        let (moved, _) = crate::edit::files::moved_book(cur, std::path::Path::new(path))?;
+                        update_columns(conn, &moved, MOVE_COLUMNS, false, counter, "")?;
+                    }
+                }
+            }
+            let refs: Vec<&LibraryBook> = rows.iter().collect();
+            super::write_rows(conn, &refs, counter, "REPLACE")?;
+            let all: Vec<String> = ids.clone();
+            let fresh = read_for_update(conn, &all)?;
+            let books = all.iter().filter_map(|i| fresh.get(&i.to_ascii_lowercase()).cloned()).collect();
+            Ok((books, Some(counter)))
+        })?;
+        report.written = written;
         report.store_counter = counter;
         Ok(report)
     }

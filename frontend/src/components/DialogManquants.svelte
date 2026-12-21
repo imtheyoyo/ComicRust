@@ -8,7 +8,7 @@
   import { modale } from '../lib/modale';
 
   const m = manquants;
-  const ferme = (champ: 'introuvable' | 'retrouver' | 'dossier' | 'relocalisation' | 'retrait') => () => {
+  const ferme = (champ: 'introuvable' | 'retrouver' | 'dossier' | 'relocalisation') => () => {
     m[champ] = null;
   };
 
@@ -137,37 +137,53 @@
 
 {#if m.retrait}
   {@const f = m.retrait}
-  <dialog class="manquants" aria-labelledby="titre-retrait" use:modale={{ fermer: ferme('retrait'), peutFermer: () => !f.occupe, ouvrirAuMontage: true }} data-testid="dialogue-retrait">
-    <h2 id="titre-retrait">Retirer de la bibliothèque</h2>
-    {#if !f.prep}
-      <p aria-live="polite">Vérification des fichiers…</p>
-      <div class="pied"><button onclick={ferme('retrait')}>Annuler</button></div>
-    {:else}
-      <p>
-        {f.ids.length === 1 ? 'Ce livre sera retiré' : `Ces ${f.ids.length.toLocaleString('fr-FR')} livres seront retirés`} de la bibliothèque.
+  {#if f}
+    {@const n = f.ids.length}
+    <dialog class="manquants" aria-labelledby="titre-retrait" use:modale={{ fermer: () => m.fermerRetrait(), peutFermer: () => !f.occupe || !f.prep, ouvrirAuMontage: true }} data-testid="dialogue-retrait">
+      <h2 id="titre-retrait">Retirer de la bibliothèque</h2>
+      <!-- Résumé toujours présent, quel que soit l'état de la vérification. -->
+      <p data-testid="retrait-resume">
+        Retirer {n.toLocaleString('fr-FR')} livre{n > 1 ? 's' : ''} de la bibliothèque ?
         <strong>Les fichiers ne sont pas supprimés.</strong>
       </p>
-      <ul class="legendes">
-        {#each f.prep.legendes as l (l)}<li>{l}</li>{/each}
-        {#if f.prep.autres}<li class="discret">… et {f.prep.autres.toLocaleString('fr-FR')} autre{f.prep.autres > 1 ? 's' : ''}</li>{/if}
-      </ul>
-      {#if bilanRetrait}<p class="discret" data-testid="retrait-bilan">{bilanRetrait.resume}</p>
-        {#if bilanRetrait.avertissement}<p class="erreur">{bilanRetrait.avertissement}</p>{/if}
+      {#if !f.prep}
+        {#if f.erreur}
+          <p class="erreur" role="alert" data-testid="retrait-erreur">{f.erreur}</p>
+        {:else}
+          <p aria-live="polite" data-testid="retrait-verification">Vérification des fichiers…</p>
+          {#if f.lent}<p class="discret" data-testid="retrait-lent">Cela prend du temps (disque ou partage réseau lent ou éteint ?). Vous pouvez attendre, annuler, ou retirer sans vérifier.</p>{/if}
+        {/if}
+        <div class="pied">
+          <button onclick={() => m.fermerRetrait()} data-testid="retrait-annuler">Annuler</button>
+          {#if f.erreur}<button onclick={() => void m.reessayerRetrait()} data-testid="retrait-reessayer">Réessayer</button>{/if}
+          {#if f.lent || f.erreur}<button class="danger" onclick={() => m.retirerSansVerifier()} data-testid="retrait-sans-verifier">Retirer sans vérifier</button>{/if}
+        </div>
+      {:else}
+        {#if f.sansVerification}<p class="erreur">Fichiers non vérifiés : confirmez le retrait ci-dessous.</p>{/if}
+        {#if f.prep.legendes.length > 0 || f.prep.autres}
+          <ul class="legendes">
+            {#each f.prep.legendes as l (l)}<li>{l}</li>{/each}
+            {#if f.prep.autres}<li class="discret">… et {f.prep.autres.toLocaleString('fr-FR')} autre{f.prep.autres > 1 ? 's' : ''}</li>{/if}
+          </ul>
+        {/if}
+        {#if bilanRetrait}<p class="discret" data-testid="retrait-bilan">{bilanRetrait.resume}</p>
+          {#if bilanRetrait.avertissement}<p class="erreur">{bilanRetrait.avertissement}</p>{/if}
+        {/if}
+        {#if f.prep.comicrack}
+          <p class="erreur">Bibliothèque ComicRack : fermez ComicRack avant de continuer, ses fiches seront modifiées dans la base partagée.</p>
+        {/if}
+        {#if f.prep.confirmationRequise}
+          <label class="confirme"><input type="checkbox" bind:checked={f.confirme} data-testid="retrait-confirme" />
+            Je confirme le retrait de {n.toLocaleString('fr-FR')} livre{n > 1 ? 's' : ''} (fichiers encore présents ou non vérifiables, ou retrait important).</label>
+        {/if}
+        {#if f.erreur}<p class="erreur" role="alert">{f.erreur}</p>{/if}
+        <div class="pied">
+          <button onclick={() => m.fermerRetrait()} disabled={f.occupe} data-testid="retrait-annuler">Annuler</button>
+          <button class="principal danger" onclick={() => void m.validerRetrait()} disabled={!retraitPret} data-testid="retrait-valider">{f.occupe ? 'Retrait…' : 'Retirer'}</button>
+        </div>
       {/if}
-      {#if f.prep.comicrack}
-        <p class="erreur">Bibliothèque ComicRack : fermez ComicRack avant de continuer, ses fiches seront modifiées dans la base partagée.</p>
-      {/if}
-      {#if f.prep.confirmationRequise}
-        <label class="confirme"><input type="checkbox" bind:checked={f.confirme} data-testid="retrait-confirme" />
-          Je confirme le retrait de {f.ids.length.toLocaleString('fr-FR')} livre{f.ids.length > 1 ? 's' : ''} (fichiers encore présents ou non vérifiables, ou retrait important).</label>
-      {/if}
-      {#if f.erreur}<p class="erreur" role="alert">{f.erreur}</p>{/if}
-      <div class="pied">
-        <button onclick={ferme('retrait')} disabled={f.occupe}>Annuler</button>
-        <button class="principal danger" onclick={() => void m.validerRetrait()} disabled={!retraitPret} data-testid="retrait-valider">{f.occupe ? 'Retrait…' : 'Retirer'}</button>
-      </div>
-    {/if}
-  </dialog>
+    </dialog>
+  {/if}
 {/if}
 
 {#if m.info}

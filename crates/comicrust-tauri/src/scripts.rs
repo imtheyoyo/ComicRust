@@ -1023,8 +1023,17 @@ impl Scripts {
                 image: None,
             })
         };
+        // Compteurs des lignes avant l'écriture (historique : « Annuler la dernière action »).
+        let pre = {
+            let biblio = &self.0.applicateur.biblio;
+            let mut ids: Vec<String> = plan.edits.iter().map(|e| e.book_id.clone()).collect();
+            ids.extend(plan.renames.iter().map(|(b, _)| b.id.clone()));
+            biblio.compteurs_fiches(&self.0.applicateur.edition.cible(), &ids).unwrap_or_default()
+        };
         let r = self.0.applicateur.appliquer(&plan, &x.stop_application, &progression);
         let biblio = &self.0.applicateur.biblio;
+        // Historique : « Appliquer le script <nom> » (fiches modifiées et fichiers renommés).
+        biblio.empiler_script(&x.entree.name, &r, &pre);
         let bilan = r.bilan(|id| biblio.livre(id).map(|b| b.caption()).unwrap_or_else(|| id.to_string()));
         // Bilan des renommages faits, relu par le script (`comicrust.applied_renames()`).
         let faits = r.renommages_faits();

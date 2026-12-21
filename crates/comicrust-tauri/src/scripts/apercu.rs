@@ -416,6 +416,8 @@ pub struct Resultat {
     pub rename_errors: Vec<(String, String)>,
     /// ComicInfo.xml écrits, et problèmes de cette étape.
     pub comicinfo: usize,
+    /// Livres dont le ComicInfo.xml a été écrit dans le fichier (non restauré par l'annulation).
+    pub comicinfo_ids: Vec<String>,
     pub comicinfo_errors: Vec<String>,
     /// Lecture seule, base inaccessible… : rien (ou pas tout) n'a été appliqué.
     pub fatal: Option<String>,
@@ -631,6 +633,8 @@ impl Applicateur {
             match self.edition.ecrire_infos_fichiers(&plan.write_info, true, &sortie) {
                 Ok(b) => {
                     out.comicinfo = b.livres.iter().filter(|l| l.statut == Statut::Ok).count();
+                    out.comicinfo_ids =
+                        b.livres.iter().filter(|l| l.statut == Statut::Ok).map(|l| l.id.clone()).collect();
                     for l in b.livres.iter().filter(|l| l.statut == Statut::Erreur) {
                         out.comicinfo_errors.push(format!(
                             "{} : ComicInfo.xml non écrit — {}",

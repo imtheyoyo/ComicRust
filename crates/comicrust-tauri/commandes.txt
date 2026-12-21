@@ -61,6 +61,8 @@ arbre_listes
 bilan_listes
 creer_liste
 renommer_liste
+etat_historique
+annuler_derniere_action
 modifier_liste
 dupliquer_liste
 infos_suppression

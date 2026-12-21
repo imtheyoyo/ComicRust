@@ -71,6 +71,8 @@
     "allow-bilan-listes",
     "allow-creer-liste",
     "allow-renommer-liste",
+    "allow-etat-historique",
+    "allow-annuler-derniere-action",
     "allow-modifier-liste",
     "allow-dupliquer-liste",
     "allow-infos-suppression",

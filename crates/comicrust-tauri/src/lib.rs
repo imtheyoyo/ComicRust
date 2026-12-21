@@ -38,6 +38,8 @@ pub mod edition;
 pub mod extraction;
 pub mod fenetre;
 pub mod fichier;
+pub mod historique;
+pub mod historique_fiches;
 pub mod jauges;
 pub mod lecteur;
 pub mod lecture_etat;
@@ -74,6 +76,10 @@ mod tests_connexion;
 mod tests_diagnostic;
 #[cfg(test)]
 mod tests_formulaires;
+#[cfg(test)]
+mod tests_historique;
+#[cfg(test)]
+mod tests_historique_fiches;
 #[cfg(test)]
 mod tests_jauges;
 #[cfg(test)]

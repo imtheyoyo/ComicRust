@@ -881,24 +881,27 @@ impl Biblio {
         }
         let c = c.clone();
         match id {
-            Some(id) => self.executer(format!("Modification de « {nom} »"), move |ed| {
-                let liste = ed.lists()?;
-                let (l, ancienne) = requete_de(&liste, &id).map_err(comicrust_core::Error::Database)?;
-                let q = vers_requete(&c, Some(&ancienne)).map_err(|e| comicrust_core::Error::Database(e.join("\n")))?;
-                if nom != l.name {
-                    ed.rename(&id, &nom)?;
-                }
-                if c.description != l.description {
-                    ed.set_description(&id, &c.description)?;
-                }
-                if q != ancienne {
-                    ed.set_query(&id, &q)?;
-                }
-                Ok(Issue::default())
-            }),
+            Some(id) => {
+                self.executer("Modifier la liste intelligente", format!("Modification de « {nom} »"), move |ed| {
+                    let liste = ed.lists()?;
+                    let (l, ancienne) = requete_de(&liste, &id).map_err(comicrust_core::Error::Database)?;
+                    let q =
+                        vers_requete(&c, Some(&ancienne)).map_err(|e| comicrust_core::Error::Database(e.join("\n")))?;
+                    if nom != l.name {
+                        ed.rename(&id, &nom)?;
+                    }
+                    if c.description != l.description {
+                        ed.set_description(&id, &c.description)?;
+                    }
+                    if q != ancienne {
+                        ed.set_query(&id, &q)?;
+                    }
+                    Ok(Issue::default())
+                })
+            }
             None => {
                 let (parent, position) = self.emplacement(parent, position, apres_liste);
-                self.executer(format!("Création de « {nom} »"), move |ed| {
+                self.executer("Créer la liste intelligente", format!("Création de « {nom} »"), move |ed| {
                     let q = vers_requete(&c, None).map_err(|e| comicrust_core::Error::Database(e.join("\n")))?;
                     let id = ed.create(parent.as_deref(), position, &nom, NewList::Smart { query: q })?;
                     if !c.description.is_empty() {

@@ -71,7 +71,7 @@ fn base_fixture() -> ComicDatabase {
 }
 
 /// Copie de la fixture dans un dossier de test et bibliothèque liée à ce `ComicDb.xml`.
-fn biblio_comicdb(dir: &Path) -> (Biblio, PathBuf) {
+pub(crate) fn biblio_comicdb(dir: &Path) -> (Biblio, PathBuf) {
     let xml = dir.join("ComicDb.xml");
     std::fs::copy(FIXTURE, &xml).unwrap();
     let data = dir.join("data");
@@ -87,7 +87,7 @@ fn biblio_comicdb(dir: &Path) -> (Biblio, PathBuf) {
     (b, xml)
 }
 
-fn ecriture(b: &Biblio, oui: bool) {
+pub(crate) fn ecriture(b: &Biblio, oui: bool) {
     reglages::enregistrer_reglages_edition(
         b.data(),
         ReglagesEdition { ecriture_comicrack: Some(oui), ..Default::default() },
@@ -412,7 +412,7 @@ fn criteres_non_modifies_gardes_a_l_octet() {
 // ───────────────────────────── Mode autonome ─────────────────────────────
 
 /// Bibliothèque autonome (SQLite) avec 9 livres : Thalor 1-3, Warrick 1-3, Silver Sailor 1-3.
-fn biblio_autonome(dir: &Path) -> Biblio {
+pub(crate) fn biblio_autonome(dir: &Path) -> Biblio {
     let data = dir.join("data");
     std::fs::create_dir_all(&data).unwrap();
     let b = Biblio::nouvelle(data.clone());
@@ -431,7 +431,7 @@ fn biblio_autonome(dir: &Path) -> Biblio {
     b
 }
 
-fn id_livre(k: usize, n: usize) -> String {
+pub(crate) fn id_livre(k: usize, n: usize) -> String {
     format!("{k}{n}000000-0000-4000-8000-000000000000")
 }
 
@@ -619,7 +619,7 @@ fn une_operation_a_la_fois_et_erreurs_lisibles() {
     let d = tempfile::tempdir().unwrap();
     let b = biblio_autonome(d.path());
     let b2 = b.clone();
-    let r = b.executer("Opération longue", move |_| {
+    let r = b.executer("Test", "Opération longue", move |_| {
         let e = b2
             .creer_liste(&DemandeCreation {
                 type_liste: TypeNouvelle::Dossier,
@@ -962,7 +962,7 @@ fn mysql_deux_postes() {
     // Modification concurrente : refus, rien d'écrit par A.
     let b2 = b.clone();
     let err = a
-        .executer("Renommage", move |ed| {
+        .executer("Test", "Renommage", move |ed| {
             ed.rename(&id, "Par A")?;
             b2.creer_liste(&nouvelle("Poste B")).unwrap();
             Ok(Issue::default())

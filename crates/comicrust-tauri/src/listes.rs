@@ -18,6 +18,7 @@
 //! Éditeur de listes intelligentes : [`crate::listes_criteres`] ; `.cbl` : [`crate::listes_cbl`].
 
 use crate::biblio::{Biblio, RequeteLivres, SensTri, SourceBiblio};
+use crate::historique::{DeltaListes, ErreurAnnulation, Inverse};
 use crate::reglages;
 use crate::tri::ClefTri;
 use comicrust_core::comic_lists::{find_comicdb, load_comic_lists, resolve_all, Combine, ComicList, ListKind, Members};
@@ -662,11 +663,34 @@ impl Biblio {
     // ───────────── Opérations ─────────────
 
     /// Lit, modifie et enregistre les listes (voir le module) ; une opération à la fois.
+    /// `libelle` : nom lisible de l'action dans l'historique (« Renommer la liste »), qui y est
+    /// empilée si l'opération a changé quelque chose (voir [`crate::historique`]).
     pub(crate) fn executer(
         &self,
+        libelle: &str,
         quoi: impl Into<String>,
         op: impl FnOnce(&mut ListsEditor) -> Result<Issue, Error>,
     ) -> Result<ResultatListes, String> {
+        self.executer_suivi(libelle, quoi, op).map(|(r, _)| r)
+    }
+
+    /// Comme [`Biblio::executer`], et rend le numéro de l'action empilée (`None` : rien empilé).
+    pub(crate) fn executer_suivi(
+        &self,
+        libelle: &str,
+        quoi: impl Into<String>,
+        op: impl FnOnce(&mut ListsEditor) -> Result<Issue, Error>,
+    ) -> Result<(ResultatListes, Option<u64>), String> {
+        self.executer_interne(quoi, Some(libelle), op)
+    }
+
+    /// Cœur de [`Biblio::executer`] ; `libelle` absent (annulation) : rien n'est empilé.
+    pub(crate) fn executer_interne(
+        &self,
+        quoi: impl Into<String>,
+        libelle: Option<&str>,
+        op: impl FnOnce(&mut ListsEditor) -> Result<Issue, Error>,
+    ) -> Result<(ResultatListes, Option<u64>), String> {
         let quoi = quoi.into();
         self.rafraichir_listes(false);
         let src = self.source_listes()?;
@@ -687,7 +711,7 @@ impl Biblio {
             GardeOperation(self.listes.clone())
         };
         let detecteur = self.detecteur();
-        let (lists, issue, sauvegarde, avertissements) = match &src {
+        let (lists, issue, sauvegarde, avertissements, delta) = match &src {
             Source::Store(cfg) => {
                 let r = (|| -> Result<_, Error> {
                     let mut store = Store::open_existing(cfg)?;
@@ -697,13 +721,15 @@ impl Biblio {
                     let lists = ed.lists()?;
                     controler_identifiants(&snap.rows, ed.rows(), &lists)?;
                     // Rien n'a changé (livres déjà présents…) : rien n'est écrit.
+                    let mut delta = DeltaListes::default();
                     if ed.rows() != snap.rows.as_slice() {
                         store.save_list_rows(ed.rows(), snap.counter)?;
+                        delta = DeltaListes::calculer(&snap.rows, ed.rows());
                     }
-                    Ok((lists, issue))
+                    Ok((lists, issue, delta))
                 })()
                 .map_err(|e| texte_erreur(&e))?;
-                (r.0, r.1, None, Vec::new())
+                (r.0, r.1, None, Vec::new(), r.2)
             }
             Source::ComicDb(p) => {
                 let r = (|| -> Result<_, Error> {
@@ -715,18 +741,19 @@ impl Biblio {
                     controler_identifiants(&fichier.rows, ed.rows(), &lists)?;
                     // Rien n'a changé : ComicDb.xml n'est pas réécrit (ni sauvegardé).
                     if ed.rows() == fichier.rows.as_slice() {
-                        return Ok((lists, issue, None));
+                        return Ok((lists, issue, None, DeltaListes::default()));
                     }
                     let d = detecteur.clone();
                     // Sauvegardes dans data\sauvegardes\comicdb\<clé du fichier> (portable), pas
                     // chez ComicRack ; un sous-dossier par ComicDb.xml.
                     let sauvegardes = comicrust_core::lists_edit::comicdb::backup_dir(self.data(), p);
                     let rapport = fichier.save_checked(ed.rows(), &sauvegardes, move || d())?;
-                    Ok((lists, issue, Some(rapport)))
+                    let delta = DeltaListes::calculer(&fichier.rows, ed.rows());
+                    Ok((lists, issue, Some(rapport), delta))
                 })()
                 .map_err(|e| texte_erreur(&e))?;
                 let nom = r.2.as_ref().and_then(|x| x.backup.file_name()).map(|n| n.to_string_lossy().into_owned());
-                (r.0, r.1, nom, r.2.map(|x| x.warnings).unwrap_or_default())
+                (r.0, r.1, nom, r.2.map(|x| x.warnings).unwrap_or_default(), r.3)
             }
         };
         {
@@ -740,16 +767,74 @@ impl Biblio {
             c.source = Some(src);
         }
         drop(garde);
+        // Historique : l'écriture a réussi (un échec plus haut n'empile rien). Trop de lignes
+        // touchées : pas d'entrée et pile vidée (une annulation des actions précédentes serait
+        // trompeuse, l'état de départ de celle-ci n'étant plus restituable).
+        let numero = match libelle {
+            Some(_) if delta.lignes.len() > self.historique.lignes_max() => {
+                self.historique.vider();
+                None
+            }
+            Some(l) if !delta.est_vide() => {
+                Some(self.historique.empiler(l, self.cle_historique(), Inverse::Listes(delta)))
+            }
+            _ => None,
+        };
         let arbre = self.arbre_courant()?;
-        Ok(ResultatListes {
-            arbre,
-            selection: issue.selection,
-            renommer: issue.renommer,
-            creee: issue.creee,
-            info: issue.info.unwrap_or_else(|| format!("✔ {quoi}")),
-            sauvegarde,
-            avertissements,
-        })
+        Ok((
+            ResultatListes {
+                arbre,
+                selection: issue.selection,
+                renommer: issue.renommer,
+                creee: issue.creee,
+                info: issue.info.unwrap_or_else(|| format!("✔ {quoi}")),
+                sauvegarde,
+                avertissements,
+            },
+            numero,
+        ))
+    }
+
+    /// Pourquoi les listes ne sont pas modifiables maintenant (annulation comprise).
+    pub(crate) fn raison_listes_non_modifiables(&self) -> Option<String> {
+        self.rafraichir_listes(false);
+        self.raison_lecture_seule(false).0
+    }
+
+    /// Annule une opération sur les listes : remet les lignes d'avant si les lignes concernées sont
+    /// encore celles d'après (voir [`crate::historique`]), par la même voie d'écriture que
+    /// `executer` (compteur de la base de ComicRust, ou `ComicDb.xml` contrôlé), puis réinjecte les
+    /// vues mémorisées effacées par une suppression. N'empile rien.
+    pub(crate) fn annuler_delta_listes(&self, delta: &DeltaListes) -> Result<(), ErreurAnnulation> {
+        const MSG_CONFLIT: &str =
+            "La liste a été modifiée depuis : annulation impossible (l'action est retirée de l'historique).";
+        let conflit = std::cell::Cell::new(false);
+        let r = self.executer_interne("Annulation", None, |ed| {
+            match delta.restaurer(ed.rows()) {
+                Ok(rows) => *ed = ListsEditor::new(rows),
+                Err(_) => {
+                    conflit.set(true);
+                    return Err(Error::Conflict(MSG_CONFLIT.into()));
+                }
+            }
+            Ok(Issue::default())
+        });
+        match r {
+            Ok(_) => {
+                // Vues par liste de la suppression : un échec ici n'annule pas la restauration.
+                if let Err(e) = crate::reglages::restaurer_vues_listes(self.data(), &delta.vues) {
+                    eprintln!("vues des listes restaurées non remises : {e}");
+                }
+                Ok(())
+            }
+            Err(_) if conflit.get() => Err(ErreurAnnulation::Conflit(MSG_CONFLIT.into())),
+            // Listes modifiées ailleurs entre la lecture et l'écriture (compteur de la base, ou
+            // ComicDb.xml changé) : même cas, on ne sait plus ce qu'on défait.
+            Err(m) if m.contains("modifiées ailleurs") || m.contains("modifié depuis sa lecture") => {
+                Err(ErreurAnnulation::Conflit(format!("{m} L'action est retirée de l'historique.")))
+            }
+            Err(m) => Err(ErreurAnnulation::Impossible(m)),
+        }
     }
 
     /// Réponse sans enregistrement (rien à faire).
@@ -801,9 +886,13 @@ impl Biblio {
             TypeNouvelle::Dossier => ("Nouveau dossier", NewList::Folder { combine: Combine::Or }),
         };
         let nom = d.nom.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| defaut.to_string());
+        let libelle_creation = match d.type_liste {
+            TypeNouvelle::Lecture => "Créer la liste",
+            TypeNouvelle::Dossier => "Créer le dossier",
+        };
         let avec_livres = d.livres.is_some();
         let nom_info = nom.trim().to_string();
-        self.executer(format!("Création de « {nom_info} »"), move |ed| {
+        self.executer(libelle_creation, format!("Création de « {nom_info} »"), move |ed| {
             let id = ed.create(parent.as_deref(), position, &nom, nouvelle)?;
             let info =
                 avec_livres.then(|| format!("Liste « {nom_info} » créée avec {nombre} livre{}", pluriel(nombre)));
@@ -818,7 +907,7 @@ impl Biblio {
 
     pub fn renommer_liste(&self, id: &str, nom: &str) -> Result<ResultatListes, String> {
         let (id, nom) = (id.to_string(), nom.to_string());
-        self.executer(format!("Renommage en « {} »", nom.trim()), move |ed| {
+        self.executer("Renommer la liste", format!("Renommage en « {} »", nom.trim()), move |ed| {
             ed.rename(&id, &nom)?;
             Ok(Issue::default())
         })
@@ -845,7 +934,7 @@ impl Biblio {
         }
         let quoi = format!("Modification de « {} »", nom.as_deref().unwrap_or(&l.name).trim());
         let id = l.id.clone();
-        self.executer(quoi, move |ed| {
+        self.executer("Modifier la liste", quoi, move |ed| {
             if let Some(n) = &nom {
                 ed.rename(&id, n)?;
             }
@@ -862,7 +951,7 @@ impl Biblio {
     pub fn dupliquer_liste(&self, id: &str) -> Result<ResultatListes, String> {
         let nom = self.nom_de(&self.items_frais(), id)?;
         let id = id.to_string();
-        self.executer(format!("Copie de « {nom} »"), move |ed| {
+        self.executer("Dupliquer la liste", format!("Copie de « {nom} »"), move |ed| {
             let n = ed.copy(&id)?;
             Ok(Issue { selection: Some(Some(n.clone())), creee: Some(n), ..Default::default() })
         })
@@ -885,25 +974,32 @@ impl Biblio {
         let supprimees = subtree(&items, id);
         let id = id.to_string();
         let affichee = affichee.map(str::to_ascii_lowercase);
-        let resultat = self.executer(format!("Suppression de « {nom} »"), move |ed| {
-            let r = ed.delete(&id)?;
-            let partie = affichee.as_deref().is_some_and(|s| r.removed.iter().any(|x| x == s));
-            let mut info = format!("« {nom} » supprimée");
-            if r.removed.len() > 1 {
-                info.push_str(&format!(" (avec {} sous-listes)", r.removed.len() - 1));
-            }
-            if !r.broken_base.is_empty() {
-                info.push_str(&format!(
-                    " ; partent maintenant de toute la bibliothèque : {}",
-                    r.broken_base.iter().map(|(_, n)| format!("« {n} »")).collect::<Vec<_>>().join(", ")
-                ));
-            }
-            Ok(Issue { selection: partie.then_some(None), info: Some(info), ..Default::default() })
-        })?;
+        let (resultat, numero) =
+            self.executer_suivi("Supprimer la liste", format!("Suppression de « {nom} »"), move |ed| {
+                let r = ed.delete(&id)?;
+                let partie = affichee.as_deref().is_some_and(|s| r.removed.iter().any(|x| x == s));
+                let mut info = format!("« {nom} » supprimée");
+                if r.removed.len() > 1 {
+                    info.push_str(&format!(" (avec {} sous-listes)", r.removed.len() - 1));
+                }
+                if !r.broken_base.is_empty() {
+                    info.push_str(&format!(
+                        " ; partent maintenant de toute la bibliothèque : {}",
+                        r.broken_base.iter().map(|(_, n)| format!("« {n} »")).collect::<Vec<_>>().join(", ")
+                    ));
+                }
+                Ok(Issue { selection: partie.then_some(None), info: Some(info), ..Default::default() })
+            })?;
         // Vues par liste orphelines (`vue.listes` de comicrust-tauri.json) : nettoyage hors de la
         // base de ComicRack ; un échec ici n'annule pas la suppression déjà faite.
-        if let Err(e) = crate::reglages::oublier_vues_listes(self.data(), &supprimees) {
-            eprintln!("vues des listes supprimées non nettoyées : {e}");
+        // Les entrées retirées sont gardées dans l'action pour l'annulation.
+        match crate::reglages::retirer_vues_listes(self.data(), &supprimees) {
+            Ok(vues) => {
+                if let Some(n) = numero {
+                    self.historique.joindre_vues(n, vues);
+                }
+            }
+            Err(e) => eprintln!("vues des listes supprimées non nettoyées : {e}"),
         }
         Ok(resultat)
     }
@@ -929,7 +1025,7 @@ impl Biblio {
         let nom = self.nom_de(&self.items_frais(), id)?;
         let id = id.to_string();
         let parent = parent.filter(|p| !p.trim().is_empty());
-        self.executer(format!("Déplacement de « {nom} »"), move |ed| {
+        self.executer("Déplacer la liste", format!("Déplacement de « {nom} »"), move |ed| {
             ed.move_to(&id, parent.as_deref(), position)?;
             Ok(Issue::default())
         })
@@ -940,7 +1036,7 @@ impl Biblio {
         let nom = self.nom_de(&items, id)?;
         let Some((parent, to)) = step_position(&items, id, haut) else { return self.sans_ecriture() };
         let id = id.to_string();
-        self.executer(format!("Déplacement de « {nom} »"), move |ed| {
+        self.executer("Déplacer la liste", format!("Déplacement de « {nom} »"), move |ed| {
             ed.move_to(&id, parent.as_deref(), Some(to))?;
             Ok(Issue::default())
         })
@@ -961,7 +1057,7 @@ impl Biblio {
             )
         })?;
         let id = glissee.to_string();
-        self.executer(format!("Déplacement de « {nom} »"), move |ed| {
+        self.executer("Déplacer la liste", format!("Déplacement de « {nom} »"), move |ed| {
             ed.move_to(&id, parent.as_deref(), position)?;
             Ok(Issue::default())
         })
@@ -999,7 +1095,7 @@ impl Biblio {
     pub fn convertir_en_lecture(&self, id: &str) -> Result<ResultatListes, String> {
         let (nom, livres) = self.livres_pour_conversion(id)?;
         let id = id.to_string();
-        self.executer(format!("Conversion de « {nom} »"), move |ed| {
+        self.executer("Convertir en liste de lecture", format!("Conversion de « {nom} »"), move |ed| {
             let n = livres.len();
             ed.convert_to_reading_list(&id, livres)?;
             Ok(Issue::info(format!("« {nom} » est maintenant une liste de lecture ({n} livre{})", pluriel(n))))
@@ -1020,7 +1116,7 @@ impl Biblio {
         let nom = self.nom_de(&self.items_frais(), id)?;
         let n = livres.len();
         let id = id.to_string();
-        self.executer(format!("Ajout à « {nom} »"), move |ed| {
+        self.executer("Ajouter des livres à la liste", format!("Ajout à « {nom} »"), move |ed| {
             let ajoutes = ed.add_books(&id, &livres, position)?;
             let mut info = format!("{ajoutes} livre{} ajouté{} à « {nom} »", pluriel(ajoutes), pluriel(ajoutes));
             if ajoutes < n {
@@ -1044,7 +1140,7 @@ impl Biblio {
         }
         let nom = self.nom_de(&self.items_frais(), id)?;
         let id = id.to_string();
-        self.executer(format!("Retrait de « {nom} »"), move |ed| {
+        self.executer("Retirer des livres de la liste", format!("Retrait de « {nom} »"), move |ed| {
             let n = ed.remove_books(&id, &livres)?;
             Ok(Issue::info(format!("{n} livre{} retiré{} de « {nom} »", pluriel(n), pluriel(n))))
         })
@@ -1058,7 +1154,7 @@ impl Biblio {
             return self.sans_ecriture();
         }
         let id = id.to_string();
-        self.executer(format!("Réordonnancement de « {nom} »"), move |ed| {
+        self.executer("Réordonner les livres de la liste", format!("Réordonnancement de « {nom} »"), move |ed| {
             let actuels = ed.books(&id)?;
             if let Some(to) = shift_books(&actuels, &livres, haut) {
                 ed.move_books(&id, &livres, to)?;
@@ -1088,13 +1184,14 @@ impl Biblio {
         actuels: &[String],
         livres: Vec<String>,
         repere: Repere,
+        libelle: &str,
     ) -> Result<ResultatListes, String> {
         if reorder_target(actuels, &livres, &repere).is_none() {
             return self.sans_ecriture();
         }
         let nom = self.nom_de(&self.items_frais(), id)?;
         let id = id.to_string();
-        self.executer(format!("Réordonnancement de « {nom} »"), move |ed| {
+        self.executer(libelle, format!("Réordonnancement de « {nom} »"), move |ed| {
             let actuels = ed.books(&id)?;
             if let Some(to) = reorder_target(&actuels, &livres, &repere) {
                 ed.move_books(&id, &livres, to)?;
@@ -1114,7 +1211,7 @@ impl Biblio {
         let (base, vue) = self.vue(requete)?;
         let ids: Vec<String> = vue.indices.iter().map(|&i| base.books[i].id.clone()).collect();
         let Some(repere) = reorder_anchor(&ids, &livres, insertion) else { return self.sans_ecriture() };
-        self.reordonner(id, &actuels, livres, repere)
+        self.reordonner(id, &actuels, livres, repere, "Réordonner les livres de la liste")
     }
 
     /// Groupes de la vue (titre, livres), dans l'ordre affiché.
@@ -1167,7 +1264,7 @@ impl Biblio {
             return Err("aucun des groupes demandés n'est affiché".into());
         }
         let Some(repere) = group_drop_anchor(&livres_groupes, &livres, insertion) else { return self.sans_ecriture() };
-        self.reordonner(id, &actuels, livres, repere)
+        self.reordonner(id, &actuels, livres, repere, "Déplacer des groupes de la liste")
     }
 
     pub fn decaler_groupe_liste(
@@ -1180,7 +1277,7 @@ impl Biblio {
         let (actuels, livres_groupes, titres) = self.controler_groupes(id, requete)?;
         let k = titres.iter().position(|t| t == groupe).ok_or_else(|| format!("groupe « {groupe} » non affiché"))?;
         let Some(repere) = group_shift_anchor(&livres_groupes, k, haut) else { return self.sans_ecriture() };
-        self.reordonner(id, &actuels, livres_groupes[k].clone(), repere)
+        self.reordonner(id, &actuels, livres_groupes[k].clone(), repere, "Déplacer des groupes de la liste")
     }
 
     /// Piles de la vue (une par série, dans l'ordre de première apparition) : titre et livres de la
@@ -1225,7 +1322,7 @@ impl Biblio {
             return Err("aucune des piles demandées n'est affichée".into());
         }
         let Some(repere) = group_drop_anchor(&piles, &livres, insertion) else { return self.sans_ecriture() };
-        self.reordonner(id, &actuels, livres, repere)
+        self.reordonner(id, &actuels, livres, repere, "Déplacer des piles de la liste")
     }
 
     /// « Monter / Descendre la pile » : décale la pile `serie` d'un cran.
@@ -1241,7 +1338,7 @@ impl Biblio {
         let k = g.iter().position(|(t, _)| t == serie).ok_or_else(|| format!("pile « {serie} » non affichée"))?;
         let piles: Vec<Vec<String>> = g.iter().map(|(_, v)| v.clone()).collect();
         let Some(repere) = group_shift_anchor(&piles, k, haut) else { return self.sans_ecriture() };
-        self.reordonner(id, &actuels, piles[k].clone(), repere)
+        self.reordonner(id, &actuels, piles[k].clone(), repere, "Déplacer des piles de la liste")
     }
 }
 

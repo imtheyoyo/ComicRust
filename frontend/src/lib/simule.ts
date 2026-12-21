@@ -689,6 +689,11 @@ async function appelerSimuleBrut(commande: string, args: Record<string, unknown>
     case 'etat_base':
     case 'reessayer_base':
       return base.appeler(commande);
+    // Historique (annuler) : la simulation ne tient pas de pile d'annulation.
+    case 'etat_historique':
+      return { peutAnnuler: false, libelle: null, taille: 0, raisonRefus: 'Rien à annuler (mode simulé).' };
+    case 'annuler_derniere_action':
+      return { libelle: '', ok: false, message: 'Rien à annuler (mode simulé).' };
     default: {
       simuleTests.edition.push({ commande, args: JSON.parse(JSON.stringify(args)) as Record<string, unknown> });
       const rl = listes.appeler(commande, args);

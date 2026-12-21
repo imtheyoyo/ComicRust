@@ -439,15 +439,15 @@ def valeurs_numero(numero, volume):
 
 def remplir(book, valeurs, remplacer):
     """Met en attente les champs ; renvoie le nombre de champs modifiés."""
-    n = 0
+    modifies = []
     for champ, valeur in valeurs.items():
         actuelle = book.get(champ)
         if not remplacer and not _vide(actuelle):
             continue
         if actuelle != valeur:
             book.set(champ, valeur)
-            n += 1
-    return n
+            modifies.append(champ)
+    return modifies
 
 
 #@Name Infos depuis Comic Vine
@@ -471,6 +471,8 @@ def infos_comic_vine(books):
     cv = ComicVine(cle, url_base, delai)
     remplacer = bool(_reglage("remplacer"))
     ecrire = bool(_reglage("ecrire_fichier"))
+    comicrust.log("Mode : %s." % ("les champs déjà remplis sont remplacés" if remplacer
+                                  else "seuls les champs vides sont remplis"))
 
     choix_series = {}  # (série simplifiée, année) → volume choisi (ou None = ignorer)
     trouves = ignores = 0
@@ -528,8 +530,10 @@ def infos_comic_vine(books):
             if not fiche:
                 ignores += 1
                 continue
-            n = remplir(book, valeurs_numero(fiche, volume), remplacer)
-            comicrust.log("%s : %s (%d champ(s))" % (nom, fiche.get("site_detail_url") or choisi["id"], n))
+            modifies = remplir(book, valeurs_numero(fiche, volume), remplacer)
+            n = len(modifies)
+            comicrust.log("%s : %s (%d champ(s)%s)" % (nom, fiche.get("site_detail_url") or choisi["id"], n,
+                                                       " : " + ", ".join(modifies) if modifies else ""))
             trouves += 1
             if ecrire and n:
                 comicrust.write_info(book)

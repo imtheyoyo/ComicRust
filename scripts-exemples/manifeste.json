@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.12.21.1",
+  "version": "2026.12.21.2",
   "versionMinimaleApplication": "1.0.14",
   "fichiers": [
     {
@@ -40,13 +40,13 @@
     },
     {
       "chemin": "exemples/bedetheque_scraper2.py",
-      "sha256": "948827328434b080d89601c058f3d51d59450c09a5ca8f4e91928ed97bbecd07",
-      "taille": 169808
+      "sha256": "6bdd0b87d739bb645516618cd9943d6494481c8b064a8483cef4b290686b95ea",
+      "taille": 169847
     },
     {
       "chemin": "exemples/comic_vine.py",
-      "sha256": "a3a5c77d638f9b436de5a6659000c5159b00eef4be3d11a1f73d8eca3778864a",
-      "taille": 22459
+      "sha256": "26215672f021f4c2eac374360870eca713b9575234d77d3b0c3b683760ebb8cb",
+      "taille": 22803
     },
     {
       "chemin": "exemples/convertir_webp.py",

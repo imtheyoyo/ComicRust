@@ -5,6 +5,31 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.0.27] — 2026-12-21
+
+### Nouveautés
+- **Annuler la dernière action.** Un bouton « Annuler » dans la barre d'outils et le raccourci Ctrl+Z défont les dernières
+  actions faites par erreur, jusqu'à 20 en arrière (l'historique est gardé en mémoire et vidé à la fermeture de ComicRust ou
+  au changement de bibliothèque). L'infobulle du bouton indique l'action qui sera annulée. Sont annulables : toutes les
+  opérations sur les listes et les dossiers de listes (créer, renommer, supprimer, déplacer, ajouter ou retirer des livres,
+  importer, modifier les critères), les modifications de fiches (à la main ou par un script), « marquer comme lu / non lu »,
+  le retrait de la bibliothèque (mode ComicRust) et le renommage ou déplacement de fichiers. Si l'élément a été modifié
+  entre-temps (par exemple depuis ComicRack), l'annulation est refusée avec un message clair. Ne sont pas annulables : la
+  conversion CBR vers CBZ, l'écriture de ComicInfo.xml dans les fichiers, les scans, les transferts et les réglages.
+- **Confirmation avant de retirer des livres d'une liste de lecture** avec la touche Suppr (jusqu'ici, aucun avertissement).
+
+### Corrections
+- **Fenêtre « Retirer de la bibliothèque » parfois vide.** La fenêtre ignore maintenant les réponses tardives d'une demande
+  précédente, affiche toujours le résumé « Retirer N livre(s) de la bibliothèque ? », reste annulable pendant la vérification
+  des fichiers et propose « Retirer sans vérifier » si la vérification est longue.
+- **Bedetheque Scraper 2 : rang écrit avec des zéros** (par exemple « 0088 - Silver Surfer ») : le rang est retiré comme les
+  autres.
+- **Comic Vine : le journal indique le mode** (champs remplis remplacés ou non) et, pour chaque livre, les champs modifiés,
+  ce qui permet de comprendre l'effet de l'option « Remplacer ».
+
+### Recette
+[recette/tauri-v1.0.27.md](recette/tauri-v1.0.27.md)
+
 ## [tauri-v1.0.26] — 2026-12-21
 
 ### Nouveautés

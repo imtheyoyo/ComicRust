@@ -1103,7 +1103,7 @@ fn serie_precedee_d_un_rang() {
     assert_eq!(r.return_value, json!({"traites": 0, "ignores": 1}), "{}", r.journal_text());
     let chemins = srv.chemins();
     assert!(chemins.iter().any(|c| c == "/search/tout?rechtexte=inconnue&rechwhere=7"), "{chemins:?}");
-    assert!(!chemins.iter().any(|c| c.contains("rechtexte=088")), "{chemins:?}");
+    assert!(!chemins.iter().any(|c| c.contains("rechtexte=00") || c.contains("rechtexte=088")), "{chemins:?}");
     let messages = hote.messages.lock().unwrap();
     assert!(!messages.iter().any(|m| m.contains("changé de structure")), "{messages:?}");
 }
@@ -1116,13 +1116,13 @@ fn serie_deduite_du_fichier_avec_un_rang() {
     let srv = serveur();
     let journaux = tempfile::tempdir().unwrap();
     let mut b = livre("x", "", "");
-    b.file = Some("/bd/088 - Inconnue (1987) #3.cbz".into());
+    b.file = Some("/bd/0088 - Inconnue (1987) #3.cbz".into());
     let hote = Arc::new(Hote::avec(vec![b]).reglages(&srv, journaux.path(), json!({})));
     let r = lancer(&py, "Bedetheque2", livres_ctx(Hook::Books, &["x"]), hote.clone());
     assert_eq!(r.return_value, json!({"traites": 0, "ignores": 1}), "{}", r.journal_text());
     let chemins = srv.chemins();
     assert!(chemins.iter().any(|c| c == "/search/tout?rechtexte=inconnue&rechwhere=7"), "{chemins:?}");
-    assert!(!chemins.iter().any(|c| c.contains("rechtexte=088")), "{chemins:?}");
+    assert!(!chemins.iter().any(|c| c.contains("rechtexte=00") || c.contains("rechtexte=088")), "{chemins:?}");
 }
 
 /// QuickScrape : aperçu puis lien d'un album (page lue une seule fois), puis lien (relatif)

@@ -33,6 +33,7 @@
   import { scripts } from '../lib/scripts.svelte';
   import { besoinSelection, entreesScripts, lancerCommande } from '../lib/menuScripts';
   import { jauges } from '../lib/jauges.svelte';
+  import { historique } from '../lib/historique.svelte';
   import { ID_MANQUANTS, manquants } from '../lib/manquants.svelte';
   import BandeauManquants from './BandeauManquants.svelte';
   import BoutonsRapport from './BoutonsRapport.svelte';
@@ -357,6 +358,17 @@
     versionListes = v;
   });
 
+  // Action annulée (bouton « Annuler », Ctrl+Z) : liste relue sans perdre défilement ni sélection, détail relu.
+  let dernieresAnnulations = untrack(() => historique.annulations);
+  $effect(() => {
+    const n = historique.annulations;
+    if (n !== dernieresAnnulations) {
+      void relire();
+      fichesModifiees++;
+    }
+    dernieresAnnulations = n;
+  });
+
   // Fin de scan : on recharge sans toucher au défilement ni à la sélection.
   let derniereVersion = -1;
   $effect(() => {
@@ -674,6 +686,14 @@
       else void action('infos');
       return;
     }
+    // Ctrl+Z : annuler la dernière action. Pas dans un champ de saisie (annulation de frappe du
+    // navigateur), ni dans un éditeur de texte, ni avec une fenêtre ouverte.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      if (saisieTexte || cibleDans(e, '[contenteditable]:not([contenteditable="false"])') || fenetreOuverte() || menu || menuScripts) return;
+      e.preventDefault();
+      if (historique.peutAnnuler) void historique.annuler();
+      return;
+    }
     // Échap : referme la pile ouverte (retour aux piles).
     if (e.key === 'Escape' && pileOuverte && !saisieTexte && !menu && !fenetreOuverte()) {
       e.preventDefault();
@@ -705,9 +725,10 @@
     if (e.key === 'Delete' && !saisieTexte && !fenetreOuverte() && liste?.type === 'lecture'
       && cibleDans(e, SELECTEUR_LISTE)) {
       e.preventDefault();
+      // Avec confirmation (v1.0.27) : le retrait de la liste s'annule ensuite par Ctrl+Z.
       if (pilesAffichees) {
-        if (nbPilesSel > 0) void agirSurIds('retirer', idsPiles());
-      } else void action('retirer');
+        if (nbPilesSel > 0) demanderRetraitListe(idsPiles());
+      } else void demanderRetraitListeSelection();
       return;
     }
     // Suppr ailleurs que dans une liste de lecture : « Retirer de la bibliothèque » (avec confirmation,
@@ -1018,6 +1039,37 @@
       return;
     }
     await agirSurIds(id, ids);
+  }
+
+  /** Retrait de la liste de lecture demandé par Suppr : boîte de confirmation (les livres restent dans la bibliothèque). */
+  let retraitListe = $state<{ ids: string[]; idListe: string; nom: string } | null>(null);
+
+  function demanderRetraitListe(ids: string[]) {
+    if (!liste || ids.length === 0) return;
+    const raison = manquants.raison;
+    if (raison) { signalerErreur(raison); return; } // fiches non modifiables : même refus que le menu
+    retraitListe = { ids: [...ids], idListe: liste.id, nom: liste.nom };
+  }
+
+  async function demanderRetraitListeSelection() {
+    effacerMessages();
+    try {
+      demanderRetraitListe(await idsSelection());
+    } catch (e) {
+      signalerErreur(messageErreur(e));
+    }
+  }
+
+  async function confirmerRetraitListe() {
+    const r = retraitListe;
+    if (!r) return;
+    retraitListe = null;
+    const res = await listes.executer('Retrait de la liste', () => retirerLivresListe(r.idListe, r.ids));
+    if (res) {
+      sel.vider();
+      selPiles.vider();
+      void historique.rafraichir();
+    }
   }
 
   /** Action du menu sur des livres connus par leur identifiant (sélection ou pile entière). */
@@ -1400,6 +1452,13 @@
       <button aria-pressed={vue === 'tableau'} class:actif={vue === 'tableau'} onclick={() => choisirVue('tableau')} title="Tableau"><Icone nom="tableau" /> Tableau</button>
     </div>
     <button
+      onclick={() => void historique.annuler()}
+      disabled={!historique.peutAnnuler}
+      title={historique.infobulle}
+      aria-label={historique.infobulle}
+      data-testid="annuler"
+    ><Icone nom="annuler" /> Annuler</button>
+    <button
       aria-pressed={details}
       class:actif={details}
       onclick={() => (details = !details)}
@@ -1562,6 +1621,23 @@
         <button type="submit" disabled={!choixAjout || (choixAjout === '+' && !nomNouvelle.trim())} data-testid="valider-ajout">Ajouter</button>
       </div>
     </form>
+  </dialog>
+{/if}
+
+{#if retraitListe}
+  <dialog use:modale={{ ouvrirAuMontage: true, fermer: () => (retraitListe = null) }}
+    onkeydown={(e) => { if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void confirmerRetraitListe(); } }}
+    aria-labelledby="titre-retrait-liste" data-testid="dialogue-retrait-liste">
+    <h2 id="titre-retrait-liste">Retirer de la liste</h2>
+    <p>Retirer {retraitListe.ids.length.toLocaleString('fr-FR')} livre{retraitListe.ids.length > 1 ? 's' : ''} de la liste « {retraitListe.nom} » ?</p>
+    <p class="discret">Les livres restent dans la bibliothèque. Vous pourrez annuler avec Ctrl+Z.</p>
+    <div class="ouvrir-fichier">
+      <div class="pied">
+        <button type="button" onclick={() => (retraitListe = null)} data-testid="retrait-liste-annuler">Annuler</button>
+        <!-- svelte-ignore a11y_autofocus -->
+        <button type="button" class="danger" autofocus onclick={() => void confirmerRetraitListe()} data-testid="retrait-liste-confirmer">Retirer</button>
+      </div>
+    </div>
   </dialog>
 {/if}
 

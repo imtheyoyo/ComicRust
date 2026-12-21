@@ -23,6 +23,7 @@
 
 use crate::biblio::{Biblio, SourceBiblio};
 use crate::edition::{Cible, AUCUNE_BIBLIOTHEQUE};
+use crate::historique::{DeltaRetrait, Inverse};
 use crate::listes::Source;
 use crate::surveillance::CONFIG_MYSQL_INCOMPLETE;
 use comicrust_core::comic_lists::Members;
@@ -254,6 +255,10 @@ pub struct BilanOperation {
     /// Retrait incomplet : cause (les fiches de `nb` sont bien retirées, les autres non).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub erreur: Option<String>,
+    /// Le retrait peut être défait par « Annuler la dernière action » (base de ComicRust
+    /// seulement : en mode ComicRack, le retrait supprime les lignes de la base de ComicRack et
+    /// n'est pas annulable). Faux pour les autres opérations.
+    pub annulable: bool,
 }
 
 /// Fenêtre « Retirer de la bibliothèque » : ce qu'elle montre avant la confirmation.
@@ -911,7 +916,7 @@ impl Manquants {
                 pluriel(ignorees)
             ));
         }
-        Ok(BilanOperation { nb: n, info, erreur: None })
+        Ok(BilanOperation { nb: n, info, erreur: None, annulable: false })
     }
 
     /// Fiches écrites dans la base MySQL de ComicRack et, si une partie a échoué, l'erreur (les
@@ -987,6 +992,7 @@ impl Manquants {
         }
         let _garde = self.biblio.prendre_edition()?;
         let a_retirer: Vec<String> = livres.iter().map(|b| b.id.clone()).collect();
+        let compteurs_avant = self.biblio.compteurs_fiches(&cible, &a_retirer).unwrap_or_default();
         let retrait = self.biblio.connexion().supprimant(a_retirer.clone(), || supprimer(&cible, &a_retirer))?;
         // Suppression partielle comprise : les fiches réellement supprimées quittent l'affichage.
         let tous: Vec<String> = retrait.supprimes.iter().chain(&retrait.absents).cloned().collect();
@@ -998,7 +1004,18 @@ impl Manquants {
         if let Some(e) = &retrait.erreur {
             info.push_str(&format!(" Retrait incomplet : {e}"));
         }
-        Ok(BilanOperation { nb: k, info, erreur: retrait.erreur })
+        // Historique : base de ComicRust seulement, fiches supprimées telles qu'elles étaient en base.
+        let annulable = k > 0
+            && matches!(cible, Cible::Store(_))
+            && self
+                .biblio
+                .empiler_inverse(
+                    format!("Retirer {k} livre{} de la bibliothèque", pluriel(k)),
+                    retrait.fiches.len(),
+                    Inverse::Retrait(DeltaRetrait { fiches: retrait.fiches.clone(), compteurs_avant }),
+                )
+                .is_some();
+        Ok(BilanOperation { nb: k, info, erreur: retrait.erreur, annulable })
     }
 }
 
@@ -1012,6 +1029,8 @@ pub(crate) fn fiches_et_erreur(rapport: &db::WriteReport) -> (Vec<LibraryBook>, 
 /// Fiches supprimées d'une base.
 struct Retrait {
     supprimes: Vec<String>,
+    /// Fiches supprimées de la base de ComicRust, telles qu'elles y étaient (historique).
+    fiches: Vec<LibraryBook>,
     /// Déjà absentes de la base.
     absents: Vec<String>,
     erreur: Option<String>,
@@ -1021,11 +1040,11 @@ fn supprimer(cible: &Cible, ids: &[String]) -> Result<Retrait, String> {
     match cible {
         Cible::Store(cfg) => {
             let mut st = Store::open_existing(cfg).map_err(|e| format!("base ComicRust inaccessible : {e}"))?;
-            let presents: HashSet<String> =
-                st.get(ids).map_err(|e| e.to_string())?.into_iter().map(|b| b.id.to_ascii_lowercase()).collect();
+            let fiches = st.get(ids).map_err(|e| e.to_string())?;
+            let presents: HashSet<String> = fiches.iter().map(|b| b.id.to_ascii_lowercase()).collect();
             st.delete(ids).map_err(|e| e.to_string())?;
             let (supprimes, absents) = ids.iter().cloned().partition(|i| presents.contains(&i.to_ascii_lowercase()));
-            Ok(Retrait { supprimes, absents, erreur: None })
+            Ok(Retrait { supprimes, fiches, absents, erreur: None })
         }
         Cible::Comicrack(cfg) => {
             let r = db::delete_books(cfg, ids)
@@ -1033,7 +1052,7 @@ fn supprimer(cible: &Cible, ids: &[String]) -> Result<Retrait, String> {
             let erreur = r.failed.first().map(|(id, e)| {
                 format!("{} fiche(s) supprimée(s), {} en erreur (ex. {id} : {e})", r.deleted.len(), r.failed.len())
             });
-            Ok(Retrait { supprimes: r.deleted, absents: r.missing, erreur })
+            Ok(Retrait { supprimes: r.deleted, fiches: Vec::new(), absents: r.missing, erreur })
         }
         Cible::LectureSeule(m) => Err(m.clone()),
     }

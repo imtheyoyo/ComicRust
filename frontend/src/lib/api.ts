@@ -1713,7 +1713,8 @@ export interface PreparationRetrait {
   ids: string[];
   legendes: string[];
   autres: number;
-  bilan: BilanVerification;
+  /** Absent : fichiers non vérifiés (« Retirer sans vérifier »). */
+  bilan?: BilanVerification;
   confirmationRequise: boolean;
   comicrack: boolean;
 }
@@ -1728,6 +1729,28 @@ export const appliquerRelocalisations = (demandes: DemandeRelocalisation[]) =>
   appeler<BilanOperationManquants>('appliquer_relocalisations', { demandes });
 export const preparerRetrait = (ids: string[]) => appeler<PreparationRetrait>('preparer_retrait', { ids });
 export const retirerLivres = (ids: string[], confirme: boolean) => appeler<BilanOperationManquants>('retirer_livres', { ids, confirme });
+
+// ───────────────────────────── Historique (annuler la dernière action, v1.0.27) ─────────────────────────────
+// Événement `historique-change` émis par le backend à chaque changement de la pile d'annulation.
+
+export interface EtatHistorique {
+  peutAnnuler: boolean;
+  /** Libellé de la dernière action annulable (« Retrait de 3 livres de la liste X »…). */
+  libelle: string | null;
+  /** Nombre d'actions dans la pile. */
+  taille: number;
+  /** Pourquoi l'annulation est impossible maintenant (lecture seule, opération en cours…). */
+  raisonRefus: string | null;
+}
+export interface ResultatAnnulation {
+  libelle: string;
+  ok: boolean;
+  /** Présent quand `ok` est faux : raison lisible. */
+  message: string | null;
+}
+
+export const etatHistorique = () => appeler<EtatHistorique>('etat_historique');
+export const annulerDerniereAction = () => appeler<ResultatAnnulation>('annuler_derniere_action');
 
 // ───────────────────────────── Fichiers récents (lot L6, docs/tauri/ipc-lecteur.md) ─────────────────────────────
 // Menu 🕘 : 15 entrées au plus, mémorisées dans `data\comicrust-tauri.json` (bloc `recents`).

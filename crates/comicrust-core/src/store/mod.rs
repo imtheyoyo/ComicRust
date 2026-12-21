@@ -261,6 +261,25 @@ impl Store {
         Ok(out)
     }
 
+    /// `update_counter` de la ligne de chaque livre (clé : identifiant en minuscules) ; les
+    /// absents n'ont pas d'entrée. Sert à l'annulation (la ligne a-t-elle changé depuis ?).
+    pub fn row_counters(&mut self, ids: &[String]) -> Result<HashMap<String, i64>, Error> {
+        let mut out = HashMap::new();
+        for chunk in ids.chunks(200) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT `id`, `update_counter` FROM {BOOKS} WHERE `id` IN ({marks})");
+            let params: Vec<Val> = chunk.iter().map(|i| Val::Text(i.clone())).collect();
+            self.conn.query_each(&sql, &params, |row| {
+                let mut it = row.into_iter();
+                if let Some(id) = it.next().and_then(Val::into_text) {
+                    out.insert(id.to_ascii_lowercase(), it.next().and_then(|v| v.as_i64()).unwrap_or(0));
+                }
+                Ok(())
+            })?;
+        }
+        Ok(out)
+    }
+
     /// Insère ou remplace des livres (fiche complète, identifiés par `id`), en une
     /// transaction. Le compteur global est incrémenté une fois et sa nouvelle valeur,
     /// renvoyée, est donnée à toutes les lignes écrites. Un livre sans `id` est refusé.

@@ -1308,22 +1308,55 @@ pub fn enregistrer_preferences_vue(data: &Path, m: PreferencesVue) -> Result<Pre
 /// si c'était un dossier). Les identifiants se comparent sans tenir compte de la casse (GUID de
 /// ComicRack). Renvoie le nombre d'entrées retirées ; le fichier n'est réécrit que s'il y en a.
 pub fn oublier_vues_listes(data: &Path, ids: &[String]) -> Result<usize, String> {
+    Ok(retirer_vues_listes(data, ids)?.len())
+}
+
+/// Comme [`oublier_vues_listes`], mais rend les entrées retirées (clé, vue) pour pouvoir les
+/// remettre avec [`restaurer_vues_listes`] (annulation de la suppression d'une liste).
+pub fn retirer_vues_listes(data: &Path, ids: &[String]) -> Result<Vec<(String, Option<VueListe>)>, String> {
     if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let _v = verrou();
+    let mut r = lire(data)?;
+    let Some(listes) = r.vue.listes.as_mut() else { return Ok(Vec::new()) };
+    let mut retirees = Vec::new();
+    for cle in listes.keys().cloned().collect::<Vec<_>>() {
+        if ids.iter().any(|i| i.eq_ignore_ascii_case(&cle)) {
+            if let Some(v) = listes.remove(&cle) {
+                retirees.push((cle, v));
+            }
+        }
+    }
+    if listes.is_empty() {
+        r.vue.listes = None;
+    }
+    if !retirees.is_empty() {
+        ecrire(data, &r)?;
+    }
+    Ok(retirees)
+}
+
+/// Remet des vues mémorisées retirées par [`retirer_vues_listes`] (une vue déjà recréée entre-temps
+/// pour la même clé est gardée telle quelle). Renvoie le nombre d'entrées remises.
+pub fn restaurer_vues_listes(data: &Path, vues: &[(String, Option<VueListe>)]) -> Result<usize, String> {
+    if vues.is_empty() {
         return Ok(0);
     }
     let _v = verrou();
     let mut r = lire(data)?;
-    let Some(listes) = r.vue.listes.as_mut() else { return Ok(0) };
-    let avant = listes.len();
-    listes.retain(|cle, _| !ids.iter().any(|i| i.eq_ignore_ascii_case(cle)));
-    let retirees = avant - listes.len();
-    if listes.is_empty() {
-        r.vue.listes = None;
+    let listes = r.vue.listes.get_or_insert_with(Default::default);
+    let mut remises = 0;
+    for (cle, vue) in vues {
+        if !listes.keys().any(|k| k.eq_ignore_ascii_case(cle)) {
+            listes.insert(cle.clone(), vue.clone());
+            remises += 1;
+        }
     }
-    if retirees > 0 {
+    if remises > 0 {
         ecrire(data, &r)?;
     }
-    Ok(retirees)
+    Ok(remises)
 }
 
 #[cfg(test)]
@@ -1379,6 +1412,23 @@ mod tests {
         assert_eq!(oublier_vues_listes(d.path(), &["cccc-3".into()]).unwrap(), 1);
         assert!(lire_preferences_vue(d.path()).unwrap().listes.is_none());
         assert_eq!(oublier_vues_listes(d.path(), &[]).unwrap(), 0);
+    }
+
+    #[test]
+    fn restaurer_les_vues_retirees() {
+        let d = tempfile::tempdir().unwrap();
+        let patch = serde_json::json!({ "listes": {
+            "AAAA-1": { "tri": "titre" }, "bbbb-2": { "groupe": "serie" }
+        }});
+        enregistrer_preferences_vue(d.path(), PreferencesVue::depuis_json(&patch)).unwrap();
+        let avant = lire_preferences_vue(d.path()).unwrap().listes.unwrap();
+        let retirees = retirer_vues_listes(d.path(), &["aaaa-1".into(), "bbbb-2".into()]).unwrap();
+        assert_eq!(retirees.len(), 2);
+        assert!(lire_preferences_vue(d.path()).unwrap().listes.is_none());
+        assert_eq!(restaurer_vues_listes(d.path(), &retirees).unwrap(), 2);
+        assert_eq!(lire_preferences_vue(d.path()).unwrap().listes.unwrap(), avant);
+        // Déjà présentes : rien n'est écrasé.
+        assert_eq!(restaurer_vues_listes(d.path(), &retirees).unwrap(), 0);
     }
 
     #[test]

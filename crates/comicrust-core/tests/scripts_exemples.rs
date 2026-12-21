@@ -655,6 +655,30 @@ fn comic_vine() {
     assert!(!r.journal_text().contains("CLE-SECRETE"));
 }
 
+/// Réglage « Remplacer aussi les champs déjà remplis » : titre, série et numéro existants remplacés.
+#[test]
+fn comic_vine_remplacer_les_champs_remplis() {
+    let py = need_python!();
+    let (url, _releve) = serveur_comic_vine();
+    let mut b = livre("s1", "/bd/Sargo/Sargo 001.cbz");
+    b.series = Some("Sargo".into());
+    b.number = Some("001".into());
+    b.year = Some(2012);
+    b.title = Some("Chapitre un".into());
+    b.summary = Some("Ancien résumé".into());
+    let hote = Arc::new(Hote::avec(vec![b]).reglages(json!({
+        "api_key": "CLE-SECRETE", "url_base": url, "delai": 0, "remplacer": true
+    })));
+    let r = lancer(&py, "comic-vine", RunContext::new(Hook::Books, ids(&["s1"])), hote);
+    assert_eq!(r.return_value["trouves"], json!(1), "{}", r.journal_text());
+    let c = champs(&r, "s1");
+    assert_eq!(c["Number"], json!("1"), "{c:?}");
+    assert!(r.journal_text().contains("les champs déjà remplis sont remplacés"), "{}", r.journal_text());
+    assert!(r.journal_text().contains("Number"), "{}", r.journal_text());
+    assert_ne!(c["Title"], json!("Chapitre un"), "{c:?}");
+    assert_eq!(c["Summary"], json!("Une guerre sans fin.\n\nÉditions\n\nFin & suite."));
+}
+
 #[test]
 fn comic_vine_sans_cle() {
     let py = need_python!();

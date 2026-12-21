@@ -219,7 +219,7 @@ impl Biblio {
         let (parent, position) = self.emplacement(parent, position, apres_liste);
         let (n, total) = (ids.len(), rapport.total);
         let nom_op = nom.trim().to_string();
-        let resultat = self.executer(format!("Import de « {nom_op} »"), move |ed| {
+        let resultat = self.executer("Importer une liste (.cbl)", format!("Import de « {nom_op} »"), move |ed| {
             let id = ed.create(parent.as_deref(), position, &nom, NewList::Reading { books: ids })?;
             Ok(Issue {
                 selection: Some(Some(id.clone())),

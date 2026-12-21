@@ -59,6 +59,32 @@ export interface FenetreRetrait {
   confirme: boolean;
   erreur: string;
   occupe: boolean;
+  /** Identifiant de la demande : une réponse portant un autre identifiant est périmée et ignorée. */
+  jeton: number;
+  /** La vérification des fichiers dure (disque réseau lent ou éteint) : « Retirer sans vérifier » proposé. */
+  lent: boolean;
+  /** Retrait demandé sans vérification des fichiers (la confirmation expresse est alors exigée). */
+  sansVerification: boolean;
+}
+
+/** Délai avant de proposer « Retirer sans vérifier » pendant « Vérification des fichiers… » (ms). */
+export const DELAI_VERIFICATION_LENTE_MS = 5000;
+/** Délai au-delà duquel on cesse d'attendre la vérification : erreur lisible, réponse tardive ignorée (ms). */
+export const DELAI_VERIFICATION_ABANDON_MS = 120000;
+
+/** Normalise la réponse de `preparer_retrait` : champs absents ou mal formés remplacés par des valeurs sûres. */
+export function normaliserPreparation(prep: PreparationRetrait): PreparationRetrait {
+  const rendus = Array.isArray(prep?.ids) ? prep.ids.filter((i) => typeof i === 'string' && i) : [];
+  return {
+    ...prep,
+    ids: rendus,
+    legendes: Array.isArray(prep?.legendes) ? prep.legendes : [],
+    autres: typeof prep?.autres === 'number' ? prep.autres : 0,
+    // Réponse sans indication : par prudence, la confirmation expresse est exigée.
+    confirmationRequise: prep?.confirmationRequise ?? true,
+    comicrack: !!prep?.comicrack,
+    bilan: prep?.bilan,
+  };
 }
 
 class Manquants {
@@ -84,6 +110,9 @@ class Manquants {
   private desabonner: (() => void) | undefined;
   /** Jeton des démarrages / arrêts (voir `demarrer`). */
   private demarrages = 0;
+  /** Compteur des demandes de retrait (voir `FenetreRetrait.jeton`). */
+  private demandesRetrait = 0;
+  private minuteursRetrait: Array<ReturnType<typeof setTimeout>> = [];
 
   get nombre(): number {
     return this.etat?.nbManquants ?? 0;
@@ -305,30 +334,109 @@ class Manquants {
 
   // ───── Retirer de la bibliothèque ─────
 
-  /** Ouvre la fenêtre de confirmation : le backend vérifie les fichiers (un NAS éteint fait attendre). */
+  /** Ouvre la fenêtre de confirmation : le backend vérifie les fichiers (un NAS éteint fait attendre).
+   *  Rien ne s'ouvre sans livre à retirer. Chaque demande a son jeton : la réponse tardive d'une
+   *  demande précédente, annulée ou remplacée, est ignorée et n'écrase jamais la fenêtre courante. */
   async demanderRetrait(ids: string[]): Promise<void> {
     this.introuvable = null;
-    if (ids.length === 0) return;
-    const f: FenetreRetrait = $state({ ids, prep: null, confirme: false, erreur: '', occupe: true });
+    const demandes = [...new Set((ids ?? []).filter((i) => typeof i === 'string' && i))];
+    if (demandes.length === 0) return;
+    this.effacerMinuteursRetrait();
+    const f: FenetreRetrait = {
+      ids: demandes, prep: null, confirme: false, erreur: '', occupe: true,
+      jeton: ++this.demandesRetrait, lent: false, sansVerification: false,
+    };
     this.retrait = f;
+    await this.verifierRetrait(f.jeton, demandes);
+  }
+
+  /** Fenêtre courante si elle porte encore ce jeton (sinon la demande est périmée : null). */
+  private fenetreRetrait(jeton: number): FenetreRetrait | null {
+    return this.retrait && this.retrait.jeton === jeton ? this.retrait : null;
+  }
+
+  private effacerMinuteursRetrait(): void {
+    for (const t of this.minuteursRetrait) clearTimeout(t);
+    this.minuteursRetrait = [];
+  }
+
+  private async verifierRetrait(jeton: number, demandes: string[]): Promise<void> {
+    const f = this.fenetreRetrait(jeton);
+    if (!f) return;
+    this.minuteursRetrait.push(setTimeout(() => {
+      const c = this.fenetreRetrait(jeton);
+      if (c && !c.prep) c.lent = true;
+    }, DELAI_VERIFICATION_LENTE_MS));
+    this.minuteursRetrait.push(setTimeout(() => {
+      const c = this.fenetreRetrait(jeton);
+      if (!c || c.prep) return;
+      // On cesse d'attendre : la réponse tardive éventuelle sera ignorée (nouveau jeton).
+      c.jeton = ++this.demandesRetrait;
+      c.erreur = 'La vérification des fichiers n\'a pas abouti (disque ou partage réseau injoignable ?).';
+      c.lent = true;
+      c.occupe = false;
+    }, DELAI_VERIFICATION_ABANDON_MS));
     try {
-      const prep = await preparerRetrait(ids);
-      if (this.retrait !== f) return;
-      f.prep = prep;
-      f.ids = prep.ids;
+      const reponse = await preparerRetrait(demandes);
+      const c = this.fenetreRetrait(jeton);
+      if (!c) return;
+      this.effacerMinuteursRetrait();
+      const prep = normaliserPreparation(reponse);
+      if (prep.ids.length === 0) {
+        // Plus aucun livre à retirer (déjà retirés, identifiants inconnus) : pas de fenêtre vide.
+        this.retrait = null;
+        this.info = 'Aucun livre à retirer : ils ne sont plus dans la bibliothèque.';
+        return;
+      }
+      c.prep = prep;
+      c.ids = prep.ids;
+      c.lent = false;
+      c.occupe = false;
     } catch (e) {
-      if (this.retrait !== f) return;
+      const c = this.fenetreRetrait(jeton);
+      if (!c) return;
+      this.effacerMinuteursRetrait();
       // Refus (lecture seule, base injoignable…) : message simple, aucune fenêtre de confirmation.
       this.retrait = null;
       this.info = messageErreur(e);
-      return;
     }
+  }
+
+  /** « Réessayer » après un abandon : nouvelle vérification (la précédente, si elle répond, est ignorée). */
+  async reessayerRetrait(): Promise<void> {
+    const f = this.retrait;
+    if (!f || f.prep) return;
+    this.effacerMinuteursRetrait();
+    f.jeton = ++this.demandesRetrait;
+    f.erreur = '';
+    f.lent = false;
+    f.occupe = true;
+    await this.verifierRetrait(f.jeton, [...f.ids]);
+  }
+
+  /** « Retirer sans vérifier » : on cesse d'attendre le backend ; la confirmation expresse est exigée
+   *  (les fichiers n'ont pas été examinés), et le backend refait ses propres contrôles au retrait. */
+  retirerSansVerifier(): void {
+    const f = this.retrait;
+    if (!f || f.prep) return;
+    this.effacerMinuteursRetrait();
+    f.jeton = ++this.demandesRetrait; // la réponse tardive de la vérification est ignorée
+    f.sansVerification = true;
+    f.prep = { ids: f.ids, legendes: [], autres: 0, bilan: undefined, confirmationRequise: true, comicrack: false };
+    f.lent = false;
+    f.erreur = '';
     f.occupe = false;
+  }
+
+  /** Ferme la fenêtre de retrait (Annuler, Échap) : toute réponse encore attendue devient périmée. */
+  fermerRetrait(): void {
+    this.effacerMinuteursRetrait();
+    this.retrait = null;
   }
 
   async validerRetrait(): Promise<void> {
     const f = this.retrait;
-    if (!f || f.occupe || !f.prep) return;
+    if (!f || f.occupe || !f.prep || f.ids.length === 0) return;
     f.occupe = true;
     f.erreur = '';
     try {

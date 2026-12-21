@@ -29,6 +29,7 @@
 
 pub mod catalog;
 pub mod files;
+pub mod restore;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -39,6 +40,7 @@ pub use catalog::{
     READ_ONLY_FIELDS,
 };
 pub use files::{rename_or_move, MoveReport};
+pub use restore::{restore_books, RestoreItem, RestoreReport, RestoreScope};
 
 use crate::db::{BookEdit, DbConfig, Value, WriteReport};
 use crate::library::LibraryBook;
@@ -279,6 +281,11 @@ pub struct EditReport {
     /// Base ComicRack : bilan brut (pour `Watcher::note_report` et
     /// `ComicDatabase::apply_written`).
     pub comicrack: Option<WriteReport>,
+    /// Fiches modifiées **telles qu'elles étaient avant l'écriture** (relues dans la base, pas
+    /// dans l'affichage), avec le compteur de leur ligne **après** l'écriture (base ComicRust :
+    /// [`EditReport::store_counter`] ; base ComicRack : `update_counter` de la ligne écrite).
+    /// Sert à l'annulation : elle n'est permise que si la ligne a encore ce compteur.
+    pub before: Vec<(LibraryBook, i64)>,
 }
 
 impl EditReport {
@@ -355,6 +362,36 @@ fn comicrack_value(def: &FieldDef, b: &LibraryBook) -> Result<Option<Value>, Str
     })
 }
 
+/// Complète `be` avec les éléments de `after` qui diffèrent de `before` (catalogue [`FIELDS`] et
+/// liste des pages). Rend aussi « un champ du ComicInfo.xml change » (`ComicInfoIsDirty` à vrai)
+/// et, le cas échéant, le dernier champ dont la valeur n'a pu être convertie (livre non écrit).
+pub(crate) fn diff_edit(
+    mut be: BookEdit,
+    before: &LibraryBook,
+    after: &LibraryBook,
+) -> (BookEdit, bool, Option<(&'static str, String)>) {
+    let mut dirty = false;
+    let mut failed = None;
+    for def in FIELDS.iter().filter(|d| !d.same(before, after)) {
+        match comicrack_value(def, after) {
+            Ok(Some(v)) => be = be.set(def.name, v),
+            Ok(None) => be = be.remove(def.name),
+            Err(m) => failed = Some((def.name, m)),
+        }
+        dirty |= def.in_comic_info;
+    }
+    if before.pages != after.pages {
+        // Élément `<Pages>` réécrit en entier (format de ComicRack, `db::write`).
+        be = if after.pages.page.is_empty() {
+            be.remove(PAGES_FIELD)
+        } else {
+            be.set(PAGES_FIELD, Value::Pages(after.pages.page.clone()))
+        };
+        dirty = true;
+    }
+    (be, dirty, failed)
+}
+
 /// Écrit les modifications dans la base MySQL de ComicRack : la fiche actuelle est relue
 /// (`comics.data`), les modifications y sont appliquées pour trouver les champs qui
 /// changent, puis seuls ces éléments sont réécrits par [`crate::db::update_books`]
@@ -369,6 +406,7 @@ pub fn apply_edits_comicrack(cfg: &DbConfig, edits: &[FieldEdit]) -> Result<Edit
     let ids: Vec<String> = groups.iter().map(|g| g.id.clone()).collect();
     let records = crate::db::fetch_records(cfg, &ids)?;
     let mut book_edits = Vec::new();
+    let mut befores: HashMap<String, LibraryBook> = HashMap::new();
     for g in &groups {
         let Some(rec) = records.get(&g.id) else {
             report.missing.push(g.id.clone());
@@ -389,26 +427,7 @@ pub fn apply_edits_comicrack(cfg: &DbConfig, edits: &[FieldEdit]) -> Result<Edit
         for v in &g.edits {
             apply_valid(&mut after, v);
         }
-        let mut be = BookEdit::new(&g.id).if_counter(rec.counter);
-        let mut dirty = false;
-        let mut failed = None;
-        for def in FIELDS.iter().filter(|d| !d.same(&before, &after)) {
-            match comicrack_value(def, &after) {
-                Ok(Some(v)) => be = be.set(def.name, v),
-                Ok(None) => be = be.remove(def.name),
-                Err(m) => failed = Some((def.name, m)),
-            }
-            dirty |= def.in_comic_info;
-        }
-        if before.pages != after.pages {
-            // Élément `<Pages>` réécrit en entier (format de ComicRack, `db::write`).
-            be = if after.pages.page.is_empty() {
-                be.remove(PAGES_FIELD)
-            } else {
-                be.set(PAGES_FIELD, Value::Pages(after.pages.page.clone()))
-            };
-            dirty = true;
-        }
+        let (mut be, dirty, failed) = diff_edit(BookEdit::new(&g.id).if_counter(rec.counter), &before, &after);
         if let Some((field, message)) = failed {
             report.errors.push(EditError { book_id: g.id.clone(), field: field.into(), message });
             continue;
@@ -420,9 +439,15 @@ pub fn apply_edits_comicrack(cfg: &DbConfig, edits: &[FieldEdit]) -> Result<Edit
         if dirty {
             be = be.comic_info_dirty(true);
         }
+        befores.insert(g.id.clone(), before);
         book_edits.push(be);
     }
     let w = crate::db::update_books(cfg, &book_edits)?;
+    for x in &w.written {
+        if let Some(b) = befores.remove(&x.id.to_ascii_lowercase()) {
+            report.before.push((b, x.record.counter));
+        }
+    }
     report.changed.extend(w.written.iter().map(|x| x.book.clone()));
     report.unchanged.extend(w.unchanged.iter().cloned());
     report.missing.extend(w.missing.iter().cloned());
