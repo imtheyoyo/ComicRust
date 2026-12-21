@@ -10,7 +10,7 @@ use crate::db::tests::{mysql_lock, SAMPLE};
 
 /// Fiche de la base de démo `base_demo` (ordre non canonique, ancien format avec
 /// déclaration XML et espace de noms).
-const DEMO: &str = "<?xml version=\"1.0\"?>\n<ComicBook xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" Id=\"67ac7b06-e3b3-4b52-ad7e-4a599f9288fd\" File=\"/home/claude/comicrust/recette/echantillons/Thalor Quest 01 (1990).cbz\"><Series>Thalor Quest</Series><Number>1</Number><Title>Le gant</Title><Writer>Jim Stelling</Writer><PageCount>11</PageCount><Summary>Thalor part en quête des gemmes d'indigo pour séduire la Mort.</Summary><Characters>Thalor, La Mort, Le Collectionneur</Characters><PreferredFrontCover>0</PreferredFrontCover><Pages><Page Image=\"0\" Type=\"Other\" /><Page Image=\"1\" Type=\"FrontCover\" /></Pages><Publisher>Marvel</Publisher><Year>1990</Year><Month>10</Month><SeriesComplete>Yes</SeriesComplete><Penciller>Ron Linck</Penciller><StoryArc>La quête de Thalor</StoryArc><Rating>4.5</Rating><CurrentPage>4</CurrentPage><LastPageRead>4</LastPageRead></ComicBook>";
+const DEMO: &str = "<?xml version=\"1.0\"?>\n<ComicBook xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" Id=\"67ac7b06-e3b3-4b52-ad7e-4a599f9288fd\" File=\"/chemin/recette/echantillons/Thalor Quest 01 (1990).cbz\"><Series>Thalor Quest</Series><Number>1</Number><Title>Le gant</Title><Writer>Jim Stelling</Writer><PageCount>11</PageCount><Summary>Thalor part en quête des gemmes d'indigo pour séduire la Mort.</Summary><Characters>Thalor, La Mort, Le Collectionneur</Characters><PreferredFrontCover>0</PreferredFrontCover><Pages><Page Image=\"0\" Type=\"Other\" /><Page Image=\"1\" Type=\"FrontCover\" /></Pages><Publisher>Marvel</Publisher><Year>1990</Year><Month>10</Month><SeriesComplete>Yes</SeriesComplete><Penciller>Ron Linck</Penciller><StoryArc>La quête de Thalor</StoryArc><Rating>4.5</Rating><CurrentPage>4</CurrentPage><LastPageRead>4</LastPageRead></ComicBook>";
 const DEMO_ID: &str = "67ac7b06-e3b3-4b52-ad7e-4a599f9288fd";
 
 /// Fiche au format de ComicRack CE (`XmlUtility.ToString` : ni déclaration, ni espace
@@ -276,10 +276,7 @@ fn file_after_conversion() {
     };
     let out = patch(DEMO, edit().file(&f).comic_info_dirty(false));
     let expected = DEMO
-        .replace(
-            "/home/claude/comicrust/recette/echantillons/Thalor Quest 01 (1990).cbz",
-            "/bd/Thalor Quest 01 (1990).cbz",
-        )
+        .replace("/chemin/recette/echantillons/Thalor Quest 01 (1990).cbz", "/bd/Thalor Quest 01 (1990).cbz")
         .replace(
             "</LastPageRead>",
             "</LastPageRead><FileSize>48173972</FileSize><FileModifiedTime>2026-10-24T19:05:00.25Z</FileModifiedTime>",
