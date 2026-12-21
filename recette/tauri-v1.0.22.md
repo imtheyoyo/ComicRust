@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.0.22 (extraire des pages vers un dossier) |
 | Paquet | `ComicRust-Tauri-tauri-v1.0.22-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.0.22-symboles-pdb.zip`, à part) |
-| SHA-256 | à compléter après la publication |
+| SHA-256 | `932a0bee043d085eca9f8482e5f852fa0dd641fc26e06056f295e4ae3686e9c3` |
 | Contenu | Commande `extraire_pages`, boîte « Extraire des pages » du lecteur (bouton et touche `E`), extraction depuis l'onglet Pages des infos du livre |
 | Origine | Demande de Yoyo du 21/12/2026 |
 
@@ -22,10 +22,10 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| rustfmt, clippy `-D warnings` (deux configurations), `cargo test --all`, `cargo deny`, tests Python, `svelte-check`, `vite build` | local | à confirmer |
-| Extraction : pages choisies dans l'ordre du livre, dossier créé, aucun fichier existant remplacé (variantes `(2)`, `(3)`), noms d'entrées dangereux nettoyés (`..`, séparateurs, caractères interdits), refus des demandes sans sens, archive CBZ avec sous-dossiers | local (tests de `extraction.rs`) | à confirmer |
-| Permissions : la commande `extraire_pages` est dans la liste, le gestionnaire, les capacités et les appels du front | local (test des permissions) | à confirmer |
-| CI Windows + Ubuntu | CI | à confirmer |
+| rustfmt, clippy `-D warnings` (deux configurations), `cargo test --all`, `cargo deny`, tests Python, `svelte-check`, `vite build` | local | ✅ |
+| Extraction : pages choisies dans l'ordre du livre, dossier créé, aucun fichier existant remplacé (variantes `(2)`, `(3)`), noms d'entrées dangereux nettoyés (`..`, séparateurs, caractères interdits), refus des demandes sans sens, archive CBZ avec sous-dossiers | local (tests de `extraction.rs`) | ✅ |
+| Permissions : la commande `extraire_pages` est dans la liste, le gestionnaire, les capacités et les appels du front | local (test des permissions) | ✅ |
+| CI Windows + Ubuntu | CI | ✅ |
 
 ## 1. Mise à jour
 
