@@ -79,6 +79,8 @@ mod tests_lecture_etat;
 #[cfg(test)]
 mod tests_listes;
 #[cfg(test)]
+mod tests_permissions;
+#[cfg(test)]
 mod tests_scan;
 #[cfg(test)]
 mod tests_scripts;

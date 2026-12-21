@@ -24,6 +24,20 @@ fn main() {
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
             println!("cargo:rustc-link-arg-bins=/STACK:8388608");
         }
-        tauri_build::build();
+        // Commandes de l'application (AppManifest) : liste unique `commandes.txt`, génère les
+        // permissions `allow-<commande>` / `deny-<commande>` ; la fenêtre `main` ne reçoit que celles
+        // de capabilities/default.json. Une commande absente de la liste est refusée à l'exécution.
+        println!("cargo:rerun-if-changed=commandes.txt");
+        let texte = std::fs::read_to_string("commandes.txt").expect("commandes.txt illisible");
+        let commandes: Vec<&'static str> = texte
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| &*Box::leak(l.to_string().into_boxed_str()))
+            .collect();
+        let commandes: &'static [&'static str] = Box::leak(commandes.into_boxed_slice());
+        let attributs =
+            tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(commandes));
+        tauri_build::try_build(attributs).expect("échec de tauri-build");
     }
 }
