@@ -1,0 +1,6 @@
+Rapport de recette tauri-v1.0.22 (pilotage automatique, copie autonome)
+Conformes : P-01 (mise à jour intégrée de la 1.0.21 vers la 1.0.22, 61 livres), EX-01 (touche E, page affichée choisie), EX-03 (double page : pages affichées 2 et 3), EX-05 (saisie de plage : 0, 5-2, abc et 9 refusés, 3 - 4, -2 et 4- acceptés), EX-07 (bouton de la barre, Échap, touche E dans l'aide), EX-11 (trois extractions de la même page : suffixes (2) et (3), rien remplacé), EX-12 (livres inchangés), EX-13 (PDF et DjVu écrits en PNG).
+Partiels (commande vérifiée, sélecteur de dossier natif non pilotable par MCP) : EX-02, EX-04, EX-06, EX-08, EX-09, EX-14, N-01, N-02, N-03. Fichiers extraits identiques octet pour octet aux entrées des archives.
+Journal de la page : vide.
+Non déroulés : EX-10 et N-04 (Yoyo).
+Anomalie : aucune.

@@ -82,4 +82,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | [M] majeurs | 9 | EX-03, EX-05, EX-13 ; EX-06, EX-09, N-02, N-03 partiels ; EX-10 et N-04 laissés à Yoyo | 0 |
 | [m] mineurs | 2 | EX-07 ; EX-14 partiel | 0 |
 
-**Décision :** à prononcer par Yoyo. Recette déroulée par MCP le 21/12/2026 sur la copie autonome ; aucune anomalie. Les dossiers de test `recette-extraction-1022` (sous-dossiers `ex02` à `ex13b`) ont été créés à côté de la copie autonome ; ils peuvent être supprimés.
+**Décision :** GO prononcé par Yoyo le 21/12/2026. Recette déroulée par MCP le 21/12/2026 sur la copie autonome ; aucune anomalie. Les dossiers de test `recette-extraction-1022` (sous-dossiers `ex02` à `ex13b`) ont été créés à côté de la copie autonome ; ils peuvent être supprimés.
