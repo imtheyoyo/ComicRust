@@ -75,9 +75,11 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - L'historique d'annulation est gardé en mémoire : il est vidé à la fermeture de l'application et au changement de bibliothèque.
 - Non annulables : conversion CBR vers CBZ, écriture de ComicInfo.xml dans les fichiers, scans, transferts, réglages, thèmes, retrait de la bibliothèque en mode ComicRack (MySQL).
 - Annuler une modification de fiche ne restaure pas un ComicInfo.xml déjà écrit dans le fichier.
-- La suppression de pages (onglet Pages, touche Suppr) n'a pas de confirmation ; elle s'annule avec Annuler.
+- La suppression de pages (onglet Pages, touche Suppr) n'a pas de confirmation, par choix de Yoyo (22/12/2026) ; elle s'annule avec Annuler.
 - Le Volume écrit par Comic Vine est l'année de début de la série.
 
 ## Bilan
 
-*(à remplir : GO / NO-GO)*
+| Décision | |
+|---|---|
+| **GO / NO-GO** | GO prononcé par Yoyo le 22/12/2026 (rapport du 22/12/2026 : 21 OK sur 21) |
