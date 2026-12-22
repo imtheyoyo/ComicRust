@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.1.0 (couche de commandes neutre, préparation de la version Docker) |
 | Paquet | `ComicRust-Tauri-tauri-v1.1.0-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.1.0-symboles-pdb.zip`, à part) |
-| SHA-256 | *(à renseigner après la construction de la release)* |
+| SHA-256 | `16bb5f9a724af6b0af6e960c3ab081105d6e3530ce4737870fe48c09aefa3f70` |
 | Contenu | Toutes les commandes passent par un registre commun sans dépendance à Tauri ; adresses des images et dossier de données paramétrables ; aucun changement visible |
 | Origine | Décision de Yoyo du 22/12/2026 : commencer le travail Docker par la version B |
 
@@ -31,7 +31,7 @@ commandes est exercée au moins une fois.
 | Permissions Tauri : chaque commande autorisée dans `capabilities/default.json` | local (`tests_permissions.rs`) | OK |
 | Adresses des images : formes Tauri (Windows et autres) et HTTP vérifiées | local (`tests_biblio.rs`, `tests_lecteur.rs`) | OK |
 | `COMICRUST_DATA` et dossier des scripts : choix du dossier testé sans toucher à l'environnement | local (`portable.rs`, `tests_scripts.rs`) | OK |
-| CI Windows + Ubuntu, build de la release Windows | CI | *(à confirmer)* |
+| CI Windows + Ubuntu, build de la release Windows | CI | OK |
 
 ## 1. Mise à jour
 
