@@ -1,0 +1,6 @@
+Rapport de recette ComicRust tauri-v1.0.27 — 22/12/2026 07:23
+Résultat : 21 OK, 0 échec(s), 0 non testé(s) sur 21.
+Décision proposée : GO
+
+ÉCHECS (0)
+  aucun
