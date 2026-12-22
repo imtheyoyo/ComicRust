@@ -467,17 +467,17 @@ Conséquences de conception (proposition, à valider avec le découpage) :
 - Cela ajoute environ 6 à 10 jours à la version `docker-v0.1.0`. Si besoin, la disposition A sort la première, B et C suivent dans `docker-v0.1.1` et `docker-v0.2.0`.
 - Les écrans propres à Docker (connexion, première configuration SQLite ou MySQL, administration des comptes) sont communs aux trois dispositions.
 
-### Hypothèses retenues pour `docker-v0.1.0` (22/12/2026)
+### Décisions pour `docker-v0.1.0` (Yoyo, 22/12/2026)
 
-Yoyo a demandé de lancer `docker-v0.1.0` sans répondre aux points restants de la section 6. Valeurs retenues, à corriger au besoin :
-
-- **Contenu** : serveur web (axum), comptes avec profil séparé et SQLite, première configuration, scan manuel, lecteur, extraction de pages vers `/extraction`, disposition A de l'interface. Dispositions B et C, MySQL, scripts, scan automatique et surveillance viennent ensuite.
-- **Proxy inverse** : facultatif (réseau local). Le serveur écoute en HTTP ; le cookie `Secure` n'est posé que si l'URL publique est en https.
-- **Extraction** : volume dédié seulement, pas de téléchargement ZIP, images d'origine sans conversion, ordre et rotations de l'onglet Pages respectés.
-- **Bibliothèque** : lecture seule dans Docker (`COMICRUST_ECRITURE_BIBLIOTHEQUE=0`).
-- **Scripts Python** : désactivés (`COMICRUST_SCRIPTS_ACTIFS=0`), pas de mise à jour des scripts depuis GitHub.
-- **Mises à jour** : versions figées par étiquette ; `latest` existe mais aucune mise à jour automatique n'est prévue.
-- **MCP** : abandonné en Docker pour l'instant.
-- **Utilisateur d'exécution** : `user: "PUID:PGID"` dans le compose, sans script d'entrée.
+- **Proxy inverse** : aucun, HTTP direct sur le réseau local. Le cookie `Secure` n'est posé que si l'URL publique est en https.
+- **Extraction** : volume dédié seulement, images d'origine sans conversion, ordre et rotations de l'onglet Pages respectés.
+- **Scripts Python** : plus tard (`COMICRUST_SCRIPTS_ACTIFS=0`).
+- **Mises à jour** : versions figées par étiquette, changée dans le compose après validation de la recette.
+- **MCP** : dès la version 0.1.0 (voir `docs/docker/API.md`, section 9).
+- **Utilisateur d'exécution** : `PUID` et `PGID` saisis dans le compose (`user: "${PUID}:${PGID}"`), sans script d'entrée.
 - **Recette** : une page à cocher par version Docker, comme pour Windows.
-- **Interface** : l'API de référence est `docs/docker/API.md`.
+
+Autres valeurs de cette version (proposées, non demandées à Yoyo) : serveur web axum, comptes avec profil séparé et
+SQLite, première configuration, scan manuel, lecteur, extraction, disposition A ; bibliothèque en lecture seule.
+Dispositions B et C, MySQL, scripts, scan automatique et surveillance viennent ensuite.
+L'API de référence est `docs/docker/API.md`.

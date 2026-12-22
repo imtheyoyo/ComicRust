@@ -110,3 +110,17 @@ Elles exigent le cookie de session.
 Tout argument de chemin passe par un composant central, d'après `chemins:` du descripteur de la commande :
 chemin absolu, canonicalisé, sans `..`, liens symboliques résolus, contenu dans une racine déclarée, en mode `Lecture`
 (racines de bibliothèque et d'extraction) ou `Ecriture` (racine d'extraction seulement). Sinon `403`.
+
+## 9. Pilotage MCP
+
+- `POST /mcp` : serveur MCP (transport « Streamable HTTP », JSON-RPC 2.0, réponses JSON), sur le même port que l'interface.
+- Authentification par jeton : `Authorization: Bearer <jeton>`. Chaque jeton appartient à un compte et en reprend
+  les droits, le profil et le bac à sable de chemins. Sans jeton créé, le point d'accès répond `401` à tout.
+- Gestion des jetons (session ordinaire, `POST /api/cmd/<nom>`) : `jetons_lister` → `[{"id","libelle","cree"}]`,
+  `jeton_creer` `{"libelle"}` → `{"id","jeton"}` (la valeur n'est affichée qu'à la création ; seule son empreinte
+  est enregistrée), `jeton_supprimer` `{"id"}` → `null`.
+- Un contrôle d'`Origin` s'applique : une requête portant une `Origin` étrangère est refusée.
+- Outils : `lister_commandes` (nom, description, arguments, écriture ou non) et `executer_commande`
+  (`{"nom","arguments"}`), avec les mêmes commandes, statuts et refus que `POST /api/cmd/<nom>`. Les commandes de
+  comptes et de jetons ne sont pas accessibles par MCP. Il n'y a pas de capture d'écran ni de clic : le serveur
+  n'a pas d'interface à piloter.
