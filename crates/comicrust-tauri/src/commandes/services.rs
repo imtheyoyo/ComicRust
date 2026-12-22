@@ -1,0 +1,145 @@
+//! `Services` : tous les services partagés par les commandes, sans aucune dépendance à Tauri.
+//!
+//! Application Tauri : chaque service est aussi un `tauri::State` (gardé par `app.rs`), ce qui
+//! permet aux enveloppes générées de les recevoir ; les commandes neutres ne voient que
+//! `&Biblio`, `&DossierData`… Serveur web : un seul [`Services`] est créé au démarrage
+//! ([`Services::assembler`]) et le registre y prend ce dont chaque commande a besoin.
+
+use super::emetteur::Emetteur;
+use crate::biblio::Biblio;
+use crate::edition::Edition;
+use crate::historique::Historique;
+use crate::lecteur::Lecteur;
+use crate::manquants::Manquants;
+use crate::scripts::{ConfigScripts, Scripts};
+use crate::surveillance::{self, Surveillance};
+use crate::transfert::Transfert;
+#[cfg(any(test, feature = "app"))]
+use crate::{maj::Maj, scripts_maj::MajScripts};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Dossier `data\` portable, résolu une fois au démarrage.
+#[derive(Clone, Debug)]
+pub struct DossierData(pub PathBuf);
+
+/// Tous les services partagés. Clonable : chaque champ est un identifiant de ressource partagée.
+#[derive(Clone)]
+pub struct Services {
+    /// Dossier `data\` (ou le volume de données du serveur).
+    pub data: DossierData,
+    /// Bibliothèque (lecture, listes, réglages…).
+    pub biblio: Biblio,
+    /// Lecteur (livres ouverts, pages).
+    pub lecteur: Lecteur,
+    /// Édition des fiches, conversion, renommage.
+    pub edition: Edition,
+    /// Transfert de la bibliothèque ComicRack.
+    pub transfert: Transfert,
+    /// Pile des actions annulables.
+    pub historique: Historique,
+    /// Scripts Python.
+    pub scripts: Scripts,
+    /// Livres manquants.
+    pub manquants: Manquants,
+    /// Surveillance de la base (`Arc` : le service s'arrête quand le dernier clone est libéré).
+    pub surveillance: Arc<Surveillance>,
+    /// Mise à jour intégrée.
+    #[cfg(any(test, feature = "app"))]
+    pub maj: Maj,
+    /// Mise à jour des scripts d'exemple seuls.
+    #[cfg(any(test, feature = "app"))]
+    pub maj_scripts: MajScripts,
+}
+
+impl Services {
+    /// Crée tous les services comme le fait `app.rs` au démarrage, les événements allant à
+    /// `emetteur`. `data` : dossier de données ; `dossier_app` : dossier de l'exécutable.
+    ///
+    /// Utilisé par les tests du registre et par le futur serveur web ; l'application Tauri garde
+    /// pour l'instant son propre câblage (états Tauri), à faire converger ensuite.
+    #[cfg_attr(not(any(test, feature = "app")), allow(unused_variables))]
+    pub fn assembler(data: PathBuf, dossier_app: PathBuf, emetteur: &Emetteur) -> Services {
+        let biblio = Biblio::nouvelle(data.clone());
+        let lecteur = Lecteur::nouveau(data.clone(), biblio.clone());
+        biblio.brancher_lecteur(lecteur.clone());
+        let edition = Edition::nouvelle(biblio.clone(), lecteur.clone());
+        let transfert = Transfert::nouveau(biblio.clone());
+        let historique = biblio.historique();
+        let rappel = emetteur.clone();
+        historique.definir_notification(move |taille| {
+            rappel.emettre("historique-change", serde_json::json!({ "taille": taille }));
+        });
+        let scripts = Scripts::nouveau(
+            ConfigScripts::portable(data.clone()),
+            biblio.clone(),
+            edition.clone(),
+            lecteur.clone(),
+            emetteur.sortie(),
+        );
+        let manquants = Manquants::nouveau(biblio.clone(), emetteur.sortie());
+        let surveillance =
+            Arc::new(Surveillance::demarrer(biblio.clone(), surveillance::PERIODE_SONDAGE, emetteur.sortie()));
+        Services {
+            #[cfg(any(test, feature = "app"))]
+            maj: Maj::nouveau(data.clone(), dossier_app.clone(), crate::maj::installable(), emetteur.sortie()),
+            #[cfg(any(test, feature = "app"))]
+            maj_scripts: MajScripts::nouveau(dossier_app),
+            data: DossierData(data),
+            biblio,
+            lecteur,
+            edition,
+            transfert,
+            historique,
+            scripts,
+            manquants,
+            surveillance,
+        }
+    }
+}
+
+/// Ce qu'une commande peut demander dans sa signature : un service (ou l'émetteur), pris dans
+/// [`Services`] par le registre et dans l'état Tauri par l'enveloppe générée.
+pub trait DepuisServices {
+    /// Référence au service dans `services` (ou à `emetteur` pour [`Emetteur`]).
+    fn prendre<'a>(services: &'a Services, emetteur: &'a Emetteur) -> &'a Self;
+}
+
+/// Implémente [`DepuisServices`] pour un type de service : `Type => champ`.
+macro_rules! depuis_services {
+    ($($(#[$cfg:meta])* $type:ty => $champ:ident),* $(,)?) => {$(
+        $(#[$cfg])*
+        impl DepuisServices for $type {
+            fn prendre<'a>(services: &'a Services, _emetteur: &'a Emetteur) -> &'a Self {
+                &services.$champ
+            }
+        }
+    )*};
+}
+
+depuis_services!(
+    DossierData => data,
+    Biblio => biblio,
+    Lecteur => lecteur,
+    Edition => edition,
+    Transfert => transfert,
+    Historique => historique,
+    Scripts => scripts,
+    Manquants => manquants,
+    #[cfg(any(test, feature = "app"))]
+    Maj => maj,
+    #[cfg(any(test, feature = "app"))]
+    MajScripts => maj_scripts,
+);
+
+impl DepuisServices for Surveillance {
+    fn prendre<'a>(services: &'a Services, _emetteur: &'a Emetteur) -> &'a Self {
+        &services.surveillance
+    }
+}
+
+impl DepuisServices for Emetteur {
+    fn prendre<'a>(_services: &'a Services, emetteur: &'a Emetteur) -> &'a Self {
+        emetteur
+    }
+}

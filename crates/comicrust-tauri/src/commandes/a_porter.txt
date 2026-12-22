@@ -1,0 +1,169 @@
+# Commandes pas encore portées dans le registre (`commandes/<famille>.rs`).
+# Liste explicite et décroissante : le test `tests_registre` exige que chaque commande de
+# `commandes.txt` soit soit dans le registre, soit ici (jamais dans les deux). Porter une commande
+# = la retirer d'ici. Sections séparées par une ligne vide : les lots d'agents ne se touchent pas.
+
+# famille application — origine : app.rs
+infos
+lire_preferences_vue
+enregistrer_preferences_vue
+
+# famille bibliotheque — origine : app.rs (+ surveillance : etat_base, reessayer_base)
+ouvrir_bibliotheque
+configurer_premier_demarrage
+etat_base
+reessayer_base
+test_connexion_mysql
+lire_connexions_mysql
+configurer_mysql
+lister_livres
+lister_piles
+detail_livre
+lister_dossiers
+ajouter_dossier
+retirer_dossier
+
+# famille scan — origine : app.rs (lancer_scan), cmd_scan.rs
+lancer_scan
+arreter_scan
+lancer_scan_auto
+lire_reglages_analyse
+enregistrer_reglages_analyse
+
+# famille traduction — origine : cmd_traduction.rs
+lire_reglages_traduction
+enregistrer_reglages_traduction
+tester_traduction
+
+# famille lecteur — origine : app.rs, cmd_lecteur.rs, cmd_lecture_etat.rs
+ouvrir_livre
+ouvrir_fichier
+url_page_base
+enregistrer_avancement
+fermer_livre
+marquer_lecture
+lire_recents
+ajouter_recent
+retirer_recent
+vider_recents
+extraire_pages
+
+# famille edition — origine : app.rs
+lire_reglages_edition
+enregistrer_reglages_edition
+lire_fiches
+proposer_valeurs
+verifier_champs
+ajouter_valeur_perso
+appliquer_modifications
+ecrire_infos_fichiers
+lancer_ecriture_infos
+etat_operation
+convertir_cbr_cbz
+modeles_de_nom
+renommer_deplacer
+annuler_operation
+ouvrir_dossier_fichier
+
+# famille pages — origine : app.rs
+lire_pages
+fermer_pages
+transformer_pages
+
+# famille listes — origine : app.rs
+etat_listes
+arbre_listes
+bilan_listes
+creer_liste
+renommer_liste
+etat_historique
+annuler_derniere_action
+modifier_liste
+dupliquer_liste
+infos_suppression
+supprimer_liste
+destinations_liste
+deplacer_liste
+decaler_liste
+place_depot_liste
+deposer_liste
+infos_conversion
+convertir_en_lecture
+ajouter_livres_liste
+depot_livres_possible
+retirer_livres_liste
+decaler_livres_liste
+deplacer_livres_liste
+deplacer_groupes_liste
+decaler_groupe_liste
+deplacer_piles_liste
+decaler_pile_liste
+groupes_vue
+catalogue_criteres
+nouveau_critere
+lire_criteres
+apercu_criteres
+enregistrer_criteres
+analyser_cbl
+importer_cbl
+exporter_cbl
+
+# famille manquants — origine : cmd_manquants.rs
+etat_manquants
+verifier_manquants
+arreter_manquants
+sonder_livre
+proposer_fichier
+chercher_manquants
+appliquer_relocalisations
+preparer_retrait
+retirer_livres
+
+# famille transfert — origine : app.rs
+apercu_transfert
+lancer_transfert
+annuler_transfert
+
+# famille maj — origine : app.rs (maj_*), app.rs (scripts_maj_*)
+maj_etat
+maj_verifier
+maj_installer
+maj_redemarrer
+maj_regler
+maj_ouvrir_page
+scripts_maj_verifier
+scripts_maj_installer
+
+# famille scripts — origine : app.rs
+scripts_lister
+scripts_recharger
+scripts_activer
+scripts_auto
+script_lancer
+script_repondre
+script_vignettes_voulues
+script_arreter
+script_apercu
+script_appliquer
+script_dossiers_vides
+script_hook_editeur
+script_reglages_lire
+script_reglages_ecrire
+
+# famille diagnostic — origine : cmd_diagnostic.rs
+infos_diagnostic
+texte_diagnostic
+configuration_biblio
+relire_bibliotheque
+rapport_livres
+diagnostic_memoire
+
+# famille fenetre — origine : cmd_fenetre.rs
+definir_titre_fenetre
+lancement_initial
+fichiers_transmis
+classer_chemin
+lire_plantage
+acquitter_plantage
+noter_erreur_js
+ouvrir_rapport_plantage

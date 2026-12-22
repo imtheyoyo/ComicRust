@@ -7,31 +7,33 @@
 //!
 //! Le front (`frontend/src`, wrappers `appeler('...')` de `lib/api.ts`) ne doit appeler que des
 //! commandes de la liste. Test statique : il n'exige pas la fonction `app` (ni Tauri, ni WebView).
-//! Procédure d'ajout d'une commande : `docs/tauri/permissions.md`.
+//! Procédure d'ajout d'une commande : `docs/tauri/permissions.md`. Le registre des commandes neutres
+//! (`commandes/`) est contrôlé par `tests_registre.rs`.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-fn racine() -> PathBuf {
+pub(crate) fn racine() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
 /// Commandes de `commandes.txt` (lignes vides et commentaires `#` ignorés).
-fn commandes_declarees() -> Vec<String> {
+pub(crate) fn commandes_declarees() -> Vec<String> {
     let texte = std::fs::read_to_string(racine().join("commandes.txt")).expect("commandes.txt illisible");
     texte.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect()
 }
 
-/// Noms de fonctions de `generate_handler![...]` : dernier segment du chemin (`crate::x::f` → `f`).
-fn commandes_du_gestionnaire(source: &str) -> Vec<String> {
+/// Chemins complets de `generate_handler![...]` (`crate::x::f`, `f`…), tels qu'écrits dans `app.rs`.
+pub(crate) fn chemins_du_gestionnaire(source: &str) -> Vec<String> {
     let debut =
         source.find("generate_handler![").expect("generate_handler! absent de app.rs") + "generate_handler![".len();
     let fin = debut + source[debut..].find(']').expect("generate_handler! non fermé");
-    source[debut..fin]
-        .split(',')
-        .map(|e| e.trim().rsplit("::").next().unwrap_or("").trim().to_string())
-        .filter(|e| !e.is_empty())
-        .collect()
+    source[debut..fin].split(',').map(|e| e.trim().to_string()).filter(|e| !e.is_empty()).collect()
+}
+
+/// Noms de fonctions de `generate_handler![...]` : dernier segment du chemin (`crate::x::f` → `f`).
+fn commandes_du_gestionnaire(source: &str) -> Vec<String> {
+    chemins_du_gestionnaire(source).iter().map(|e| e.rsplit("::").next().unwrap_or("").trim().to_string()).collect()
 }
 
 /// Permissions `allow-…` (sans préfixe de plugin) de `capabilities/default.json`.

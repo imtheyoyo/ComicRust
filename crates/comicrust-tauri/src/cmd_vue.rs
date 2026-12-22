@@ -5,7 +5,7 @@
 //! sélectionnés qui ne sont pas dans les pages déjà chargées. Lecture seule : aucune écriture, la
 //! vue est celle de `lister_livres` (même cache, mêmes filtres : liste, recherche, pile ouverte).
 //!
-//! La logique est compilée et testée partout ; seule la commande IPC dépend de la feature `app`.
+//! La commande IPC `rangs_vue` est définie dans `commandes/jauges_vue.rs`.
 
 use crate::biblio::{Biblio, RequeteLivres};
 use std::collections::HashMap;
@@ -37,17 +37,6 @@ impl Biblio {
         }
         Ok(ids.iter().map(|i| voulus.get(i.as_str()).copied().flatten()).collect())
     }
-}
-
-/// Commande IPC `rangs_vue` : rangs des identifiants dans la vue (voir [`Biblio::rangs_dans_vue`]).
-#[cfg(feature = "app")]
-#[tauri::command(async)]
-pub fn rangs_vue(
-    biblio: tauri::State<'_, Biblio>,
-    requete: RequeteLivres,
-    ids: Vec<String>,
-) -> Result<Vec<Option<usize>>, String> {
-    biblio.rangs_dans_vue(&requete, &ids)
 }
 
 #[cfg(test)]

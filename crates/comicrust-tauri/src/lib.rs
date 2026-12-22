@@ -22,7 +22,8 @@
 //!   seuls depuis la branche `main` ([`scripts_maj`]),
 //! - l'aide et la configuration ([`diagnostic`] : À propos, diagnostic copiable sans secret, assistant
 //!   rejouable, « Copier les livres »),
-//! - les commandes IPC (module `app`, fonction `app` uniquement) qui appellent `comicrust-core`.
+//! - les commandes IPC ([`commandes`] : une définition par commande, appelable sans fenêtre ; enveloppes
+//!   Tauri dans le module `app`, fonction `app` uniquement) qui appellent `comicrust-core`.
 //!
 //! Le code sans dépendance à Tauri est compilé et testé partout (Linux compris) ; la fenêtre
 //! n'est compilée qu'avec `--features app`.
@@ -31,6 +32,8 @@ pub mod avancement;
 pub mod biblio;
 /// Rangs de livres dans la vue (suivi de la sélection par identifiant, commande `rangs_vue`).
 pub mod cmd_vue;
+/// Couche de commandes neutre (registre, `Services`, `Emetteur`), sans dépendance à Tauri.
+pub mod commandes;
 pub mod connexion;
 pub mod couvertures;
 pub mod diagnostic;
@@ -89,6 +92,8 @@ mod tests_listes;
 #[cfg(test)]
 mod tests_permissions;
 #[cfg(test)]
+mod tests_registre;
+#[cfg(test)]
 mod tests_scan;
 #[cfg(test)]
 mod tests_scripts;
@@ -129,8 +134,6 @@ pub mod app;
 mod cmd_diagnostic;
 #[cfg(feature = "app")]
 mod cmd_fenetre;
-#[cfg(feature = "app")]
-mod cmd_jauges;
 #[cfg(feature = "app")]
 mod cmd_lecteur;
 #[cfg(feature = "app")]
