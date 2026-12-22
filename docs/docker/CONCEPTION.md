@@ -409,3 +409,23 @@ Lancer `docker compose up` sur le serveur de Yoyo avec la bibliothèque réelle 
 - le dépôt/frontend/src/lib/api.ts
 - le dépôt/crates/comicrust-tauri/src/portable.rs
 - le dépôt/crates/comicrust-tauri/src/lecteur.rs
+
+## 8. Décisions de Yoyo du 22/12/2026
+
+Réponses aux points de la section 6 :
+
+1. **Réseau** : serveur en réseau local seulement, pas d'exposition sur Internet.
+2. **Publication** : image sur GHCR, privée pour l'instant (le tirage demande donc un jeton sur le serveur).
+3. **Base de données** : choix SQLite ou MySQL à la première configuration, comme sous Windows, avec possibilité de passer de l'une à l'autre ou de migrer définitivement.
+4. **Comptes** : plusieurs comptes dès le départ, avec un **profil séparé par utilisateur** (approche 1 de la version H : un répertoire de données par utilisateur, bibliothèque partagée en lecture seule).
+5. **Extraction** : écriture dans un volume dédié du serveur, relié à un dossier du NAS.
+6. **Plateforme** : `linux/amd64` seulement.
+
+Les autres points de la section 6 (proxy inverse, téléchargement ZIP, conversion de format, scripts, mises à jour, MCP, `PUID` et `PGID`, page à cocher) restent à confirmer avant la version C. Le proxy inverse devient facultatif, puisque le serveur reste sur le réseau local.
+
+### Conséquences sur le découpage (proposition, à valider)
+
+- La version H (comptes) est intégrée à la première version Docker : `docker-v0.1.0` gagne environ 8 à 12 jours.
+- Le choix SQLite ou MySQL à la première configuration, la bascule et la migration (version G) sont avancés juste après la première version Docker, avant les scripts et le scan automatique.
+- Ordre proposé : B (`tauri-v1.1.0`), C (`docker-v0.1.0` : comptes, SQLite, extraction, lecteur), D (publication GHCR privée), puis MySQL avec bascule et migration, puis scripts, scan automatique et surveillance, et enfin la parité.
+- Question de conception à trancher avant la version MySQL : avec un profil séparé par utilisateur, en mode MySQL tous les comptes se connectent à la même base MySQL, et seuls l'avancement de lecture, les préférences et les récents restent propres à chaque profil.
