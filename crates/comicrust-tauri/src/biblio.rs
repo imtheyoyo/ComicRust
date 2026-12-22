@@ -10,6 +10,7 @@ use crate::connexion::{self, ChoixMysql, SourceBase, TypeStore};
 use crate::couvertures;
 use crate::reglages::{self, Mode, Reglages};
 use crate::tri::{self, ClefTri, Regroupement};
+use crate::urls::BaseUrlImages;
 use comicrust_core::db::{ComicDatabase, DbConfig};
 use comicrust_core::library::LibraryBook;
 use comicrust_core::scanner::{path_key, ScanProgress};
@@ -553,6 +554,8 @@ pub enum SourceBiblio {
 #[derive(Clone)]
 pub struct Biblio {
     data: PathBuf,
+    /// Forme des adresses d'images (couvertures ; le lecteur reprend celle des pages).
+    urls: BaseUrlImages,
     interne: Arc<Mutex<Interne>>,
     pool: Arc<couvertures::Pool>,
     /// Cache négatif : identifiants dont la couverture a échoué, avec l'heure de l'échec.
@@ -607,8 +610,14 @@ impl Drop for GardeEdition {
 impl Biblio {
     /// Bibliothèque non ouverte pour un dossier `data` (voir [`Biblio::ouvrir`]).
     pub fn nouvelle(data: PathBuf) -> Self {
+        Self::avec_urls(data, BaseUrlImages::tauri_plateforme())
+    }
+
+    /// Comme [`Biblio::nouvelle`], avec la forme des adresses d'images choisie (serveur web).
+    pub fn avec_urls(data: PathBuf, urls: BaseUrlImages) -> Self {
         Biblio {
             data,
+            urls,
             interne: Arc::default(),
             pool: Arc::new(couvertures::Pool::nouveau(couvertures::FILS)),
             negatif: Arc::default(),
@@ -621,6 +630,11 @@ impl Biblio {
             #[cfg(test)]
             crochet_chargement: Arc::default(),
         }
+    }
+
+    /// Forme des adresses d'images de ce service.
+    pub fn urls(&self) -> &BaseUrlImages {
+        &self.urls
     }
 
     /// Dossier `data\` portable.
@@ -913,7 +927,7 @@ impl Biblio {
         let livres = vue.indices[debut..fin]
             .iter()
             .map(|&i| {
-                let mut r = resume(&base.books[i]);
+                let mut r = resume(&base.books[i], &self.urls);
                 if groupe != Regroupement::Aucun {
                     r.groupe = Some(groupe.titre(&base.books[i]));
                 }
@@ -942,7 +956,7 @@ impl Biblio {
             let b = &base.books[i];
             let titre = titre_pile(b);
             let k = *position.entry(titre.clone()).or_insert_with(|| {
-                let url = avec_revision(url_couverture(&b.id), revs.get(&b.id.to_ascii_lowercase()));
+                let url = avec_revision(url_couverture(&self.urls, &b.id), revs.get(&b.id.to_ascii_lowercase()));
                 let g = (groupe != Regroupement::Aucun && groupe != Regroupement::Serie).then(|| groupe.titre(b));
                 piles.push(Pile {
                     serie: titre,
@@ -1076,7 +1090,7 @@ impl Biblio {
     pub fn detail(&self, id: &str) -> Result<LivreDetail, String> {
         let base = self.base()?;
         let b = base.get(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
-        let mut d = detail(b);
+        let mut d = detail(b, &self.urls);
         d.url_couverture = self.url_couverture(&d.id);
         // Le disque (souvent un partage réseau) peut ne plus répondre : délai maximal.
         if let Some(f) = d.fichier.clone() {
@@ -1388,7 +1402,7 @@ impl Biblio {
     /// URL de la couverture d'un livre, révision comprise.
     pub fn url_couverture(&self, id: &str) -> String {
         let rev = self.revisions.lock().unwrap_or_else(|e| e.into_inner()).get(&id.to_ascii_lowercase()).copied();
-        avec_revision(url_couverture(id), rev.as_ref())
+        avec_revision(url_couverture(&self.urls, id), rev.as_ref())
     }
 
     /// Source de la bibliothèque ouverte.
@@ -1710,7 +1724,7 @@ fn non_vide(v: &Option<String>) -> Option<String> {
     v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
-fn url_couverture(id: &str) -> String {
+fn url_couverture(urls: &BaseUrlImages, id: &str) -> String {
     let mut enc = String::with_capacity(id.len());
     for o in id.bytes() {
         if o.is_ascii_alphanumeric() || matches!(o, b'-' | b'_' | b'.' | b'~') {
@@ -1719,17 +1733,11 @@ fn url_couverture(id: &str) -> String {
             enc.push_str(&format!("%{o:02X}"));
         }
     }
-    // WebView2 (Windows) sert les protocoles personnalisés sous http://<protocole>.localhost ;
-    // les autres moteurs sous <protocole>://localhost (voir la doc Tauri, convertFileSrc).
-    if cfg!(windows) {
-        format!("http://{PROTOCOLE_COUVERTURES}.localhost/{enc}")
-    } else {
-        format!("{PROTOCOLE_COUVERTURES}://localhost/{enc}")
-    }
+    urls.couverture(&enc)
 }
 
 /// Nom du protocole de ressources des couvertures.
-pub const PROTOCOLE_COUVERTURES: &str = "cr-couv";
+pub use crate::urls::PROTOCOLE_COUVERTURES;
 
 /// Identifiant d'un livre d'après l'URI d'une requête `cr-couv` : le chemin (`/<id>`), à défaut
 /// l'hôte (`cr-couv://<id>`), décodé (`%XX`).
@@ -1763,7 +1771,7 @@ fn non_vide_txt(s: &str) -> Option<String> {
     Some(s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn resume(b: &LibraryBook) -> LivreResume {
+fn resume(b: &LibraryBook, urls: &BaseUrlImages) -> LivreResume {
     LivreResume {
         id: b.id.clone(),
         titre: non_vide(&b.title).unwrap_or_else(|| b.caption()),
@@ -1781,7 +1789,7 @@ fn resume(b: &LibraryBook) -> LivreResume {
         avancement: b.read_percent().filter(|p| *p > 0),
         pages: b.page_count.unwrap_or(0),
         lu: b.has_been_read(),
-        url_couverture: url_couverture(&b.id),
+        url_couverture: url_couverture(urls, &b.id),
         groupe: None,
         rang: None,
         manquant: crate::manquants::est_manquant(b),
@@ -1819,10 +1827,10 @@ pub fn fusionner_lecture(d: &mut LivreDetail, local: Option<crate::avancement::A
 /// Fiche détaillée d'un livre, sans accès disque (tests).
 #[cfg(test)]
 pub fn detail_pour_test(b: &LibraryBook) -> LivreDetail {
-    detail(b)
+    detail(b, &BaseUrlImages::default())
 }
 
-fn detail(b: &LibraryBook) -> LivreDetail {
+fn detail(b: &LibraryBook, urls: &BaseUrlImages) -> LivreDetail {
     let fichier = non_vide(&b.file);
     LivreDetail {
         id: b.id.clone(),
@@ -1875,6 +1883,6 @@ fn detail(b: &LibraryBook) -> LivreDetail {
         fichier,
         // Même règle que le badge de la liste (`LivreResume::manquant`) : le livre a un fichier.
         manquant: crate::manquants::est_manquant(b),
-        url_couverture: url_couverture(&b.id),
+        url_couverture: url_couverture(urls, &b.id),
     }
 }

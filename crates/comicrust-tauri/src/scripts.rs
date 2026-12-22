@@ -412,11 +412,34 @@ pub struct ConfigScripts {
     pub python: Option<PathBuf>,
 }
 
+/// Variable d'environnement qui impose le dossier des scripts (conteneur : volume monté).
+pub const VARIABLE_SCRIPTS: &str = "COMICRUST_SCRIPTS";
+
 impl ConfigScripts {
-    /// Emplacements de l'application portable.
+    /// Emplacements de l'application portable (`scripts\` à côté de l'exécutable).
     pub fn portable(data: PathBuf) -> ConfigScripts {
+        Self::portable_avec(data, None)
+    }
+
+    /// Comme [`ConfigScripts::portable`], avec un dossier de scripts choisi : `None` garde
+    /// `scripts\` à côté de l'exécutable. Le dossier de l'exécutable reste celui du Python embarqué.
+    pub fn portable_avec(data: PathBuf, dossier_scripts: Option<PathBuf>) -> ConfigScripts {
         let exe = crate::portable::exe_dir();
-        ConfigScripts { data, dossier: exe.join("scripts"), dossier_exe: exe, python: None }
+        let dossier = dossier_scripts.unwrap_or_else(|| exe.join("scripts"));
+        ConfigScripts { data, dossier, dossier_exe: exe, python: None }
+    }
+
+    /// Dossier de scripts imposé par [`VARIABLE_SCRIPTS`] : `valeur` est celle de la variable
+    /// (fonction pure, sans lire l'environnement). Vide ou absente : `None` (comportement par
+    /// défaut) ; un chemin relatif est gardé tel quel (résolu par le dossier courant du serveur).
+    pub fn dossier_depuis(valeur: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+        valeur.filter(|v| !v.to_string_lossy().trim().is_empty()).map(PathBuf::from)
+    }
+
+    /// Configuration d'un serveur : dossier de scripts pris dans `COMICRUST_SCRIPTS` s'il est défini.
+    pub fn depuis_environnement(data: PathBuf) -> ConfigScripts {
+        let valeur = std::env::var_os(VARIABLE_SCRIPTS);
+        Self::portable_avec(data, Self::dossier_depuis(valeur.as_deref()))
     }
 }
 

@@ -199,7 +199,7 @@ toute autre valeur est ignorée.
 ## Lot L6 : fichiers récents, livre suivant, infos et barre d'état
 
 Écarts 8 et 21 de `audit-parite.md`. Code : `src/reglages.rs` (bloc `recents`, logique pure testée),
-`src/cmd_lecteur.rs` (commandes Tauri, fonction `app`), front `components/Lecteur.svelte`,
+`src/commandes/lecteur.rs` (commandes neutres du registre, enveloppes Tauri avec la fonction `app`), front `components/Lecteur.svelte`,
 `components/MenuRecents.svelte`, `lib/recents.svelte.ts`, `lib/lecteur.ts` (`trouverVoisin`,
 `RACCOURCIS_LECTEUR`).
 
@@ -266,7 +266,7 @@ est la bibliothèque, un Échap plus loin). Documenté dans l'aide du lecteur (`
 ## Extraction de pages vers un dossier (v1.0.22)
 
 Commande `extraire_pages(fichier, images, dossier)` (module `src/extraction.rs`, enveloppe dans
-`src/cmd_lecteur.rs`, appel `extrairePages` de `frontend/src/lib/api.ts`).
+`src/commandes/lecteur.rs`, appel `extrairePages` de `frontend/src/lib/api.ts`).
 
 - `fichier` : chemin du livre (archive ou dossier d'images). `images` : rang des images dans le fichier
   (`PageInfo.image` du lecteur, `PageLivre.image` de l'onglet Pages), sans doublon utile : la commande trie et

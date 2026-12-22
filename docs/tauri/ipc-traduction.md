@@ -7,7 +7,7 @@ L'option est **désactivée par défaut** (Réglages, bloc « Traduction automat
 **DeepL** ou **Google Cloud Translation**, avec la clé d'API de l'utilisateur.
 
 Code : `T/traduction.rs` (clients, détection, découpage, budget), `T/reglages.rs` (`ReglagesTraduction`),
-`T/cmd_traduction.rs` (commandes), `T/scripts/hote.rs` (`translate_field`), `C/scripting/runner.rs`
+`T/commandes/traduction.rs` (commandes), `T/scripts/hote.rs` (`translate_field`), `C/scripting/runner.rs`
 (point d'accroche), `F/components/DialogReglages.svelte`. Tests : `T/tests_traduction.rs`,
 `T/tests_scripts.rs`, `C/scripting/tests.rs`. (`T` = `crates/comicrust-tauri/src`, `C` = `crates/comicrust-core/src`,
 `F` = `frontend/src`.)

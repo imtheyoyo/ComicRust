@@ -21,7 +21,8 @@ Les commandes du plugin dialogue (`plugin:dialog|open`, `plugin:dialog|save`) et
 
 1. Définir la commande dans `src/commandes/<famille>.rs` (macro `commande!`, voir ci-dessous) et ajouter l'enveloppe générée
    à `generate_handler![...]` (`app.rs`) ; une commande pas encore portée reste une fonction `#[tauri::command]` d'`app.rs`
-   ou d'un `cmd_*.rs`, et figure dans `src/commandes/a_porter.txt`.
+   ou d'un `cmd_*.rs` : elle est alors « Tauri seul » et figure, avec sa raison, dans
+   `src/commandes/tauri_seul.txt`.
 2. Ajouter son nom (snake_case) à `commandes.txt`.
 3. Ajouter `allow-<nom-avec-tirets>` à `permissions` dans `capabilities/default.json`
    (`lire_plantage` devient `allow-lire-plantage`).
@@ -54,7 +55,26 @@ préparation de la version Docker, `docs/docker/CONCEPTION.md`) :
 - le registre ([`commandes::registre`]) appelle une commande par son nom avec des arguments JSON
   (camelCase, comme `invoke`), sans fenêtre : c'est ce qui permet de tester l'IPC et servira au serveur web ;
 - `src/tests_registre.rs` : chaque commande de `commandes.txt` est dans le registre **ou** dans
-  `commandes/a_porter.txt` (liste décroissante), les enveloppes de `generate_handler!` correspondent au
+  `commandes/tauri_seul.txt` (liste explicite, une raison par commande ; les entrées de `generate_handler!`
+  hors registre sont exactement celles de cette liste), les enveloppes de `generate_handler!` correspondent au
   registre, et l'appel par le registre rend la même valeur JSON que l'appel direct.
 
-Familles déjà portées : `themes`, `jauges_vue`. Recette de portage : en tête de `src/commandes/mod.rs`.
+Toutes les familles sont portées ; restent en Tauri seul `maj_redemarrer`, `maj_regler`, `definir_titre_fenetre`,
+`lancement_initial` et `fichiers_transmis` (raisons dans `tauri_seul.txt`). Recette de portage : en tête de `src/commandes/mod.rs`.
+
+## Risque de dérive : `app.rs` et `Services::assembler`
+
+`app.rs` ne passe **pas** par `Services::assembler` : il construit lui-même les services et les confie à Tauri
+un par un (`manage`), tandis que le futur serveur web utilisera `assembler`. Il y a donc deux câblages à garder
+identiques (mêmes constructeurs, même branchement des événements, même ordre d'initialisation).
+La convergence a été étudiée et laissée de côté dans la version B, faute d'être sans risque :
+
+- `Services::surveillance` est un `Arc<Surveillance>` alors que les enveloppes Tauri demandent `State<Surveillance>`
+  (`reessayer_base`) : il faudrait changer le type géré ;
+- l'ordre de démarrage change (la surveillance démarre aujourd'hui **après** la création de la fenêtre,
+  `assembler` la démarre avant), et `Biblio`/`Lecteur` devraient être créés dans `setup` alors que les protocoles
+  `cr-couv` et `cr-page` et `EtatFenetre` sont déclarés avant ;
+- le comportement Windows (mise à jour, instance unique, fermeture) ne peut pas être vérifié en CI Linux.
+
+À chaque ajout ou changement d'un service, modifier les deux endroits (`commandes/services.rs`, `assembler` et
+`depuis_services!`, puis `app.rs`) ; la recette R-04 (démarrage et fermeture) couvre le câblage de `app.rs`.

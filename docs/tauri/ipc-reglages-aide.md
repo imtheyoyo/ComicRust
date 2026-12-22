@@ -2,7 +2,7 @@
 
 Écarts de l'audit de parité : 7 (assistant rejouable), 10 (À propos / aide), 13 (protocole de mesure),
 15 (thème « Comme Windows »), 16 (panneau Listes masquable), 18 (« Copier les livres », « Relire »).
-Code : `T/diagnostic.rs` (logique testée sans Tauri), `T/cmd_diagnostic.rs` (commandes, feature `app`),
+Code : `T/diagnostic.rs` (logique testée sans Tauri), `T/commandes/diagnostic.rs` (commandes, enveloppes Tauri avec la feature `app`),
 `T/tests_diagnostic.rs`, `F/components/DialogAPropos.svelte`, `F/components/BoutonsRapport.svelte`,
 `F/lib/raccourcis.ts`, `F/lib/simuleReglages.ts`.
 

@@ -55,19 +55,19 @@ Dépendances à Tauri relevées (nombre de paramètres `tauri::State` dans `app.
 | `MajScripts` | 2 | À décider |
 | `Surveillance` | 1 | Neutre |
 
-Les modules annexes ont aussi des paramètres de ce type : `cmd_manquants.rs` (9 commandes, `State<Manquants>`), `cmd_diagnostic.rs` (6), `cmd_fenetre.rs` (8, `State<EtatFenetre>`, `WebviewWindow`, `AppHandle`), `cmd_scan.rs` (4), `cmd_lecteur.rs` (4), `cmd_lecture_etat.rs`, `cmd_jauges.rs` et `cmd_vue.rs` (1 chacun).
+Les modules annexes ont aussi des paramètres de ce type : manquants (9 commandes, `State<Manquants>`), diagnostic (6), fenêtre (8, `State<EtatFenetre>`, `WebviewWindow`, `AppHandle`), scan (4), lecteur (4), lecture (1), jauges et vue (1 chacun). Cet état des lieux date d'avant la version B : ces commandes vivent maintenant dans `commandes/manquants.rs`, `diagnostic.rs`, `fenetre.rs` (et `cmd_fenetre.rs` pour les trois restées en Tauri seul), `scan.rs`, `lecteur.rs` et `jauges_vue.rs`.
 
 Commandes qui touchent à `AppHandle` : seulement 10, toutes pour émettre un événement ou redémarrer.
 
-- `lancer_scan` et `lancer_scan_auto` (cmd_scan.rs).
-- `marquer_lecture` (cmd_lecture_etat.rs).
+- `lancer_scan` et `lancer_scan_auto` (désormais `commandes/scan.rs`).
+- `marquer_lecture` (désormais `commandes/lecteur.rs`).
 - `appliquer_modifications`, `ecrire_infos_fichiers`, `lancer_ecriture_infos`, `convertir_cbr_cbz` et `renommer_deplacer` (via l'aide `sortie_edition(app)`).
 - `lancer_transfert`.
 - `maj_redemarrer`.
 
 Une seule commande utilise la fenêtre : `definir_titre_fenetre` (`WebviewWindow`).
 
-Les émissions d'événements sont au nombre de 13 côté front : `base-etat`, `bibliotheque-modifiee`, `edition-progression`, `edition-terminee`, `edition-fermeture-differee`, `maj://statut`, `maj://progression`, `maj://fermeture-differee`, `scan-progression`, `scan-termine`, `scan-erreur`, `scan-bilan`, `scripts:auto`, `transfert-progression`. Les événements `script:*` s'y ajoutent. Dans le code Rust, on compte une dizaine de sites `app.emit(...)` : `app.rs` (lignes 219, 580, 746, 1042, 1377, 1390, 1400, 1437), `cmd_scan.rs:30` et `cmd_lecture_etat.rs:24`. Il y a aussi `cmd_fenetre.rs:152` (`emit_to("main", "tauri://drag-drop")`), qui sert le glisser-déposer et n'a pas d'équivalent web.
+Les émissions d'événements sont au nombre de 13 côté front : `base-etat`, `bibliotheque-modifiee`, `edition-progression`, `edition-terminee`, `edition-fermeture-differee`, `maj://statut`, `maj://progression`, `maj://fermeture-differee`, `scan-progression`, `scan-termine`, `scan-erreur`, `scan-bilan`, `scripts:auto`, `transfert-progression`. Les événements `script:*` s'y ajoutent. Dans le code Rust, on compte une dizaine de sites `app.emit(...)` : `app.rs` (lignes 219, 580, 746, 1042, 1377, 1390, 1400, 1437), `cmd_scan.rs:30` et `cmd_lecture_etat.rs:24` (fichiers supprimés en version B : ces émissions passent par `Emetteur`, voir `commandes/scan.rs` et `commandes/lecteur.rs`). Il y a aussi `cmd_fenetre.rs:152` (`emit_to("main", "tauri://drag-drop")`), qui sert le glisser-déposer et n'a pas d'équivalent web.
 
 **Conception recommandée : un registre de commandes.**
 
@@ -264,6 +264,28 @@ Fichiers : `app.rs`, `cmd_*.rs` (tous), `lib.rs`, `portable.rs`, `lecteur.rs`, `
 
 Recette : R-01 parcours complet de `recette/tauri-v1.0.21.md` (non-régression intégrale) ; R-02 toutes les familles d'événements arrivent (scan, édition, transfert, scripts) ; R-03 couvertures et pages affichées ; R-04 démarrage et fermeture (scripts, lecteur, surveillance) ; R-05 mise à jour intégrée (installation, redémarrage) ; R-06 mémoire et performances inchangées (`docs/tauri/performances.md`) ; R-07 pilotage MCP toujours fonctionnel.
 
+#### État de la version B
+
+Couche neutre faite (branche `tauri2-web`, avant la publication de `tauri-v1.1.0`) :
+
+- registre `commandes/` : toutes les commandes sauf cinq y sont, avec `Services`, `Emetteur` et la macro `commande!` ;
+- adresses d'images : `urls::BaseUrlImages`, portée par `Biblio` (couvertures) et reprise par `Lecteur` (pages) ; défaut = comportement historique (`http://<protocole>.localhost` sous Windows, `<protocole>://localhost` ailleurs), `BaseUrlImages::http(...)` pour le serveur web ;
+- `COMICRUST_DATA` impose le dossier de données (absolu, prioritaire sur le mode portable ; `portable::choisir_data`, fonction pure testée) ;
+- `ConfigScripts::portable_avec` choisit le dossier des scripts (`None` = `scripts\` à côté de l'exécutable) ; `ConfigScripts::depuis_environnement` lit `COMICRUST_SCRIPTS` pour le serveur ;
+- `Services::assembler` est prêt pour le serveur web ; `app.rs` garde son propre câblage (risque de dérive noté dans `docs/tauri/permissions.md`).
+
+Commandes **Tauri seul** (liste et raisons dans `commandes/tauri_seul.txt`, vérifiées par `tests_registre`) :
+
+| Commande | Raison |
+|---|---|
+| `maj_redemarrer` | ferme l'application (`AppHandle::exit`) |
+| `maj_regler` | lit la requête brute (`tauri::ipc::Request`) |
+| `definir_titre_fenetre` | fenêtre native |
+| `lancement_initial` | état de lancement de la fenêtre principale |
+| `fichiers_transmis` | file des fichiers transmis par les lancements suivants |
+
+Le serveur web ne les expose pas : le front les masque ou les ignore en mode web (version C).
+
 ### Version C : `docker-v0.1.0`, MVP « un utilisateur derrière proxy » (taille L, 10 à 14 jours)
 
 Périmètre minimal utilisable : se connecter, voir la bibliothèque, lire un livre, extraire des pages.
@@ -316,7 +338,7 @@ Recette : S-01 Python trouvé dans l'image ; S-02 lancer un script d'exemple, jo
 - Automatismes de scripts `NewBooks` liés au scan.
 - Détection des changements par parcours périodique (compatible mergerfs et NFS), pas par inotify.
 
-Fichiers : `biblio.rs`, `biblio_surveillance.rs`, `surveillance.rs`, `manquants.rs`, `cmd_scan.rs`, `cmd_manquants.rs`, `commandes/`, `crates/comicrust-web` (tâches de fond, arrêt propre).
+Fichiers : `biblio.rs`, `biblio_surveillance.rs`, `surveillance.rs`, `manquants.rs`, `commandes/scan.rs`, `commandes/manquants.rs`, `commandes/`, `crates/comicrust-web` (tâches de fond, arrêt propre).
 
 Recette : V-01 scan planifié se déclenche sans navigateur ouvert ; V-02 ajout de livres, apparition après le scan ; V-03 retrait d'un fichier, livre marqué manquant ; V-04 relocalisation ; V-05 scan interrompu par un redémarrage, reprise propre ; V-06 temps de scan sur la bibliothèque complète ; V-07 un seul scan simultané ; V-08 événements reçus après reconnexion du navigateur.
 

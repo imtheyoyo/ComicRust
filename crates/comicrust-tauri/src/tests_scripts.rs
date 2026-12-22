@@ -820,3 +820,35 @@ fn traduction_activee_sans_cle_garde_le_texte_et_le_signale() {
     assert_eq!(resume.apres, "The hero returns home after a long trip.");
     assert!(front.journal().contains("aucune clé d'API DeepL"), "{}", front.journal());
 }
+
+// ───────────── Dossier des scripts configurable ─────────────
+
+#[test]
+fn dossier_scripts_par_defaut_a_cote_de_l_executable() {
+    let d = PathBuf::from("data-x");
+    let c = ConfigScripts::portable(d.clone());
+    assert_eq!(c.dossier, crate::portable::exe_dir().join("scripts"));
+    assert_eq!(c.dossier_exe, crate::portable::exe_dir());
+    // `portable_avec(None)` et `portable` sont identiques.
+    let c2 = ConfigScripts::portable_avec(d, None);
+    assert_eq!((c2.dossier, c2.dossier_exe, c2.python), (c.dossier, c.dossier_exe, c.python));
+}
+
+#[test]
+fn dossier_scripts_choisi() {
+    let voulu = std::env::temp_dir().join("scripts-montes");
+    let c = ConfigScripts::portable_avec(PathBuf::from("data-x"), Some(voulu.clone()));
+    assert_eq!(c.dossier, voulu);
+    // Le Python embarqué reste cherché à côté de l'exécutable.
+    assert_eq!(c.dossier_exe, crate::portable::exe_dir());
+}
+
+#[test]
+fn dossier_scripts_depuis_la_variable() {
+    use std::ffi::OsStr;
+    // Fonction pure : l'environnement global n'est pas modifié (tests en parallèle).
+    assert_eq!(ConfigScripts::dossier_depuis(None), None);
+    assert_eq!(ConfigScripts::dossier_depuis(Some(OsStr::new(""))), None);
+    assert_eq!(ConfigScripts::dossier_depuis(Some(OsStr::new("  "))), None);
+    assert_eq!(ConfigScripts::dossier_depuis(Some(OsStr::new("/scripts"))), Some(PathBuf::from("/scripts")));
+}

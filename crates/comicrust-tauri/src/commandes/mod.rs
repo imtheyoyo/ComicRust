@@ -40,8 +40,9 @@
 //! 5. **`app.rs`, `generate_handler!`** : remplacer l'ancienne entrée par le chemin de l'enveloppe,
 //!    `crate::commandes::<famille>::<commande>,`. Le nom de la commande ne change pas.
 //! 6. **`commandes.txt` et `capabilities/default.json` ne changent pas** (le nom est le même).
-//! 7. **`a_porter.txt`** : retirer les commandes portées de la liste (c'est le test de conformité
-//!    qui l'exige : une commande est soit dans le registre, soit dans cette liste).
+//! 7. **`tauri_seul.txt`** : si la commande y figurait, l'en retirer (le test de conformité l'exige : une
+//!    commande est soit dans le registre, soit dans cette liste « Tauri seul », jamais les deux). Une commande
+//!    qui ne peut vraiment pas être portée y est ajoutée avec sa raison (`nom : Tauri seul : raison`).
 //! 8. **Test** : ajouter, dans `src/tests_registre.rs`, la comparaison « appel du registre ==
 //!    appel direct » de la famille (modèle : `themes_identiques_via_le_registre`).
 //! 9. **Vérifier** : `cargo test -p comicrust-tauri tests_registre tests_permissions`,
@@ -58,8 +59,8 @@
 //!   (utilise son `pour_le_front()`). L'état Tauri `Emetteur` est géré par `app.rs`
 //!   (`pont_tauri::emetteur_tauri`).
 //! - **Fenêtre** (`WebviewWindow`, `EtatFenetre`) et **requête brute** (`tauri::ipc::Request`, utilisée
-//!   par `maj_regler`) : pas de forme neutre ; garder la commande Tauri et la déclarer
-//!   `local: true`, ou la faire passer par un argument JSON explicite si le contrat le permet.
+//!   par `maj_regler`) : pas de forme neutre ; garder la commande Tauri et l'ajouter, avec sa
+//!   raison, à `tauri_seul.txt`, ou la faire passer par un argument JSON explicite si le contrat le permet.
 //! - Un service absent de [`services::Services`] s'y ajoute (champ, `depuis_services!`, câblage
 //!   de `assembler`) : un seul fichier, `services.rs`.
 

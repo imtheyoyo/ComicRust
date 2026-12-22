@@ -1,0 +1,16 @@
+# Commandes « Tauri seul » : définies dans `app.rs` ou `cmd_fenetre.rs`, absentes du registre
+# (`commandes/registre.rs`), donc jamais exposées par le futur serveur web.
+# Format : `nom : raison` (la raison est obligatoire). Le test `tests_registre` exige que chaque
+# commande de `commandes.txt` soit soit dans le registre, soit ici (jamais dans les deux), que
+# chaque ligne ait sa raison, et que les entrées de `generate_handler!` hors registre soient
+# exactement celles de cette liste. Une commande qui n'a besoin d'aucun type Tauri se porte dans
+# le registre (recette : `commandes/mod.rs`) plutôt que d'être ajoutée ici.
+
+# famille maj
+maj_redemarrer : Tauri seul : ferme l'application par `AppHandle::exit` (aucun équivalent neutre)
+maj_regler : Tauri seul : lit la requête brute `tauri::ipc::Request` pour distinguer champ absent et `null`
+
+# famille fenetre
+definir_titre_fenetre : Tauri seul : agit sur la fenêtre native (`WebviewWindow::set_title`)
+lancement_initial : Tauri seul : état de lancement de la fenêtre principale (argument de la ligne de commande, rendu une seule fois)
+fichiers_transmis : Tauri seul : file des fichiers transmis par les lancements suivants (instance unique de la fenêtre principale)

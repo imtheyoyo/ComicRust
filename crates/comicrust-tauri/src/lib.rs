@@ -66,6 +66,7 @@ pub mod themes_css;
 pub mod traduction;
 pub mod transfert;
 pub mod tri;
+pub mod urls;
 
 #[cfg(test)]
 mod tests_accessibilite;

@@ -1,6 +1,6 @@
 # Contrat IPC — Scan et dossiers (lot L4)
 
-Code : `crates/comicrust-tauri/src/cmd_scan.rs` (commandes), `biblio.rs` (analyse, arrêt, bilan),
+Code : `crates/comicrust-tauri/src/commandes/scan.rs` (commandes), `biblio.rs` (analyse, arrêt, bilan),
 `reglages.rs` (section `analyse`), `surveillance.rs` (option de suivi). Référence egui : `scan_after_load`
 (`events.rs`), `scan_window` (`ui/windows.rs`), `auto_refresh` (`app.rs`, `toolbar.rs`).
 

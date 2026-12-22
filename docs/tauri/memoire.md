@@ -6,7 +6,7 @@ pilotage MCP (`ComicRust-Tauri-mcp.exe --mcp`, voir `MCP-tauri.md`).
 
 ## 1. Commande `diagnostic_memoire`
 Lecture seule, sans argument ; dans la liste `invoke` du serveur MCP (`mcp/outils.rs`, `COMMANDES_LECTURE`).
-Code : `src/memoire.rs` (logique testée sous Linux) et `src/cmd_diagnostic.rs`. Aucune dépendance ajoutée
+Code : `src/memoire.rs` (logique testée sous Linux) et `src/commandes/diagnostic.rs`. Aucune dépendance ajoutée
 (`cargo deny` inchangé) : sous Windows, deux fonctions de `windows-sys` déjà présent (`Win32_System_Diagnostics_ToolHelp`,
 `Win32_System_ProcessStatus`).
 

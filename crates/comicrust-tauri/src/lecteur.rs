@@ -60,7 +60,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Nom du protocole de ressources des pages.
-pub const PROTOCOLE_PAGES: &str = "cr-page";
+pub use crate::urls::PROTOCOLE_PAGES;
 /// Pages préchargées après la page demandée (`PRELOAD_AHEAD` de la version egui).
 pub const PRECHARGE_AVANT: usize = 3;
 /// Pages préchargées avant la page demandée (la précédente, comme la version egui).
@@ -178,16 +178,6 @@ impl ReponsePage {
 }
 
 // ───────────────────────────── URL ─────────────────────────────
-
-/// Base des URL de pages d'une séance (`.../<jeton>`, sans barre finale).
-pub fn url_base(jeton: &str) -> String {
-    // WebView2 (Windows) : http://<protocole>.localhost ; ailleurs : <protocole>://localhost.
-    if cfg!(windows) {
-        format!("http://{PROTOCOLE_PAGES}.localhost/{jeton}")
-    } else {
-        format!("{PROTOCOLE_PAGES}://localhost/{jeton}")
-    }
-}
 
 /// Origines de la page de l'application (WebView2 : `http://tauri.localhost` ; autres systèmes :
 /// `tauri://localhost`) ; en développement, aussi le serveur Vite (`devUrl`).
@@ -1158,7 +1148,7 @@ impl Lecteur {
             page_reprise,
             page_reprise_comicrack,
             manga,
-            url_base: url_base(&jeton),
+            url_base: self.url_base(&jeton),
             pages,
         };
         let session = Session {
@@ -1214,7 +1204,7 @@ impl Lecteur {
             ferme,
         };
         self.inserer_session(jeton.clone(), session);
-        Ok(SeanceVignettes { url_base: url_base(&jeton), jeton, noms: o.noms, doubles: o.doubles })
+        Ok(SeanceVignettes { url_base: self.url_base(&jeton), jeton, noms: o.noms, doubles: o.doubles })
     }
 
     /// Ajoute une séance ; trop de livres ouverts : la séance la moins récemment utilisée est fermée
@@ -1251,10 +1241,16 @@ impl Lecteur {
         }
     }
 
+    /// Base des URL de pages d'une séance (`.../<jeton>`, sans barre finale), dans la forme
+    /// choisie pour la bibliothèque ([`crate::urls::BaseUrlImages`]).
+    pub fn url_base(&self, jeton: &str) -> String {
+        self.biblio.urls().pages(jeton)
+    }
+
     /// Préfixe des URL de pages d'une séance ouverte.
     pub fn url_page_base(&self, jeton: &str) -> Result<String, String> {
         if self.verrou().contains_key(jeton) {
-            Ok(url_base(jeton))
+            Ok(self.url_base(jeton))
         } else {
             Err(format!("livre non ouvert (jeton inconnu) : {jeton}"))
         }

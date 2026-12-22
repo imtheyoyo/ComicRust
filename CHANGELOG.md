@@ -5,6 +5,22 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.1.0] — 2026-12-22
+
+### Nouveautés
+- **Aucun changement visible dans cette version.** C'est un travail de fond : les commandes de ComicRust (bibliothèque,
+  lecteur, édition, listes, scripts, mises à jour, transfert, diagnostic…) passent par une couche commune qui ne dépend plus
+  de la fenêtre Tauri. Elle prépare la version Docker, qui utilisera exactement les mêmes commandes depuis un navigateur.
+- Le dossier de données peut être imposé par la variable d'environnement `COMICRUST_DATA` (utile en conteneur ; sans elle,
+  le comportement portable habituel reste inchangé). Les adresses des couvertures et des pages sont désormais un réglage du
+  service plutôt qu'un test de plateforme.
+
+### Corrections
+- Aucune.
+
+### Recette
+- Non-régression complète demandée : voir `recette/tauri-v1.1.0.md`.
+
 ## [tauri-v1.0.27] — 2026-12-21
 
 ### Nouveautés

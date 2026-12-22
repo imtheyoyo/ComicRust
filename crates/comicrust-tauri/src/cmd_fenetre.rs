@@ -7,10 +7,10 @@
 //! - [`evenement_fenetre`] : mémorisation au redimensionnement, au déplacement et à la fermeture ;
 //! - [`recevoir_transmis`] : chemin transmis par un autre lancement, gardé jusqu'à ce que le front
 //!   écoute (commande `fichiers_transmis`) ;
-//! - commandes : titre, lancement initial, fichiers transmis, nature d'un chemin, rapport de plantage.
+//! - commandes Tauri seul : titre de la fenêtre, lancement initial, fichiers transmis (la nature d'un
+//!   chemin et le rapport de plantage sont dans `commandes/fenetre.rs`).
 
 use crate::fenetre::{self, Ecran, FileTransmis, GenreChemin, Placement, Suivi};
-use crate::plantage::{self, RapportPlantage};
 use crate::reglages::{self, ReglagesFenetre};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -163,48 +163,4 @@ pub fn fichiers_transmis(etat: tauri::State<'_, EtatFenetre>) -> Vec<LancementIn
         .into_iter()
         .map(|c| LancementInitial { genre: fenetre::classer_chemin(&c), chemin: c.display().to_string() })
         .collect()
-}
-
-/// Nature d'un chemin déposé sur la fenêtre : `livre`, `dossier`, `liste` ou `absent`.
-#[tauri::command(async)]
-pub fn classer_chemin(chemin: String) -> GenreChemin {
-    fenetre::classer_chemin(Path::new(chemin.trim()))
-}
-
-/// Rapports de plantage non vus (sessions précédentes), s'il y en a.
-#[tauri::command(async)]
-pub fn lire_plantage(etat: tauri::State<'_, EtatFenetre>) -> Option<RapportPlantage> {
-    plantage::lire(&etat.data)
-}
-
-/// Les rapports ont été vus : une marque est ajoutée au journal (gardé), ils ne seront plus signalés.
-#[tauri::command(async)]
-pub fn acquitter_plantage(etat: tauri::State<'_, EtatFenetre>) -> Result<(), String> {
-    plantage::acquitter(&etat.data)
-}
-
-/// Erreur JavaScript non rattrapée de la fenêtre : ajoutée au journal `data\plantage.txt` (tailles
-/// bornées, débit limité ; `false` : ignorée par la limitation).
-#[tauri::command(async)]
-pub fn noter_erreur_js(etat: tauri::State<'_, EtatFenetre>, erreur: plantage::ErreurJs) -> bool {
-    plantage::noter_erreur_js(&etat.data, &erreur)
-}
-
-/// « Ouvrir le rapport » : `data\plantage.txt` dans l'éditeur de texte associé (chemin fixe, aucun
-/// argument venu de la page). Sous Windows, `explorer.exe <fichier>` ; ailleurs, `xdg-open`.
-#[tauri::command(async)]
-pub fn ouvrir_rapport_plantage(etat: tauri::State<'_, EtatFenetre>) -> Result<(), String> {
-    let p = plantage::chemin(&etat.data);
-    if !p.is_file() {
-        return Err("aucun rapport de plantage".into());
-    }
-    let programme = if cfg!(windows) { "explorer" } else { "xdg-open" };
-    std::process::Command::new(programme)
-        .arg(&p)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("impossible d'ouvrir {} : {e}", p.display()))
 }

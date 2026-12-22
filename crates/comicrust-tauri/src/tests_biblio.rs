@@ -5,6 +5,7 @@ use crate::biblio::*;
 use crate::connexion::SourceBase;
 use crate::couvertures::cbz_de_test;
 use crate::reglages::{self, Mode};
+use crate::urls::BaseUrlImages;
 use comicrust_core::db::ComicDatabase;
 use comicrust_core::library::LibraryBook;
 use std::path::Path;
@@ -581,6 +582,28 @@ fn urls_de_couverture() {
     // Aller-retour avec ce que le protocole reçoit comme chemin.
     let chemin = url.rsplit_once("localhost").unwrap().1;
     assert_eq!(id_depuis_uri(chemin, None), "a b/é");
+}
+
+/// La forme de l'adresse vient du service : les deux formes Tauri et une base HTTP, sur toute
+/// plateforme, pour la liste, les piles, le détail et `url_couverture`.
+#[test]
+fn url_couverture_selon_la_base_du_service() {
+    let formes = [
+        (BaseUrlImages::tauri(true), "http://cr-couv.localhost/"),
+        (BaseUrlImages::tauri(false), "cr-couv://localhost/"),
+        (BaseUrlImages::http("/api/couverture/", "/api/page"), "/api/couverture/"),
+    ];
+    for (urls, prefixe) in formes {
+        let b = Biblio::avec_urls(std::env::temp_dir(), urls);
+        let livre = LibraryBook { id: "a b/é".into(), ..Default::default() };
+        b.installer(Mode::Autonome, ComicDatabase::from_books(vec![livre]), None);
+        let attendu = format!("{prefixe}a%20b%2F%C3%A9");
+        let req = requete("serie", SensTri::Asc, None, None);
+        assert_eq!(b.lister(&req).unwrap().livres[0].url_couverture, attendu);
+        assert_eq!(b.lister_piles(&req).unwrap().piles[0].url_couverture, attendu);
+        assert_eq!(b.detail("a b/é").unwrap().url_couverture, attendu);
+        assert_eq!(b.url_couverture("a b/é"), attendu);
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # Contrat IPC : livres manquants (lot L3)
 
-Contrat entre le backend (`crates/comicrust-tauri`, modules `manquants`, `biblio_manquants`, `cmd_manquants`) et le
+Contrat entre le backend (`crates/comicrust-tauri`, modules `manquants`, `biblio_manquants`, `commandes/manquants`) et le
 front (`frontend/`, `lib/manquants.svelte.ts`, `DialogManquants.svelte`, `BandeauManquants.svelte`). Mêmes règles que
 `ipc-bibliotheque.md` : commandes `invoke`, promesse rejetée avec un **texte en français**, JSON en **camelCase**,
 **aucune logique métier côté front**. La détection et ses garde-fous sont ceux du cœur

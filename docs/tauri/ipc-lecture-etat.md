@@ -1,7 +1,7 @@
 # IPC — « Marquer comme lu / non lu » et scripts du menu contextuel
 
 Lot « menu du livre » (après la recette tauri-v0.11.0). Code : `crates/comicrust-tauri/src/lecture_etat.rs`
-(logique, testée sans Tauri : `tests_lecture_etat.rs`) et `cmd_lecture_etat.rs` (commande fine).
+(logique, testée sans Tauri : `tests_lecture_etat.rs`) et `commandes/lecteur.rs` (commande `marquer_lecture`).
 Front : `VueBibliotheque.svelte` (menu contextuel), `lib/api.ts` (`marquerLecture`), simulé
 `lib/simuleLectureEtat.ts`.
 

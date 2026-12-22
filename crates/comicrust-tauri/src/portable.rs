@@ -15,17 +15,46 @@ pub fn exe_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// `data\` à côté de l'exécutable, créé si besoin.
+/// Variable d'environnement qui impose le dossier de données (conteneur : volume `/data`).
+/// **Prioritaire** sur le mode portable ; vide ou absente : mode portable (`data\` à côté de
+/// l'exécutable), comme avant. Sous Windows, rien ne la définit : comportement inchangé.
+pub const VARIABLE_DONNEES: &str = "COMICRUST_DATA";
+
+/// Choix du dossier de données, sans toucher au disque ni à l'environnement (fonction pure,
+/// testable en parallèle) : `impose` est la valeur de [`VARIABLE_DONNEES`], `exe` donne le
+/// dossier de l'exécutable.
 ///
-/// Échec franc si l'emplacement de l'exécutable est introuvable : jamais de repli sur un
-/// chemin relatif (les données iraient dans le dossier courant, profil WebView2 compris).
-pub fn data_dir() -> std::io::Result<PathBuf> {
-    let exe = std::env::current_exe()?;
+/// - valeur non vide : ce chemin, qui doit être **absolu** (un chemin relatif dépendrait du
+///   dossier courant : refusé plutôt que deviné) ;
+/// - sinon `data` à côté de l'exécutable, qui doit être un chemin absolu (jamais de repli sur
+///   un chemin relatif).
+pub fn choisir_data(
+    impose: Option<&std::ffi::OsStr>,
+    exe: impl FnOnce() -> std::io::Result<PathBuf>,
+) -> std::io::Result<PathBuf> {
+    if let Some(valeur) = impose.filter(|v| !v.to_string_lossy().trim().is_empty()) {
+        let chemin = PathBuf::from(valeur);
+        return if chemin.is_absolute() {
+            Ok(chemin)
+        } else {
+            Err(std::io::Error::other(format!("{VARIABLE_DONNEES} doit être un chemin absolu : {}", chemin.display())))
+        };
+    }
+    let exe = exe()?;
     let dossier = exe
         .parent()
         .filter(|d| d.is_absolute())
         .ok_or_else(|| std::io::Error::other("dossier de l'exécutable introuvable"))?;
-    let dir = dossier.join("data");
+    Ok(dossier.join("data"))
+}
+
+/// Dossier de données, créé si besoin : `COMICRUST_DATA` s'il est défini, sinon `data\` à côté de
+/// l'exécutable (mode portable). Voir [`choisir_data`].
+///
+/// Échec franc si l'emplacement de l'exécutable est introuvable : jamais de repli sur un
+/// chemin relatif (les données iraient dans le dossier courant, profil WebView2 compris).
+pub fn data_dir() -> std::io::Result<PathBuf> {
+    let dir = choisir_data(std::env::var_os(VARIABLE_DONNEES).as_deref(), std::env::current_exe)?;
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }
@@ -279,6 +308,38 @@ mod imp_instance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn exe_fictif() -> std::io::Result<PathBuf> {
+        Ok(std::env::temp_dir().join("app").join("ComicRust.exe"))
+    }
+
+    #[test]
+    fn data_impose_par_la_variable_est_prioritaire() {
+        let voulu = std::env::temp_dir().join("volume-data");
+        let choisi = choisir_data(Some(voulu.as_os_str()), || panic!("l'exécutable ne doit pas être consulté"));
+        assert_eq!(choisi.unwrap(), voulu);
+    }
+
+    #[test]
+    fn data_portable_sans_variable_ou_variable_vide() {
+        let attendu = std::env::temp_dir().join("app").join("data");
+        assert_eq!(choisir_data(None, exe_fictif).unwrap(), attendu);
+        for vide in ["", "   "] {
+            assert_eq!(choisir_data(Some(std::ffi::OsStr::new(vide)), exe_fictif).unwrap(), attendu, "{vide:?}");
+        }
+    }
+
+    #[test]
+    fn data_impose_relatif_refuse() {
+        let e = choisir_data(Some(std::ffi::OsStr::new("data/relatif")), exe_fictif).unwrap_err();
+        assert!(e.to_string().contains("COMICRUST_DATA"), "{e}");
+    }
+
+    #[test]
+    fn data_portable_exe_introuvable_ou_relatif_refuse() {
+        assert!(choisir_data(None, || Err(std::io::Error::other("non"))).is_err());
+        assert!(choisir_data(None, || Ok(PathBuf::from("ComicRust.exe"))).is_err());
+    }
 
     #[test]
     fn sous_dossiers_dans_data() {

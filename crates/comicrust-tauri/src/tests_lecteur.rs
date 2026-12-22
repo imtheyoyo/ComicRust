@@ -98,12 +98,16 @@ fn uri_et_url_de_base() {
     assert_eq!(analyser_uri("/abc/x", None), None);
     assert_eq!(analyser_uri("/a.b/1", None), None, "jeton alphanumérique seulement");
     assert_eq!(analyser_uri("/abc/1/2", None), None);
-    let base = url_base("j1");
-    if cfg!(windows) {
-        assert_eq!(base, "http://cr-page.localhost/j1");
-    } else {
-        assert_eq!(base, "cr-page://localhost/j1");
-    }
+    // La forme de l'adresse vient du service (plus d'un `cfg!(windows)` dans le lecteur) : les
+    // deux formes Tauri et une base HTTP sont vérifiées sur toutes les plateformes.
+    let d = std::env::temp_dir();
+    let avec = |urls: crate::urls::BaseUrlImages| Lecteur::nouveau(d.clone(), Biblio::avec_urls(d.clone(), urls));
+    assert_eq!(avec(crate::urls::BaseUrlImages::tauri(true)).url_base("j1"), "http://cr-page.localhost/j1");
+    assert_eq!(avec(crate::urls::BaseUrlImages::tauri(false)).url_base("j1"), "cr-page://localhost/j1");
+    assert_eq!(avec(crate::urls::BaseUrlImages::http("/api/c", "/api/page/")).url_base("j1"), "/api/page/j1");
+    // Défaut (application Tauri) : comportement historique selon la plateforme.
+    let defaut = Lecteur::nouveau(d.clone(), Biblio::nouvelle(d.clone())).url_base("j1");
+    assert_eq!(defaut, if cfg!(windows) { "http://cr-page.localhost/j1" } else { "cr-page://localhost/j1" });
 }
 
 #[test]
@@ -118,7 +122,7 @@ fn cbz_hors_bibliotheque_pages_brutes_et_reduites() {
     assert_eq!(o.nb_pages, 3);
     assert_eq!(o.page_reprise, 0);
     assert_eq!(o.format, "eComic (ZIP)");
-    assert_eq!(o.url_base, url_base(&o.jeton));
+    assert_eq!(o.url_base, l.url_base(&o.jeton));
     assert_eq!(
         o.pages.iter().map(|p| (p.index, p.image, p.supprimee)).collect::<Vec<_>>(),
         [(0, 0, false), (1, 1, false), (2, 2, false)]
@@ -559,7 +563,7 @@ fn fichier_libere_pendant_l_ecriture_puis_recharge() {
     let o = l.ouvrir_fichier(&f.to_string_lossy()).unwrap();
     let v = l.ouvrir_vignettes(&f).unwrap();
     assert_eq!(v.noms.len(), 4);
-    assert_eq!(v.url_base, url_base(&v.jeton));
+    assert_eq!(v.url_base, l.url_base(&v.jeton));
     for i in 0..4 {
         assert_eq!(servir(&l, &v.jeton, i, Some(192)).statut, 200, "vignette {i}");
     }

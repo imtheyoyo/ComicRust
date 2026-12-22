@@ -2,8 +2,8 @@
 //! `generate_handler!`, et appel d'une commande **sans Tauri ni fenêtre**, avec des `Services` de
 //! test (même résultat JSON que l'appel direct de la fonction neutre).
 //!
-//! Chaque commande de `commandes.txt` est soit dans le registre, soit dans `commandes/a_porter.txt`
-//! (liste explicite et décroissante : rien n'est oublié en silence). Recette de portage :
+//! Chaque commande de `commandes.txt` est soit dans le registre, soit dans `commandes/tauri_seul.txt`
+//! (liste explicite et documentée, une raison par commande : rien n'est oublié en silence). Recette de portage :
 //! `commandes/mod.rs`.
 
 use crate::biblio::Biblio;
@@ -18,10 +18,24 @@ use comicrust_core::library::LibraryBook;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-/// Commandes de `commandes/a_porter.txt` (commentaires `#` et lignes vides ignorés).
-fn a_porter() -> Vec<String> {
-    let texte = std::fs::read_to_string(racine().join("src/commandes/a_porter.txt")).expect("a_porter.txt illisible");
-    texte.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect()
+/// Lignes `nom : raison` de `commandes/tauri_seul.txt` (commentaires `#` et lignes vides ignorés).
+fn lignes_tauri_seul() -> Vec<(String, String)> {
+    let texte =
+        std::fs::read_to_string(racine().join("src/commandes/tauri_seul.txt")).expect("tauri_seul.txt illisible");
+    texte
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| match l.split_once(':') {
+            Some((nom, raison)) => (nom.trim().to_string(), raison.trim().to_string()),
+            None => (l.to_string(), String::new()),
+        })
+        .collect()
+}
+
+/// Commandes « Tauri seul » (sans leur raison).
+fn tauri_seul() -> Vec<String> {
+    lignes_tauri_seul().into_iter().map(|(n, _)| n).collect()
 }
 
 fn noms_du_registre() -> Vec<String> {
@@ -59,24 +73,41 @@ fn registre_sans_doublon_et_dans_commandes_txt() {
 }
 
 #[test]
-fn chaque_commande_est_dans_le_registre_ou_a_porter() {
+fn chaque_commande_est_dans_le_registre_ou_tauri_seul() {
     let declarees = commandes_declarees();
     let portees = noms_du_registre();
-    let restantes = a_porter();
-    sans_doublon("a_porter.txt", &restantes);
+    let restantes = tauri_seul();
+    sans_doublon("tauri_seul.txt", &restantes);
     let d: BTreeSet<_> = declarees.iter().cloned().collect();
     let p: BTreeSet<_> = portees.iter().cloned().collect();
     let r: BTreeSet<_> = restantes.iter().cloned().collect();
     let both: Vec<_> = p.intersection(&r).collect();
-    assert!(both.is_empty(), "commandes portées mais encore dans a_porter.txt (à retirer) : {both:?}");
+    assert!(both.is_empty(), "commandes portées mais encore dans tauri_seul.txt (à retirer) : {both:?}");
     let union: BTreeSet<_> = p.union(&r).cloned().collect();
     let oubliees: Vec<_> = d.difference(&union).collect();
     let inconnues: Vec<_> = union.difference(&d).collect();
     assert!(
         oubliees.is_empty(),
-        "commandes ni dans le registre ni dans a_porter.txt (oubli silencieux) : {oubliees:?}"
+        "commandes ni dans le registre ni dans tauri_seul.txt (oubli silencieux) : {oubliees:?}"
     );
-    assert!(inconnues.is_empty(), "noms absents de commandes.txt (registre ou a_porter.txt) : {inconnues:?}");
+    assert!(inconnues.is_empty(), "noms absents de commandes.txt (registre ou tauri_seul.txt) : {inconnues:?}");
+}
+
+/// Liste « Tauri seul » documentée : chaque ligne a sa raison, et les entrées de `generate_handler!`
+/// qui ne viennent pas du registre sont exactement celles de la liste (ni une de plus, ni une de moins).
+#[test]
+fn commandes_tauri_seul_documentees_et_exactes() {
+    for (nom, raison) in lignes_tauri_seul() {
+        assert!(raison.len() >= 10, "{nom} : raison « Tauri seul » manquante dans tauri_seul.txt");
+    }
+    let source = std::fs::read_to_string(racine().join("src/app.rs")).unwrap();
+    let hors_registre: BTreeSet<String> = chemins_du_gestionnaire(&source)
+        .iter()
+        .filter(|c| !c.starts_with("crate::commandes::"))
+        .map(|c| c.rsplit("::").next().unwrap().to_string())
+        .collect();
+    let attendu: BTreeSet<String> = tauri_seul().into_iter().collect();
+    assert_eq!(hors_registre, attendu, "generate_handler! (hors registre) et tauri_seul.txt diffèrent");
 }
 
 /// Une commande portée a son enveloppe `crate::commandes::<famille>::<nom>` dans `generate_handler!`

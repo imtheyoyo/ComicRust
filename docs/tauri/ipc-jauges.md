@@ -3,7 +3,7 @@
 Comme ComicRack, chaque élément du panneau des listes (dossiers, listes de lecture, listes
 intelligentes) et l'entrée « Bibliothèque » affichent à droite **trois petits compteurs colorés** :
 rouge = nouveaux livres, jaune = livres non lus, vert = total de livres. Backend :
-`crates/comicrust-tauri/src/jauges.rs` (logique, testée sans Tauri) et `cmd_jauges.rs` (commande).
+`crates/comicrust-tauri/src/jauges.rs` (logique, testée sans Tauri) et `commandes/jauges_vue.rs` (commande).
 Mêmes règles que `ipc-listes.md` : commande asynchrone, rejet avec un texte en français, JSON en
 camelCase, **aucune logique métier côté front**.
 

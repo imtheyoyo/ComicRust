@@ -7,7 +7,7 @@
 //! `Maj` et `MajScripts` n'existent que sous `cfg(any(test, feature = "app"))` (réseau `ureq`) :
 //! les commandes ont la même condition ; sans elle, la tranche est vide.
 //!
-//! **Restent en Tauri seul** (dans `app.rs` et `a_porter.txt`) :
+//! **Restent en Tauri seul** (dans `app.rs` et `tauri_seul.txt`) :
 //! - `maj_regler` : lit le JSON brut de l'appel (`tauri::ipc::Request`) pour distinguer champ absent
 //!   et `null` ;
 //! - `maj_redemarrer` : ferme l'application par `AppHandle::exit`, sans équivalent neutre.
