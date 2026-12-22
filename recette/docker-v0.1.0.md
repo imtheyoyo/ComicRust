@@ -4,7 +4,7 @@
 |---|---|
 | Version | docker-v0.1.0 (première version Docker : serveur web pour le réseau local) |
 | Image | `ghcr.io/imtheyoyo/comicrust:0.1.0` (publique, `linux/amd64`) |
-| Empreinte | *(à renseigner après la publication)* |
+| Empreinte | `sha256:5845e6040b3bca46273edc34aa684f3dcff0d7945567567070d98ac4a3e45a08` |
 | Contenu | Comptes avec profil séparé, base SQLite, scan manuel, lecteur, extraction de pages, disposition A, pilotage MCP |
 | Origine | Décisions de Yoyo du 22/12/2026 (`docs/docker/CONCEPTION.md`, section 8) |
 
