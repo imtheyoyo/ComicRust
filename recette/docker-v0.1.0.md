@@ -26,7 +26,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Sans session : tout est refusé ; traversée de chemin, lien symbolique, écriture, CSRF, isolement des comptes, jetons MCP | local (`crates/comicrust-web/tests/api.rs`) | OK |
 | Parcours dans un navigateur : premier compte, ajout de dossier, scan, couvertures, lecteur | local (Chromium, données factices) | OK |
 | Revue de sécurité indépendante : dix défauts corrigés, un test par défaut | local | OK |
-| Image : construction, démarrage sous un compte non root quelconque, état de santé, interface servie, arrêt propre | CI (`docker/essai_image.sh`) | *(à confirmer)* |
+| Image : construction, démarrage sous un compte non root quelconque, état de santé, interface servie, arrêt propre | CI (`docker/essai_image.sh`) | OK |
 
 ## 1. Installation
 
