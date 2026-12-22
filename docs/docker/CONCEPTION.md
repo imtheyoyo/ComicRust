@@ -429,3 +429,18 @@ Les autres points de la section 6 (proxy inverse, téléchargement ZIP, conversi
 - Le choix SQLite ou MySQL à la première configuration, la bascule et la migration (version G) sont avancés juste après la première version Docker, avant les scripts et le scan automatique.
 - Ordre proposé : B (`tauri-v1.1.0`), C (`docker-v0.1.0` : comptes, SQLite, extraction, lecteur), D (publication GHCR privée), puis MySQL avec bascule et migration, puis scripts, scan automatique et surveillance, et enfin la parité.
 - Question de conception à trancher avant la version MySQL : avec un profil séparé par utilisateur, en mode MySQL tous les comptes se connectent à la même base MySQL, et seuls l'avancement de lecture, les préférences et les récents restent propres à chaque profil.
+
+### Maquettes de l'interface web (22/12/2026)
+
+Trois maquettes de la bibliothèque web ont été présentées (artifact « ComicRust Docker : maquettes de l'interface web », planches A, B, C et écrans propres à Docker). Yoyo les retient **toutes les trois** :
+
+- **A, Classique** : colonne de listes à gauche, barre d'outils, grille de couvertures, panneau de détails à droite (même organisation que la version Windows).
+- **B, Étagères** : navigation en haut, accueil avec « Reprendre la lecture », « Ajoutés récemment » et séries.
+- **C, Tableau dense et tâches** : barre d'icônes, tableau triable, panneau de fiche, encadré « Tâches du serveur » (extractions et scan en cours).
+
+Conséquences de conception (proposition, à valider avec le découpage) :
+
+- Ce sont trois **dispositions** de l'interface, pas seulement trois feuilles de couleurs : un thème CSS ne peut pas changer la structure de la page. Chaque compte choisit sa disposition dans ses préférences (stockée dans son profil), et la couleur reste réglée par les thèmes CSS existants, qui s'appliquent aux trois dispositions.
+- Les trois dispositions partagent les mêmes composants (grille, tableau, lecteur, fiche, tâches) et les mêmes commandes. Seul l'agencement change.
+- Cela ajoute environ 6 à 10 jours à la version `docker-v0.1.0`. Si besoin, la disposition A sort la première, B et C suivent dans `docker-v0.1.1` et `docker-v0.2.0`.
+- Les écrans propres à Docker (connexion, première configuration SQLite ou MySQL, administration des comptes) sont communs aux trois dispositions.
