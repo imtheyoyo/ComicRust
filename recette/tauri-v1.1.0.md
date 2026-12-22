@@ -110,4 +110,4 @@ commandes est exercée au moins une fois.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | *(à décider par Yoyo)* |
+| **GO / NO-GO** | GO prononcé par Yoyo le 22/12/2026 (recette complète : tests MCP sur la copie autonome et tests manuels, aucune anomalie) |
