@@ -590,6 +590,26 @@ mod reseau {
     }
 }
 
+/// Sans la fonction `app` (et hors tests), le client HTTP (`ureq`) n'est pas compilé : la couche de
+/// commandes neutre garde ses signatures, le test de connexion rend une erreur claire.
+#[cfg(not(any(test, feature = "app")))]
+pub use sans_reseau::*;
+
+#[cfg(not(any(test, feature = "app")))]
+mod sans_reseau {
+    use super::*;
+
+    /// Indisponible sans le client HTTP.
+    pub fn client(_service: Service, _cle: &str) -> Result<Box<dyn Client>, String> {
+        Err("la traduction automatique n'est pas disponible dans cette version".into())
+    }
+
+    /// Indisponible sans le client HTTP.
+    pub fn tester(_client: Box<dyn Client>) -> Result<String, String> {
+        Err("la traduction automatique n'est pas disponible dans cette version".into())
+    }
+}
+
 // ─────────────────────────────────────────── Tests ───────────────────────────────────────────
 
 #[cfg(test)]

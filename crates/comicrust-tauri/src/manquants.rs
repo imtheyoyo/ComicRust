@@ -19,7 +19,7 @@
 //!   vue s'appliquent comme à n'importe quelle liste.
 //!
 //! Aucune dépendance à Tauri : tout est testé ici (dossiers temporaires). Les commandes sont dans
-//! `cmd_manquants.rs` ; contrat : `docs/tauri/ipc-manquants.md`.
+//! `commandes/manquants.rs` ; contrat : `docs/tauri/ipc-manquants.md`.
 
 use crate::biblio::{Biblio, SourceBiblio};
 use crate::edition::{Cible, AUCUNE_BIBLIOTHEQUE};

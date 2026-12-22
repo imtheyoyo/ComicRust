@@ -68,6 +68,7 @@ pour_le_front!(
     crate::scripts::EvenementScript,
     crate::surveillance::EvenementBase,
     crate::maj::EvenementMaj,
+    crate::transfert::EvenementTransfert,
 );
 
 #[cfg(test)]

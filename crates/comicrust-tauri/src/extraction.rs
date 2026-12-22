@@ -13,7 +13,7 @@
 //! - le livre n'est jamais modifié : il est ouvert en lecture seule.
 //!
 //! La logique ([`extraire`]) ne dépend ni de Tauri ni de la fenêtre : elle est testée avec des
-//! dossiers d'images. La commande IPC `extraire_pages` (`cmd_lecteur.rs`) n'est qu'une enveloppe.
+//! dossiers d'images. La commande IPC `extraire_pages` (`commandes/lecteur.rs`) n'est qu'une enveloppe.
 
 use crate::liberation;
 use comicrust_core::providers::FolderProvider;

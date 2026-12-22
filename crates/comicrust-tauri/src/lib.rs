@@ -131,19 +131,7 @@ pub fn infos_application(data: &Path) -> InfosApplication {
 #[cfg(feature = "app")]
 pub mod app;
 #[cfg(feature = "app")]
-mod cmd_diagnostic;
-#[cfg(feature = "app")]
 mod cmd_fenetre;
-#[cfg(feature = "app")]
-mod cmd_lecteur;
-#[cfg(feature = "app")]
-mod cmd_lecture_etat;
-#[cfg(feature = "app")]
-mod cmd_manquants;
-#[cfg(feature = "app")]
-mod cmd_scan;
-#[cfg(feature = "app")]
-mod cmd_traduction;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 // Garde des requêtes du serveur MCP (origine, hôte, type du corps) : testable sans WebView2.

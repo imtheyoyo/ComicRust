@@ -88,6 +88,21 @@ pub mod themes;
 pub mod traduction;
 pub mod transfert;
 
+#[cfg(test)]
+mod tests_lot2;
+
+#[cfg(test)]
+mod tests_lot1;
+
+#[cfg(test)]
+mod tests_lot3;
+
+#[cfg(test)]
+mod tests_lot4;
+
+#[cfg(test)]
+mod tests_lot5;
+
 use registre::Descripteur;
 
 /// Tranches du registre, une par famille. Une famille portée y est déjà (fichier créé vide) : le
