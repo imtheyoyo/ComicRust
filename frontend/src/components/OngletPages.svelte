@@ -555,7 +555,7 @@
     if (!livre || nbChoisies === 0) return;
     message = '';
     try {
-      const dossier = await choisirDossier({ titre: 'Dossier où extraire les pages' });
+      const dossier = await choisirDossier({ titre: 'Dossier où extraire les pages', ecriture: true });
       if (!dossier) return;
       message = 'Extraction…';
       const r = await extrairePages(livre.fichier, imagesChoisies, dossier);

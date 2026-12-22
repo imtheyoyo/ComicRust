@@ -14,6 +14,7 @@
     type EtatBiblio, type ModeBiblio, type TypeStore, messageErreur,
   } from '../lib/api';
   import { choisirFichier, dialogueDisponible, dossierDe, FILTRE_INI, FILTRE_TOUS } from '../lib/dialogue';
+  import { MODE_WEB, mysqlDisponible } from '../lib/web/cible';
   import FormulaireMysql, { mysqlVide, versParametres } from './FormulaireMysql.svelte';
 
   interface Props {
@@ -30,6 +31,11 @@
     onannuler?: () => void;
   }
   let { onpret, baseAbsente, probleme, onretour, modification = false, onannuler }: Props = $props();
+
+  /** Version web : l'écran peut être celui d'un autre compte que le bon. */
+  const deconnecter = () => {
+    if (import.meta.env.MODE === 'web') void import('../lib/web/http').then((h) => h.deconnecter());
+  };
 
   let mode = $state<ModeBiblio>('autonome');
   let cheminIni = $state('');
@@ -152,7 +158,7 @@
       </div>
     {:else}
       <h1>Bienvenue dans ComicRust</h1>
-      <p class="discret">Choisissez comment ComicRust doit gérer votre bibliothèque. Ce choix est modifiable plus tard.</p>
+      <p class="discret">{MODE_WEB ? 'Ce compte n\'a pas encore de bibliothèque. Elle est créée sur le serveur, séparée de celle des autres comptes ; vous ajouterez ensuite vos dossiers de BD.' : 'Choisissez comment ComicRust doit gérer votre bibliothèque. Ce choix est modifiable plus tard.'}</p>
     {/if}
 
     <fieldset>
@@ -161,9 +167,10 @@
         <input type="radio" name="mode" value="autonome" bind:group={mode} />
         <span>
           <strong>Bibliothèque autonome</strong>
-          <small>ComicRust crée et gère sa propre base (dossier <code>data</code> portable). Idéal pour repartir de zéro.</small>
+          {#if MODE_WEB}<small>ComicRust crée et gère la base de ce compte sur le serveur.</small>{:else}<small>ComicRust crée et gère sa propre base (dossier <code>data</code> portable). Idéal pour repartir de zéro.</small>{/if}
         </span>
       </label>
+      {#if !MODE_WEB}
       <label class="choix" class:actif={mode === 'comicrack'}>
         <input type="radio" name="mode" value="comicrack" bind:group={mode} />
         <span>
@@ -171,10 +178,11 @@
           <small>Utilise la bibliothèque d'une installation ComicRack existante (listes, lectures et métadonnées conservées).</small>
         </span>
       </label>
+      {/if}
     </fieldset>
 
     {#if mode === 'autonome'}
-      <fieldset data-testid="choix-store">
+      <fieldset data-testid="choix-store" hidden={!mysqlDisponible()}>
         <legend>Base de ComicRust</legend>
         <label class="option"><input type="radio" name="store" value="sqlite" bind:group={store} /> Fichier SQLite local (<code>data\comicrust.db</code>)</label>
         <label class="option"><input type="radio" name="store" value="mysql" bind:group={store} /> Serveur MySQL / MariaDB (base existante, les tables sont créées)</label>
@@ -183,7 +191,7 @@
         <FormulaireMysql id="mysql-store" cible="autonome" bind:valeurs={mysqlStore} memorise={mdpStore} />
       {/if}
     {:else}
-      <fieldset data-testid="choix-source-cr">
+      <fieldset data-testid="choix-source-cr" hidden={!mysqlDisponible()}>
         <legend>Source ComicRack</legend>
         <label class="option"><input type="radio" name="sourcecr" value="ini" bind:group={sourceCr} /> Fichier <code>ComicRack.ini</code> (ou <code>ComicDb.xml</code>)</label>
         <label class="option"><input type="radio" name="sourcecr" value="mysql" bind:group={sourceCr} /> Saisir les paramètres MySQL de ComicRack</label>
@@ -203,6 +211,7 @@
 
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
     <div class="actions">
+      {#if MODE_WEB && !modification}<button type="button" onclick={deconnecter}>Se déconnecter</button>{/if}
       {#if onretour}<button type="button" onclick={onretour} disabled={occupe}>Réessayer</button>{/if}
       {#if modification}<button type="button" onclick={() => onannuler?.()} disabled={occupe} data-testid="premier-annuler">Annuler</button>{/if}
       <button class="principal" type="submit" disabled={!valide || occupe} data-testid="premier-valider">
@@ -237,6 +246,7 @@
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .discret { margin: 0; color: var(--cr-texte-discret); }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+  fieldset[hidden] { display: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .choix {
     display: flex; gap: 12px; align-items: flex-start; padding: 12px; cursor: pointer;

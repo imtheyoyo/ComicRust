@@ -2,3 +2,4 @@
 /python-embed/
 __pycache__/
 /crates/comicrust-tauri/gen/
+/frontend/dist-web/

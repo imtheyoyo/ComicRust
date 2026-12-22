@@ -1,0 +1,424 @@
+//! Politique et exécution des commandes, communes à `POST /api/cmd/<nom>` et à MCP.
+//!
+//! La politique est **fermée par défaut** : seule une commande de [`AUTORISEES`] est exécutée. Une
+//! commande ajoutée au registre répond 501 tant qu'elle n'est pas classée ici (un test l'exige).
+//! Les arguments sont vérifiés puis réécrits avant l'appel : chemins canoniques du bac à sable,
+//! objets obligatoires (serde accepterait sinon un tableau à la place d'une structure).
+
+use crate::bac::{Bac, Mode};
+use crate::comptes::Utilisateur;
+use crate::profils::Profil;
+use crate::Erreur;
+use comicrust_tauri::commandes::registre::{self, Descripteur, ModeChemin};
+use serde_json::{json, Map, Value};
+
+/// Liste de référence des commandes de l'application.
+const COMMANDES_TXT: &str = include_str!("../../comicrust-tauri/commandes.txt");
+
+/// Commandes exécutées par le serveur.
+pub const AUTORISEES: &[&str] = &[
+    "infos",
+    "lister_themes",
+    "charger_theme",
+    "importer_theme",
+    "exporter_theme",
+    "supprimer_theme",
+    "reinitialiser_themes_livres",
+    "lire_preferences_vue",
+    "enregistrer_preferences_vue",
+    "ouvrir_bibliotheque",
+    "configurer_premier_demarrage",
+    "etat_base",
+    "reessayer_base",
+    "lister_livres",
+    "lister_piles",
+    "detail_livre",
+    "lister_dossiers",
+    "ajouter_dossier",
+    "retirer_dossier",
+    "lancer_scan",
+    "arreter_scan",
+    "lancer_scan_auto",
+    "lire_reglages_analyse",
+    "enregistrer_reglages_analyse",
+    "ouvrir_livre",
+    "ouvrir_fichier",
+    "url_page_base",
+    "enregistrer_avancement",
+    "fermer_livre",
+    "marquer_lecture",
+    "lire_recents",
+    "ajouter_recent",
+    "retirer_recent",
+    "vider_recents",
+    "extraire_pages",
+    "lire_reglages_edition",
+    "enregistrer_reglages_edition",
+    "lire_fiches",
+    "proposer_valeurs",
+    "verifier_champs",
+    "ajouter_valeur_perso",
+    "appliquer_modifications",
+    "etat_operation",
+    "modeles_de_nom",
+    "annuler_operation",
+    "lire_pages",
+    "fermer_pages",
+    "transformer_pages",
+    "etat_historique",
+    "annuler_derniere_action",
+    "etat_listes",
+    "arbre_listes",
+    "bilan_listes",
+    "creer_liste",
+    "renommer_liste",
+    "modifier_liste",
+    "dupliquer_liste",
+    "infos_suppression",
+    "supprimer_liste",
+    "destinations_liste",
+    "deplacer_liste",
+    "decaler_liste",
+    "place_depot_liste",
+    "deposer_liste",
+    "infos_conversion",
+    "convertir_en_lecture",
+    "ajouter_livres_liste",
+    "depot_livres_possible",
+    "retirer_livres_liste",
+    "decaler_livres_liste",
+    "deplacer_livres_liste",
+    "deplacer_groupes_liste",
+    "decaler_groupe_liste",
+    "deplacer_piles_liste",
+    "decaler_pile_liste",
+    "groupes_vue",
+    "catalogue_criteres",
+    "nouveau_critere",
+    "lire_criteres",
+    "apercu_criteres",
+    "enregistrer_criteres",
+    "analyser_cbl",
+    "importer_cbl",
+    "exporter_cbl",
+    "jauges_listes",
+    "rangs_vue",
+    "etat_manquants",
+    "verifier_manquants",
+    "arreter_manquants",
+    "sonder_livre",
+    "proposer_fichier",
+    "chercher_manquants",
+    "appliquer_relocalisations",
+    "preparer_retrait",
+    "retirer_livres",
+    "infos_diagnostic",
+    "texte_diagnostic",
+    "configuration_biblio",
+    "relire_bibliotheque",
+    "rapport_livres",
+    "diagnostic_memoire",
+    "lire_plantage",
+    "acquitter_plantage",
+    "noter_erreur_js",
+];
+
+/// Commandes qui écrivent dans les fichiers de la bibliothèque : 403.
+pub const ECRITURE_BIBLIOTHEQUE: &[&str] =
+    &["ecrire_infos_fichiers", "lancer_ecriture_infos", "convertir_cbr_cbz", "renommer_deplacer"];
+
+/// Commandes de comptes et de jetons (session web seulement).
+pub const COMMANDES_COMPTES: &[&str] = &[
+    "comptes_lister",
+    "compte_creer",
+    "compte_supprimer",
+    "compte_changer_mot_de_passe",
+    "jetons_lister",
+    "jeton_creer",
+    "jeton_supprimer",
+];
+
+/// Noms de `commandes.txt`.
+pub fn noms_application() -> impl Iterator<Item = &'static str> {
+    COMMANDES_TXT.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
+
+/// Descripteur d'une commande que le serveur accepte d'exécuter.
+pub fn autorisee(nom: &str) -> Option<&'static Descripteur> {
+    registre::chercher(nom).filter(|d| AUTORISEES.contains(&d.nom) && !d.local)
+}
+
+/// Réponse de `capacites`.
+pub fn capacites(bac: &Bac, utilisateur: &Utilisateur) -> Value {
+    let mut familles: Vec<&str> = AUTORISEES.iter().filter_map(|n| autorisee(n)).map(|d| d.famille).collect();
+    familles.sort_unstable();
+    familles.dedup();
+    let indisponibles: Vec<&str> = noms_application().filter(|n| autorisee(n).is_none()).collect();
+    json!({
+        "cible": "docker",
+        "version": env!("CARGO_PKG_VERSION"),
+        "utilisateur": utilisateur,
+        "ecritureBibliotheque": false,
+        "scriptsActifs": false,
+        "racines": bac.racines(),
+        "familles": familles,
+        "indisponibles": indisponibles,
+    })
+}
+
+/// `lister_repertoire` : contenu d'un dossier des racines ; sans chemin, les racines.
+pub fn lister_repertoire(bac: &Bac, args: &Value) -> Result<Value, Erreur> {
+    let racines = bac.racines();
+    let saisie = match args.get("chemin") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.trim().is_empty() => None,
+        Some(Value::String(s)) => Some(s),
+        Some(_) => return Err(Erreur::invalide("arguments invalides : « chemin » (texte) attendu")),
+    };
+    let Some(saisie) = saisie else {
+        return Ok(json!({ "chemin": null, "parent": null, "racines": racines, "entrees": [] }));
+    };
+    let dossier = bac.verifier(saisie, Mode::Lecture)?;
+    let lecture = std::fs::read_dir(&dossier).map_err(|e| Erreur::invalide(format!("dossier illisible : {e}")))?;
+    let mut entrees = Vec::new();
+    for e in lecture.flatten() {
+        let Ok(nom) = e.file_name().into_string() else { continue };
+        if nom.starts_with('.') {
+            continue;
+        }
+        let chemin = e.path();
+        // Un lien qui sort des racines n'est pas montré.
+        if e.file_type().is_ok_and(|t| t.is_symlink())
+            && chemin.to_str().is_none_or(|c| bac.verifier(c, Mode::Lecture).is_err())
+        {
+            continue;
+        }
+        let Ok(meta) = std::fs::metadata(&chemin) else { continue };
+        let taille = meta.is_file().then_some(meta.len());
+        let cle = nom.to_lowercase();
+        entrees.push((meta.is_dir(), cle, json!({ "nom": nom, "dossier": meta.is_dir(), "taille": taille })));
+    }
+    // Dossiers d'abord, puis par nom.
+    entrees.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let parent = dossier.parent().and_then(|p| p.to_str()).filter(|p| bac.verifier(p, Mode::Lecture).is_ok());
+    Ok(json!({
+        "chemin": dossier.to_str(),
+        "parent": parent,
+        "racines": racines,
+        "entrees": entrees.into_iter().map(|e| e.2).collect::<Vec<_>>(),
+    }))
+}
+
+fn objet<'a>(v: &'a mut Value, nom: &str) -> Result<&'a mut Map<String, Value>, Erreur> {
+    v.as_object_mut().ok_or_else(|| Erreur::invalide(format!("arguments invalides : « {nom} » doit être un objet")))
+}
+
+fn champ<'a>(m: &'a mut Map<String, Value>, nom: &str) -> Result<&'a mut Value, Erreur> {
+    m.get_mut(nom).ok_or_else(|| Erreur::invalide(format!("arguments invalides : « {nom} » manquant")))
+}
+
+fn texte(m: &Map<String, Value>, nom: &str) -> Result<String, Erreur> {
+    m.get(nom)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| Erreur::invalide(format!("arguments invalides : « {nom} » (texte) manquant")))
+}
+
+/// Remplace le chemin `m[nom]` par sa forme canonique vérifiée.
+fn verifier_chemin(bac: &Bac, m: &mut Map<String, Value>, nom: &str, mode: Mode) -> Result<(), Erreur> {
+    let saisie = texte(m, nom)?;
+    let sur = bac.verifier_texte(&saisie, mode)?;
+    m.insert(nom.to_string(), Value::String(sur));
+    Ok(())
+}
+
+/// Le fichier du livre `id` (s'il est connu et en a un) doit être dans les racines.
+pub fn verifier_livre(bac: &Bac, profil: &Profil, id: &str) -> Result<(), Erreur> {
+    match profil.services.biblio.livre(id).and_then(|l| l.file) {
+        Some(f) if !f.trim().is_empty() => bac.verifier_livre(&f).map(drop),
+        _ => Ok(()),
+    }
+}
+
+/// Vérifie et réécrit les arguments avant l'appel.
+fn preparer(bac: &Bac, profil: &Profil, d: &Descripteur, args: Value) -> Result<Value, Erreur> {
+    let mut args = registre::normaliser_arguments(args);
+    let m = objet(&mut args, "arguments")?;
+
+    // `exporter_cbl` ajoute l'extension lui-même : elle est ajoutée ici pour vérifier le vrai nom.
+    if d.nom == "exporter_cbl" {
+        let mut c = crate::bac::nettoyer(&texte(m, "chemin")?).to_string();
+        if !std::path::Path::new(&c).extension().is_some_and(|e| e.eq_ignore_ascii_case("cbl")) {
+            c.push_str(".cbl");
+        }
+        // Fichier temporaire de l'écriture atomique, à côté : pas un lien vers l'extérieur.
+        if let Some((dossier, nom)) = c.rsplit_once('/') {
+            bac.verifier(&format!("{dossier}/.{nom}.comicrust-tmp"), Mode::Ecriture)?;
+        }
+        m.insert("chemin".into(), Value::String(c));
+    }
+
+    for a in d.chemins {
+        let mode = match a.mode {
+            ModeChemin::Lecture => Mode::Lecture,
+            ModeChemin::Ecriture => Mode::Ecriture,
+        };
+        verifier_chemin(bac, m, a.nom, mode)?;
+    }
+
+    // Chemins que le registre ne déclare pas (dans des structures) et contrôles propres au serveur.
+    match d.nom {
+        "ouvrir_fichier" | "extraire_pages" => {
+            let nom = if d.nom == "ouvrir_fichier" { "chemin" } else { "fichier" };
+            let chemin = std::path::PathBuf::from(texte(m, nom)?);
+            let image = chemin.extension().is_some_and(|e| {
+                ["jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff", "avif", "jxl", "heic", "heif", "jp2"]
+                    .iter()
+                    .any(|x| e.eq_ignore_ascii_case(x))
+            });
+            if chemin.is_dir() {
+                bac.verifier_contenu(&chemin)?;
+            } else if let Some(parent) = chemin.parent().filter(|_| image) {
+                // Une image seule ouvre son dossier.
+                bac.verifier_contenu(parent)?;
+            }
+        }
+        "ajouter_recent" => verifier_chemin(bac, m, "chemin", Mode::Lecture)?,
+        "ouvrir_livre" | "lire_pages" => verifier_livre(bac, profil, &texte(m, "id")?)?,
+        "configurer_premier_demarrage" => {
+            let choix = objet(champ(m, "choix")?, "choix")?;
+            let autonome = choix.get("mode").and_then(Value::as_str) == Some("autonome");
+            if !autonome || !choix.get("cheminIni").is_none_or(Value::is_null) {
+                // Liaison à ComicRack : absente de la version Docker.
+                return Err(Erreur::indisponible());
+            }
+            m.insert("choix".into(), json!({ "mode": "autonome" }));
+        }
+        "appliquer_modifications" => {
+            let demande = objet(champ(m, "demande")?, "demande")?;
+            if !matches!(demande.get("ecrireDansFichier"), None | Some(Value::Bool(false))) {
+                return Err(Erreur::refus(
+                    "La bibliothèque est en lecture seule : écriture dans les fichiers refusée.",
+                ));
+            }
+            if demande.get("pages").is_some_and(|p| !p.is_null()) {
+                // Les pages ne se modifient que pour un livre : son fichier est lu.
+                let ids = demande.get("ids").and_then(Value::as_array).into_iter().flatten();
+                for id in ids.filter_map(Value::as_str).take(2) {
+                    verifier_livre(bac, profil, id)?;
+                }
+            }
+        }
+        "appliquer_relocalisations" => {
+            let demandes = champ(m, "demandes")?
+                .as_array_mut()
+                .ok_or_else(|| Erreur::invalide("arguments invalides : « demandes » doit être une liste"))?;
+            for x in demandes {
+                verifier_chemin(bac, objet(x, "demandes")?, "nouveau", Mode::Lecture)?;
+            }
+        }
+        "enregistrer_reglages_edition" => {
+            // Réglages sans objet ici (ComicRack, renommage, écriture) : jamais enregistrés.
+            let r = objet(champ(m, "reglages")?, "reglages")?;
+            r.remove("ecritureComicrack");
+            r.remove("dossierCible");
+            r.remove("ecrireDansFichier");
+        }
+        _ => {}
+    }
+    Ok(args)
+}
+
+/// `exporter_cbl` remplace un fichier existant : le nom est réservé d'abord, sans jamais écraser
+/// (l'extraction est commune aux comptes). La réservation est retirée si la commande échoue.
+fn exporter_sans_ecraser(chemin: &str, exporter: impl FnOnce() -> Result<Value, Erreur>) -> Result<Value, Erreur> {
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(chemin) {
+        Ok(_) => exporter().inspect_err(|_| {
+            let _ = std::fs::remove_file(chemin);
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(Erreur::nouvelle(409, "Ce fichier existe déjà : choisissez un autre nom."))
+        }
+        Err(e) => Err(Erreur::interne(format!("fichier impossible à créer : {e}"))),
+    }
+}
+
+/// Exécute une commande de l'application (bloquant).
+pub fn executer(bac: &Bac, profil: &Profil, nom: &str, args: Value) -> Result<Value, Erreur> {
+    if ECRITURE_BIBLIOTHEQUE.contains(&nom) {
+        return Err(Erreur::refus("La bibliothèque est en lecture seule : cette action modifie ses fichiers."));
+    }
+    let Some(d) = autorisee(nom) else {
+        return Err(if noms_application().any(|n| n == nom) {
+            Erreur::indisponible()
+        } else {
+            Erreur::nouvelle(404, format!("Commande inconnue : {nom}"))
+        });
+    };
+    let args = preparer(bac, profil, d, args)?;
+    if d.nom == "exporter_cbl" {
+        let chemin = args.get("chemin").and_then(Value::as_str).unwrap_or_default().to_string();
+        return exporter_sans_ecraser(&chemin, || appeler(d, profil, args));
+    }
+    appeler(d, profil, args)
+}
+
+fn appeler(d: &Descripteur, profil: &Profil, args: Value) -> Result<Value, Erreur> {
+    d.appeler(&profil.services, &profil.emetteur, args).map_err(|message| {
+        let statut = if message.starts_with("arguments invalides") {
+            400
+        } else if message.contains("déjà en cours") {
+            409
+        } else {
+            500
+        };
+        Erreur::nouvelle(statut, message)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Commandes volontairement absentes du serveur.
+    const ABSENTES: &[&str] = &[
+        "reveler_dossier_themes",
+        "ouvrir_dossier_fichier",
+        "classer_chemin",
+        "ouvrir_rapport_plantage",
+        "test_connexion_mysql",
+        "lire_connexions_mysql",
+        "configurer_mysql",
+    ];
+
+    #[test]
+    fn chaque_commande_du_registre_est_classee() {
+        for d in registre::registre() {
+            let classes = [
+                AUTORISEES.contains(&d.nom),
+                ECRITURE_BIBLIOTHEQUE.contains(&d.nom),
+                ABSENTES.contains(&d.nom) || ["maj", "scripts", "traduction", "transfert"].contains(&d.famille),
+            ];
+            assert_eq!(classes.iter().filter(|c| **c).count(), 1, "commande à classer : {}", d.nom);
+        }
+        for nom in AUTORISEES {
+            assert!(autorisee(nom).is_some(), "{nom} : inconnue ou locale");
+            assert!(noms_application().any(|n| n == *nom), "{nom} absente de commandes.txt");
+        }
+    }
+
+    #[test]
+    fn un_argument_qui_ressemble_a_un_chemin_est_declare_ou_traite() {
+        // Traités par `preparer`, ou simple comparaison de texte (aucun accès au disque).
+        let traites = [("ajouter_recent", "chemin"), ("retirer_recent", "chemin"), ("retirer_dossier", "chemin")];
+        for nom in AUTORISEES {
+            let d = autorisee(nom).unwrap();
+            for a in d.arguments {
+                if ["chemin", "dossier", "fichier"].iter().any(|m| a.contains(m)) {
+                    let declare = d.chemins.iter().any(|c| c.nom == *a);
+                    assert!(declare || traites.contains(&(*nom, *a)), "{nom}.{a} : chemin non vérifié");
+                }
+            }
+        }
+    }
+}

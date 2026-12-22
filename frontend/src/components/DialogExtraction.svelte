@@ -40,7 +40,7 @@
     if (!peut) return;
     erreur = '';
     try {
-      const dossier = await choisirDossier({ titre: 'Dossier où extraire les pages' });
+      const dossier = await choisirDossier({ titre: 'Dossier où extraire les pages', ecriture: true });
       if (!dossier) return;
       enCours = true;
       // Rang de l'image dans le fichier (`PageInfo.image`) de chaque page choisie.

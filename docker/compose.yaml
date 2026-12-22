@@ -1,0 +1,30 @@
+# ComicRust, version Docker : exemple pour le réseau local, HTTP direct, sans proxy inverse.
+# Copier ce fichier et .env.example (renommé .env) dans un même dossier, remplir .env, puis :
+#   docker compose up -d
+# Voir docs/docker/INSTALLATION.md.
+services:
+  comicrust:
+    # Étiquette figée : la changer ici pour mettre à jour, après validation de la recette.
+    image: ghcr.io/imtheyoyo/comicrust:0.1.0
+    container_name: comicrust
+    restart: unless-stopped
+    # Compte de l'hôte propriétaire des volumes (commande `id`). À saisir dans .env.
+    user: "${PUID:?saisir PUID dans .env (commande id)}:${PGID:?saisir PGID dans .env (commande id)}"
+    ports:
+      - "${COMICRUST_PORT:-8080}:8080"
+    environment:
+      TZ: "${TZ:-Europe/Paris}"
+      # Adresse utilisée par les navigateurs, ex. http://serveur.local:8080 (facultatif).
+      COMICRUST_URL_PUBLIQUE: "${COMICRUST_URL_PUBLIQUE:-}"
+    volumes:
+      # Comptes, profils et bases : à sauvegarder.
+      - "${DOSSIER_DATA:?saisir DOSSIER_DATA dans .env}:/data"
+      # Bibliothèque de BD, en lecture seule.
+      - "${DOSSIER_BD:?saisir DOSSIER_BD dans .env}:/bd:ro"
+      # Destination des pages extraites.
+      - "${DOSSIER_EXTRACTION:?saisir DOSSIER_EXTRACTION dans .env}:/extraction"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 15s

@@ -304,6 +304,7 @@ fn read_meta(path: &Path) -> Result<FileMeta, Error> {
         BookFormat::Rar => read_rar(path),
         BookFormat::SevenZip => read_7z(path),
         BookFormat::WebComic => {
+            crate::confinement::verifier_webcomic()?;
             let wc = WebComic::from_xml(&std::fs::read_to_string(path)?)?;
             Ok(FileMeta { page_count: None, info: wc.info, info_error: None })
         }
@@ -549,6 +550,12 @@ fn walk(roots: &[PathBuf], progress: &ScanProgress, cancel: &AtomicBool) -> Opti
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
+            // Mode confiné : dossier surveillé devenu un lien vers l'extérieur des racines.
+            if !crate::confinement::permis(&dir) {
+                w.unreadable.push(path_key(&dir.to_string_lossy()));
+                w.errors.push((dir, "dossier hors des racines autorisées ou inaccessible".into()));
+                continue;
+            }
             let rd = match std::fs::read_dir(&dir) {
                 Ok(rd) => rd,
                 Err(e) => {
@@ -594,6 +601,13 @@ fn walk(roots: &[PathBuf], progress: &ScanProgress, cancel: &AtomicBool) -> Opti
                     continue;
                 }
                 if is_ignored_name(&name) || !is_book_path(&path) {
+                    continue;
+                }
+                // Mode confiné : un lien qui sort des racines n'est pas lu.
+                if ft.is_symlink() && !crate::confinement::permis(&path) {
+                    w.unreadable.push(path_key(&path.to_string_lossy()));
+                    w.errors
+                        .push((path, "lien ignoré : sa cible est hors des racines autorisées ou inaccessible".into()));
                     continue;
                 }
                 // Lien symbolique : on suit vers le fichier (pas vers les dossiers, pour

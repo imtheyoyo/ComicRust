@@ -5,6 +5,25 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [docker-v0.1.0] — 2026-12-22
+
+Première version Docker de ComicRust, pour le réseau local. La version Windows ne change pas.
+
+### Nouveautés
+- **ComicRust dans un navigateur.** Un conteneur (`ghcr.io/imtheyoyo/comicrust:0.1.0`, `linux/amd64`) sert la même interface
+  que la version Windows : bibliothèque, listes, fiches, lecteur. Installation : [docs/docker/INSTALLATION.md](docs/docker/INSTALLATION.md).
+- **Comptes avec profil séparé** : chaque compte a sa bibliothèque SQLite, ses listes, son avancement et ses préférences.
+- **Bibliothèque en lecture seule** : les fichiers de BD ne sont jamais modifiés.
+- **Extraction de pages** vers un dossier dédié du serveur, au format d'origine.
+- **Pilotage par une IA (MCP)** avec un jeton par compte, révocable.
+
+### Limites
+- HTTP sans chiffrement : à garder sur le réseau local.
+- Pas encore de MySQL, de scripts, de traduction, de scan automatique ni des dispositions B et C.
+
+### Recette
+- [recette/docker-v0.1.0.md](recette/docker-v0.1.0.md)
+
 ## [tauri-v1.1.0] — 2026-12-22
 
 ### Nouveautés

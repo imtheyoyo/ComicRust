@@ -347,6 +347,7 @@ impl Fetcher {
     }
 
     fn download(&self, url: &str) -> Result<Vec<u8>, Error> {
+        crate::confinement::verifier_webcomic()?;
         if let Some(p) = self.file_path(url) {
             return Ok(std::fs::read(p)?);
         }
@@ -802,6 +803,7 @@ pub struct WebComicProvider {
 
 impl WebComicProvider {
     pub fn open(path: &Path) -> Result<Self, Error> {
+        crate::confinement::verifier_webcomic()?;
         let wc = WebComic::from_xml(&std::fs::read_to_string(path)?)?;
         let mut fetch = Fetcher::new(path.parent().unwrap_or(Path::new(".")));
         let pages = wc.pages(path, &mut fetch)?;

@@ -369,7 +369,7 @@
   /** « Parcourir… » de l'export : dialogue natif « Enregistrer sous » (il confirme l'écrasement), puis export. */
   async function parcourirExport() {
     if (!exportCbl) return;
-    const c = await enregistrerSous({ titre: 'Exporter la liste en .cbl', cheminInitial: exportCbl.chemin || `${exportCbl.nom}.cbl`, filtres: [FILTRE_CBL] });
+    const c = await enregistrerSous({ titre: 'Exporter la liste en .cbl', cheminInitial: exportCbl.chemin || `${exportCbl.nom}.cbl`, filtres: [FILTRE_CBL], ecriture: true });
     if (!c || !exportCbl) return;
     exportCbl.chemin = c;
     await exporter();

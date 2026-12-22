@@ -8,6 +8,8 @@
 import { dansTauri } from './api';
 import { definirDialogueFichier } from './fenetre';
 import { selecteurs } from './manquants.svelte';
+import { MODE_WEB } from './web/cible';
+import { etatWeb } from './web/etat.svelte';
 
 /** Filtre d'extensions : `{ nom: 'Listes de lecture', extensions: ['cbl'] }` (sans point). */
 export interface FiltreDialogue {
@@ -20,6 +22,8 @@ export interface OptionsDialogue {
   /** Chemin (dossier, ou fichier à présélectionner) où ouvrir le dialogue. */
   cheminInitial?: string;
   filtres?: FiltreDialogue[];
+  /** Version web : le chemin choisi sera écrit (seules les racines en écriture sont proposées). */
+  ecriture?: boolean;
 }
 
 export type GenreDialogue = 'fichier' | 'dossier' | 'enregistrer';
@@ -33,9 +37,9 @@ declare global {
   }
 }
 
-/** Un dialogue est utilisable : fenêtre Tauri, ou dialogue factice posé par un test. */
+/** Un dialogue est utilisable : fenêtre Tauri, explorateur du serveur (version web), ou dialogue factice posé par un test. */
 export function dialogueDisponible(): boolean {
-  return dansTauri() || (typeof window !== 'undefined' && typeof window.__comicrustDialogueSimule === 'function');
+  return MODE_WEB || dansTauri() || (typeof window !== 'undefined' && typeof window.__comicrustDialogueSimule === 'function');
 }
 
 /** Chemin Windows normal : retire le préfixe étendu `\\?\` (et `\\?\UNC\serveur` devient `\\serveur`).
@@ -59,6 +63,7 @@ function extraire(r: unknown): string | null {
 }
 
 async function ouvrirDialogue(genre: GenreDialogue, o: OptionsDialogue): Promise<string | null> {
+  if (import.meta.env.MODE === 'web') return etatWeb.choisir(genre, o);
   if (!dansTauri()) {
     const factice = typeof window !== 'undefined' ? window.__comicrustDialogueSimule : undefined;
     return factice ? factice(genre, o) : null;

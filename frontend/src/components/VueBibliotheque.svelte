@@ -26,6 +26,7 @@
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
   import Lecteur from './Lecteur.svelte';
   import MenuPlus from './MenuPlus.svelte';
+  import { disponible, ecritureBibliotheque, scriptsActifs } from '../lib/web/cible';
   import { toasts } from '../lib/toast.svelte';
   import { trouverVoisin } from '../lib/lecteur';
   import PanneauDetails from './PanneauDetails.svelte';
@@ -118,7 +119,7 @@
     menu = { x, y, piles };
     // Scripts applicables, listés directement dans le menu : chargés sans attendre (les entrées
     // se mettent à jour quand la liste arrive).
-    void scripts.charger();
+    if (scriptsActifs()) void scripts.charger();
     // Raison de lecture seule à jour pour les entrées grisées (« Marquer comme lu »…).
     void manquants.rafraichir();
   }
@@ -133,6 +134,7 @@
    *  voir lib/menuScripts.ts), repli propre si chargement en cours / indisponible / aucun script, et
    *  « Gérer les scripts… » (`scripts-gerer`) en bas ; les choix sont traités par `agirSurIds`. */
   function entreesScriptsMenu(n: number): EntreeMenu[] {
+    if (!scriptsActifs()) return [];
     const gerer: EntreeMenu = { id: 'scripts-gerer', libelle: 'Gérer les scripts…', separe: true };
     const sousMenu = ((): EntreeMenu[] => {
       if (!scripts.etat) {
@@ -777,6 +779,12 @@
 
   // ───── Édition (étape 3) : menu contextuel et fenêtres ─────
 
+  /** Version web : actions sans objet masquées (fichiers en lecture seule, explorateur du poste). */
+  function entreePermise(e: EntreeMenu): boolean {
+    if (e.id === 'ecritureInfos' || e.id === 'conversion' || e.id === 'renommer') return ecritureBibliotheque();
+    return e.id !== 'dossier' || disponible('ouvrir_dossier_fichier');
+  }
+
   const entreesMenu = $derived.by<EntreeMenu[]>(() => {
     const plusieurs = nbSel > 1;
     const sansFichier = !plusieurs && sel.curseur >= 0 && !!bib.livre(sel.curseur) && !bib.livre(sel.curseur)?.fichier;
@@ -817,7 +825,7 @@
       ...entreesScriptsMenu(nbSel || (sel.curseur >= 0 ? 1 : 0)),
       ...entreesListes,
       ...entreesManquants(),
-    ];
+    ].filter(entreePermise);
   });
 
   /** Raison pour laquelle les fichiers des livres ne sont pas modifiables (D1 : bibliothèque ComicRack
@@ -900,7 +908,7 @@
             { id: 'descendre-pile', icone: 'bas' as const, libelle: np > 1 ? 'Descendre les piles' : 'Descendre la pile', raccourci: 'Alt+↓', desactive: !!refusBas, aide: refusBas ?? undefined, aideVisible: true },
           ]
         : []),
-    ];
+    ].filter(entreePermise);
   });
 
   /** Action du menu des piles (`cible` : retenue à l'ouverture du menu, voir `pilesMenu`). */
@@ -1471,7 +1479,9 @@
       scanEnCours={scan.enCours}
       onrelire={() => void relireTout()}
     />
-    <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><Icone nom="script" /> Scripts <Icone nom="chevron-bas" /></button>
+    {#if scriptsActifs()}
+      <button onclick={ouvrirMenuScripts} aria-haspopup="menu" aria-expanded={!!menuScripts && !menuScripts.ids} title="Scripts Python (bibliothèque, livres sélectionnés, gestion)" data-testid="menu-scripts"><Icone nom="script" /> Scripts <Icone nom="chevron-bas" /></button>
+    {/if}
   </header>
 
   <div class="filtres" role="group" aria-label="Filtre rapide de lecture" data-testid="filtres">

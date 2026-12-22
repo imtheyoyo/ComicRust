@@ -469,6 +469,8 @@ Conséquences de conception (proposition, à valider avec le découpage) :
 
 ### Décisions pour `docker-v0.1.0` (Yoyo, 22/12/2026)
 
+- **Publication** : image publique sur GHCR (remplace le point 2 ci-dessus : le dépôt est public, et une image publiée par
+  GitHub Actions reprend par défaut sa visibilité).
 - **Proxy inverse** : aucun, HTTP direct sur le réseau local. Le cookie `Secure` n'est posé que si l'URL publique est en https.
 - **Extraction** : volume dédié seulement, images d'origine sans conversion, ordre et rotations de l'onglet Pages respectés.
 - **Scripts Python** : plus tard (`COMICRUST_SCRIPTS_ACTIFS=0`).

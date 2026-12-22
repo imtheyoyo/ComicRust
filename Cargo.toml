@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/comicrust-core", "crates/comicrust-cli", "crates/comicrust-tauri"]
+members = ["crates/comicrust-core", "crates/comicrust-cli", "crates/comicrust-tauri", "crates/comicrust-web"]
 # Tous les membres sont compilés par défaut (`cargo build`, `cargo test`, `cargo clippy` sans `-p`).
 # comicrust-tauri l'est sans la fonction `app` (voir sa Cargo.toml) : bibliothèque et tests de la
 # logique sans dépendances système du WebView (webkit2gtk sous Linux) ; l'application elle-même se
@@ -28,3 +28,9 @@ lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
 split-debuginfo = "packed"
+
+# argon2 non optimisé est trop lent pour les tests de comicrust-web.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

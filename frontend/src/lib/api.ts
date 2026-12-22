@@ -4,7 +4,9 @@
 //
 // Hors de la fenêtre Tauri (navigateur, `npm run dev`), tous les appels sont routés vers
 // `simule.ts` (MODE SIMULÉ : 5 000 livres factices) afin de développer et tester sans le backend.
+// Paquet web (`vite build --mode web`) : les appels passent par `web/http.ts` (docs/docker/API.md).
 import type { EventCallback, UnlistenFn } from '@tauri-apps/api/event';
+import { capacites, MODE_WEB } from './web/cible';
 
 // ───────────────────────────── Types du contrat IPC ─────────────────────────────
 
@@ -859,14 +861,16 @@ export interface ProgressionMaj {
 
 // ───────────────────────────── Aiguillage Tauri / simulé ─────────────────────────────
 
-/** `true` dans la fenêtre Tauri ; `false` dans un navigateur (mode simulé). */
-export const dansTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+/** `true` dans la fenêtre Tauri ; `false` dans un navigateur (mode simulé ou version web). */
+export const dansTauri = (): boolean => !MODE_WEB && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /** Hors de la fenêtre Tauri dans un build de production : le mode simulé n'y est pas embarqué. */
 const SANS_SIMULATION = 'Interface ComicRust ouverte hors de l\'application : le mode simulé n\'existe qu\'en développement (npm run dev).';
 
 async function appeler<T>(commande: string, args?: Record<string, unknown>): Promise<T> {
-  if (dansTauri()) {
+  if (import.meta.env.MODE === 'web') return (await import('./web/http')).appelerWeb<T>(commande, args);
+  // `MODE` testé en toutes lettres : aucun module `@tauri-apps` dans le paquet web.
+  if (import.meta.env.MODE !== 'web' && dansTauri()) {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke<T>(commande, args);
   }
@@ -881,7 +885,8 @@ async function appeler<T>(commande: string, args?: Record<string, unknown>): Pro
 
 /** Abonnement à un événement du backend (ou de la simulation). Renvoie la fonction de désabonnement. */
 export async function ecouter<T>(nom: string, rappel: (charge: T) => void): Promise<UnlistenFn> {
-  if (dansTauri()) {
+  if (import.meta.env.MODE === 'web') return (await import('./web/http')).ecouterWeb(nom, rappel as (c: unknown) => void);
+  if (import.meta.env.MODE !== 'web' && dansTauri()) {
     const { listen } = await import('@tauri-apps/api/event');
     const cb: EventCallback<T> = (e) => rappel(e.payload);
     return listen<T>(nom, cb);
@@ -1184,7 +1189,7 @@ function imageSimulee(livre: LivreOuvert, index: number): string {
 /** Plein écran de la fenêtre : API de fenêtre Tauri (permission `core:window:allow-set-fullscreen`),
  *  sinon plein écran du document (navigateur, ou permission absente). */
 export async function pleinEcran(actif: boolean): Promise<void> {
-  if (dansTauri()) {
+  if (import.meta.env.MODE !== 'web' && dansTauri()) {
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().setFullscreen(actif);
@@ -1615,11 +1620,16 @@ export interface ErreurJs {
 }
 
 /** Titre de la fenêtre : « <titre> — ComicRust » ; `null` : « ComicRust ». */
-export const definirTitreFenetre = (titre: string | null) => appeler<void>('definir_titre_fenetre', { titre });
-export const lancementInitial = () => appeler<LancementInitial | null>('lancement_initial');
+// Fenêtre, argument de lancement et fichiers transmis : sans objet dans la version web (onglet).
+export const definirTitreFenetre = async (titre: string | null): Promise<void> => {
+  if (!MODE_WEB) return appeler<void>('definir_titre_fenetre', { titre });
+  const application = `ComicRust ${capacites()?.version ?? ''}`.trim();
+  document.title = titre ? `${titre} — ${application}` : application;
+};
+export const lancementInitial = async () => (MODE_WEB ? null : appeler<LancementInitial | null>('lancement_initial'));
 /** Le front écoute les dépôts : chemins transmis par d'autres lancements (« Ouvrir avec ») pendant
  *  le chargement de la page ; les suivants arrivent comme un dépôt de fichier. */
-export const fichiersTransmis = () => appeler<LancementInitial[]>('fichiers_transmis');
+export const fichiersTransmis = async () => (MODE_WEB ? [] : appeler<LancementInitial[]>('fichiers_transmis'));
 export const classerChemin = (chemin: string) => appeler<GenreChemin>('classer_chemin', { chemin });
 export const lirePlantage = () => appeler<RapportPlantage | null>('lire_plantage');
 /** Les rapports ont été vus : le backend les marque (le journal est gardé). */

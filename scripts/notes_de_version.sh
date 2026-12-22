@@ -9,8 +9,8 @@ notes=$(awk -v t="## [$tag]" '
   index($0, t) == 1 { on = 1; next }
   on && /^## \[/ { exit }
   on { print }
-' CHANGELOG.md | sed -e "s#](recette/#](https://github.com/$repo/blob/main/recette/#g" \
-                     -e "s#](docs/#](https://github.com/$repo/blob/main/docs/#g")
+' CHANGELOG.md | sed -e "s#](recette/#](https://github.com/$repo/blob/$tag/recette/#g" \
+                     -e "s#](docs/#](https://github.com/$repo/blob/$tag/docs/#g")
 if [ -z "$(echo "$notes" | tr -d '[:space:]')" ]; then
   echo "::error::CHANGELOG.md n'a pas de section « ## [$tag] »" >&2
   exit 1

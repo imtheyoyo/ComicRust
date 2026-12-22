@@ -33,7 +33,7 @@ let plein = false;
 export const pleinEcranFenetreActif = (): boolean => plein;
 
 async function lirePleinEcran(): Promise<boolean> {
-  if (dansTauri()) {
+  if (import.meta.env.MODE !== 'web' && dansTauri()) {
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       return await getCurrentWindow().isFullscreen();
@@ -162,6 +162,8 @@ export function gererClavierFenetre(e: KeyboardEvent): void {
  *  est au-dessus de la fenêtre. En mode simulé : événements `comicrust-simule-depot` (détail :
  *  liste de chemins) et `comicrust-simule-survol` (détail : booléen). Renvoie l'arrêt de l'écoute. */
 export async function ecouterDepots(rappel: (chemins: string[]) => void, survol: (actif: boolean) => void): Promise<() => void> {
+  // Version web : un fichier déposé n'est pas un chemin du serveur.
+  if (import.meta.env.MODE === 'web') return () => {};
   if (dansTauri()) {
     const { getCurrentWebview } = await import('@tauri-apps/api/webview');
     return getCurrentWebview().onDragDropEvent((e) => {

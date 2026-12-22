@@ -19,6 +19,7 @@ pub mod atomic;
 pub mod cbl;
 pub mod comic_info;
 pub mod comic_lists;
+pub mod confinement;
 pub mod db;
 pub mod edit;
 pub mod index;

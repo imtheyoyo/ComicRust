@@ -7,6 +7,13 @@
   import Jauges from './Jauges.svelte';
   import type { NomIcone } from './Icone.svelte';
   import PanneauListes from './PanneauListes.svelte';
+  import { capacites, MODE_WEB } from '../lib/web/cible';
+  import { etatWeb } from '../lib/web/etat.svelte';
+
+  /** Version web : ferme la session puis revient à l'écran de connexion. */
+  const deconnecter = () => {
+    if (import.meta.env.MODE === 'web') void import('../lib/web/http').then((h) => h.deconnecter());
+  };
 
   export type Section = 'bibliotheque' | 'listes';
 
@@ -51,6 +58,10 @@
       <button class="entree" onclick={ondossiers} title="Dossiers surveillés" aria-label="Dossiers surveillés"><span class="glyphe"><Icone nom="dossier" taille={18} /></span></button>
       <button class="entree" onclick={onreglages} title="Réglages" aria-label="Réglages"><span class="glyphe"><Icone nom="reglages" taille={18} /></span></button>
       <button class="entree" onclick={() => onaide?.()} title="Aide et à propos (F1)" aria-label="Aide et à propos"><span class="glyphe"><Icone nom="info" taille={18} /></span></button>
+      {#if MODE_WEB}
+        <button class="entree" onclick={() => (etatWeb.compte = true)} title="Compte « {capacites()?.utilisateur.identifiant} »" aria-label="Compte"><span class="glyphe"><Icone nom="modifier" taille={18} /></span></button>
+        <button class="entree" onclick={deconnecter} title="Se déconnecter" aria-label="Se déconnecter"><span class="glyphe"><Icone nom="fleche-gauche" taille={18} /></span></button>
+      {/if}
     </div>
   </nav>
 {:else}
@@ -75,6 +86,10 @@
     <button class="entree" onclick={ondossiers}><span class="glyphe"><Icone nom="dossier" taille={18} /></span><span class="nom">Dossiers surveillés</span></button>
     <button class="entree" onclick={onreglages}><span class="glyphe"><Icone nom="reglages" taille={18} /></span><span class="nom">Réglages</span></button>
     <button class="entree" onclick={() => onaide?.()} title="Version, PDFium, raccourcis, diagnostic (F1)" data-testid="ouvrir-apropos"><span class="glyphe"><Icone nom="info" taille={18} /></span><span class="nom">Aide et à propos</span></button>
+    {#if MODE_WEB}
+      <button class="entree" onclick={() => (etatWeb.compte = true)} title="Mot de passe, jetons MCP, comptes" data-testid="ouvrir-compte"><span class="glyphe"><Icone nom="modifier" taille={18} /></span><span class="nom">Compte « {capacites()?.utilisateur.identifiant} »</span></button>
+      <button class="entree" onclick={deconnecter} data-testid="deconnexion"><span class="glyphe"><Icone nom="fleche-gauche" taille={18} /></span><span class="nom">Se déconnecter</span></button>
+    {/if}
     <div class="mode" title="Mode de la bibliothèque">{mode === 'comicrack' ? 'Lié à ComicRack' : 'Autonome'}</div>
   </div>
 </nav>

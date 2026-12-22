@@ -19,6 +19,7 @@
     themePersiste, themeReel,
   } from '../lib/theme';
   import { lecteurAffiche } from '../lib/fenetre';
+  import { disponible, MODE_WEB, scriptsActifs } from '../lib/web/cible';
 
   interface Props {
     themeActif: string;
@@ -398,7 +399,9 @@
       <input bind:this={champFichier} type="file" accept=".css,text/css" class="cache" onchange={importer} data-testid="theme-fichier" tabindex="-1" />
       <button type="button" onclick={() => champFichier?.click()} data-testid="theme-importer">Importer un thème…</button>
       <button type="button" onclick={copierCss} disabled={!themeEffectif} data-testid="theme-copier">Copier le CSS</button>
-      <button type="button" onclick={ouvrirDossier} data-testid="theme-dossier">Ouvrir le dossier des thèmes</button>
+      {#if disponible('reveler_dossier_themes')}
+        <button type="button" onclick={ouvrirDossier} data-testid="theme-dossier">Ouvrir le dossier des thèmes</button>
+      {/if}
       <button type="button" onclick={() => (confirmation = 'supprimer')} disabled={!themeChoisi || themeChoisi.livre}
         title={themeChoisi?.livre ? 'Un thème livré ne se supprime pas' : 'Supprimer ce thème personnel'} data-testid="theme-supprimer">Supprimer</button>
       <button type="button" onclick={() => (confirmation = 'reinitialiser')} data-testid="theme-reinitialiser">Réinitialiser les thèmes livrés</button>
@@ -497,6 +500,7 @@
     <p class="discret petit">Quand la bibliothèque et ce poste n'ont pas retenu la même page : demander à chaque fois, ou toujours reprendre à la page de ComicRack ou de ComicRust.</p>
     {#if erreurAnalyse}<p class="erreur" role="alert">{erreurAnalyse}</p>{/if}
   </fieldset>
+  {#if scriptsActifs()}
   <fieldset class="comicrack" data-testid="reglage-traduction">
     <legend>Traduction automatique des textes des scripts</legend>
     <label class="case">
@@ -534,6 +538,7 @@
     <p class="discret petit"><strong>Confidentialité :</strong> les résumés et notes sont envoyés au service choisi ({nomService}), tiers à ComicRust. Vérifiez ses quotas et ses tarifs avant de l'activer. Une clé est conservée dans le coffre Windows ; sans coffre disponible, elle n'est pas conservée et devra être ressaisie à chaque lancement.</p>
     {#if erreurTraduction}<p class="erreur" role="alert">{erreurTraduction}</p>{/if}
   </fieldset>
+  {/if}
   {#if onassistant}
     <fieldset class="comicrack" data-testid="reglage-assistant">
       <legend>Bibliothèque et connexion</legend>
@@ -558,7 +563,9 @@
       <button onclick={() => { fermerModale(dialogue); onmaj(); }} data-testid="ouvrir-maj">Rechercher une mise à jour…</button>
     </fieldset>
   {/if}
-  {#if info}
+  {#if info && MODE_WEB}
+    <p class="discret">Version {info.version}</p>
+  {:else if info}
     <p class="discret">
       Les thèmes sont des fichiers <code>.css</code> dans <code>{info.dossier_themes}</code> : ajoutez ou modifiez-en un,
       puis « Recharger » : aucun redémarrage ni recompilation.

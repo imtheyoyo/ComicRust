@@ -83,7 +83,7 @@ pub fn extraire(livre: &mut dyn PageProvider, images: &[usize], dossier: &Path) 
     }
     let total = livre.pages().len();
     if let Some(&trop) = rangs.iter().find(|&&r| r >= total) {
-        return Err(format!("page {} absente : le livre en compte {total}", trop + 1));
+        return Err(format!("page {} absente : le livre en compte {total}", trop.saturating_add(1)));
     }
     std::fs::create_dir_all(dossier).map_err(|e| format!("dossier « {} » inutilisable : {e}", dossier.display()))?;
 
@@ -255,6 +255,8 @@ mod tests {
         let dest = tempfile::tempdir().unwrap();
         assert!(extraire(&mut livre, &[], dest.path()).unwrap_err().contains("aucune page"));
         assert!(extraire(&mut livre, &[2], dest.path()).unwrap_err().contains("page 3 absente"));
+        // Rang maximal : pas de dépassement dans le message.
+        assert!(extraire(&mut livre, &[usize::MAX], dest.path()).unwrap_err().contains("absente"));
         assert!(extraire(&mut livre, &[0], Path::new("")).is_err());
         let fichier = dest.path().join("x.txt");
         std::fs::write(&fichier, "x").unwrap();

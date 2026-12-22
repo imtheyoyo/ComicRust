@@ -12,7 +12,7 @@ fait foi pour la version `docker-v0.1.0` ; toute évolution se fait ici d'abord.
 - Tous les textes d'erreur sont en français, en `text/plain; charset=utf-8`, lisibles tels quels par le front.
 - Les POST exigent `Content-Type: application/json` et l'en-tête `X-ComicRust: 1` (protection CSRF), en plus du
   contrôle de `Host` et d'`Origin`.
-- Un compte = un profil : un dossier de données propre (`/data/profils/<identifiant>/`, base SQLite, préférences,
+- Un compte = un profil : un dossier de données propre (`/data/profils/<nom aléatoire>/`, noté dans `comptes.json` et jamais réutilisé, base SQLite, préférences,
   récents, avancement de lecture, thèmes). Les fichiers de la bibliothèque sont partagés, en lecture seule.
 
 ## 2. Authentification et session
@@ -20,13 +20,19 @@ fait foi pour la version `docker-v0.1.0` ; toute évolution se fait ici d'abord.
 | Appel | Corps | Réponse |
 |---|---|---|
 | `GET /api/etat-initial` | | `200 {"configure": bool, "version": "x.y.z"}` : `configure` vaut `false` tant qu'aucun compte n'existe |
-| `POST /api/premier-compte` | `{"identifiant","motDePasse"}` | `200 {"utilisateur":{"identifiant","admin":true}}` + cookie ; `409` si un compte existe déjà |
+| `POST /api/premier-compte` | `{"identifiant","motDePasse","codeInstallation"}` | `200 {"utilisateur":{"identifiant","admin":true}}` + cookie ; `403` code faux ou absent ; `409` si un compte existe déjà ; `429` trop d'essais |
 | `POST /api/connexion` | `{"identifiant","motDePasse"}` | `200 {"utilisateur":{"identifiant","admin"}}` + cookie ; `401` identifiants faux ; `429` trop d'essais (en-tête `Retry-After`) |
 | `POST /api/deconnexion` | `{}` | `204`, cookie supprimé |
 | `GET /api/session` | | `200 {"utilisateur":{...},"capacites":{...}}` ou `401` |
 
 Cookie : `comicrust_session`, `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` seulement si l'URL publique est en https.
 Mot de passe : 10 caractères au minimum, empreinte `argon2id`.
+
+Code d'installation : tant qu'aucun compte n'existe, le serveur en tire un au hasard à chaque démarrage et l'affiche dans son
+journal (`docker compose logs comicrust`). Il est exigé pour créer le premier compte (casse, espaces et tirets indifférents),
+essais limités.
+
+Changer un mot de passe, le sien ou celui d'un autre, ferme les autres sessions du compte et révoque ses jetons MCP.
 
 Administration des comptes (réservée aux comptes `admin`, commandes ordinaires via `POST /api/cmd/<nom>`) :
 
@@ -61,6 +67,22 @@ Les commandes de `commandes/tauri_seul.txt` et celles marquées `local` dans le 
 - `lister_repertoire` `{"chemin": string|null}` → `{"chemin","parent": string|null,"racines":[...],
   "entrees":[{"nom","dossier":bool,"taille": number|null}]}`. Sans chemin : liste les racines. Refuse (`403`) tout
   chemin hors des racines déclarées. Sert au composant `NavigateurServeur` (choix d'un dossier ou d'un fichier).
+
+### Précisions de la version 0.1.0
+
+- `501` aussi pour les scripts, les mises à jour, la traduction, le transfert et MySQL. Une commande non classée par le serveur répond `501`.
+- `403` pour ce qui écrit dans les fichiers de la bibliothèque : écriture des infos, conversion, renommage (aperçu compris),
+  et `appliquer_modifications` avec `ecrireDansFichier: true`.
+- Une erreur renvoyée par la commande elle-même répond `500`, avec son texte.
+- `lister_repertoire` sans chemin rend `racines` remplies et `entrees` vide.
+- Sans `COMICRUST_URL_PUBLIQUE`, `Host` doit être une adresse IP, un nom sans point, ou finir par `.local`, `.lan`, `.home`,
+  `.home.arpa` ou `.internal`. Avec cette variable, seules l'URL publique et la boucle locale sont acceptées.
+- Un compte supprimé voit son profil déplacé dans `/data/profils-supprimes/`, pas effacé.
+- Le format WebComic (`.cbw`, ou tout fichier reconnu comme tel par son contenu) est refusé : il référence des fichiers et des adresses
+  du réseau. L'analyse ignore un lien symbolique dont la cible sort des racines.
+- `exporter_cbl` ne remplace jamais un fichier : `409` si le nom est déjà pris.
+- Limites : corps reçu en 15 s (`408`), 4 Mio (`413`), 16 Kio sans session ; envoi coupé après 120 s sans aucun progrès ;
+  128 connexions par adresse (IPv6 : par /64) ; 20 flux d'événements par compte (`429`).
 
 ## 4. Événements
 
@@ -103,7 +125,6 @@ Elles exigent le cookie de session.
 | `COMICRUST_URL_PUBLIQUE` | (vide) | URL publique, pour `Host`/`Origin` et le cookie `Secure` |
 | `COMICRUST_SCRIPTS_ACTIFS` | `0` | scripts Python (désactivés en v0.1.0) |
 | `COMICRUST_STATIQUE` | `/app/web` | dossier du front compilé |
-| `COMICRUST_JOURNAL` | `info` | niveau de journal |
 
 ## 8. Bac à sable de chemins
 

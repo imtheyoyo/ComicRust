@@ -1,0 +1,35 @@
+# Contexte de construction de l'image Docker : liste blanche stricte (tout est exclu, sauf ce qui est listé).
+# Utilisé avec : docker build -f docker/Dockerfile .   (le contexte est la racine du dépôt)
+*
+
+# PDFium : version (lue aussi par les workflows Docker) et empreinte attendue de l'archive Linux
+!/PDFIUM_TAG
+!/docker/pdfium-linux-x64.sha256
+
+# Espace de travail Rust
+!/Cargo.toml
+!/Cargo.lock
+!/.cargo
+!/crates
+# Les artefacts de compilation et l'application Tauri n'entrent pas dans l'image
+/crates/**/target
+/crates/comicrust-tauri/gen
+
+# Front (le build web est fait dans l'image)
+!/frontend
+/frontend/node_modules
+/frontend/dist
+/frontend/dist-web
+/frontend/.svelte-kit
+/frontend/tests
+
+# Fichiers livrés dans l'image
+!/licences
+
+# Jamais dans l'image, où qu'ils soient
+**/.git
+**/.env
+**/*.pem
+**/*.key
+**/__pycache__
+**/.DS_Store

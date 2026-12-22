@@ -14,6 +14,7 @@ use crate::manquants::Manquants;
 use crate::scripts::{ConfigScripts, Scripts};
 use crate::surveillance::{self, Surveillance};
 use crate::transfert::Transfert;
+use crate::urls::BaseUrlImages;
 #[cfg(any(test, feature = "app"))]
 use crate::{maj::Maj, scripts_maj::MajScripts};
 use std::path::PathBuf;
@@ -58,9 +59,22 @@ impl Services {
     ///
     /// Utilisé par les tests du registre et par le futur serveur web ; l'application Tauri garde
     /// pour l'instant son propre câblage (états Tauri), à faire converger ensuite.
-    #[cfg_attr(not(any(test, feature = "app")), allow(unused_variables))]
     pub fn assembler(data: PathBuf, dossier_app: PathBuf, emetteur: &Emetteur) -> Services {
-        let biblio = Biblio::nouvelle(data.clone());
+        let scripts = ConfigScripts::portable(data.clone());
+        Self::assembler_avec(data, dossier_app, emetteur, BaseUrlImages::tauri_plateforme(), scripts)
+    }
+
+    /// Comme [`Services::assembler`], avec la forme des adresses d'images et l'emplacement des
+    /// scripts choisis (serveur web).
+    #[cfg_attr(not(any(test, feature = "app")), allow(unused_variables))]
+    pub fn assembler_avec(
+        data: PathBuf,
+        dossier_app: PathBuf,
+        emetteur: &Emetteur,
+        urls: BaseUrlImages,
+        config_scripts: ConfigScripts,
+    ) -> Services {
+        let biblio = Biblio::avec_urls(data.clone(), urls);
         let lecteur = Lecteur::nouveau(data.clone(), biblio.clone());
         biblio.brancher_lecteur(lecteur.clone());
         let edition = Edition::nouvelle(biblio.clone(), lecteur.clone());
@@ -70,13 +84,8 @@ impl Services {
         historique.definir_notification(move |taille| {
             rappel.emettre("historique-change", serde_json::json!({ "taille": taille }));
         });
-        let scripts = Scripts::nouveau(
-            ConfigScripts::portable(data.clone()),
-            biblio.clone(),
-            edition.clone(),
-            lecteur.clone(),
-            emetteur.sortie(),
-        );
+        let scripts =
+            Scripts::nouveau(config_scripts, biblio.clone(), edition.clone(), lecteur.clone(), emetteur.sortie());
         let manquants = Manquants::nouveau(biblio.clone(), emetteur.sortie());
         let surveillance =
             Arc::new(Surveillance::demarrer(biblio.clone(), surveillance::PERIODE_SONDAGE, emetteur.sortie()));

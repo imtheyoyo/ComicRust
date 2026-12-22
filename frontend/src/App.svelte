@@ -19,6 +19,7 @@
   import { dansTauri, ecouter, ouvrirBibliotheque, type BibliothequeModifiee, type EtatBiblio, messageErreur } from './lib/api';
   import { SuiviScan } from './lib/bibliotheque.svelte';
   import { connexion } from './lib/connexion.svelte';
+  import { disponible, MODE_WEB, scriptsActifs } from './lib/web/cible';
   import { EtatListes } from './lib/listes.svelte';
   import { jauges } from './lib/jauges.svelte';
   import { historique } from './lib/historique.svelte';
@@ -82,7 +83,7 @@
       if (!etat.premierDemarrage) {
         listes.demarrer();
         // Scripts (tauri-v0.9.0) : liste et écoute des événements, jamais bloquant.
-        void scripts.demarrer();
+        if (scriptsActifs()) void scripts.demarrer();
         // Analyse des dossiers au démarrage (réglage « Analyse et suivi », activée par défaut).
         void scan.lancerAuto();
         void demarrerManquants(etat.mode);
@@ -137,9 +138,12 @@
         await connexion.demarrer();
         // Mise à jour : jamais bloquante (vérification automatique en arrière-plan, bandeau seul).
         // Scripts d'exemple : même réglage « Vérifier au démarrage », bandeau seul (rien n'est installé).
-        void miseAJour.demarrer().then(() => {
-          if (miseAJour.etat?.verifierAuDemarrage) void majScripts.verifierAuDemarrage();
-        });
+        // Version web : l'image Docker se met à jour hors de l'application.
+        if (!MODE_WEB) {
+          void miseAJour.demarrer().then(() => {
+            if (miseAJour.etat?.verifierAuDemarrage) void majScripts.verifierAuDemarrage();
+          });
+        }
         await ouvrir();
       } catch (e) {
         erreur = messageErreur(e);
@@ -163,11 +167,25 @@
     void ecouter<BibliothequeModifiee>('bibliotheque-modifiee', (m) => {
       if (m.origine === 'externe' || m.origine === 'manquants') void listes.charger();
     }).then((f) => (desabonnerBase = f));
+    // Version web : flux d'événements revenu après une coupure, l'état est relu.
+    let oublierReconnexion: (() => void) | undefined;
+    if (import.meta.env.MODE === 'web') {
+      void import('./lib/web/http').then(({ surReconnexion }) => {
+        oublierReconnexion = surReconnexion(() => {
+          scan.enCours = false; // la prochaine progression le rétablit
+          rafraichir++;
+          void listes.charger();
+          void manquants.rafraichir();
+          void connexion.reessayer();
+        });
+      });
+    }
     // Plein écran de la fenêtre suivi (F11 et Échap de la bibliothèque : lib/fenetre.ts).
     const arreterPleinEcran = suivrePleinEcran();
     return () => {
       arreterPleinEcran();
       desabonnerBase?.();
+      oublierReconnexion?.();
       scan.arreter();
       connexion.arreter();
       miseAJour.arreter();
@@ -266,7 +284,7 @@
     nbLivres = e.nbLivres;
     void listes.charger();
     listes.demarrer();
-    void scripts.demarrer();
+    if (scriptsActifs()) void scripts.demarrer();
     void scan.lancerAuto();
     void demarrerManquants(e.mode);
   }
@@ -359,7 +377,7 @@
     </p>
   </div>
 {:else if !etat}
-  <p class="message">Ouverture de la bibliothèque…{dansTauri() ? '' : ' (mode simulé)'}</p>
+  <p class="message">Ouverture de la bibliothèque…{dansTauri() || MODE_WEB ? '' : ' (mode simulé)'}</p>
 {:else if etat.premierDemarrage}
   <PremierDemarrage onpret={pret} baseAbsente={etat.baseAbsente} />
 {:else}
@@ -421,7 +439,7 @@
   {/if}
   <DepotFichiers {listes} {scan} {versBibliotheque} />
   <DialogDossiers bind:this={dossiers} {scan} />
-  <DialogReglages bind:this={reglages} {themeActif} mode={etat.mode} onTheme={(id) => (themeActif = id)} onecriture={() => void listes.charger()} ontransfert={() => void transfert?.ouvrir()} onmaj={rechercherMaj} onassistant={() => (modifierBiblio = true)} />
+  <DialogReglages bind:this={reglages} {themeActif} mode={etat.mode} onTheme={(id) => (themeActif = id)} onecriture={() => void listes.charger()} ontransfert={disponible('lancer_transfert') ? () => void transfert?.ouvrir() : undefined} onmaj={MODE_WEB ? undefined : rechercherMaj} onassistant={() => (modifierBiblio = true)} />
   <DialogAPropos bind:this={apropos} />
   <DialogTransfert bind:this={transfert} onbibliotheque={bibliothequeRouverte} />
   <DialogManquants />
@@ -443,7 +461,9 @@
   <DialogMaj />
 {/if}
 <!-- Rapport de plantage de la session précédente (data\plantage.txt) : montré dans tous les états. -->
-<DialogPlantage />
+{#if !MODE_WEB}
+  <DialogPlantage />
+{/if}
 
 <style>
   .cadre { height: 100vh; display: flex; flex-direction: column; }
