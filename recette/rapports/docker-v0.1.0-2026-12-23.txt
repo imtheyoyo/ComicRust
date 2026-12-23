@@ -1,0 +1,12 @@
+Rapport de recette ComicRust docker-v0.1.0 — 23/12/2026 22:40
+Résultat : 27 OK, 1 échec, 0 non testé sur 28.
+Décision proposée : NO-GO (1 bloquant en échec).
+
+ÉCHEC
+- E-02 [Bloquant] Les fichiers extraits appartiennent bien au compte PUID:PGID.
+  Note : fonctionne, mais les fichiers n'apparaissent pas dans l'explorateur Windows alors qu'ils sont bien
+  présents sur le serveur (vus en SSH).
+
+REMARQUE
+- C-04 : les profils contiennent chacun les scripts, les couvertures et les thèmes : données redondantes,
+  qui prennent de la place et demandent des mises à jour à plusieurs endroits.

@@ -81,7 +81,12 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-*(à remplir pendant la recette)*
+- **E-02** : pages extraites présentes sur le serveur mais absentes de l'explorateur Windows. Cause non établie ; le serveur
+  écrit les fichiers en `rw-r--r--` (vérifié localement). Diagnostic du partage en cours.
+- Les rapports et le diagnostic affichent « ComicRust-Tauri v1.1.0 » au lieu de la version Docker.
+- Une action lancée pendant un scan répond 500 au lieu de 409 ; elle passe une fois le scan terminé.
+- L'interface lance un scan à son ouverture : la limite « pas de scan automatique » vise seulement le scan périodique.
+- **C-04** (remarque) : couvertures et thèmes livrés sont copiés dans chaque profil.
 
 ## Limites connues
 
@@ -99,4 +104,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | *(à décider par Yoyo)* |
+| **GO / NO-GO** | NO-GO proposé par le rapport du 23/12/2026 (27/28, E-02 en échec) : `rapports/docker-v0.1.0-2026-12-23.txt` |
