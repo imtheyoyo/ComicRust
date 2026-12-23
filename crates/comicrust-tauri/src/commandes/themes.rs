@@ -1,9 +1,10 @@
 //! Famille « themes » : thèmes CSS de l'utilisateur (`data\themes`). Contrat : `docs/tauri/ipc-themes.md`.
 //! La logique (testée sans Tauri) est dans [`crate::themes`] ; ici, une définition par commande.
+//! Serveur web ([`hote`] déclaré) : thèmes livrés servis sans copie ([`crate::themes_integres`]).
 
 use super::macros::{commande, tranche};
 use super::services::DossierData;
-use crate::{portable, themes};
+use crate::{hote, portable, themes, themes_integres};
 
 commande! {
     /// Thèmes disponibles dans `data\themes` (les thèmes livrés manquants sont recopiés d'abord,
@@ -13,6 +14,9 @@ commande! {
     { famille: "themes", ecrit: true, local: false, mode: async, chemins: [] }
     {
         let dossier = portable::dossier_themes(&data.0);
+        if hote::declare() {
+            return themes_integres::lister_themes(&dossier).map_err(|e| e.to_string());
+        }
         themes::installer_themes_livres(&dossier).map_err(|e| e.to_string())?;
         themes::lister_themes(&dossier).map_err(|e| e.to_string())
     }
@@ -23,7 +27,9 @@ commande! {
     charger_theme(data: &DossierData; id: String) -> Result<themes::ThemeCharge, String>
     { famille: "themes", ecrit: false, local: false, mode: async, chemins: [] }
     {
-        themes::charger_theme(&portable::dossier_themes(&data.0), &id).map_err(|e| e.to_string())
+        let dossier = portable::dossier_themes(&data.0);
+        let r = if hote::declare() { themes_integres::charger_theme(&dossier, &id) } else { themes::charger_theme(&dossier, &id) };
+        r.map_err(|e| e.to_string())
     }
 }
 
@@ -41,7 +47,9 @@ commande! {
     exporter_theme(data: &DossierData; id: String) -> Result<String, String>
     { famille: "themes", ecrit: false, local: false, mode: async, chemins: [] }
     {
-        themes::exporter_theme(&portable::dossier_themes(&data.0), &id).map_err(|e| e.to_string())
+        let dossier = portable::dossier_themes(&data.0);
+        let r = if hote::declare() { themes_integres::exporter_theme(&dossier, &id) } else { themes::exporter_theme(&dossier, &id) };
+        r.map_err(|e| e.to_string())
     }
 }
 
@@ -59,7 +67,9 @@ commande! {
     reinitialiser_themes_livres(data: &DossierData;) -> Result<Vec<String>, String>
     { famille: "themes", ecrit: true, local: false, mode: async, chemins: [] }
     {
-        themes::reinitialiser_themes_livres(&portable::dossier_themes(&data.0)).map_err(|e| e.to_string())
+        let dossier = portable::dossier_themes(&data.0);
+        let r = if hote::declare() { themes_integres::reinitialiser_themes_livres(&dossier) } else { themes::reinitialiser_themes_livres(&dossier) };
+        r.map_err(|e| e.to_string())
     }
 }
 

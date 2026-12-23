@@ -669,7 +669,7 @@ impl Manquants {
     /// (elle fait déjà cette vérification et recharge la base).
     pub fn verifier(&self) -> Result<BilanVerification, String> {
         if self.biblio.analyse_en_cours() {
-            return Err("analyse des dossiers en cours : la vérification des fichiers en fait partie".into());
+            return Err(crate::commandes::occupation::ANALYSE_VERIFIE_DEJA.into());
         }
         let (items, vus) = {
             let base = self.biblio.base()?;

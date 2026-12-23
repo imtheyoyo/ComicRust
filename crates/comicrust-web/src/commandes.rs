@@ -9,6 +9,7 @@ use crate::bac::{Bac, Mode};
 use crate::comptes::Utilisateur;
 use crate::profils::Profil;
 use crate::Erreur;
+use comicrust_tauri::commandes::occupation;
 use comicrust_tauri::commandes::registre::{self, Descripteur, ModeChemin};
 use serde_json::{json, Map, Value};
 
@@ -367,7 +368,7 @@ fn appeler(d: &Descripteur, profil: &Profil, args: Value) -> Result<Value, Erreu
     d.appeler(&profil.services, &profil.emetteur, args).map_err(|message| {
         let statut = if message.starts_with("arguments invalides") {
             400
-        } else if message.contains("déjà en cours") {
+        } else if occupation::est_occupation(&message) {
             409
         } else {
             500

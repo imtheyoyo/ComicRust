@@ -12,7 +12,7 @@
 
 use crate::biblio::{Biblio, RequeteLivres};
 use crate::reglages::{self, Mode};
-use crate::{portable, InfosApplication};
+use crate::{hote, infos_application, portable};
 use comicrust_core::store::SQLITE_FILE_NAME;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -89,6 +89,9 @@ pub struct SessionDiagnostic {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InfosDiagnostic {
+    /// Nom du programme hôte (serveur web) ; absent dans l'application.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
     pub version: String,
     /// « windows x86_64 », « linux x86_64 »…
     pub systeme: String,
@@ -100,6 +103,7 @@ pub struct InfosDiagnostic {
     pub dossier_exe: String,
     pub dossier_data: String,
     pub dossier_themes: String,
+    /// Vide sur le serveur web (pas de WebView2).
     pub dossier_webview: String,
     /// Fichier ComicRack.ini / ComicDb.xml choisi (mode lié), s'il y en a un.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -117,15 +121,11 @@ pub struct InfosDiagnostic {
 
 /// Rassemble les informations ; un fichier de réglages illisible n'empêche pas le diagnostic.
 pub fn collecter(data: &Path, session: &SessionDiagnostic, pdfium: EtatPdfium) -> InfosDiagnostic {
-    let base = InfosApplication {
-        version: env!("CARGO_PKG_VERSION").to_string(),
-        dossier_data: data.display().to_string(),
-        dossier_themes: portable::dossier_themes(data).display().to_string(),
-        dossier_webview: portable::dossier_webview(data).display().to_string(),
-    };
+    let base = infos_application(data);
     let r = reglages::lire(data).unwrap_or_default();
     let sqlite = data.join(SQLITE_FILE_NAME);
     InfosDiagnostic {
+        application: base.application,
         version: base.version,
         systeme: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
         mode: session.mode,
@@ -157,7 +157,8 @@ fn libelle_mode(m: Option<Mode>) -> &'static str {
 /// PDFium. **Sans secret** : ni mot de passe, ni identifiant, ni nom de serveur MySQL.
 pub fn texte_diagnostic(i: &InfosDiagnostic) -> String {
     let mut t = String::new();
-    t.push_str(&format!("ComicRust (Tauri) v{} — informations de diagnostic\n", i.version));
+    let application = i.application.as_deref().unwrap_or("ComicRust (Tauri)");
+    t.push_str(&format!("{application} v{} — informations de diagnostic\n", i.version));
     t.push_str(&format!("Système : {}\n", i.systeme));
     t.push_str(&format!("Mode : {}\n", libelle_mode(i.mode)));
     if !i.source.is_empty() {
@@ -184,7 +185,9 @@ pub fn texte_diagnostic(i: &InfosDiagnostic) -> String {
     t.push_str(&format!("Dossier de l'application : {}\n", i.dossier_exe));
     t.push_str(&format!("Dossier data : {}\n", i.dossier_data));
     t.push_str(&format!("Dossier des thèmes : {}\n", i.dossier_themes));
-    t.push_str(&format!("Profil WebView2 : {}\n", i.dossier_webview));
+    if !i.dossier_webview.is_empty() {
+        t.push_str(&format!("Profil WebView2 : {}\n", i.dossier_webview));
+    }
     match (&i.pdfium.charge, &i.pdfium.chemin, &i.pdfium.erreur) {
         (true, Some(c), _) => t.push_str(&format!("PDFium : chargé ({c})\n")),
         (true, None, _) => t.push_str("PDFium : chargé (bibliothèque du système)\n"),
@@ -243,7 +246,7 @@ pub fn configuration(data: &Path) -> Result<ConfigurationBiblio, String> {
 pub fn rapport_livres(biblio: &Biblio, requete: &RequeteLivres, titre: &str) -> Result<String, String> {
     let (base, vue) = biblio.vue(requete)?;
     let titre = if titre.trim().is_empty() { "Bibliothèque" } else { titre.trim() };
-    let mut sortie = format!("{titre} — {} livres (ComicRust v{})\n\n", vue.indices.len(), env!("CARGO_PKG_VERSION"));
+    let mut sortie = format!("{titre} — {} livres ({})\n\n", vue.indices.len(), hote::signature("ComicRust"));
     for &i in &vue.indices {
         let b = &base.books[i];
         sortie.push_str(&format!(

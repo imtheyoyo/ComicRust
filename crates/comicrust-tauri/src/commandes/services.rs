@@ -7,6 +7,7 @@
 
 use super::emetteur::Emetteur;
 use crate::biblio::Biblio;
+use crate::couvertures_communes::CacheCommun;
 use crate::edition::Edition;
 use crate::historique::Historique;
 use crate::lecteur::Lecteur;
@@ -61,11 +62,11 @@ impl Services {
     /// pour l'instant son propre câblage (états Tauri), à faire converger ensuite.
     pub fn assembler(data: PathBuf, dossier_app: PathBuf, emetteur: &Emetteur) -> Services {
         let scripts = ConfigScripts::portable(data.clone());
-        Self::assembler_avec(data, dossier_app, emetteur, BaseUrlImages::tauri_plateforme(), scripts)
+        Self::assembler_avec(data, dossier_app, emetteur, BaseUrlImages::tauri_plateforme(), scripts, None)
     }
 
     /// Comme [`Services::assembler`], avec la forme des adresses d'images et l'emplacement des
-    /// scripts choisis (serveur web).
+    /// scripts choisis, et un cache de couvertures partagé (serveur web).
     #[cfg_attr(not(any(test, feature = "app")), allow(unused_variables))]
     pub fn assembler_avec(
         data: PathBuf,
@@ -73,8 +74,9 @@ impl Services {
         emetteur: &Emetteur,
         urls: BaseUrlImages,
         config_scripts: ConfigScripts,
+        couvertures: Option<Arc<CacheCommun>>,
     ) -> Services {
-        let biblio = Biblio::avec_urls(data.clone(), urls);
+        let biblio = Biblio::avec_urls(data.clone(), urls).avec_couvertures_communes(couvertures);
         let lecteur = Lecteur::nouveau(data.clone(), biblio.clone());
         biblio.brancher_lecteur(lecteur.clone());
         let edition = Edition::nouvelle(biblio.clone(), lecteur.clone());

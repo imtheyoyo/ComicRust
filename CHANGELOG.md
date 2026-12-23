@@ -5,6 +5,22 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [docker-v0.1.1] — 2026-12-23
+
+### Nouveautés
+- **Couvertures partagées entre les comptes** : chacune est calculée une seule fois et rangée dans un cache commun. Un compte ne
+  voit toujours que celles de ses propres livres.
+- **Profils allégés** : les thèmes livrés ne sont plus recopiés dans chaque profil, et les anciennes copies sont supprimées au
+  premier démarrage. Comptes, livres, listes, avancement, préférences et thèmes personnels sont conservés.
+
+### Corrections
+- Les rapports et le diagnostic indiquent « ComicRust Docker » et sa version, au lieu de la version Windows.
+- Une action refusée pendant une analyse des dossiers répond 409 et non plus 500.
+- Un livre dont le fichier est absent n'affiche plus son ancienne couverture.
+
+### Recette
+- [recette/docker-v0.1.1.md](recette/docker-v0.1.1.md)
+
 ## [docker-v0.1.0] — 2026-12-22
 
 Première version Docker de ComicRust, pour le réseau local. La version Windows ne change pas.

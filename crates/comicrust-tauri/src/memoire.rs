@@ -134,8 +134,8 @@ pub fn mesurer_processus(racine: u32) -> (Option<MemoireProcessus>, Vec<MemoireP
     (principal, enfants)
 }
 
-/// Diagnostic complet ; `nb_livres` et `cache_pages` sont fournis par la commande (états Tauri).
-pub fn diagnostic(data: &Path, nb_livres: Option<usize>, cache_pages: EtatCache) -> DiagnosticMemoire {
+/// Diagnostic complet ; `couvertures` : dossier du cache des couvertures ; `nb_livres` et `cache_pages` sont fournis par la commande (états Tauri).
+pub fn diagnostic(couvertures: &Path, nb_livres: Option<usize>, cache_pages: EtatCache) -> DiagnosticMemoire {
     let (principal, enfants) = mesurer_processus(std::process::id());
     let working_set_enfants = enfants.iter().map(|e| e.working_set).sum();
     let octets_prives_enfants = enfants.iter().map(|e| e.octets_prives).sum();
@@ -151,7 +151,7 @@ pub fn diagnostic(data: &Path, nb_livres: Option<usize>, cache_pages: EtatCache)
         octets_prives_enfants,
         nb_livres,
         cache_pages,
-        couvertures: etat_dossier(&crate::couvertures::dossier(data)),
+        couvertures: etat_dossier(couvertures),
     }
 }
 

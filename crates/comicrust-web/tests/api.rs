@@ -116,6 +116,11 @@ impl Banc {
         cbz(&r.join("bd/Album 01.cbz"));
         cbz(&r.join("dehors/secret.cbz"));
         std::fs::write(r.join("web/index.html"), "<p>accueil ComicRust</p>").unwrap();
+        let (adresse, serveur, execution) = Self::demarrer(&r, delais);
+        Banc { dossier, adresse, serveur, execution }
+    }
+
+    fn demarrer(r: &Path, delais: Delais) -> (SocketAddr, Arc<Serveur>, tokio::runtime::Runtime) {
         let config = Config {
             data: r.join("data"),
             ecoute: String::new(),
@@ -130,7 +135,34 @@ impl Banc {
         let prise = execution.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let adresse = prise.local_addr().unwrap();
         execution.spawn(http::servir(prise, http::routeur(serveur.clone()), delais, std::future::pending()));
+        (adresse, serveur, execution)
+    }
+
+    /// Arrête le serveur puis en démarre un autre sur les mêmes données (les sessions sont perdues).
+    fn relancer(self) -> Banc {
+        let Banc { dossier, serveur, execution, .. } = self;
+        serveur.fermer();
+        execution.shutdown_timeout(Duration::from_secs(5));
+        drop(serveur);
+        let (adresse, serveur, execution) = Self::demarrer(&dossier.path().canonicalize().unwrap(), Delais::default());
         Banc { dossier, adresse, serveur, execution }
+    }
+
+    /// Dossier de profil du compte.
+    fn profil(&self, identifiant: &str) -> PathBuf {
+        let cle = self.serveur.magasin.utilisateur(identifiant).unwrap().profil;
+        self.chemin(&format!("data/profils/{cle}")).into()
+    }
+
+    /// Crée un compte ordinaire et ouvre sa session.
+    fn compte(&self, admin: &str, identifiant: &str) -> String {
+        let args = json!({ "identifiant": identifiant, "motDePasse": MDP, "admin": false });
+        self.ok(admin, "compte_creer", args);
+        Self::cookie(&self.connexion(identifiant, MDP))
+    }
+
+    fn couverture(&self, cookie: &str, id: &str) -> Reponse {
+        self.get(&format!("/api/couverture/{id}"), cookie)
     }
 
     fn chemin(&self, relatif: &str) -> String {
@@ -839,4 +871,261 @@ fn client_qui_ne_lit_pas_coupe_mais_pas_un_client_lent() {
     let debut = Instant::now();
     assert!(lire(demander(), Duration::from_millis(60)) > TAILLE, "client lent coupé");
     assert!(debut.elapsed() > Duration::from_secs(2), "le client lent doit dépasser le délai");
+}
+
+// ───────────── Version 0.1.1 ─────────────
+
+/// Rouge du premier point de l'image : 50, 100 ou 150 selon la page de [`cbz`].
+fn page_de_la_couverture(r: &Reponse) -> u8 {
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    let rouge = image::load_from_memory(&r.corps).unwrap().into_rgb8().get_pixel(3, 3).0[0];
+    (rouge + 25) / 50
+}
+
+fn noms(dossier: impl AsRef<Path>) -> Vec<String> {
+    let mut l: Vec<String> = std::fs::read_dir(dossier)
+        .map(|d| d.flatten().map(|e| e.file_name().into_string().unwrap()).collect())
+        .unwrap_or_default();
+    l.sort();
+    l
+}
+
+/// Fait de l'image `image` la couverture du livre, dans la base du compte.
+fn choisir_couverture(b: &Banc, c: &str, id: &str, image: i64) {
+    let mut lues = b.ok(c, "lire_pages", json!({ "id": id }));
+    let pages = lues["pages"].as_array_mut().unwrap();
+    for p in pages.iter_mut() {
+        p["type"] = if p["image"] == json!(image) { json!("FrontCover") } else { json!("Story") };
+        p["rotation"] = json!(90);
+    }
+    let demande = json!({ "ids": [id], "champs": [], "pages": pages });
+    b.ok(c, "appliquer_modifications", json!({ "demande": demande }));
+    b.ok(c, "fermer_pages", json!({ "jeton": lues["jeton"] }));
+}
+
+#[test]
+fn couvertures_communes_sans_fuite_ni_empoisonnement() {
+    let b = Banc::nouveau();
+    let alice = b.admin();
+    let bob = b.compte(&alice, "bob");
+    let commun = b.chemin("data/commun/couvertures");
+    let id_alice = b.bibliotheque(&alice);
+    let cache = b.serveur.profils.couvertures();
+
+    // Alice prépare tout ce qu'elle peut changer avant que Bob ne demande la même image.
+    choisir_couverture(&b, &alice, &id_alice, 1);
+    assert_eq!(page_de_la_couverture(&b.couverture(&alice, &id_alice)), 2);
+    let id_bob = b.bibliotheque(&bob);
+    assert_eq!(page_de_la_couverture(&b.couverture(&bob, &id_bob)), 1, "réglages d'Alice sans effet chez Bob");
+    assert_eq!((noms(&commun).len(), cache.calculs()), (2, 2));
+
+    // Même image demandée par les deux : calculée une seule fois, rien dans les profils.
+    choisir_couverture(&b, &alice, &id_alice, 0);
+    assert_eq!(b.couverture(&alice, &id_alice).corps, b.couverture(&bob, &id_bob).corps);
+    assert_eq!((noms(&commun).len(), cache.calculs()), (2, 2));
+    for compte in ["alice", "bob"] {
+        assert!(!b.profil(compte).join("couvertures").exists());
+    }
+
+    // L'image est en cache, mais un compte qui n'a pas le livre ne la voit pas, quel que soit le nom demandé.
+    let eve = b.compte(&alice, "eve");
+    let entree = noms(&commun).remove(0);
+    for demande in [&id_alice, &id_bob, &entree, entree.trim_end_matches(".jpg")] {
+        assert_eq!(b.couverture(&eve, demande).statut, 404, "{demande}");
+    }
+
+    // Entrées supprimées (ménage) : recalculées.
+    std::fs::remove_dir_all(&commun).unwrap();
+    assert_eq!(page_de_la_couverture(&b.couverture(&bob, &id_bob)), 1);
+
+    // Le livre devient un lien vers l'extérieur : refusé, malgré le cache.
+    std::fs::remove_file(b.chemin("bd/Album 01.cbz")).unwrap();
+    symlink(b.chemin("dehors/secret.cbz"), b.chemin("bd/Album 01.cbz")).unwrap();
+    assert_eq!(b.couverture(&bob, &id_bob).statut, 403);
+    // Même en passant le contrôle de la route, le cache refuse un fichier hors des racines.
+    assert!(b
+        .serveur
+        .profil(&b.serveur.magasin.utilisateur("bob").unwrap())
+        .unwrap()
+        .services
+        .biblio
+        .couverture(&id_bob)
+        .is_err());
+    assert_eq!(noms(&commun).len(), 1);
+}
+
+#[test]
+fn profil_sans_copie_ni_dossier_inutile() {
+    let b = Banc::nouveau();
+    let c = b.admin();
+    let id = b.bibliotheque(&c);
+    assert_eq!(b.couverture(&c, &id).statut, 200);
+    let themes = b.ok(&c, "lister_themes", json!({}));
+    assert_eq!(themes.as_array().unwrap().iter().filter(|t| t["livre"] == json!(true)).count(), 3, "{themes}");
+    assert!(b.ok(&c, "charger_theme", json!({ "id": "classique" }))["css"].as_str().unwrap().contains("--cr-fond"));
+    assert!(b.ok(&c, "exporter_theme", json!({ "id": "classique" })).as_str().unwrap().contains("--cr-fond"));
+    assert_eq!(b.ok(&c, "reinitialiser_themes_livres", json!({})), json!([]));
+    let contenu = noms(b.profil("alice"));
+    for absent in ["themes", "scripts-desactives", "couvertures", "scripts"] {
+        assert!(!contenu.iter().any(|n| n == absent), "{contenu:?}");
+    }
+    // Le profil ne garde que ce que le compte importe.
+    let r = b.ok(&c, "importer_theme", json!({ "nom": "Le mien", "css": ":root { --cr-fond: #fff; }" }));
+    assert_eq!(r["id"], json!("le-mien"));
+    assert_eq!(noms(b.profil("alice").join("themes")), ["le-mien.css"]);
+}
+
+#[test]
+fn rapports_au_nom_de_la_version_docker() {
+    let b = Banc::nouveau();
+    let c = b.admin();
+    let mut flux = b.flux(&c);
+    let id = b.bibliotheque(&c);
+    let signature = format!("ComicRust Docker v{}", env!("CARGO_PKG_VERSION"));
+    attendre(&mut flux, &format!("{signature} — analyse des dossiers"));
+
+    let infos = b.ok(&c, "infos", json!({}));
+    assert_eq!(
+        (&infos["application"], &infos["version"]),
+        (&json!("ComicRust Docker"), &json!(env!("CARGO_PKG_VERSION")))
+    );
+    let infos = b.ok(&c, "infos_diagnostic", json!({}));
+    assert_eq!(
+        (&infos["application"], &infos["version"]),
+        (&json!("ComicRust Docker"), &json!(env!("CARGO_PKG_VERSION")))
+    );
+
+    let demande = json!({ "ids": [id], "champs": [{ "nom": "Series", "valeur": "Essai" }] });
+    let requete = json!({ "tri": "serie", "sensTri": "asc", "debut": 0, "nombre": 10 });
+    b.ok(&c, "noter_erreur_js", json!({ "erreur": { "message": "essai" } }));
+    for (nom, args) in [
+        ("texte_diagnostic", json!({})),
+        ("appliquer_modifications", json!({ "demande": demande })),
+        ("rapport_livres", json!({ "requete": requete, "titre": "" })),
+        ("bilan_listes", json!({})),
+        ("lire_plantage", json!({})),
+    ] {
+        let texte = b.ok(&c, nom, args).to_string();
+        assert!(texte.contains(&signature), "{nom} : {texte}");
+        for windows in ["Tauri", "WebView2", "webview2"] {
+            assert!(!texte.contains(windows), "{nom} : {texte}");
+        }
+    }
+}
+
+#[test]
+fn commande_refusee_pendant_une_analyse_repond_409() {
+    let b = Banc::nouveau();
+    let c = b.admin();
+    let id = b.bibliotheque(&c);
+    let profil = b.serveur.profil(&b.serveur.magasin.utilisateur("alice").unwrap()).unwrap();
+    let modifier = json!({ "demande": { "ids": [id], "champs": [{ "nom": "Series", "valeur": "Essai" }] } });
+    let refus = |cas: &[(&str, Value)]| {
+        for (nom, args) in cas {
+            let r = b.cmd(&c, nom, args.clone());
+            assert_eq!(r.statut, 409, "{nom} : {}", r.texte());
+        }
+    };
+
+    // Analyse retenue sur son premier événement.
+    let (libere, attente) = std::sync::mpsc::channel::<()>();
+    let attente = std::sync::Mutex::new(attente);
+    let retenir = move |_| {
+        let _ = attente.lock().unwrap().recv();
+    };
+    profil.services.biblio.lancer_scan(Arc::new(retenir)).unwrap();
+    refus(&[
+        ("appliquer_modifications", modifier.clone()),
+        ("marquer_lecture", json!({ "ids": [id], "lu": true })),
+        ("verifier_manquants", json!({})),
+        ("retirer_livres", json!({ "ids": [id], "confirme": true })),
+        ("relire_bibliotheque", json!({})),
+        ("lancer_scan", json!({})),
+    ]);
+    drop(libere);
+    let debut = Instant::now();
+    while profil.services.biblio.analyse_en_cours() {
+        assert!(debut.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let garde = profil.services.biblio.prendre_edition().unwrap();
+    refus(&[
+        ("appliquer_modifications", modifier.clone()),
+        ("relire_bibliotheque", json!({})),
+        ("lancer_scan", json!({})),
+    ]);
+    drop(garde);
+    b.ok(&c, "appliquer_modifications", modifier);
+}
+
+#[test]
+fn donnees_de_la_version_0_1_0_reprises_et_allegees() {
+    let b = Banc::nouveau();
+    let c = b.admin();
+    let id = b.bibliotheque(&c);
+    b.ok(&c, "marquer_lecture", json!({ "ids": [id], "lu": true }));
+    let liste = json!({ "type": "lecture", "nom": "À lire", "livres": [id] });
+    b.ok(&c, "creer_liste", json!({ "demande": liste }));
+    b.ok(&c, "enregistrer_preferences_vue", json!({ "preferences": { "theme": "classique", "zoom": 140 } }));
+    let etat = |b: &Banc, c: &str| {
+        [
+            b.ok(c, "lire_preferences_vue", json!({})),
+            b.ok(c, "arbre_listes", json!({}))["listes"].clone(),
+            b.ok(c, "detail_livre", json!({ "id": id })),
+        ]
+    };
+    let avant = etat(&b, &c);
+
+    // Ce que la 0.1.0 laisse dans un profil.
+    let p = b.profil("alice");
+    let ecrire = |chemin: &Path, texte: &str| {
+        std::fs::create_dir_all(chemin.parent().unwrap()).unwrap();
+        std::fs::write(chemin, texte).unwrap();
+    };
+    for nom in [format!("{id}.jpg"), format!("{id}-p3.jpg"), format!("{id}.jpg.4.tmp")] {
+        ecrire(&p.join("couvertures").join(nom), "ancienne");
+    }
+    std::fs::create_dir_all(p.join("scripts-desactives/scripts")).unwrap();
+    comicrust_tauri::themes::installer_themes_livres(&p.join("themes")).unwrap();
+    let modifie = "/* @nom: Classique à moi */\n:root { --cr-fond: #123456; }\n";
+    ecrire(&p.join("themes/classique.css"), modifie);
+    ecrire(&p.join("themes/perso.css"), ":root { --cr-fond: #fff; }");
+
+    // Un second profil avec des éléments inattendus et des liens : laissés.
+    let q = PathBuf::from(b.chemin("data/profils/ffffffffffffffffffffffffffffffff"));
+    ecrire(&q.join("couvertures/photo de famille.jpg"), "à garder");
+    ecrire(&q.join("couvertures/a.jpg"), "ancienne");
+    ecrire(&q.join("scripts-desactives/scripts/mon.py"), "à garder");
+    ecrire(&PathBuf::from(b.chemin("dehors/couvertures/b.jpg")), "hors du profil");
+    std::fs::create_dir_all(b.chemin("dehors/vide/scripts")).unwrap();
+    comicrust_tauri::themes::installer_themes_livres(Path::new(&b.chemin("dehors/themes"))).unwrap();
+    symlink(b.chemin("dehors/couvertures/b.jpg"), q.join("couvertures/lien.jpg")).unwrap();
+    symlink(b.chemin("dehors/themes"), q.join("themes")).unwrap();
+    let r = PathBuf::from(b.chemin("data/profils/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"));
+    std::fs::create_dir(&r).unwrap();
+    symlink(b.chemin("dehors/couvertures"), r.join("couvertures")).unwrap();
+    symlink(b.chemin("dehors/vide"), r.join("scripts-desactives")).unwrap();
+    symlink(b.chemin("dehors"), b.chemin("data/profils/lien")).unwrap();
+
+    let b = b.relancer();
+    let contenu = noms(&p);
+    assert!(!contenu.iter().any(|n| n == "couvertures" || n == "scripts-desactives"), "{contenu:?}");
+    assert_eq!(noms(p.join("themes")), ["classique.css", "perso.css"]);
+    assert_eq!(std::fs::read_to_string(p.join("themes/classique.css")).unwrap(), modifie);
+    assert_eq!(noms(q.join("couvertures")), ["lien.jpg", "photo de famille.jpg"]);
+    assert!(q.join("scripts-desactives/scripts/mon.py").exists());
+    assert!(r.join("couvertures").is_symlink() && r.join("scripts-desactives").is_symlink());
+    assert_eq!(noms(b.chemin("dehors/couvertures")), ["b.jpg"]);
+    assert_eq!(noms(b.chemin("dehors/themes")).len(), 3);
+    assert!(Path::new(&b.chemin("dehors/vide/scripts")).exists());
+
+    // Compte, bibliothèque, liste, lecture et préférences inchangés.
+    let c = Banc::cookie(&b.connexion("alice", MDP));
+    assert_eq!(b.ok(&c, "ouvrir_bibliotheque", json!({}))["nbLivres"], json!(1));
+    assert_eq!(etat(&b, &c), avant);
+    assert_eq!(page_de_la_couverture(&b.couverture(&c, &id)), 1);
+    let themes = b.ok(&c, "lister_themes", json!({}));
+    let nom = |id: &str| themes.as_array().unwrap().iter().find(|t| t["id"] == json!(id)).unwrap()["nom"].clone();
+    assert_eq!((themes.as_array().unwrap().len(), nom("classique")), (4, json!("Classique à moi")));
 }

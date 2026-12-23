@@ -96,6 +96,7 @@ impl Genre {
 #[derive(Debug, Clone)]
 pub struct Incident<'a> {
     pub genre: Genre,
+    pub application: &'a str,
     pub version: &'a str,
     pub horodatage: &'a str,
     pub systeme: &'a str,
@@ -183,7 +184,7 @@ pub fn systeme() -> String {
 pub fn formater(i: &Incident<'_>, personnel: Option<&Path>) -> String {
     let nettoyer = |s: &str, max: usize| masquer_dossier_personnel(&borner(s, max), personnel);
     let mut t =
-        format!("{DEBUT_ENTREE}ComicRust-Tauri v{} — {} — {} ════\n", i.version, i.horodatage, i.genre.libelle());
+        format!("{DEBUT_ENTREE}{} v{} — {} — {} ════\n", i.application, i.version, i.horodatage, i.genre.libelle());
     t.push_str(&format!("Système : {}\n", i.systeme));
     if let Some(b) = i.build.filter(|b| !b.is_empty()) {
         t.push_str(&format!("Build : {b}\n"));
@@ -270,7 +271,8 @@ pub fn noter(
     let texte = formater(
         &Incident {
             genre,
-            version: env!("CARGO_PKG_VERSION"),
+            application: crate::hote::nom("ComicRust-Tauri"),
+            version: crate::hote::version(),
             horodatage: &horodatage,
             systeme: &systeme,
             fil,
@@ -482,6 +484,7 @@ mod tests {
     fn incident<'a>(genre: Genre, message: &'a str) -> Incident<'a> {
         Incident {
             genre,
+            application: "ComicRust-Tauri",
             version: "1.0.7",
             horodatage: "2026-11-29 10:00:00",
             systeme: "windows x86_64",

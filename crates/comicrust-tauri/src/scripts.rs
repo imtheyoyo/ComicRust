@@ -404,7 +404,7 @@ struct Etat {
 /// Paramètres du service (chemins, interpréteur forcé pour les tests).
 pub struct ConfigScripts {
     pub data: PathBuf,
-    /// Dossier des scripts (`scripts\` à côté de l'exécutable).
+    /// Dossier des scripts (`scripts\` à côté de l'exécutable). Vide : pas de scripts, rien n'est créé.
     pub dossier: PathBuf,
     /// Dossier de l'exécutable (Python embarqué `python\`).
     pub dossier_exe: PathBuf,
@@ -419,6 +419,12 @@ impl ConfigScripts {
     /// Emplacements de l'application portable (`scripts\` à côté de l'exécutable).
     pub fn portable(data: PathBuf) -> ConfigScripts {
         Self::portable_avec(data, None)
+    }
+
+    /// Aucun script (serveur web) : ni dossier créé, ni interpréteur cherché sur la machine.
+    pub fn desactives(data: PathBuf) -> ConfigScripts {
+        let python = Some(PathBuf::from("/nonexistent/python"));
+        ConfigScripts { data, dossier: PathBuf::new(), dossier_exe: PathBuf::new(), python }
     }
 
     /// Comme [`ConfigScripts::portable`], avec un dossier de scripts choisi : `None` garde
@@ -588,6 +594,9 @@ impl Scripts {
 
     fn recharger_dossier(&self) {
         let dossier = &self.0.config.dossier;
+        if dossier.as_os_str().is_empty() {
+            return;
+        }
         let erreur = std::fs::create_dir_all(dossier)
             .err()
             .map(|e| format!("Dossier des scripts impossible à créer ({}) : {e}", dossier.display()));
@@ -881,8 +890,8 @@ impl Scripts {
         self.systeme(
             &x.run_id,
             format!(
-                "ComicRust-Tauri v{} — « {} » ({}, {} livre(s))",
-                env!("CARGO_PKG_VERSION"),
+                "{} — « {} » ({}, {} livre(s))",
+                crate::hote::signature("ComicRust-Tauri"),
                 x.entree.name,
                 hook.name(),
                 n

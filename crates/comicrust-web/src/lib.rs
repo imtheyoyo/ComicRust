@@ -8,6 +8,7 @@
 //! - [`commandes`] : politique et exécution des commandes (communes à l'API et à MCP) ;
 //! - [`flux`] : délai d'écriture et plafonds de connexions ;
 //! - [`http`] : routes, gardes (Host, Origin, CSRF), images, événements, statiques ;
+//! - [`migration`] : ménage des profils d'une version précédente ;
 //! - [`mcp`] : point d'accès `/mcp`.
 //!
 //! Serveur Unix seulement (liens symboliques, droits, signaux) : sous Windows, la crate est vide
@@ -22,9 +23,13 @@ pub mod config;
 pub mod flux;
 pub mod http;
 pub mod mcp;
+pub mod migration;
 pub mod profils;
 
 use std::fmt;
+
+/// Nom donné dans les rapports et le diagnostic.
+pub const NOM: &str = "ComicRust Docker";
 
 /// Erreur rendue au client : statut HTTP et texte français.
 #[derive(Debug, Clone, PartialEq, Eq)]

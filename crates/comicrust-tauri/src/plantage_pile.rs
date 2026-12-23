@@ -31,7 +31,7 @@ pub struct Module {
 /// Identifiant de la compilation : version et commit court (variable `COMICRUST_COMMIT` posée
 /// par `build.rs` d'après `GITHUB_SHA` en CI, ou `git rev-parse`), à défaut la version seule.
 pub fn identifiant_build() -> String {
-    identifiant(env!("CARGO_PKG_VERSION"), option_env!("COMICRUST_COMMIT"))
+    identifiant(crate::hote::version(), option_env!("COMICRUST_COMMIT"))
 }
 
 fn identifiant(version: &str, commit: Option<&str>) -> String {

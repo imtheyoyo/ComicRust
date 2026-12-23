@@ -5,7 +5,7 @@
 //! sans egui : on rend des octets JPEG, pas des textures. Le fichier d'archive n'est lu (souvent
 //! sur un NAS) qu'une seule fois ; ensuite le cache disque suffit, même si le livre disparaît.
 
-use comicrust_core::open_book_patiently;
+use comicrust_core::{open_book_patiently, providers::PageProvider};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,6 +35,41 @@ pub fn nom_cache(id: &str, image: usize) -> String {
     }
 }
 
+/// Fichier de ce cache ([`nom_cache`], temporaires et [`FICHIER_FORMAT`]) ?
+pub fn est_nom_cache(nom: &str) -> bool {
+    let Some((id, suite)) = nom.split_once(".jpg") else { return nom == FICHIER_FORMAT };
+    let temporaire = |s: &str| {
+        s.strip_prefix('.')
+            .and_then(|s| s.strip_suffix(".tmp"))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|o| o.is_ascii_digit()))
+    };
+    !id.is_empty()
+        && id.bytes().all(|o| o.is_ascii_alphanumeric() || o == b'-' || o == b'_')
+        && (suite.is_empty() || temporaire(suite))
+}
+
+/// Ouvre un livre (en attendant la fin d'une réécriture) ; erreur s'il n'a aucune page.
+pub(crate) fn ouvrir_livre(fichier: &Path) -> Result<Box<dyn PageProvider>, String> {
+    let livre = open_book_patiently(fichier, std::time::Duration::from_secs(20)).map_err(|e| e.to_string())?;
+    if livre.pages().is_empty() {
+        return Err("aucune page".into());
+    }
+    Ok(livre)
+}
+
+/// Image n°`image` du livre, réduite à [`HAUTEUR_MINIATURE`] pixels, en JPEG.
+pub(crate) fn miniature_jpeg(livre: &mut dyn PageProvider, image: usize) -> Result<Vec<u8>, String> {
+    let page = livre.render_page(image).map_err(|e| e.to_string())?;
+    let (l, h) = page.dimensions();
+    let hauteur = HAUTEUR_MINIATURE.min(h.max(1));
+    let largeur = ((l as f32 * hauteur as f32 / h.max(1) as f32) as u32).max(1);
+    let petite = image::imageops::thumbnail(&page, largeur, hauteur);
+    let rgb = image::DynamicImage::ImageRgba8(petite).into_rgb8();
+    let mut octets = Vec::new();
+    rgb.write_to(&mut std::io::Cursor::new(&mut octets), image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+    Ok(octets)
+}
+
 static COMPTEUR_TMP: AtomicU64 = AtomicU64::new(0);
 
 /// Octets JPEG de la couverture : depuis le cache disque, sinon lus dans l'archive `fichier`
@@ -52,19 +87,9 @@ pub fn couverture_jpeg(cache: &Path, id: &str, fichier: Option<&Path>, image: us
     if !crate::liberation::attendre_libre(fichier, DELAI_PRODUCTION) {
         return Err("fichier en cours d'écriture".into());
     }
-    let mut livre = open_book_patiently(fichier, std::time::Duration::from_secs(20)).map_err(|e| e.to_string())?;
-    let n = livre.pages().len();
-    if n == 0 {
-        return Err("aucune page".into());
-    }
-    let page = livre.render_page(image.min(n - 1)).map_err(|e| e.to_string())?;
-    let (l, h) = page.dimensions();
-    let hauteur = HAUTEUR_MINIATURE.min(h.max(1));
-    let largeur = ((l as f32 * hauteur as f32 / h.max(1) as f32) as u32).max(1);
-    let petite = image::imageops::thumbnail(&page, largeur, hauteur);
-    let rgb = image::DynamicImage::ImageRgba8(petite).into_rgb8();
-    let mut octets = Vec::new();
-    rgb.write_to(&mut std::io::Cursor::new(&mut octets), image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+    let mut livre = ouvrir_livre(fichier)?;
+    let derniere = livre.pages().len() - 1;
+    let octets = miniature_jpeg(&mut *livre, image.min(derniere))?;
     // Cache : écrit sous un nom temporaire puis renommé (jamais de JPEG à moitié écrit).
     // Un échec d'écriture n'empêche pas de servir l'image.
     if std::fs::create_dir_all(cache).is_ok() {
@@ -320,6 +345,16 @@ mod tests {
         std::fs::write(cache.join(nom_cache("abc", 0)), b"nouvelle").unwrap();
         assert_eq!(migrer_cache(&cache).unwrap(), 0);
         assert_eq!(std::fs::read(cache.join(nom_cache("abc", 0))).unwrap(), b"nouvelle");
+    }
+
+    #[test]
+    fn noms_du_cache_reconnus() {
+        for nom in [&nom_cache("id/1", 0), &nom_cache("id/1", 7), "a.jpg.12.tmp", FICHIER_FORMAT] {
+            assert!(est_nom_cache(nom), "{nom}");
+        }
+        for nom in ["photo été.jpg", ".jpg", "a.jpeg", "a.jpg.bak", "a.jpg.tmp", "a.b.jpg", "notes.txt"] {
+            assert!(!est_nom_cache(nom), "{nom}");
+        }
     }
 
     #[test]

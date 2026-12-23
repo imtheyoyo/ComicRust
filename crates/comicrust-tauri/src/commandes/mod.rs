@@ -66,6 +66,7 @@
 
 pub mod emetteur;
 pub(crate) mod macros;
+pub mod occupation;
 pub mod registre;
 pub mod services;
 

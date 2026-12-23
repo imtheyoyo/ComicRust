@@ -3,9 +3,8 @@
 use crate::Erreur;
 use comicrust_tauri::commandes::emetteur::Emetteur;
 use comicrust_tauri::commandes::services::Services;
-use comicrust_tauri::portable;
+use comicrust_tauri::couvertures_communes::{CacheCommun, Limites};
 use comicrust_tauri::scripts::ConfigScripts;
-use comicrust_tauri::themes::installer_themes_livres;
 use comicrust_tauri::urls::BaseUrlImages;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -26,7 +25,7 @@ pub struct Profil {
 }
 
 impl Profil {
-    fn creer(data: PathBuf) -> Result<Profil, Erreur> {
+    fn creer(data: PathBuf, couvertures: Arc<CacheCommun>) -> Result<Profil, Erreur> {
         std::fs::create_dir_all(&data).map_err(|e| Erreur::interne(format!("profil inutilisable : {e}")))?;
         let (evenements, _) = broadcast::channel::<Evenement>(FILE_EVENEMENTS);
         let tx = evenements.clone();
@@ -34,27 +33,15 @@ impl Profil {
             // Personne à l'écoute : sans importance.
             let _ = tx.send((nom.to_string(), charge.to_string()));
         });
-        // Scripts désactivés : dossier et interpréteur inexistants (et commandes refusées).
-        let inexistant = data.join("scripts-desactives");
-        let scripts = ConfigScripts {
-            data: data.clone(),
-            dossier: inexistant.join("scripts"),
-            dossier_exe: inexistant.clone(),
-            python: Some(inexistant.join("python")),
-        };
+        let scripts = ConfigScripts::desactives(data.clone());
         let services = Services::assembler_avec(
             data,
-            inexistant,
+            PathBuf::new(),
             &emetteur,
             BaseUrlImages::http("/api/couverture/", "/api/page/"),
             scripts,
+            Some(couvertures),
         );
-        // Thèmes livrés présents dès le premier affichage (le front charge son thème avant de
-        // lister les thèmes).
-        let themes = portable::dossier_themes(&services.data.0);
-        if let Err(e) = installer_themes_livres(&themes) {
-            eprintln!("thèmes livrés non installés : {e}");
-        }
         // Bibliothèque déjà configurée : ouverte tout de suite (les appels MCP n'ont pas d'étape
         // d'ouverture). Une erreur sera redonnée par `ouvrir_bibliotheque`.
         let _ = services.biblio.reprendre();
@@ -73,12 +60,21 @@ impl Profil {
 /// Profils ouverts.
 pub struct Profils {
     data: PathBuf,
+    /// Une seule image par fichier, pour tous les comptes. Le droit de voir un livre se vérifie avant.
+    couvertures: Arc<CacheCommun>,
     ouverts: Mutex<HashMap<String, Arc<Profil>>>,
 }
 
 impl Profils {
     pub fn nouveaux(data: PathBuf) -> Profils {
-        Profils { data, ouverts: Mutex::default() }
+        let couvertures = CacheCommun::nouveau(data.join("commun").join("couvertures"), Limites::default());
+        couvertures.lancer_menage();
+        Profils { data, couvertures, ouverts: Mutex::default() }
+    }
+
+    /// Cache de couvertures commun aux comptes.
+    pub fn couvertures(&self) -> &CacheCommun {
+        &self.couvertures
     }
 
     fn verrou(&self) -> MutexGuard<'_, HashMap<String, Arc<Profil>>> {
@@ -97,7 +93,7 @@ impl Profils {
         if let Some(p) = g.get(cle) {
             return Ok(p.clone());
         }
-        let p = Arc::new(Profil::creer(self.data.join("profils").join(cle))?);
+        let p = Arc::new(Profil::creer(self.data.join("profils").join(cle), self.couvertures.clone())?);
         g.insert(cle.to_string(), p.clone());
         Ok(p)
     }

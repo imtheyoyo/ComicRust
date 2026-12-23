@@ -36,6 +36,8 @@ pub mod cmd_vue;
 pub mod commandes;
 pub mod connexion;
 pub mod couvertures;
+/// Cache de couvertures commun aux comptes du serveur web.
+pub mod couvertures_communes;
 pub mod diagnostic;
 pub mod edition;
 pub mod extraction;
@@ -43,6 +45,8 @@ pub mod fenetre;
 pub mod fichier;
 pub mod historique;
 pub mod historique_fiches;
+/// Nom et version du programme hôte (serveur web).
+pub mod hote;
 pub mod jauges;
 pub mod lecteur;
 pub mod lecture_etat;
@@ -63,6 +67,7 @@ pub mod scripts_maj;
 pub mod surveillance;
 pub mod themes;
 pub mod themes_css;
+pub mod themes_integres;
 pub mod traduction;
 pub mod transfert;
 pub mod tri;
@@ -109,23 +114,31 @@ use std::path::Path;
 /// Informations générales affichées par la page d'accueil.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct InfosApplication {
+    /// Nom du programme hôte (serveur web : « ComicRust Docker ») ; absent dans l'application.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
     /// Version de ComicRust (celle du workspace).
     pub version: String,
     /// Dossier `data\` portable (à côté de l'exécutable).
     pub dossier_data: String,
     /// Dossier des thèmes CSS (`data\themes`).
     pub dossier_themes: String,
-    /// Dossier du profil WebView2 (`data\webview2`).
+    /// Dossier du profil WebView2 (`data\webview2`) ; vide sur le serveur web.
     pub dossier_webview: String,
 }
 
 /// Rassemble les informations de l'application pour un dossier `data` donné.
 pub fn infos_application(data: &Path) -> InfosApplication {
     InfosApplication {
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        application: hote::nom_declare().map(str::to_string),
+        version: hote::version().to_string(),
         dossier_data: data.display().to_string(),
         dossier_themes: portable::dossier_themes(data).display().to_string(),
-        dossier_webview: portable::dossier_webview(data).display().to_string(),
+        dossier_webview: if hote::declare() {
+            String::new()
+        } else {
+            portable::dossier_webview(data).display().to_string()
+        },
     }
 }
 

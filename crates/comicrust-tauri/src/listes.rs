@@ -651,9 +651,9 @@ impl Biblio {
             }
         }
         let mut out = format!(
-            "Bilan des listes ComicRust (Tauri) v{} — {}\n(ComicRack : nombre enregistré dans ComicDb.xml à sa \
+            "Bilan des listes {} — {}\n(ComicRack : nombre enregistré dans ComicDb.xml à sa \
              dernière sauvegarde)\n\n",
-            env!("CARGO_PKG_VERSION"),
+            crate::hote::signature("ComicRust (Tauri)"),
             arbre.etat.chemin.clone().unwrap_or_else(|| "base de ComicRust".into())
         );
         parcourir(&arbre.listes, 0, &mut out);

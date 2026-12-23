@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Transforme une recette Markdown (recette/vX.Y.Z.md) en page à cocher.
+"""Transforme une recette Markdown (recette/<étiquette>.md) en page à cocher.
 
     python3 recette/outil/generer_page.py recette/v0.2.0.md sortie.html
 
 La page reprend les sections, les tests (« - [ ] **ID [B|M|m]** texte »), le tableau
 « déjà vérifié automatiquement » et les limites connues. Les coches sont gardées dans
-le navigateur (localStorage), une clé par version.
+le navigateur (localStorage), une clé par version. L'étiquette complète (`vX.Y.Z`, `tauri-vX.Y.Z` ou
+`docker-vX.Y.Z`), lue dans le titre, nomme aussi le rapport copié.
 """
 import json
 import re
@@ -40,7 +41,7 @@ def parse(md: str) -> dict:
     for line in lines:
         if line.startswith("# "):
             data["title"] = line[2:].strip()
-            m = re.search(r"(?:tauri-)?v\d+\.\d+\.\d+", data["title"])
+            m = re.search(r"(?:(?:tauri|docker)-)?v\d+\.\d+\.\d+", data["title"])
             data["version"] = m.group(0) if m else data["title"]
             continue
         if line.startswith("## "):

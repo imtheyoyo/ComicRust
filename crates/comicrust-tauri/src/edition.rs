@@ -978,8 +978,8 @@ fn bilan(
     }
     let resume = parts.join(", ");
     let mut rapport = format!(
-        "ComicRust-Tauri v{} — {} — {}\n{} livre(s) : {resume}\n",
-        env!("CARGO_PKG_VERSION"),
+        "{} — {} — {}\n{} livre(s) : {resume}\n",
+        crate::hote::signature("ComicRust-Tauri"),
         operation.titre(),
         chrono::Local::now().format("%Y-%m-%d %H:%M"),
         livres.len()

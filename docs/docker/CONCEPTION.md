@@ -483,3 +483,20 @@ Autres valeurs de cette version (proposées, non demandées à Yoyo) : serveur w
 SQLite, première configuration, scan manuel, lecteur, extraction, disposition A ; bibliothèque en lecture seule.
 Dispositions B et C, MySQL, scripts, scan automatique et surveillance viennent ensuite.
 L'API de référence est `docs/docker/API.md`.
+
+### Version corrective `docker-v0.1.1`
+
+Suite à la recette de la 0.1.0 (remarque C-04 : données copiées dans chaque profil). Les évolutions prévues pour la 0.1.1
+dans les sections précédentes (dispositions B et C, notamment) sont reportées.
+
+- **Couvertures** : un cache commun, `/data/commun/couvertures`. Le droit de voir un livre reste vérifié dans le profil du
+  compte, avant toute lecture du cache. La clé est calculée par le serveur sur le fichier réel et le rang de l'image, jamais
+  sur une valeur choisie par un compte : une fiche modifiée ne change que l'entrée demandée, pas son contenu. Un même fichier
+  demandé plusieurs fois en même temps n'est lu qu'une fois.
+- **Thèmes livrés** : servis par le programme. Le profil ne contient que les thèmes importés ou modifiés.
+- **Migration** : à chaque démarrage, le serveur retire des profils les anciennes couvertures, les copies non modifiées des
+  thèmes livrés et le dossier vide `scripts-desactives`. Tout élément inattendu est laissé et aucun lien n'est suivi.
+  Les profils des comptes supprimés (`/data/profils-supprimes`) ne sont pas touchés.
+- **Compatibilité** : bases et réglages gardent leur format ; la 0.1.0 relit les données de la 0.1.1.
+- **Nom et version** des rapports fournis par le programme hôte (`comicrust_tauri::hote`) ; sans hôte déclaré, les textes de
+  l'application Windows sont inchangés.

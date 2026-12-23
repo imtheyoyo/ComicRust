@@ -201,14 +201,14 @@ fn est_livre(id: &str) -> bool {
 }
 
 /// Texte comparable : fins de ligne unifiées, espaces de fin de ligne et BOM ignorés.
-fn normaliser(s: &str) -> String {
+pub(crate) fn normaliser(s: &str) -> String {
     let s = s.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     let lignes: Vec<&str> = s.lines().map(str::trim_end).collect();
     lignes.join("\n").trim_end().to_string()
 }
 
 /// Premier nom libre `<base>`, `<base>2`, `<base>3`… dans `dossier`, pour `<id>.css.avant`.
-fn chemin_avant(dossier: &Path, id: &str) -> std::path::PathBuf {
+pub(crate) fn chemin_avant(dossier: &Path, id: &str) -> std::path::PathBuf {
     let premier = dossier.join(format!("{id}.css.avant"));
     if !premier.exists() {
         return premier;
@@ -298,8 +298,12 @@ fn lire_brut(dossier: &Path, id: &str) -> Result<String, ErreurTheme> {
     Ok(std::fs::read_to_string(chemin)?)
 }
 
-/// `ThemeInfo` du thème `id` (un fichier illisible ou refusé reste décrit, avec un avertissement).
 fn info_theme(dossier: &Path, id: &str) -> ThemeInfo {
+    decrire(id, lire_brut(dossier, id))
+}
+
+/// `ThemeInfo` du thème `id` (un fichier illisible ou refusé reste décrit, avec un avertissement).
+pub(crate) fn decrire(id: &str, brut: Result<String, ErreurTheme>) -> ThemeInfo {
     let mut info = ThemeInfo {
         id: id.to_string(),
         nom: id.to_string(),
@@ -307,7 +311,7 @@ fn info_theme(dossier: &Path, id: &str) -> ThemeInfo {
         couleurs: None,
         avertissements: Vec::new(),
     };
-    match lire_brut(dossier, id) {
+    match brut {
         Err(e) => info.avertissements.push(e.to_string()),
         Ok(brut) => {
             if let Some(nom) = nom_depuis_css(&brut) {
@@ -339,14 +343,23 @@ pub fn lister_themes(dossier: &Path) -> Result<Vec<ThemeInfo>, ErreurTheme> {
         }
         themes.push(info_theme(dossier, id));
     }
-    themes.sort_by(|a, b| a.nom.to_lowercase().cmp(&b.nom.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
+    trier(&mut themes);
     Ok(themes)
+}
+
+/// Ordre d'affichage : par nom, puis par identifiant.
+pub(crate) fn trier(themes: &mut [ThemeInfo]) {
+    themes.sort_by(|a, b| a.nom.to_lowercase().cmp(&b.nom.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
 }
 
 /// CSS assaini du thème `id` et ses avertissements.
 pub fn charger_theme(dossier: &Path, id: &str) -> Result<ThemeCharge, ErreurTheme> {
-    let brut = lire_brut(dossier, id)?;
-    let rapport = valider_css(&brut);
+    charger_brut(&lire_brut(dossier, id)?)
+}
+
+/// Assainit le CSS d'un thème.
+pub(crate) fn charger_brut(brut: &str) -> Result<ThemeCharge, ErreurTheme> {
+    let rapport = valider_css(brut);
     if !rapport.erreurs.is_empty() {
         return Err(ErreurTheme::Refuse(rapport.erreurs.join(" ; ")));
     }
@@ -463,15 +476,19 @@ const ENTETE_EXPORT: &str = "/* ComicRust : thème";
 
 /// CSS assaini du thème `id`, précédé d'un commentaire d'en-tête.
 pub fn exporter_theme(dossier: &Path, id: &str) -> Result<String, ErreurTheme> {
-    let charge = charger_theme(dossier, id)?;
+    Ok(exporter_charge(id, charger_theme(dossier, id)?))
+}
+
+/// Ajoute l'en-tête d'export s'il manque.
+pub(crate) fn exporter_charge(id: &str, charge: ThemeCharge) -> String {
     if charge.css.trim_start().starts_with(ENTETE_EXPORT) {
-        return Ok(charge.css);
+        return charge.css;
     }
     let nom = nom_depuis_css(&charge.css).unwrap_or_else(|| id.to_string());
-    Ok(format!(
+    format!(
         "{ENTETE_EXPORT} « {nom} » (identifiant : {id}).\n   Pour l'utiliser : Réglages, Thèmes, Importer ; ou copier ce fichier dans data\\themes. */\n{}",
         charge.css
-    ))
+    )
 }
 
 /// Supprime le thème `id`. Refusé pour un thème livré.

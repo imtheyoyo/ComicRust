@@ -82,7 +82,7 @@ commande! {
     {
         let (octets, entrees) = lecteur.etat_cache();
         let nb_livres = session(biblio).nb_livres;
-        Ok(memoire::diagnostic(biblio.data(), nb_livres, EtatCache { entrees, octets: octets as u64 }))
+        Ok(memoire::diagnostic(&biblio.dossier_couvertures(), nb_livres, EtatCache { entrees, octets: octets as u64 }))
     }
 }
 

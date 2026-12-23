@@ -81,6 +81,32 @@ docker compose up -d
 Ne mettre à jour qu'après validation de la recette de la version. Retour arrière : remettre l'ancienne étiquette
 et, si la version plus récente a modifié les données, restaurer la copie de `/data`.
 
+### De la 0.1.0 à la 0.1.1
+
+Suivre les commandes ci-dessus (sauvegarde comprise) avec l'étiquette `0.1.1`. Rien à faire de plus : comptes,
+bibliothèques, listes, avancement et préférences sont conservés. Il faut seulement se reconnecter.
+
+Au premier démarrage, le serveur retire des profils ce qui y était copié : couvertures (recalculées à l'affichage dans
+`/data/commun/couvertures`, commun aux comptes), thèmes livrés non modifiés et dossier `scripts-desactives`. Un thème
+livré que vous avez modifié est gardé. Le journal indique le nombre de fichiers supprimés.
+
+Retour à la 0.1.0 :
+
+```sh
+docker compose stop
+# Remettre dans compose.yaml : image: ghcr.io/imtheyoyo/comicrust:0.1.0
+docker compose up -d
+```
+
+La 0.1.0 relit les données de la 0.1.1 et recrée ses copies ; `/data/commun` ne lui sert pas et peut être supprimé. Pour
+revenir exactement à l'état d'avant la mise à jour (ce qui a été fait depuis est alors perdu), restaurer la sauvegarde
+avant `docker compose up -d` :
+
+```sh
+sudo mv /opt/comicrust/data /opt/comicrust/data.0.1.1
+sudo cp -a /opt/comicrust/data.sauvegarde-0.1.0 /opt/comicrust/data
+```
+
 ## 5. Pilotage par une IA (MCP)
 
 Le serveur expose `POST /mcp` sur le même port ([API.md](API.md), section 9). Chaque jeton reprend les droits et le
@@ -118,5 +144,6 @@ Changer le mot de passe du compte révoque aussi tous ses jetons.
 | Erreur de droits sur `/data` au démarrage | le propriétaire du dossier ne correspond pas à `PUID:PGID` |
 | Bibliothèque vide | lancer un scan depuis l'interface ; vérifier que `PUID` peut lire `DOSSIER_BD` |
 | Accès refusé avec un nom DNS local (ex. `bd.maison.fr`) | saisir `COMICRUST_URL_PUBLIQUE` dans `.env` ([API.md](API.md), précisions de la section 3) |
+| Pages extraites absentes de l'explorateur Windows alors qu'elles sont sur le serveur | Windows affiche une ancienne liste du partage réseau ; appuyer sur F5 ou rouvrir le dossier |
 | Code d'installation refusé | reprendre le dernier affiché : `docker compose logs comicrust` (il change à chaque démarrage) |
 | Conteneur `unhealthy` | `docker compose logs comicrust` |

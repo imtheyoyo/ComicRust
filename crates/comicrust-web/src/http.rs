@@ -66,7 +66,13 @@ impl Serveur {
         comicrust_core::confinement::activer(
             config.bibliotheques.iter().cloned().chain(std::iter::once(config.extraction.clone())),
         );
+        // Rapports et diagnostic au nom du serveur, thèmes livrés sans copie.
+        comicrust_tauri::hote::definir(crate::NOM, env!("CARGO_PKG_VERSION"));
         let magasin = Magasin::ouvrir(data.join("comptes.json"))?;
+        let retires = crate::migration::nettoyer_profils(&data);
+        if retires > 0 {
+            println!("Profils allégés : {retires} fichiers devenus inutiles supprimés (couvertures, thèmes livrés).");
+        }
         let installation = (!magasin.configure()).then(nouveau_code);
         Ok(Arc::new(Serveur {
             bac,

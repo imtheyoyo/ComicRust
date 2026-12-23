@@ -6,8 +6,10 @@
 //! egui (`library/mod.rs`, `library/scan.rs`, assistant `setup_window.rs`), dupliquée (voir le
 //! plan : on ne touche pas à `crates/comicrust`).
 
+use crate::commandes::occupation;
 use crate::connexion::{self, ChoixMysql, SourceBase, TypeStore};
 use crate::couvertures;
+use crate::couvertures_communes::CacheCommun;
 use crate::reglages::{self, Mode, Reglages};
 use crate::tri::{self, ClefTri, Regroupement};
 use crate::urls::BaseUrlImages;
@@ -417,13 +419,14 @@ impl BilanScan {
             erreurs_total: r.errors.len(),
             texte: String::new(),
         };
-        b.texte = b.texte_copiable(env!("CARGO_PKG_VERSION"));
+        b.texte = b.texte_copiable(crate::hote::version());
         b
     }
 
     /// Texte du bilan (format du bouton « Copier le bilan » de la version egui).
     pub fn texte_copiable(&self, version: &str) -> String {
-        let mut t = format!("ComicRust v{version} — analyse des dossiers\n{}\n", self.resume);
+        let nom = crate::hote::nom("ComicRust");
+        let mut t = format!("{nom} v{version} — analyse des dossiers\n{}\n", self.resume);
         t.push_str(&format!("{} dossier(s) analysé(s).\n", self.dossiers));
         for e in &self.erreurs {
             t.push_str(&format!("- {} : {}\n", e.chemin, e.message));
@@ -558,6 +561,9 @@ pub struct Biblio {
     urls: BaseUrlImages,
     interne: Arc<Mutex<Interne>>,
     pool: Arc<couvertures::Pool>,
+    /// Cache des couvertures partagé avec d'autres bibliothèques (serveur web) ; `None` : cache
+    /// propre à `data\` (application).
+    communes: Option<Arc<CacheCommun>>,
     /// Cache négatif : identifiants dont la couverture a échoué, avec l'heure de l'échec.
     negatif: Arc<Mutex<HashMap<String, Instant>>>,
     /// Révision de la couverture des livres modifiés (ajoutée à `urlCouverture` : la WebView
@@ -620,6 +626,7 @@ impl Biblio {
             urls,
             interne: Arc::default(),
             pool: Arc::new(couvertures::Pool::nouveau(couvertures::FILS)),
+            communes: None,
             negatif: Arc::default(),
             revisions: Arc::default(),
             listes: Arc::default(),
@@ -630,6 +637,11 @@ impl Biblio {
             #[cfg(test)]
             crochet_chargement: Arc::default(),
         }
+    }
+
+    /// Range les couvertures dans un cache partagé au lieu de `data\couvertures`.
+    pub fn avec_couvertures_communes(self, cache: Option<Arc<CacheCommun>>) -> Self {
+        Biblio { communes: cache, ..self }
     }
 
     /// Forme des adresses d'images de ce service.
@@ -651,9 +663,12 @@ impl Biblio {
         &self.pool
     }
 
-    /// Dossier `data\couvertures`.
+    /// Dossier du cache des couvertures : `data\couvertures`, ou celui du cache partagé.
     pub fn dossier_couvertures(&self) -> PathBuf {
-        couvertures::dossier(&self.data)
+        match &self.communes {
+            Some(c) => c.dossier().to_path_buf(),
+            None => couvertures::dossier(&self.data),
+        }
     }
 
     // ───────────── Ouverture ─────────────
@@ -879,10 +894,10 @@ impl Biblio {
     fn refuser_pendant_analyse(&self) -> Result<(), String> {
         let g = self.verrou();
         if g.scan_en_cours {
-            return Err("analyse en cours : attends sa fin avant de changer de bibliothèque".into());
+            return Err(occupation::ANALYSE_AVANT_CHANGEMENT.into());
         }
         if g.edition_en_cours {
-            return Err("opération d'édition en cours : attends sa fin avant de changer de bibliothèque".into());
+            return Err(occupation::EDITION_AVANT_CHANGEMENT.into());
         }
         Ok(())
     }
@@ -1099,17 +1114,34 @@ impl Biblio {
         Ok(d)
     }
 
-    /// Ce qu'il faut pour produire la couverture : (dossier du cache, id, fichier, image).
-    fn plan_couverture(&self, id: &str) -> Result<(PathBuf, String, Option<PathBuf>, usize), String> {
+    /// Ce qu'il faut pour produire la couverture : (id, fichier, image).
+    fn plan_couverture(&self, id: &str) -> Result<(String, Option<PathBuf>, usize), String> {
         let base = self.base()?;
         let b = base.get(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
-        Ok((self.dossier_couvertures(), b.id.clone(), non_vide(&b.file).map(PathBuf::from), b.front_cover_image()))
+        Ok((b.id.clone(), non_vide(&b.file).map(PathBuf::from), b.front_cover_image()))
     }
 
     /// Couverture d'un livre (JPEG), avec délai maximal ; bloquant.
     pub fn couverture(&self, id: &str) -> Result<Vec<u8>, String> {
-        let (cache, id, fichier, image) = self.plan_couverture(id)?;
-        couvertures::couverture_avec_delai(cache, id, fichier, image, couvertures::DELAI_PRODUCTION)
+        let (id, fichier, image) = self.plan_couverture(id)?;
+        self.produire_couverture(id, fichier, image)
+    }
+
+    /// Couverture déjà en cache (lecture rapide).
+    fn couverture_en_cache(&self, id: &str, fichier: Option<&Path>, image: usize) -> Option<Vec<u8>> {
+        match &self.communes {
+            Some(c) => c.depuis_le_cache(fichier?, image),
+            None => couvertures::depuis_le_cache(&self.dossier_couvertures(), id, image),
+        }
+    }
+
+    /// Couverture du cache, sinon lue dans le livre, avec délai maximal ; bloquant.
+    fn produire_couverture(&self, id: String, fichier: Option<PathBuf>, image: usize) -> Result<Vec<u8>, String> {
+        let delai = couvertures::DELAI_PRODUCTION;
+        match &self.communes {
+            Some(c) => c.obtenir(&fichier.ok_or("livre sans fichier")?, image, delai),
+            None => couvertures::couverture_avec_delai(self.dossier_couvertures(), id, fichier, image, delai),
+        }
     }
 
     /// Sert une couverture au protocole `cr-couv`. Appelé par le fil de la WebView : il ne fait
@@ -1125,13 +1157,13 @@ impl Biblio {
             if perime {
                 return repondre.donner(None);
             }
-            let Ok((cache, id, fichier, image)) = bib.plan_couverture(&id) else {
+            let Ok((id, fichier, image)) = bib.plan_couverture(&id) else {
                 return repondre.donner(None);
             };
             if bib.echec_recent(&id) {
                 return repondre.donner(None);
             }
-            if let Some(octets) = couvertures::depuis_le_cache(&cache, &id, image) {
+            if let Some(octets) = bib.couverture_en_cache(&id, fichier.as_deref(), image) {
                 return repondre.donner(Some(octets));
             }
             // Livre sans fichier (fiche ComicRack seule) : 404 tout de suite, sans passer par la
@@ -1140,21 +1172,15 @@ impl Biblio {
             if fichier.is_none() {
                 return repondre.donner(None);
             }
-            let negatif = bib.negatif.clone();
+            let travail = bib.clone();
             bib.pool.executer(move |perime| {
                 if perime {
                     return repondre.donner(None); // abandonnée depuis longtemps ; pas d'échec mémorisé
                 }
-                match couvertures::couverture_avec_delai(
-                    cache,
-                    id.clone(),
-                    fichier,
-                    image,
-                    couvertures::DELAI_PRODUCTION,
-                ) {
+                match travail.produire_couverture(id.clone(), fichier, image) {
                     Ok(octets) => repondre.donner(Some(octets)),
                     Err(_) => {
-                        negatif.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Instant::now());
+                        travail.negatif.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Instant::now());
                         repondre.donner(None)
                     }
                 }
@@ -1262,7 +1288,7 @@ impl Biblio {
                 return Err("une analyse est déjà en cours".into());
             }
             if g.edition_en_cours {
-                return Err("une opération d'édition est en cours : attends sa fin pour analyser les dossiers".into());
+                return Err(occupation::EDITION_AVANT_ANALYSE.into());
             }
             let base = g.base.clone().ok_or("aucune bibliothèque ouverte")?;
             g.scan_en_cours = true;
@@ -1446,7 +1472,7 @@ impl Biblio {
     pub fn prendre_edition(&self) -> Result<GardeEdition, String> {
         let mut g = self.verrou();
         if g.scan_en_cours {
-            return Err("analyse des dossiers en cours : attends sa fin".into());
+            return Err(occupation::ANALYSE_EN_COURS.into());
         }
         if g.edition_en_cours {
             return Err("une opération est déjà en cours".into());
@@ -1516,9 +1542,13 @@ impl Biblio {
 
     /// Couverture d'un livre à refaire (fichier réécrit, converti, déplacé).
     pub fn oublier_couverture(&self, id: &str, image: usize) {
-        let cache = self.dossier_couvertures();
-        for i in [0, image] {
-            let _ = std::fs::remove_file(cache.join(couvertures::nom_cache(id, i)));
+        // Cache partagé : l'entrée d'un fichier modifié n'est plus demandée, et l'ancienne n'est pas à
+        // cette bibliothèque.
+        if self.communes.is_none() {
+            let cache = self.dossier_couvertures();
+            for i in [0, image] {
+                let _ = std::fs::remove_file(cache.join(couvertures::nom_cache(id, i)));
+            }
         }
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
         *self.revisions.lock().unwrap_or_else(|e| e.into_inner()).entry(id.to_ascii_lowercase()).or_insert(0) += 1;

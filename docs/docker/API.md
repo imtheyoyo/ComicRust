@@ -2,7 +2,7 @@
 
 Ce document fixe le contrat entre le serveur (`crates/comicrust-web`) et le front (`frontend`, mode « web »).
 Il découle de `docs/docker/CONCEPTION.md` (sections 2.2, 2.3, 2.6 et 8). En cas de désaccord, ce fichier
-fait foi pour la version `docker-v0.1.0` ; toute évolution se fait ici d'abord.
+fait foi pour la version `docker-v0.1.1` ; toute évolution se fait ici d'abord.
 
 ## 1. Principes
 
@@ -13,7 +13,7 @@ fait foi pour la version `docker-v0.1.0` ; toute évolution se fait ici d'abord.
 - Les POST exigent `Content-Type: application/json` et l'en-tête `X-ComicRust: 1` (protection CSRF), en plus du
   contrôle de `Host` et d'`Origin`.
 - Un compte = un profil : un dossier de données propre (`/data/profils/<nom aléatoire>/`, noté dans `comptes.json` et jamais réutilisé, base SQLite, préférences,
-  récents, avancement de lecture, thèmes). Les fichiers de la bibliothèque sont partagés, en lecture seule.
+  récents, avancement de lecture, thèmes importés ou modifiés). Les fichiers de la bibliothèque sont partagés, en lecture seule.
 
 ## 2. Authentification et session
 
@@ -52,7 +52,7 @@ Administration des comptes (réservée aux comptes `admin`, commandes ordinaires
 | `401` | pas de session |
 | `403` | chemin refusé par le bac à sable, écriture interdite, ou action réservée aux administrateurs |
 | `404` | commande inconnue |
-| `409` | opération déjà en cours |
+| `409` | analyse des dossiers ou autre opération en cours (réessayer après) ; fichier d'export déjà présent |
 | `429` | trop de requêtes |
 | `500` | erreur interne (texte de l'erreur de la commande) |
 | `501` | commande présente dans `commandes.txt` mais pas disponible dans la version Docker : texte « Cette fonction n'est pas disponible dans la version Docker. » |
@@ -68,12 +68,17 @@ Les commandes de `commandes/tauri_seul.txt` et celles marquées `local` dans le 
   "entrees":[{"nom","dossier":bool,"taille": number|null}]}`. Sans chemin : liste les racines. Refuse (`403`) tout
   chemin hors des racines déclarées. Sert au composant `NavigateurServeur` (choix d'un dossier ou d'un fichier).
 
-### Précisions de la version 0.1.0
+### Précisions des versions 0.1.x
 
 - `501` aussi pour les scripts, les mises à jour, la traduction, le transfert et MySQL. Une commande non classée par le serveur répond `501`.
 - `403` pour ce qui écrit dans les fichiers de la bibliothèque : écriture des infos, conversion, renommage (aperçu compris),
   et `appliquer_modifications` avec `ecrireDansFichier: true`.
-- Une erreur renvoyée par la commande elle-même répond `500`, avec son texte.
+- Une erreur renvoyée par la commande elle-même répond `500`, avec son texte. Exception (0.1.1) : un refus parce qu'une
+  analyse ou une opération est en cours répond `409`.
+- Rapports, diagnostic et `infos` portent « ComicRust Docker » et la version du serveur (0.1.1). `infos` et
+  `infos_diagnostic` ont un champ `application` ; `dossier_webview` (ou `dossierWebview`) y est vide.
+- Les thèmes livrés sont servis par le programme, sans copie dans le profil (0.1.1). Un fichier de même nom dans le
+  dossier `themes` du profil passe avant.
 - `lister_repertoire` sans chemin rend `racines` remplies et `entrees` vide.
 - Sans `COMICRUST_URL_PUBLIQUE`, `Host` doit être une adresse IP, un nom sans point, ou finir par `.local`, `.lan`, `.home`,
   `.home.arpa` ou `.internal`. Avec cette variable, seules l'URL publique et la boucle locale sont acceptées.
@@ -102,6 +107,11 @@ Après une reconnexion, le front relit l'état avec les commandes d'état exista
 ## 5. Images
 
 - `GET /api/couverture/<id>` : couverture du livre, mêmes en-têtes de cache et mêmes statuts que `cr-couv`.
+  Les images viennent d'un cache commun aux comptes, `/data/commun/couvertures` (0.1.1). Le serveur vérifie d'abord que
+  le livre est dans la bibliothèque du compte et son fichier dans les racines. La clé est calculée sur le fichier réel
+  (chemin canonique, taille, date de modification) et le rang de l'image de couverture ; la rotation des pages n'est
+  pas appliquée aux couvertures. Une entrée non servie depuis 90 jours est supprimée, et les moins récentes au-delà de
+  2 Gio ; elle se recalcule à la demande. Un livre dont le fichier est absent répond `404`, même s'il a déjà eu une couverture.
 - `GET /api/page/<jeton>/<index>?l=<largeur>` : page d'un livre ouvert, mêmes statuts que `cr-page` (404, 504).
 
 Le serveur construit `Services` avec `BaseUrlImages::http("/api/couverture/", "/api/page/")` : les champs
@@ -121,9 +131,9 @@ Elles exigent le cookie de session.
 | `COMICRUST_ECOUTE` | `0.0.0.0:8080` | adresse d'écoute |
 | `COMICRUST_BIBLIOTHEQUES` | `/bd` | racines de bibliothèque, séparées par `:` (lecture seule) |
 | `COMICRUST_EXTRACTION` | `/extraction` | racine d'écriture des pages extraites |
-| `COMICRUST_ECRITURE_BIBLIOTHEQUE` | `0` | `1` autorise l'écriture dans les fichiers de la bibliothèque (non géré en v0.1.0) |
+| `COMICRUST_ECRITURE_BIBLIOTHEQUE` | `0` | `1` autorise l'écriture dans les fichiers de la bibliothèque (non géré en v0.1.x) |
 | `COMICRUST_URL_PUBLIQUE` | (vide) | URL publique, pour `Host`/`Origin` et le cookie `Secure` |
-| `COMICRUST_SCRIPTS_ACTIFS` | `0` | scripts Python (désactivés en v0.1.0) |
+| `COMICRUST_SCRIPTS_ACTIFS` | `0` | scripts Python (désactivés en v0.1.x) |
 | `COMICRUST_STATIQUE` | `/app/web` | dossier du front compilé |
 
 ## 8. Bac à sable de chemins
