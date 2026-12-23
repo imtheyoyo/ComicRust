@@ -23,7 +23,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, tests Python | local | OK |
 | Données créées par le programme 0.1.0, passage en 0.1.1, retour en 0.1.0, puis 0.1.1 : livres, lecture, listes, préférences et dossiers identiques | local | OK |
 | Un compte ne reçoit pas la couverture d'un livre qu'il n'a pas ; il ne peut pas remplacer celle d'un autre | local (`tests/api.rs`) | OK |
-| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | *(à confirmer)* |
+| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | OK |
 
 ## 1. Mise à jour depuis la 0.1.0
 
