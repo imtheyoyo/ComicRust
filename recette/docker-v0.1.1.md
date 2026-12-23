@@ -4,7 +4,7 @@
 |---|---|
 | Version | docker-v0.1.1 (corrective : données partagées entre les comptes) |
 | Image | `ghcr.io/imtheyoyo/comicrust:0.1.1` (publique, `linux/amd64`) |
-| Empreinte | *(à renseigner après la publication)* |
+| Empreinte | `sha256:3befceb44dc1a032d9dfd9f37560a2a13cd93f6706b499c2171c3163afda5b6f` |
 | Contenu | Couvertures dans un cache commun, thèmes livrés non recopiés, migration des données de la 0.1.0, nom et version Docker, refus 409 pendant une analyse |
 | Origine | Rapport de recette docker-v0.1.0 du 23/12/2026 (remarque C-04) et anomalies relevées par MCP |
 
