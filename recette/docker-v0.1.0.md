@@ -81,8 +81,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-- **E-02** : pages extraites présentes sur le serveur mais absentes de l'explorateur Windows. Cause non établie ; le serveur
-  écrit les fichiers en `rw-r--r--` (vérifié localement). Diagnostic du partage en cours.
+- **E-02** : levée le 23/12/2026. Les fichiers appartiennent au bon compte et sont lisibles par tous ; l'explorateur Windows
+  montrait une ancienne liste du partage réseau. Ils sont apparus après réouverture du dossier. Aucun défaut de ComicRust.
 - Les rapports et le diagnostic affichent « ComicRust-Tauri v1.1.0 » au lieu de la version Docker.
 - Une action lancée pendant un scan répond 500 au lieu de 409 ; elle passe une fois le scan terminé.
 - L'interface lance un scan à son ouverture : la limite « pas de scan automatique » vise seulement le scan périodique.
