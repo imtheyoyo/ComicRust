@@ -520,7 +520,8 @@ mod tests {
             ("Thalor 01.cbz", "Thalor 01"),
             ("Thalor T. 1.cbz", "Thalor T. 1"),
             ("Été : l'album ?.cbr", "Été - l'album"),
-            ("a\\b|c.cbz", "a-b-c"),
+            // Sous Windows, `\` sépare deux dossiers.
+            ("a\\b|c.cbz", if cfg!(windows) { "b-c" } else { "a-b-c" }),
             ("fin. . .cbz", "fin"),
             ("  .caché.cbz", "caché"),
             (".cbz", "cbz"),
@@ -551,7 +552,7 @@ mod tests {
     fn dossier_choisi_deja_celui_du_livre_ou_reserve() {
         let livre = Path::new("/bd/Lea.cbz");
         let reserves = [PathBuf::from("/ex"), PathBuf::from("/ex/lea")];
-        let cible = |d: &str| dossier_du_livre(livre, Path::new(d), &reserves).display().to_string();
+        let cible = |d: &str| dossier_du_livre(livre, Path::new(d), &reserves).display().to_string().replace('\\', "/");
         assert_eq!(cible("/ex/tri"), "/ex/tri/Lea");
         assert_eq!(cible("/ex/tri/lea"), "/ex/tri/lea");
         // L'espace d'un compte n'est pas le dossier du livre, ni choisi ni calculé.
