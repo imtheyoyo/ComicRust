@@ -69,7 +69,8 @@
 //!   valeur en mémoire de ces indicateurs l'emporte à sa prochaine écriture du livre
 //!   (l'écho ci-dessus compris).
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, FixedOffset, Local, Timelike, Utc};
 use mysql::prelude::Queryable;
@@ -77,7 +78,8 @@ use mysql::{Conn, TxOpts};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 
-use super::{connect, db_err, ComicDatabase, DbConfig, Record, Watcher};
+use super::{connect, db_err, verifier_ecriture, ComicDatabase, DbConfig, Record, Watcher};
+use crate::chemins::{CheminLivre, Conversion};
 use crate::library::{LibraryBook, PageInfo};
 use crate::Error;
 
@@ -934,6 +936,9 @@ pub struct WriteReport {
     pub stale: Vec<String>,
     /// Erreurs (valeur refusée, fiche illisible, erreur SQL) : identifiant, message.
     pub failed: Vec<(String, String)>,
+    /// Avec une table de correspondance : chemins des livres écrits, dont `book.file` est en forme du
+    /// conteneur (voir [`ComicDatabase::chemin`]).
+    pub chemins: HashMap<String, CheminLivre>,
 }
 
 impl WriteReport {
@@ -974,7 +979,12 @@ enum Outcome {
 
 /// Écrit les modifications dans la base MySQL de ComicRack (voir l'en-tête du module
 /// pour le protocole). Chaque livre est écrit dans sa propre transaction ; une erreur
-/// sur un livre n'empêche pas les autres. `Err` seulement si la connexion échoue.
+/// sur un livre n'empêche pas les autres. `Err` seulement si la connexion échoue, ou si elle
+/// est en lecture seule ([`super::Cadre`]).
+///
+/// Avec une table de correspondance, la valeur de `File` est donnée en forme du conteneur : le
+/// texte de la base est gardé au caractère près s'il désigne déjà ce fichier, sinon le chemin
+/// est converti ; un chemin que la table ne permet pas d'écrire met ce livre dans `failed`.
 pub fn update_books(cfg: &DbConfig, edits: &[BookEdit]) -> Result<WriteReport, Error> {
     update_books_with(cfg, edits, &mut |_, _| {})
 }
@@ -990,28 +1000,55 @@ fn update_books_with(
     if edits.is_empty() {
         return Ok(report);
     }
+    verifier_ecriture(cfg)?;
     let mut conn = connect(cfg)?;
+    let mut conv = cfg.cadre.correspondances.as_ref().map(|t| t.conversion());
     for edit in edits {
         let id = edit.id.trim().to_ascii_lowercase();
-        match write_one(&mut conn, &id, &edit.changes, edit.expected_counter, before_write) {
+        match write_one(&mut conn, &id, &edit.changes, edit.expected_counter, conv.as_mut(), before_write) {
             Ok(Outcome::Written(record, retries)) => match LibraryBook::from_xml(&record.data) {
                 Ok(mut book) => {
                     if book.id.is_empty() {
                         book.id = id.clone();
                     }
+                    if let Some(c) = conv.as_mut().and_then(|c| c.convertir_livre(&mut book)) {
+                        report.chemins.insert(id.clone(), c);
+                    }
                     report.written.push(Written { id, record, book, retries });
                 }
                 // Impossible en pratique : la fiche a été relue avant l'écriture.
-                Err(e) => report.failed.push((id, e.to_string())),
+                Err(e) => report.failed.push((id, cfg.sans_mot_de_passe(e.to_string()))),
             },
             Ok(Outcome::Unchanged) => report.unchanged.push(id),
             Ok(Outcome::Missing) => report.missing.push(id),
             Ok(Outcome::Conflict) => report.conflicts.push(id),
             Ok(Outcome::Stale) => report.stale.push(id),
-            Err(e) => report.failed.push((id, e.to_string())),
+            Err(e) => report.failed.push((id, cfg.sans_mot_de_passe(e.to_string()))),
         }
     }
     Ok(report)
+}
+
+/// Chemins de fichier demandés (forme du conteneur) mis en forme de la base ; un chemin qui désigne déjà
+/// le fichier de la fiche n'est pas réécrit.
+fn chemins_en_base<'a>(data: &str, changes: &'a [Change], conv: &mut Conversion) -> Result<Cow<'a, [Change]>, Error> {
+    if !changes.iter().any(|c| canonical(&c.element) == "File") {
+        return Ok(Cow::Borrowed(changes));
+    }
+    let actuel = super::fichier_de(data);
+    let mut out = Vec::with_capacity(changes.len());
+    for c in changes {
+        match &c.value {
+            Some(Value::Text(nouveau)) if canonical(&c.element) == "File" => {
+                let texte = conv
+                    .texte_a_ecrire(actuel.as_deref(), nouveau)
+                    .map_err(|m| Error::Database(format!("chemin refusé : {m}")))?;
+                out.extend(texte.map(|t| Change::set("File", Value::Text(t))));
+            }
+            _ => out.push(c.clone()),
+        }
+    }
+    Ok(Cow::Owned(out))
 }
 
 fn write_one(
@@ -1019,6 +1056,7 @@ fn write_one(
     id: &str,
     changes: &[Change],
     expected: Option<i64>,
+    mut conv: Option<&mut Conversion>,
     before_write: &mut dyn FnMut(&str, usize),
 ) -> Result<Outcome, Error> {
     for attempt in 0..MAX_ATTEMPTS {
@@ -1026,7 +1064,11 @@ fn write_one(
             conn.exec_first("SELECT update_counter, data FROM comics WHERE id = ?", (id,)).map_err(db_err)?;
         let Some((counter, data)) = row else { return Ok(Outcome::Missing) };
         let data = data.ok_or_else(|| bad("fiche vide en base"))?;
-        let new = patch_comic_book_xml(&data, changes)?;
+        let changes = match conv.as_deref_mut() {
+            Some(conv) => chemins_en_base(&data, changes, conv)?,
+            None => Cow::Borrowed(changes),
+        };
+        let new = patch_comic_book_xml(&data, &changes)?;
         if new == data {
             return Ok(Outcome::Unchanged);
         }
@@ -1094,12 +1136,13 @@ pub struct DeleteReport {
 /// son actualisation suivante, relit `Select id from comics` et retire les livres absents.
 ///
 /// **Seule la fiche est supprimée, jamais le fichier.** `Err` seulement si la connexion
-/// échoue.
+/// échoue ou si elle est en lecture seule.
 pub fn delete_books(cfg: &DbConfig, ids: &[String]) -> Result<DeleteReport, Error> {
     let mut report = DeleteReport::default();
     if ids.is_empty() {
         return Ok(report);
     }
+    verifier_ecriture(cfg)?;
     let mut conn = connect(cfg)?;
     for id in ids {
         let id = id.trim().to_ascii_lowercase();
@@ -1109,7 +1152,7 @@ pub fn delete_books(cfg: &DbConfig, ids: &[String]) -> Result<DeleteReport, Erro
                 report.delete_counter = Some(counter);
             }
             Ok(None) => report.missing.push(id),
-            Err(e) => report.failed.push((id, e.to_string())),
+            Err(e) => report.failed.push((id, cfg.sans_mot_de_passe(e.to_string()))),
         }
     }
     Ok(report)
@@ -1172,6 +1215,7 @@ impl ComicDatabase {
             if let Some(b) = self.get_mut(&w.id) {
                 *b = w.book.clone();
                 seen.insert(w.id.clone());
+                self.noter_chemin(w.id.clone(), w.book.file.is_some(), report.chemins.get(&w.id).cloned());
             }
         }
         seen.len()

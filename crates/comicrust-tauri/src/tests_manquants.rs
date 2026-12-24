@@ -519,6 +519,7 @@ fn mysql_comicrack_sans_ecriture_est_en_lecture_seule() {
         user: "u".into(),
         password: "mot-de-passe-factice".into(),
         database: "b".into(),
+        ..Default::default()
     });
     let (service, _) = service(&biblio);
     assert_eq!(service.raison_lecture_seule().as_deref(), Some(LECTURE_SEULE_MYSQL));

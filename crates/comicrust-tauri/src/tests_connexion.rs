@@ -14,7 +14,14 @@ fn mdp_fictif() -> String {
 }
 
 fn cfg(mdp: &str) -> DbConfig {
-    DbConfig { host: "srv".into(), port: 3307, user: "u".into(), password: mdp.into(), database: "bd".into() }
+    DbConfig {
+        host: "srv".into(),
+        port: 3307,
+        user: "u".into(),
+        password: mdp.into(),
+        database: "bd".into(),
+        ..Default::default()
+    }
 }
 
 /// Serveur qui refuse tout de suite (port 1 de la boucle locale).

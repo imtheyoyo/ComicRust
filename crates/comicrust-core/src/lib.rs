@@ -3,6 +3,7 @@
 //! Correspondance avec l'original .NET (`ComicRack.Engine.dll`) :
 //! - [`comic_info`] ↔ `cYo.Projects.ComicRack.Engine.ComicInfo`
 //! - [`providers`]  ↔ fournisseurs de pages (`ComicProvider`, `ComicBookFactory`)
+//! - [`chemins`]    : chemins d'une base ComicRack ↔ dossiers du serveur (version Docker)
 //! - [`cbl`]        ↔ import/export des listes de lecture `.cbl`
 //! - [`library`]    ↔ `ComicLibrary` / `ComicDatabase` (ComicDB.xml)
 //! - [`store`]      : base propre à ComicRust (SQLite ou MySQL, une colonne par champ)
@@ -17,6 +18,7 @@
 
 pub mod atomic;
 pub mod cbl;
+pub mod chemins;
 pub mod comic_info;
 pub mod comic_lists;
 pub mod confinement;

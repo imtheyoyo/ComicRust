@@ -21,6 +21,7 @@ fn connexion_factice() -> DbConfig {
         user: UTILISATEUR.into(),
         password: MDP.into(),
         database: "base_secrete".into(),
+        ..Default::default()
     }
 }
 

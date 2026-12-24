@@ -31,13 +31,14 @@ use std::time::{Duration, Instant};
 use mysql::prelude::Queryable;
 use mysql::{Conn, OptsBuilder};
 
-pub use config::DbConfig;
+pub use config::{Cadre, DbConfig, LECTURE_SEULE};
 pub use write::{
     delete_books, net_datetime, net_datetime_utc, patch_comic_book_xml, update_books, BookEdit, Change, DeleteReport,
     FileState, Value, WriteReport, Written,
 };
 
 use crate::cbl::ReadingList;
+use crate::chemins::{CheminLivre, Conversion};
 use crate::library::LibraryBook;
 use crate::Error;
 
@@ -66,6 +67,9 @@ pub struct ComicDatabase {
     /// `comics.update_counter` de chaque ligne (identifiant en minuscules), fiches
     /// illisibles comprises.
     pub rows: HashMap<String, i64>,
+    /// Base ComicRack lue avec une table de correspondance ([`Cadre`]) : chemin d'origine et état du
+    /// fichier de chaque livre (identifiant en minuscules). Vide sinon.
+    chemins: HashMap<String, CheminLivre>,
 }
 
 /// Intervalle de la vérification complète.
@@ -88,11 +92,21 @@ pub struct Changes {
     pub counters: Counters,
     /// `update_counter` des lignes relues.
     pub rows: Vec<(String, i64)>,
+    /// Chemins des livres de `updated` (voir [`ComicDatabase::chemin`]) : identifiant en minuscules.
+    pub chemins: HashMap<String, CheminLivre>,
 }
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
         self.updated.is_empty() && self.present.is_none() && self.rows.is_empty()
+    }
+
+    fn convertir(&mut self, conv: &mut Conversion) {
+        for b in &mut self.updated {
+            if let Some(c) = conv.convertir_livre(b) {
+                self.chemins.insert(b.id.to_ascii_lowercase(), c);
+            }
+        }
     }
 }
 
@@ -148,9 +162,22 @@ impl Watcher {
         self.poll()
     }
 
+    /// Ferme la connexion d'un profil en veille ; l'interrogation suivante la rouvre.
+    pub fn liberer(&mut self) {
+        self.conn = None;
+    }
+
     /// Interroge la base ; `None` si rien n'a changé. En cas d'erreur, la connexion
     /// est refaite à l'appel suivant.
     pub fn poll(&mut self) -> Result<Option<Changes>, Error> {
+        let mut ch = self.poll_brut().map_err(|e| nettoyer(&self.cfg, e))?;
+        if let (Some(ch), Some(table)) = (&mut ch, &self.cfg.cadre.correspondances) {
+            ch.convertir(&mut table.conversion());
+        }
+        Ok(ch)
+    }
+
+    fn poll_brut(&mut self) -> Result<Option<Changes>, Error> {
         if self.conn.is_none() {
             self.conn = Some(connect(&self.cfg)?);
         }
@@ -250,8 +277,20 @@ fn db_err(e: impl std::fmt::Display) -> Error {
     Error::Database(e.to_string())
 }
 
+/// Erreur sans mot de passe (au cas où une couche basse le répéterait).
+fn nettoyer(cfg: &DbConfig, e: Error) -> Error {
+    match e {
+        Error::Database(m) => Error::Database(cfg.sans_mot_de_passe(m)),
+        e => e,
+    }
+}
+
+/// Seul endroit où une connexion MySQL est ouverte. En lecture seule, l'instruction est exécutée par le
+/// pilote à l'ouverture et à chaque remise à zéro de la session ; si elle échoue, il n'y a pas de connexion.
 pub(crate) fn connect(cfg: &DbConfig) -> Result<Conn, Error> {
+    let init = if cfg.cadre.lecture_seule { vec!["SET SESSION TRANSACTION READ ONLY"] } else { Vec::new() };
     let opts = OptsBuilder::new()
+        .init(init)
         .ip_or_hostname(Some(cfg.host.clone()))
         .tcp_port(cfg.port)
         .user(Some(cfg.user.clone()))
@@ -260,7 +299,62 @@ pub(crate) fn connect(cfg: &DbConfig) -> Result<Conn, Error> {
         .tcp_connect_timeout(Some(Duration::from_secs(8)))
         .read_timeout(Some(Duration::from_secs(120)))
         .prefer_socket(false);
-    Conn::new(opts).map_err(|e| Error::Database(format!("connexion à {} impossible : {e}", cfg.describe())))
+    Conn::new(opts).map_err(|e| {
+        let e = cfg.sans_mot_de_passe(e.to_string());
+        Error::Database(format!("connexion à {} impossible : {e}", cfg.describe()))
+    })
+}
+
+/// Refus lisible, avant celui du serveur MySQL.
+fn verifier_ecriture(cfg: &DbConfig) -> Result<(), Error> {
+    if cfg.cadre.lecture_seule {
+        return Err(Error::Database(LECTURE_SEULE.into()));
+    }
+    Ok(())
+}
+
+/// Ce que contient une base ComicRack (avant de l'enregistrer comme base commune).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExamenBase {
+    /// Version annoncée par le serveur MySQL.
+    pub version: String,
+    /// Fichier de chaque livre, forme de la base (`None` : fiche sans fichier ou illisible).
+    pub chemins: Vec<Option<String>>,
+}
+
+/// Lit la version du serveur et les chemins des livres. Toujours en lecture seule, quel que soit le cadre
+/// de `cfg` ; ne lit que le début de chaque fiche.
+pub fn examiner(cfg: &DbConfig) -> Result<ExamenBase, Error> {
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    let mut conn = connect(&cfg)?;
+    let lire = |conn: &mut Conn| {
+        let version: Option<String> = conn.query_first("SELECT VERSION()").map_err(db_err)?;
+        let mut chemins = Vec::new();
+        let rows = conn
+            .query_iter("SELECT LEFT(data, 8192) FROM comics")
+            .map_err(|e| Error::Database(format!("table « comics » illisible : {e}")))?;
+        for row in rows {
+            let debut: Option<String> = mysql::from_row_opt(row.map_err(db_err)?).map_err(db_err)?;
+            chemins.push(debut.as_deref().and_then(fichier_de));
+        }
+        Ok(ExamenBase { version: version.unwrap_or_default(), chemins })
+    };
+    lire(&mut conn).map_err(|e| nettoyer(&cfg, e))
+}
+
+/// Attribut `File` de la première balise d'une fiche (le reste peut être tronqué).
+fn fichier_de(xml: &str) -> Option<String> {
+    let mut r = quick_xml::Reader::from_str(xml.trim_start_matches('\u{feff}'));
+    loop {
+        match r.read_event().ok()? {
+            quick_xml::events::Event::Start(e) | quick_xml::events::Event::Empty(e) => {
+                let a = e.try_get_attribute("File").ok()??;
+                return a.unescape_value().ok().map(|v| v.into_owned()).filter(|v| !v.trim().is_empty());
+            }
+            quick_xml::events::Event::Eof => return None,
+            _ => {}
+        }
+    }
 }
 
 /// Vérifie la connexion et renvoie le nombre de livres de la base.
@@ -275,7 +369,7 @@ pub fn test_connection(cfg: &DbConfig) -> Result<usize, Error> {
 /// Fiche complète en base d'un livre, relue au moment de l'appel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
-    /// XML `<ComicBook>` (colonne `comics.data`).
+    /// XML `<ComicBook>` (colonne `comics.data`), chemin en forme de la base.
     pub data: String,
     /// `comics.update_counter` de la ligne.
     pub counter: i64,
@@ -284,6 +378,10 @@ pub struct Record {
 /// Relit les fiches de quelques livres (lecture seule). Clé : identifiant en minuscules ;
 /// un livre absent de la base n'a pas d'entrée.
 pub fn fetch_records(cfg: &DbConfig, ids: &[String]) -> Result<HashMap<String, Record>, Error> {
+    fetch_records_brut(cfg, ids).map_err(|e| nettoyer(cfg, e))
+}
+
+fn fetch_records_brut(cfg: &DbConfig, ids: &[String]) -> Result<HashMap<String, Record>, Error> {
     let mut conn = connect(cfg)?;
     let mut out = HashMap::new();
     for chunk in ids.chunks(200) {
@@ -326,8 +424,22 @@ fn parse_row((id, counter, data): RawRow) -> (String, i64, Option<LibraryBook>) 
 }
 
 impl ComicDatabase {
-    /// Charge toutes les fiches (lecture seule).
+    /// Charge toutes les fiches (lecture seule). Avec une table de correspondance, `file` et `missing` de
+    /// chaque livre prennent la forme du conteneur et l'état constaté (voir [`ComicDatabase::chemin`]).
     pub fn load(cfg: &DbConfig, progress: Option<&LoadProgress>) -> Result<Self, Error> {
+        let mut db = Self::load_brut(cfg, progress).map_err(|e| nettoyer(cfg, e))?;
+        if let Some(table) = &cfg.cadre.correspondances {
+            let mut conv = table.conversion();
+            for b in &mut db.books {
+                if let Some(c) = conv.convertir_livre(b) {
+                    db.chemins.insert(b.id.to_ascii_lowercase(), c);
+                }
+            }
+        }
+        Ok(db)
+    }
+
+    fn load_brut(cfg: &DbConfig, progress: Option<&LoadProgress>) -> Result<Self, Error> {
         let mut conn = connect(cfg)?;
         // Compteurs lus avant les livres (comme ComicRack) : une écriture pendant la
         // lecture sera revue à la prochaine actualisation plutôt que perdue.
@@ -384,11 +496,49 @@ impl ComicDatabase {
         self.by_id = self.books.iter().enumerate().map(|(i, b)| (b.id.to_ascii_lowercase(), i)).collect();
     }
 
+    /// Chemin d'origine et état du fichier d'un livre. `None` : fiche sans fichier, ou base lue sans table
+    /// de correspondance.
+    pub fn chemin(&self, id: &str) -> Option<&CheminLivre> {
+        self.chemins.get(&id.trim().to_ascii_lowercase())
+    }
+
+    /// Reconvertit tous les chemins, sans relire la base (`verifier_manquants` : avec
+    /// [`conversion_fraiche`](crate::chemins::Correspondances::conversion_fraiche)). Renvoie les
+    /// identifiants des livres dont le chemin ou l'état a changé.
+    pub fn revoir_chemins(&mut self, conv: &mut Conversion) -> Vec<String> {
+        let mut changes = Vec::new();
+        for b in &mut self.books {
+            let id = b.id.to_ascii_lowercase();
+            let Some(ancien) = self.chemins.get_mut(&id) else { continue };
+            let avant = (b.file.replace(ancien.base.clone()), ancien.etat);
+            if let Some(c) = conv.convertir_livre(b) {
+                *ancien = c;
+            }
+            if (&b.file, ancien.etat) != (&avant.0, avant.1) {
+                changes.push(b.id.clone());
+            }
+        }
+        changes
+    }
+
+    /// Reporte le chemin d'une fiche remplacée. Sans chemin fourni, celui qui est connu reste, sauf si la
+    /// fiche n'a plus de fichier.
+    fn noter_chemin(&mut self, id: String, fichier: bool, chemin: Option<CheminLivre>) {
+        match chemin {
+            Some(c) => drop(self.chemins.insert(id, c)),
+            None if !fichier => drop(self.chemins.remove(&id)),
+            None => {}
+        }
+    }
+
     /// Applique les modifications lues par un [`Watcher`].
-    pub fn apply(&mut self, ch: Changes) -> Applied {
+    pub fn apply(&mut self, mut ch: Changes) -> Applied {
         let mut out = Applied::default();
         self.rows.extend(ch.rows);
         for book in ch.updated {
+            let id = book.id.to_ascii_lowercase();
+            let chemin = ch.chemins.remove(&id);
+            self.noter_chemin(id, book.file.is_some(), chemin);
             match self.by_id.get(&book.id.to_ascii_lowercase()) {
                 Some(&i) => {
                     self.books[i] = book;
@@ -404,6 +554,7 @@ impl ComicDatabase {
             let before = self.books.len();
             self.books.retain(|b| present.contains(&b.id.to_ascii_lowercase()));
             self.rows.retain(|id, _| present.contains(id));
+            self.chemins.retain(|id, _| present.contains(id));
             out.removed = before - self.books.len();
             if out.removed > 0 {
                 self.reindex();
@@ -420,6 +571,7 @@ impl ComicDatabase {
         let before = self.books.len();
         self.books.retain(|b| !gone.contains(&b.id.to_ascii_lowercase()));
         self.rows.retain(|id, _| !gone.contains(id));
+        self.chemins.retain(|id, _| !gone.contains(id));
         let n = before - self.books.len();
         if n > 0 {
             self.reindex();
@@ -440,6 +592,7 @@ impl ComicDatabase {
             garde
         });
         if !masques.is_empty() {
+            self.chemins.retain(|id, _| !masques.contains(id));
             self.reindex();
         }
         masques
@@ -504,6 +657,9 @@ pub fn safe_test_database(name: &str) -> bool {
     let n = name.trim().to_lowercase();
     n != "base_demo" && n.contains("test")
 }
+
+#[cfg(test)]
+mod cadre_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {

@@ -144,6 +144,7 @@ mod tests {
             user: "rke".into(),
             password: "secret-tres-long".into(),
             database: "base".into(),
+            ..Default::default()
         };
         let json = serde_json::to_string(&cfg).unwrap();
         assert!(!json.contains("secret-tres-long"), "{json}");

@@ -284,6 +284,7 @@ fn sondage_comicrack_selon_l_option_de_suivi() {
         user: "cr".into(),
         password: "x".into(),
         database: "cr_test".into(),
+        ..Default::default()
     });
     let suivre = |v: bool| {
         reglages::enregistrer_reglages_analyse(

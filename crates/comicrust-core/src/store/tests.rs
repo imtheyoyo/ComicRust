@@ -152,6 +152,7 @@ fn config_hides_password() {
         user: "lecteur".into(),
         password: "SeCrEt".into(),
         database: "bd".into(),
+        ..Default::default()
     });
     assert!(!format!("{cfg:?}").contains("SeCrEt"));
     assert_eq!(cfg.describe(), "MySQL lecteur@nas:3306/bd");

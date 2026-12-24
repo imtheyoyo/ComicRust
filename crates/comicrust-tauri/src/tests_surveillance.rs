@@ -346,6 +346,7 @@ fn config_injoignable() -> DbConfig {
         user: "cr".into(),
         password: SECRET.into(),
         database: "cr_test".into(),
+        ..Default::default()
     }
 }
 

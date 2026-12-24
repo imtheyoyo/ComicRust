@@ -14,7 +14,21 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chemins::Correspondances;
 use crate::Error;
+
+/// Message d'une écriture refusée par [`Cadre::lecture_seule`].
+pub const LECTURE_SEULE: &str = "La bibliothèque commune est en lecture seule pour ce compte.";
+
+/// Conditions d'utilisation d'une connexion, fixées par le serveur (version Docker) à l'ouverture du
+/// profil. Par défaut (application Windows) : aucune restriction, aucune conversion.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Cadre {
+    /// Session MySQL en lecture seule : le serveur MySQL refuse lui-même toute écriture.
+    pub lecture_seule: bool,
+    /// Table des chemins d'une base ComicRack. `None` : chemins laissés tels quels, sans accès au disque.
+    pub correspondances: Option<Correspondances>,
+}
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DbConfig {
@@ -25,11 +39,21 @@ pub struct DbConfig {
     #[serde(serialize_with = "crate::secret::serialize", deserialize_with = "crate::secret::deserialize")]
     pub password: String,
     pub database: String,
+    /// Jamais enregistré avec la connexion : à fixer à chaque ouverture.
+    #[serde(skip)]
+    pub cadre: Cadre,
 }
 
 impl Default for DbConfig {
     fn default() -> Self {
-        Self { host: String::new(), port: 3306, user: String::new(), password: String::new(), database: String::new() }
+        Self {
+            host: String::new(),
+            port: 3306,
+            user: String::new(),
+            password: String::new(),
+            database: String::new(),
+            cadre: Cadre::default(),
+        }
     }
 }
 
@@ -42,6 +66,7 @@ impl std::fmt::Debug for DbConfig {
             .field("user", &self.user)
             .field("password", &if self.password.is_empty() { "" } else { "***" })
             .field("database", &self.database)
+            .field("lecture_seule", &self.cadre.lecture_seule)
             .finish()
     }
 }
@@ -50,6 +75,20 @@ impl DbConfig {
     /// « utilisateur@serveur:port/base », sans mot de passe (affichage).
     pub fn describe(&self) -> String {
         format!("{}@{}:{}/{}", self.user, self.host, self.port, self.database)
+    }
+
+    /// La même connexion, avec ce cadre.
+    pub fn avec_cadre(self, cadre: Cadre) -> Self {
+        Self { cadre, ..self }
+    }
+
+    /// Retire le mot de passe d'un message venu du pilote ou du serveur MySQL.
+    pub(crate) fn sans_mot_de_passe(&self, message: String) -> String {
+        if self.password.is_empty() {
+            message
+        } else {
+            message.replace(&self.password, "***")
+        }
     }
 
     pub fn is_complete(&self) -> bool {

@@ -580,6 +580,7 @@ fn connexion_tolerante<'de, D: Deserializer<'de>>(d: D) -> Result<Option<DbConfi
         user: texte("user"),
         password: comicrust_core::secret::unprotect(&texte("password")),
         database: texte("database"),
+        ..Default::default()
     };
     Ok(cfg.is_complete().then_some(cfg))
 }

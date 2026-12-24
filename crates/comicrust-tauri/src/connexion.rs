@@ -67,6 +67,7 @@ impl ParametresMysql {
             port: self.port,
             user,
             database: self.base.trim().to_string(),
+            ..Default::default()
         };
         if !cfg.is_complete() {
             return Err("serveur, utilisateur et base sont nécessaires".into());
