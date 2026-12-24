@@ -4,7 +4,7 @@
 |---|---|
 | Version | docker-v0.3.0 (extraction par livre, téléphone et tablette, MySQL) |
 | Image | `ghcr.io/imtheyoyo/comicrust:0.3.0` (publique, `linux/amd64`) |
-| Empreinte | (à confirmer) |
+| Empreinte | `sha256:081ee48dfec99f096d82f9f0546d28728eea81373b5102cb22b2c6f8846da654` |
 | Contenu | Extraction dans un sous-dossier au nom du livre ; disposition automatique sur téléphone et tablette ; bibliothèque commune dans la base MySQL de ComicRack (lecture seule) ou de ComicRust ; migration entre SQLite et MySQL |
 | Origine | Demandes et décisions de Yoyo du 24/12/2026 |
 
