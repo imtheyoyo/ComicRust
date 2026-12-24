@@ -31,6 +31,34 @@ pub(super) fn poser(g: &mut Interne, b: BaseVisible) {
     g.masques = b.masques;
 }
 
+/// Dossiers surveillés après un changement de droits. `avant` : ceux de la base, y compris ceux que le
+/// compte ne voit plus ; `connus` et `partages` : dossiers partagés avant et maintenant ; `visible` : le
+/// dossier est-il partagé, directement ou par un parent ?
+///
+/// - Un dossier partagé nouveau est ajouté, sauf s'il était déjà accessible par un parent que le compte a
+///   retiré de sa surveillance : ce retrait vaut toujours pour lui.
+/// - Un dossier est retiré quand un de ses parents est surveillé aussi. Un parent que le compte a retiré,
+///   ou qu'il ne voit plus, ne compte pas.
+fn dossiers_a_surveiller(
+    avant: &[PathBuf],
+    connus: &[PathBuf],
+    partages: &[PathBuf],
+    visible: impl Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    let dans = |d: &Path, liste: &[PathBuf]| liste.iter().any(|p| d.starts_with(p));
+    let actifs: Vec<PathBuf> = avant.iter().filter(|d| dans(d, connus)).cloned().collect();
+    let mut liste = avant.to_vec();
+    for d in partages {
+        let retire = dans(d, connus) && !dans(d, &actifs);
+        if !retire && !liste.contains(d) {
+            liste.push(d.clone());
+        }
+    }
+    let visibles: Vec<PathBuf> = liste.iter().filter(|d| visible(d)).cloned().collect();
+    liste.retain(|d| !(visibles.contains(d) && visibles.iter().any(|p| p != d && d.starts_with(p))));
+    liste
+}
+
 impl Biblio {
     /// Limite cette bibliothèque au périmètre d'un compte (serveur web).
     pub fn avec_perimetre(self, perimetre: Perimetre) -> Self {
@@ -158,16 +186,10 @@ impl Biblio {
         if connus == partages {
             return Ok(());
         }
-        let connus: HashSet<PathBuf> = connus.into_iter().collect();
         let mut store = Store::open_existing(&self.config_store()?).map_err(|e| e.to_string())?;
-        let mut liste = store.folders().map_err(|e| e.to_string())?;
-        let avant = liste.len();
-        for d in partages.iter().filter(|d| !connus.contains(*d)) {
-            if !liste.contains(d) {
-                liste.push(d.clone());
-            }
-        }
-        if liste.len() != avant {
+        let avant = store.folders().map_err(|e| e.to_string())?;
+        let liste = dossiers_a_surveiller(&avant, &connus, partages, |d| self.perimetre.est_partage(d));
+        if liste != avant {
             store.set_folders(&liste).map_err(|e| e.to_string())?;
         }
         // Un dossier qui n'est plus partagé est oublié : partagé de nouveau, il sera remis d'office.
@@ -209,5 +231,35 @@ impl Biblio {
             reglages::retirer_recent(&self.data, &r.chemin)?;
         }
         self.lire_recents()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn surveillance_apres_un_changement_de_droits() {
+        let v = |l: &[&str]| l.iter().map(PathBuf::from).collect::<Vec<_>>();
+        // (cas, surveillés avant, partagés avant, partagés maintenant, attendu)
+        type Cas<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str], &'a [&'a str]);
+        let cas: &[Cas] = &[
+            ("premier partage", &[], &[], &["/A", "/B"], &["/A", "/B"]),
+            ("élargi au parent", &["/A/s"], &["/A/s"], &["/A"], &["/A"]),
+            ("nom voisin gardé", &["/A", "/AB"], &["/A", "/AB"], &["/A", "/AB", "/C"], &["/A", "/AB", "/C"]),
+            ("réduit : le parent invisible reste, sans effet", &["/A"], &["/A"], &["/A/s"], &["/A", "/A/s"]),
+            ("réduit puis rétabli", &["/A", "/A/s"], &["/A/s"], &["/A"], &["/A"]),
+            ("dossier retiré par le compte", &["/B"], &["/A", "/B"], &["/A", "/B", "/C"], &["/B", "/C"]),
+            ("parent retiré, sous-dossier choisi", &["/A/s"], &["/A"], &["/A", "/B"], &["/A/s", "/B"]),
+            ("parent retiré, puis réduit", &["/B"], &["/A", "/B"], &["/A/s", "/B"], &["/B"]),
+            ("retrait malgré un ancien parent", &["/A"], &["/A/s"], &["/A/s/x"], &["/A"]),
+            ("partage cessé puis rendu", &["/B"], &["/B"], &["/A", "/B"], &["/B", "/A"]),
+            ("accès retirés", &["/A", "/A/s"], &["/A"], &[], &["/A", "/A/s"]),
+        ];
+        for (nom, avant, connus, partages, attendu) in cas {
+            let partages = v(partages);
+            let visible = |d: &Path| partages.iter().any(|p| d.starts_with(p));
+            assert_eq!(dossiers_a_surveiller(&v(avant), &v(connus), &partages, visible), v(attendu), "{nom}");
+        }
     }
 }

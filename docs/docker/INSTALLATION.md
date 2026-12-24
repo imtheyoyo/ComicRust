@@ -62,7 +62,7 @@ Dans Portainer (*Stacks*), coller `compose.yaml` et saisir les variables de `.en
 |---|---|---|
 | `/data` | comptes, profils, bases | lecture et écriture, **à sauvegarder** |
 | `/bd` | bibliothèque de BD | lecture seule |
-| `/extraction` | pages extraites, un sous-dossier par compte non administrateur | lecture et écriture |
+| `/extraction` | pages extraites, un sous-dossier par livre, dans celui du compte s'il n'est pas administrateur | lecture et écriture |
 
 Pour plusieurs bibliothèques : ajouter un volume `:ro` par dossier et lister les chemins du conteneur dans
 `COMICRUST_BIBLIOTHEQUES`, séparés par `:`. Toutes les variables sont décrites dans [API.md](API.md), section 7.
@@ -80,7 +80,15 @@ lancer).
 de lire. Ce qui sort de ses dossiers disparaît pour elle, sans être effacé : si le dossier est partagé de nouveau, elle retrouve
 son avancement et ses listes. Après un ajout, elle lance le scan pour voir les nouveaux livres.
 
-**Pages extraites** : un compte non administrateur écrit dans son propre sous-dossier de `/extraction`, qui porte son nom (suivi
+**Dossiers surveillés** : chaque compte peut retirer de sa surveillance un dossier partagé, ou l'y remettre. Quand un parent est
+surveillé, ses sous-dossiers ne sont plus listés à part après un changement de partage. Si vous partagez un dossier plus large, il est
+surveillé en entier, même si la personne avait retiré un de ses sous-dossiers.
+
+**Pages extraites** : elles sont rangées dans un sous-dossier au nom du livre, dans le dossier choisi (sauf si celui-ci porte déjà ce
+nom). Extraire de nouveau le même livre complète ce sous-dossier sans rien remplacer. Deux livres de même nom extraits au même
+endroit partagent le sous-dossier : choisir deux dossiers différents pour les séparer.
+
+Un compte non administrateur écrit dans son propre sous-dossier de `/extraction`, qui porte son nom (suivi
 d'un numéro si ce nom a déjà servi). Un administrateur voit tout `/extraction`. Retirer un dossier n'efface
 pas les pages que le compte en a déjà extraites : elles restent dans son sous-dossier ; les supprimer si besoin. Ces règles valent dans ComicRust : quiconque a
 accès au partage réseau du NAS y voit ce que les droits du NAS lui permettent.

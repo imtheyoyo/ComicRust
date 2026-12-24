@@ -318,6 +318,11 @@ impl Magasin {
         })
     }
 
+    /// Noms des sous-dossiers d'extraction attribués, comptes supprimés compris.
+    pub fn sous_dossiers_extraction(&self) -> Vec<String> {
+        self.verrou().extractions.clone()
+    }
+
     /// Sous-dossier d'extraction du compte, sous `racine`. Au premier appel, un nom est attribué
     /// (l'identifiant, sinon l'identifiant suivi d'un numéro) : ni déjà attribué, ni déjà présent sur
     /// le disque. Le dossier est créé par `mkdir`, qui ne suit aucun lien.

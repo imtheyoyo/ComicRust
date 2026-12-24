@@ -6,12 +6,15 @@
 //! objets obligatoires (serde accepterait sinon un tableau à la place d'une structure).
 
 use crate::bac::{Bac, Mode};
-use crate::comptes::Utilisateur;
+use crate::comptes::{Magasin, Utilisateur};
 use crate::profils::Profil;
 use crate::Erreur;
 use comicrust_tauri::commandes::occupation;
 use comicrust_tauri::commandes::registre::{self, Descripteur, ModeChemin};
+use comicrust_tauri::extraction;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
 
 /// Liste de référence des commandes de l'application.
 const COMMANDES_TXT: &str = include_str!("../../comicrust-tauri/commandes.txt");
@@ -372,8 +375,36 @@ fn exporter_sans_ecraser(chemin: &str, exporter: impl FnOnce() -> Result<Value, 
     }
 }
 
+/// Arguments de `extraire_pages`, comme dans le registre.
+#[derive(Deserialize)]
+struct Extraction {
+    fichier: String,
+    images: Vec<usize>,
+    dossier: String,
+}
+
+/// `extraire_pages` : ici, les pages vont dans un sous-dossier au nom du livre.
+fn extraire_par_livre(profil: &Profil, magasin: &Magasin, args: Value) -> Result<Value, Erreur> {
+    let a: Extraction = serde_json::from_value(args)
+        .map_err(|e| Erreur::invalide(format!("arguments invalides pour extraire_pages : {e}")))?;
+    // Ni la racine d'extraction ni l'espace d'un compte ne sont le dossier d'un livre du même nom.
+    let mut reserves = Vec::new();
+    for r in profil.bac.racines().into_iter().filter(|r| r.ecriture) {
+        let racine = PathBuf::from(r.chemin);
+        // Un administrateur voit toute la racine, donc les espaces des comptes ; un autre n'a que le sien.
+        if !profil.bac.perimetre().est_restreint() {
+            reserves.extend(magasin.sous_dossiers_extraction().iter().map(|n| racine.join(n)));
+        }
+        reserves.push(racine);
+    }
+    let perimetre = profil.services.biblio.perimetre();
+    let rapport = extraction::extraire_par_livre(perimetre, &a.fichier, &a.images, Path::new(&a.dossier), &reserves)
+        .map_err(erreur_de_commande)?;
+    serde_json::to_value(rapport).map_err(|e| Erreur::interne(e.to_string()))
+}
+
 /// Exécute une commande de l'application (bloquant).
-pub fn executer(profil: &Profil, nom: &str, args: Value) -> Result<Value, Erreur> {
+pub fn executer(profil: &Profil, magasin: &Magasin, nom: &str, args: Value) -> Result<Value, Erreur> {
     if ECRITURE_BIBLIOTHEQUE.contains(&nom) {
         return Err(Erreur::refus("La bibliothèque est en lecture seule : cette action modifie ses fichiers."));
     }
@@ -389,20 +420,25 @@ pub fn executer(profil: &Profil, nom: &str, args: Value) -> Result<Value, Erreur
         let chemin = args.get("chemin").and_then(Value::as_str).unwrap_or_default().to_string();
         return exporter_sans_ecraser(&chemin, || appeler(d, profil, args));
     }
+    if d.nom == "extraire_pages" {
+        return extraire_par_livre(profil, magasin, args);
+    }
     appeler(d, profil, args)
 }
 
 fn appeler(d: &Descripteur, profil: &Profil, args: Value) -> Result<Value, Erreur> {
-    d.appeler(&profil.services, &profil.emetteur, args).map_err(|message| {
-        let statut = if message.starts_with("arguments invalides") {
-            400
-        } else if occupation::est_occupation(&message) {
-            409
-        } else {
-            500
-        };
-        Erreur::nouvelle(statut, message)
-    })
+    d.appeler(&profil.services, &profil.emetteur, args).map_err(erreur_de_commande)
+}
+
+fn erreur_de_commande(message: String) -> Erreur {
+    let statut = if message.starts_with("arguments invalides") {
+        400
+    } else if occupation::est_occupation(&message) {
+        409
+    } else {
+        500
+    };
+    Erreur::nouvelle(statut, message)
 }
 
 #[cfg(test)]

@@ -224,7 +224,7 @@ impl Serveur {
                 |profil| match nom.as_str() {
                     "capacites" => Ok(commandes::capacites(&profil.bac, &u)),
                     "lister_repertoire" => commandes::lister_repertoire(&profil.bac, &args),
-                    _ => commandes::executer(profil, &nom, args),
+                    _ => commandes::executer(profil, &s.magasin, &nom, args),
                 },
             )
         })

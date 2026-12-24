@@ -536,3 +536,33 @@ définitive. Principes retenus :
   réglée par l'administrateur, les relie aux dossiers du conteneur, sans modifier la base.
 - Aucune écriture dans une base ComicRack sans choix explicite « Lecture et écriture », comme sous Windows.
 - Une migration copie, vérifie, puis bascule ; la base d'origine n'est jamais modifiée ni supprimée.
+
+Précision de Yoyo (24/12/2026) : la version Docker utilisera la base MySQL **de ComicRack** existante, dont les chemins sont en UNC
+(`\\SERVEUR\partage\...`). C'est l'étape 1. La base MySQL de ComicRust et la migration définitive forment l'étape 2. Contrat : `API.md`,
+section 11.
+
+**Découpage de MySQL.** Un fichier n'a qu'un responsable à la fois. `S` : `crates/comicrust-tauri/src`, `C` : `crates/comicrust-core/src`,
+`W` : `crates/comicrust-web/src`.
+
+| Lot | Contenu | Fichiers | Après |
+|---|---|---|---|
+| 1A cœur | cadre de `DbConfig` (lecture seule, correspondances), conversion, casse et accents, écriture inverse | `C/db/*`, `C/chemins.rs` (nouveau), `C/lib.rs`, `Cargo.toml` du cœur | |
+| 1B services | source commune, avancement par compte, états des livres, listes conservées, veille et réveil du sondage | `S/biblio*.rs`, `S/surveillance.rs`, `S/lecteur.rs`, `S/lecture_etat.rs`, `S/lecture_compte.rs` (nouveau), `S/historique_fiches.rs`, `S/listes.rs`, `S/manquants.rs`, `S/edition.rs`, `S/diagnostic.rs`, `S/commandes/services.rs` | 1A |
+| 1C serveur | réglage, secret, `base_*`, droits, statuts, MCP, remplacement des profils | `W/base_commune/` (nouveau), `W/config.rs`, `W/commandes.rs`, `W/profils.rs`, `W/http.rs`, `W/mcp.rs`, `crates/comicrust-web/tests/mysql.rs` (nouveau), `deny.toml` | signatures de 1A et 1B |
+| 1D interface | réglage, correspondances, choix de la source, états, boutons masqués, mode simulé | `frontend/src/components/web/`, `lib/web/`, `lib/api.ts`, `FormulaireMysql.svelte`, `PremierDemarrage.svelte`, `BandeauBase.svelte`, `simuleBase.ts` | contrat seul |
+| 1E livraison | compose, installation, recette, notes de version, CI | `docker/`, `docs/docker/INSTALLATION.md`, `recette/`, `CHANGELOG.md`, `.github/workflows/ci.yml` | contrat seul |
+| 1F relecture | sécurité : fuites, périmètre, lecture seule | aucun | 1A à 1E |
+| 2A cœur | cadre dans `Store`, copie, empreintes, verrou | `C/store/*`, `C/store/copie.rs` (nouveau) | étape 1 |
+| 2B serveur | `cible: "autonome"`, analyse commune, `migration_*` | `W/migration_base.rs` (nouveau), `W/base_commune/`, `W/commandes.rs`, `S/biblio.rs` | 2A |
+| 2C interface | assistant de migration | `frontend/src/components/web/` | contrat seul |
+
+1A fixe d'abord les signatures (cadre, table de correspondance), puis 1B et 1C avancent ensemble ; 1D et 1E peuvent partir tout de suite.
+
+#### Décisions de Yoyo pour MySQL (24/12/2026)
+
+- Base utilisée : la base MySQL de ComicRack existante, chemins UNC.
+- Avancement lu dans Docker : jamais reporté dans la base ComicRack, qui reste en lecture seule.
+- Listes ComicRack : lues dans une copie de `ComicDb.xml` déposée sur le NAS. L'interface affiche la date de cette copie et la
+  relit d'elle-même quand le fichier est remplacé.
+- Mot de passe : fichier secret Docker présenté en premier dans la notice ; la saisie dans l'interface reste possible.
+- Contenu : les deux étapes sortent dans la `docker-v0.3.0`, base MySQL de ComicRust et migration comprises.

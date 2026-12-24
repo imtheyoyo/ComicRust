@@ -12,11 +12,15 @@
 //!   `..` ni de séparateur), sans caractère interdit sous Windows ;
 //! - le livre n'est jamais modifié : il est ouvert en lecture seule.
 //!
+//! La version Docker range en plus les pages dans un sous-dossier au nom du livre
+//! ([`extraire_par_livre`]) ; l'application Windows écrit dans le dossier choisi.
+//!
 //! La logique ([`extraire`]) ne dépend ni de Tauri ni de la fenêtre : elle est testée avec des
 //! dossiers d'images. La commande IPC `extraire_pages` (`commandes/lecteur.rs`) n'est qu'une enveloppe.
 
 use crate::liberation;
 use comicrust_core::confinement::Perimetre;
+use comicrust_core::edit::files::{check_file_name, sanitize_file_name};
 use comicrust_core::providers::FolderProvider;
 use comicrust_core::{open_book_patiently, BookFormat, PageProvider};
 use serde::Serialize;
@@ -32,6 +36,11 @@ const DELAI_FICHIER: Duration = Duration::from_secs(25);
 const DELAI_OUVERTURE: Duration = Duration::from_secs(20);
 /// Nombre maximal de variantes d'un nom déjà pris (` (2)` … ` (999)`).
 const VARIANTES_MAX: usize = 999;
+/// Longueur maximale, en octets, du nom d'un dossier de livre (255 sur les disques Linux courants, moins
+/// avec un dossier chiffré ; un nom court laisse aussi de la place au chemin complet sous Windows).
+const NOM_LIVRE_MAX: usize = 150;
+/// Octets de la fin du nom gardés quand il est abrégé : le numéro du tome y est souvent.
+const NOM_LIVRE_FIN: usize = 45;
 const HORS_PERIMETRE: &str = "fichier hors des dossiers autorisés";
 
 /// Résultat d'une extraction, rendu tel quel au front.
@@ -58,6 +67,124 @@ pub fn extraire_fichier(
     images: &[usize],
     dossier: &str,
 ) -> Result<RapportExtraction, String> {
+    let (_, mut livre) = ouvrir(perimetre, fichier)?;
+    let dossier = Path::new(dossier.trim().trim_matches('"').trim());
+    extraire_tant_que(livre.as_mut(), images, dossier, Creation::Directe, &|| !perimetre.est_revoque())
+}
+
+/// Comme [`extraire_fichier`], dans `<dossier>/<nom du livre>` (version Docker) ; le rapport donne le
+/// dossier réel. `dossier` est canonique (il peut ne pas exister encore).
+///
+/// - Le nom ne dépend que de celui du fichier ([`nom_du_livre`]) : le même livre va toujours dans le même
+///   dossier. Deux livres de même nom le partagent, sans rien écraser.
+/// - `dossier` porte déjà ce nom : c'est celui du livre, il n'est pas imbriqué.
+/// - `reserves` : dossiers qui ne sont jamais celui d'un livre, même s'ils en portent le nom (racine
+///   d'extraction, espace d'un compte).
+/// - Les dossiers sont créés avec la première page, sans suivre de lien, et retirés si aucune n'est écrite.
+pub fn extraire_par_livre(
+    perimetre: &Perimetre,
+    fichier: &str,
+    images: &[usize],
+    dossier: &Path,
+    reserves: &[PathBuf],
+) -> Result<RapportExtraction, String> {
+    if dossier.as_os_str().is_empty() {
+        return Err("aucun dossier de destination".into());
+    }
+    let (chemin, mut livre) = ouvrir(perimetre, fichier)?;
+    let cible = dossier_du_livre(&chemin, dossier, reserves);
+    if cible == chemin {
+        return Err("ce dossier est le livre lui-même : choisir un autre dossier".into());
+    }
+    if std::fs::symlink_metadata(&cible).is_ok_and(|m| !m.is_dir()) {
+        return Err(format!("« {} » existe déjà et n'est pas un dossier", cible.display()));
+    }
+    let mut crees = Vec::new();
+    let permis = || !perimetre.est_revoque();
+    let r = extraire_tant_que(livre.as_mut(), images, &cible, Creation::AuBesoin(&mut crees), &permis);
+    if r.is_err() {
+        // `remove_dir` ne retire qu'un dossier vide.
+        for d in crees.iter().rev() {
+            let _ = std::fs::remove_dir(d);
+        }
+    }
+    r
+}
+
+/// Dossier où ranger les pages du livre `chemin` quand l'utilisateur a choisi `dossier`.
+fn dossier_du_livre(chemin: &Path, dossier: &Path, reserves: &[PathBuf]) -> PathBuf {
+    // Sans tenir compte de la casse : le disque ou le partage réseau peut l'ignorer.
+    let bas = |p: &Path| p.to_string_lossy().to_lowercase();
+    let reserve = |p: &Path| reserves.iter().any(|r| bas(r) == bas(p));
+    let nom = nom_du_livre(chemin);
+    if !reserve(dossier) && dossier.file_name().is_some_and(|n| bas(Path::new(n)) == nom.to_lowercase()) {
+        return dossier.to_path_buf();
+    }
+    let cible = dossier.join(&nom);
+    if reserve(&cible) {
+        return dossier.join(format!("{nom} (livre)"));
+    }
+    cible
+}
+
+/// Nom de dossier tiré de celui du livre : sans extension (sauf pour un dossier d'images), valable sous
+/// Windows, visible (pas de point initial), jamais vide.
+fn nom_du_livre(chemin: &Path) -> String {
+    let nom = if chemin.is_dir() { chemin.file_name() } else { chemin.file_stem() };
+    let nom = nom.unwrap_or_default().to_string_lossy();
+    // Le nettoyage peut allonger le nom (« : » donne « - » précédé d'une espace) : abrégé avant et après.
+    let nom = sanitize_file_name(&abreger(&nom));
+    let nom = sanitize_file_name(&abreger(nom.trim_start_matches(['.', ' '])));
+    if nom.is_empty() {
+        return "Livre".into();
+    }
+    // Nom réservé suivi d'un point (`CON.1`) : réservé aussi.
+    if check_file_name(&nom).is_err() {
+        return format!("_{nom}");
+    }
+    nom
+}
+
+/// `nom` en [`NOM_LIVRE_MAX`] octets au plus : début et fin, séparés par « … ».
+fn abreger(nom: &str) -> String {
+    if nom.len() <= NOM_LIVRE_MAX {
+        return nom.to_string();
+    }
+    let mut debut = NOM_LIVRE_MAX - NOM_LIVRE_FIN - '…'.len_utf8();
+    while !nom.is_char_boundary(debut) {
+        debut -= 1;
+    }
+    let mut fin = nom.len() - NOM_LIVRE_FIN;
+    while !nom.is_char_boundary(fin) {
+        fin += 1;
+    }
+    format!("{}…{}", &nom[..debut], &nom[fin..])
+}
+
+/// Crée `dossier` (canonique) et ses parents absents, un par un, et les ajoute à `crees`. Refuse un lien
+/// symbolique n'importe où sur le trajet.
+fn creer_sans_lien(dossier: &Path, crees: &mut Vec<PathBuf>) -> Result<(), String> {
+    let absent = |d: &Path| std::fs::symlink_metadata(d).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    let manquants: Vec<&Path> = dossier.ancestors().take_while(|d| absent(d)).collect();
+    let existant = dossier.ancestors().nth(manquants.len()).unwrap_or(dossier);
+    for d in std::iter::once(existant).chain(manquants.into_iter().rev()) {
+        if d != existant {
+            match std::fs::create_dir(d) {
+                Ok(()) => crees.push(d.to_path_buf()),
+                // Créé entre-temps par une autre extraction.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(format!("dossier « {} » inutilisable : {e}", d.display())),
+            }
+        }
+        if !Perimetre::est_dossier_en_place(d) {
+            return Err(format!("dossier « {} » inutilisable : lien symbolique ou fichier", d.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Livre `fichier` ouvert en lecture seule, et son chemin.
+fn ouvrir(perimetre: &Perimetre, fichier: &str) -> Result<(PathBuf, Box<dyn PageProvider>), String> {
     let chemin = PathBuf::from(fichier.trim().trim_matches('"').trim());
     if chemin.as_os_str().is_empty() {
         return Err("aucun fichier à extraire".into());
@@ -69,18 +196,25 @@ pub fn extraire_fichier(
     if !liberation::attendre_libre(&chemin, DELAI_FICHIER) {
         return Err("fichier en cours d'écriture : réessayer dans un instant".into());
     }
-    let mut livre: Box<dyn PageProvider> = if chemin.is_dir() {
+    let livre: Box<dyn PageProvider> = if chemin.is_dir() {
         Box::new(FolderProvider::open(&chemin).map_err(|e| e.to_string())?)
     } else {
         open_book_patiently(&chemin, DELAI_OUVERTURE).map_err(|e| e.to_string())?
     };
-    let dossier = Path::new(dossier.trim().trim_matches('"').trim());
-    extraire_tant_que(livre.as_mut(), images, dossier, &|| !perimetre.est_revoque())
+    Ok((chemin, livre))
 }
 
 /// Extrait les images de rang `images` de `livre` dans `dossier`.
 pub fn extraire(livre: &mut dyn PageProvider, images: &[usize], dossier: &Path) -> Result<RapportExtraction, String> {
-    extraire_tant_que(livre, images, dossier, &|| true)
+    extraire_tant_que(livre, images, dossier, Creation::Directe, &|| true)
+}
+
+/// Quand créer le dossier de destination.
+enum Creation<'a> {
+    /// Avant la première lecture, parents compris.
+    Directe,
+    /// Avec la première page écrite, par [`creer_sans_lien`] ; reçoit les dossiers créés.
+    AuBesoin(&'a mut Vec<PathBuf>),
 }
 
 /// [`extraire`], arrêtée avant la page suivante dès que `permis` répond faux.
@@ -88,6 +222,7 @@ fn extraire_tant_que(
     livre: &mut dyn PageProvider,
     images: &[usize],
     dossier: &Path,
+    mut creation: Creation,
     permis: &dyn Fn() -> bool,
 ) -> Result<RapportExtraction, String> {
     if dossier.as_os_str().is_empty() {
@@ -105,7 +240,10 @@ fn extraire_tant_que(
     if let Some(&trop) = rangs.iter().find(|&&r| r >= total) {
         return Err(format!("page {} absente : le livre en compte {total}", trop.saturating_add(1)));
     }
-    std::fs::create_dir_all(dossier).map_err(|e| format!("dossier « {} » inutilisable : {e}", dossier.display()))?;
+    if matches!(creation, Creation::Directe) {
+        std::fs::create_dir_all(dossier)
+            .map_err(|e| format!("dossier « {} » inutilisable : {e}", dossier.display()))?;
+    }
 
     let largeur = total.to_string().len().max(3);
     let document = matches!(livre.format(), BookFormat::Pdf | BookFormat::Djvu);
@@ -129,7 +267,12 @@ fn extraire_tant_que(
             }
         };
         let nom = nom_de_sortie(numero, largeur, &nom_entree, document);
-        match ecrire_sans_ecraser(dossier, &nom, &octets) {
+        // Contrôlé à chaque page : le dossier peut être remplacé pendant une longue extraction.
+        let pret = match &mut creation {
+            Creation::Directe => Ok(()),
+            Creation::AuBesoin(crees) => creer_sans_lien(dossier, crees),
+        };
+        match pret.and_then(|()| ecrire_sans_ecraser(dossier, &nom, &octets)) {
             Ok(ecrit) => {
                 rapport.nb_extraites += 1;
                 rapport.fichiers.push(ecrit);
@@ -361,5 +504,136 @@ mod tests {
         assert_eq!(std::fs::read(dest.path().join("003_p3.jpg")).unwrap(), b"trois");
         // L'archive n'a pas été touchée.
         assert!(cbz.is_file());
+    }
+
+    fn cbz(chemin: &Path, contenu: &str) {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(chemin).unwrap());
+        z.start_file("p1.jpg", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(contenu.as_bytes()).unwrap();
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn nom_du_dossier_d_un_livre() {
+        let nom = |f: &str| nom_du_livre(&Path::new("/n/existe/pas").join(f));
+        for (fichier, attendu) in [
+            ("Thalor 01.cbz", "Thalor 01"),
+            ("Thalor T. 1.cbz", "Thalor T. 1"),
+            ("Été : l'album ?.cbr", "Été - l'album"),
+            ("a\\b|c.cbz", "a-b-c"),
+            ("fin. . .cbz", "fin"),
+            ("  .caché.cbz", "caché"),
+            (".cbz", "cbz"),
+            ("???.cbz", "Livre"),
+            ("....cbz", "Livre"),
+            ("CON.cbz", "CON_"),
+            (".aux.cbz", "aux_"),
+            ("con.1.cbz", "_con.1__"),
+            ("a\u{a0}.cbz", "a"),
+        ] {
+            assert_eq!(nom(fichier), attendu, "{fichier}");
+        }
+        // Longueur comptée en octets ; le numéro final reste, deux tomes ne se confondent pas.
+        for lettre in ["x", "é", "漫", "🦀"] {
+            let titre = lettre.repeat(400);
+            let (un, deux) = (nom(&format!("{titre} 01.cbz")), nom(&format!("{titre} 02.cbz")));
+            assert!(un.len() <= NOM_LIVRE_MAX && un.ends_with(" 01") && deux.ends_with(" 02"), "{un}");
+            assert!(check_file_name(&un).is_ok(), "{un}");
+        }
+        assert!(nom(&format!("{}.cbz", ":".repeat(250))).len() <= NOM_LIVRE_MAX);
+        // Un livre qui est un dossier n'a pas d'extension.
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("Dr. Bramel")).unwrap();
+        assert_eq!(nom_du_livre(&d.path().join("Dr. Bramel")), "Dr. Bramel");
+    }
+
+    #[test]
+    fn dossier_choisi_deja_celui_du_livre_ou_reserve() {
+        let livre = Path::new("/bd/Lea.cbz");
+        let reserves = [PathBuf::from("/ex"), PathBuf::from("/ex/lea")];
+        let cible = |d: &str| dossier_du_livre(livre, Path::new(d), &reserves).display().to_string();
+        assert_eq!(cible("/ex/tri"), "/ex/tri/Lea");
+        assert_eq!(cible("/ex/tri/lea"), "/ex/tri/lea");
+        // L'espace d'un compte n'est pas le dossier du livre, ni choisi ni calculé.
+        assert_eq!(cible("/ex/lea"), "/ex/lea/Lea");
+        assert_eq!(cible("/ex"), "/ex/Lea (livre)");
+    }
+
+    #[test]
+    fn range_par_livre_sans_ecraser_ni_laisser_de_dossier_vide() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path().canonicalize().unwrap();
+        for d in ["bd/A", "bd/B", "ex"] {
+            std::fs::create_dir_all(r.join(d)).unwrap();
+        }
+        let (un, deux) = (r.join("bd/A/Album 01.cbz"), r.join("bd/B/Album 01.cbz"));
+        cbz(&un, "un");
+        cbz(&deux, "deux");
+        let extraire = |f: &Path, images: &[usize], d: &Path| {
+            extraire_par_livre(&Perimetre::illimite(), &f.display().to_string(), images, d, &[r.join("ex")])
+        };
+        let album = r.join("ex/tri/Album 01");
+        // Échec : ni le dossier du livre, ni ses parents.
+        assert!(extraire(&un, &[5], &r.join("ex/tri")).is_err());
+        assert!(!r.join("ex/tri").exists());
+
+        let x = extraire(&un, &[0], &r.join("ex/tri")).unwrap();
+        assert_eq!((x.dossier.as_str(), x.fichiers), (album.to_str().unwrap(), vec!["001_p1.jpg".to_string()]));
+        // Même livre, puis dossier du livre choisi lui-même, puis autre livre de même nom.
+        for (f, d, attendu) in [
+            (&un, r.join("ex/tri"), "001_p1 (2).jpg"),
+            (&un, album.clone(), "001_p1 (3).jpg"),
+            (&deux, r.join("ex/tri"), "001_p1 (4).jpg"),
+        ] {
+            let x = extraire(f, &[0], &d).unwrap();
+            assert_eq!((x.dossier.as_str(), x.fichiers), (album.to_str().unwrap(), vec![attendu.to_string()]));
+        }
+        assert_eq!(std::fs::read(album.join("001_p1.jpg")).unwrap(), b"un");
+        assert_eq!(std::fs::read(album.join("001_p1 (4).jpg")).unwrap(), b"deux");
+
+        // Pages déjà extraites, rouvertes comme un livre : on n'écrit pas dans le livre lui-même.
+        assert!(extraire(&album, &[0], &r.join("ex/tri")).unwrap_err().contains("livre lui-même"));
+        assert_eq!(std::fs::read_dir(&album).unwrap().count(), 4);
+        // Un fichier porte déjà ce nom.
+        std::fs::write(r.join("ex/Album 01"), "x").unwrap();
+        assert!(extraire(&un, &[0], &r.join("ex")).unwrap_err().contains("n'est pas un dossier"));
+    }
+
+    #[test]
+    fn page_illisible_ne_laisse_pas_de_dossier() {
+        let (src, livre) = livre_factice(1);
+        drop(livre);
+        let t = tempfile::tempdir().unwrap();
+        let cible = t.path().canonicalize().unwrap().join("a/b");
+        let mut livre = FolderProvider::open(src.path()).unwrap();
+        std::fs::remove_file(src.path().join("p01.jpg")).unwrap();
+        let mut crees = Vec::new();
+        assert!(extraire_tant_que(&mut livre, &[0], &cible, Creation::AuBesoin(&mut crees), &|| true).is_err());
+        assert!(crees.is_empty() && !t.path().join("a").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn aucun_lien_symbolique_suivi() {
+        use std::os::unix::fs::symlink;
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path().canonicalize().unwrap();
+        for d in ["ex", "dehors"] {
+            std::fs::create_dir(r.join(d)).unwrap();
+        }
+        let livre = r.join("Album.cbz");
+        cbz(&livre, "un");
+        symlink(r.join("dehors"), r.join("ex/Album")).unwrap();
+        let x = extraire_par_livre(&Perimetre::illimite(), &livre.display().to_string(), &[0], &r.join("ex"), &[]);
+        assert!(x.unwrap_err().contains("n'est pas un dossier"));
+        // Lien apparu sur le trajet après la vérification du chemin.
+        let mut crees = Vec::new();
+        for d in ["ex/Album", "ex/Album/sous/dossier"] {
+            assert!(creer_sans_lien(&r.join(d), &mut crees).is_err(), "{d}");
+        }
+        assert!(crees.is_empty());
+        assert_eq!(std::fs::read_dir(r.join("dehors")).unwrap().count(), 0);
+        creer_sans_lien(&r.join("ex/neuf/sous"), &mut crees).unwrap();
+        assert_eq!(crees, [r.join("ex/neuf"), r.join("ex/neuf/sous")]);
     }
 }

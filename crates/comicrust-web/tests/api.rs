@@ -129,7 +129,9 @@ fn parcours_scan_lecture_extraction_et_evenements() {
     let fichier = b.chemin("bd/Album 01.cbz");
     let r = b.ok(&c, "extraire_pages", json!({ "fichier": fichier, "images": [0, 2], "dossier": dest }));
     assert_eq!(r["nbExtraites"], json!(2));
-    assert_eq!(std::fs::read(format!("{dest}/003_p3.png")).unwrap(), png(150));
+    // Rangées dans un sous-dossier au nom du livre, donné par la réponse.
+    assert_eq!(r["dossier"], json!(format!("{dest}/Album 01")));
+    assert_eq!(std::fs::read(format!("{dest}/Album 01/003_p3.png")).unwrap(), png(150));
 
     let racines = b.ok(&c, "lister_repertoire", json!({ "chemin": null }));
     assert_eq!(racines["racines"].as_array().unwrap().len(), 2);

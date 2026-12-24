@@ -653,7 +653,60 @@ fn surveillance_d_office_et_choix_du_compte() {
     partager(&b, &admin, "lea", &["bd/AB"]);
     assert_eq!(surveilles(&b, &lea), json!([b.chemin("bd/AB")]));
     partager(&b, &admin, "lea", &["bd/A", "bd/AB"]);
-    assert_eq!(surveilles(&b, &lea), json!([b.chemin("bd/A"), b.chemin("bd/A/sous"), b.chemin("bd/AB")]));
+    assert_eq!(surveilles(&b, &lea), json!([b.chemin("bd/A"), b.chemin("bd/AB")]), "le parent suffit");
+    // Réduit à un sous-dossier, puis élargi : le sous-dossier ne reste pas à côté de son parent.
+    partager(&b, &admin, "lea", &["bd/A/sous", "bd/AB"]);
+    assert_eq!(surveilles(&b, &lea), json!([b.chemin("bd/A/sous"), b.chemin("bd/AB")]));
+    partager(&b, &admin, "lea", &["bd/A", "bd/AB"]);
+    assert_eq!(surveilles(&b, &lea), json!([b.chemin("bd/A"), b.chemin("bd/AB")]));
+    // Parent retiré par le compte : son choix d'un sous-dossier est gardé, le parent ne revient pas ; rien ne
+    // revient non plus quand le partage se réduit à une partie de ce qu'il a retiré.
+    b.ok(&lea, "retirer_dossier", json!({ "chemin": b.chemin("bd/A") }));
+    b.ok(&lea, "ajouter_dossier", json!({ "chemin": b.chemin("bd/A/sous") }));
+    partager(&b, &admin, "lea", &["bd/A"]);
+    assert_eq!(surveilles(&b, &lea), json!([b.chemin("bd/A/sous")]));
+    b.ok(&lea, "retirer_dossier", json!({ "chemin": b.chemin("bd/A/sous") }));
+    partager(&b, &admin, "lea", &["bd/A/sous"]);
+    assert_eq!(surveilles(&b, &lea), json!([]));
+}
+
+#[test]
+fn extraction_rangee_par_livre() {
+    let (b, admin) = banc();
+    let lea = b.compte_partage(&admin, "lea", &["bd/A"]);
+    b.ok(&lea, "capacites", json!({}));
+    cbz(Path::new(&b.chemin("bd/A/lea.cbz")));
+    let extraire = |c: &str, livre: &str, dossier: &str| {
+        let args = json!({ "fichier": b.chemin(livre), "images": [0], "dossier": b.chemin(dossier) });
+        b.cmd(c, "extraire_pages", args)
+    };
+    let range = |c: &str, livre: &str, dossier: &str, attendu: &str| {
+        let r = extraire(c, livre, dossier);
+        assert_eq!(r.statut, 200, "{}", r.texte());
+        assert_eq!(r.json()["dossier"], json!(b.chemin(attendu)), "{livre} dans {dossier}");
+        r.json()["fichiers"][0].as_str().unwrap().to_string()
+    };
+    assert_eq!(range(&lea, "bd/A/Alpha 01.cbz", "extraction/lea", "extraction/lea/Alpha 01"), "001_p1.png");
+    assert_eq!(
+        range(&lea, "bd/A/Alpha 01.cbz", "extraction/lea/Alpha 01", "extraction/lea/Alpha 01"),
+        "001_p1 (2).png"
+    );
+    // Un livre au nom du compte ne se confond pas avec l'espace du compte.
+    range(&lea, "bd/A/lea.cbz", "extraction/lea", "extraction/lea/lea");
+    range(&admin, "bd/A/lea.cbz", "extraction", "extraction/lea (livre)");
+
+    // Lien à la place du dossier du livre : refusé, rien n'est écrit au bout.
+    symlink(b.chemin("dehors"), b.chemin("extraction/lea/Alpha 02")).unwrap();
+    assert_eq!(extraire(&lea, "bd/A/Alpha 02.cbz", "extraction/lea").statut, 500);
+    assert_eq!(extraire(&lea, "bd/A/Alpha 02.cbz", "extraction/lea/Alpha 02").statut, 403);
+    assert_eq!(std::fs::read_dir(b.chemin("dehors")).unwrap().count(), 1);
+    // Aucune page extraite : aucun dossier.
+    let args =
+        json!({ "fichier": b.chemin("bd/A/Alpha 03.cbz"), "images": [99], "dossier": b.chemin("extraction/lea/n") });
+    assert_eq!(b.statut(&lea, "extraire_pages", args), 500);
+    assert!(!Path::new(&b.chemin("extraction/lea/n")).exists());
+    let mal = json!({ "fichier": b.chemin("bd/A/Alpha 03.cbz"), "images": "0", "dossier": b.chemin("extraction/lea") });
+    assert_eq!(b.statut(&lea, "extraire_pages", mal), 400);
 }
 
 #[test]
@@ -714,7 +767,7 @@ fn extraction_propre_au_compte_et_jamais_reprise() {
     for non in ["extraction", "extraction/lea", "extraction/tom", "extraction/neuf", "bd/A"] {
         assert_eq!(extraire(&lea, &b.chemin(non)), 403, "{non}");
     }
-    let extraite = b.chemin("extraction/lea-2/x/001_p1.png");
+    let extraite = b.chemin("extraction/lea-2/x/Alpha 01/001_p1.png");
     assert!(Path::new(&extraite).is_file());
     assert_eq!(b.statut(&lea, "ouvrir_fichier", json!({ "chemin": extraite })), 200);
     assert_eq!(b.statut(&tom, "ouvrir_fichier", json!({ "chemin": extraite })), 403);
