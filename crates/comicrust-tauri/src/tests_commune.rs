@@ -61,8 +61,8 @@ fn copie_de_comicdb_en_cours_abimee_puis_remplacee() {
 fn connexion_toujours_en_lecture_seule() {
     let t = tempfile::tempdir().unwrap();
     // Même si l'appelant donne une connexion sans cadre.
-    let s = SourceCommune::nouvelle(Box::new(|| Ok(DbConfig::default())), table(t.path()), None);
-    let c = s.config().unwrap().cadre;
+    let s = SourceCommune::nouvelle(CibleBase::Comicrack, Box::new(|| Ok(DbConfig::default())), table(t.path()), None);
+    let c = s.config(true).unwrap().cadre;
     assert!(c.lecture_seule && c.correspondances.is_some());
 }
 
@@ -78,7 +78,7 @@ fn echec_recent_refuse_sans_attendre() {
             ..Default::default()
         })
     };
-    let s = SourceCommune::nouvelle(Box::new(ferme), table(t.path()), None);
+    let s = SourceCommune::nouvelle(CibleBase::Comicrack, Box::new(ferme), table(t.path()), None);
     let bib = |admin| {
         let c = CompteCommun::nouveau(s.clone(), t.path(), admin, false, Box::new(|| false));
         Biblio::nouvelle(t.path().to_path_buf()).avec_perimetre(Perimetre::illimite()).avec_commune(Some(c))
@@ -97,7 +97,7 @@ fn avancement_illisible_jamais_ecrase() {
     let f = t.path().join(crate::lecture_compte::FICHIER);
     std::fs::write(&f, "ceci n'est pas une base SQLite, mais un fichier abîmé".repeat(100)).unwrap();
     let avant = std::fs::read(&f).unwrap();
-    let s = SourceCommune::nouvelle(Box::new(|| Err("non".into())), table(t.path()), None);
+    let s = SourceCommune::nouvelle(CibleBase::Comicrack, Box::new(|| Err("non".into())), table(t.path()), None);
     let c = CompteCommun::nouveau(s, t.path(), true, false, Box::new(|| false));
     let b = Biblio::nouvelle(t.path().to_path_buf()).avec_commune(Some(c));
     assert!(b.ouvrir().unwrap_err().contains("avancement"));
@@ -147,7 +147,7 @@ fn disque_revenu_et_veille() {
     let racine = t.path().canonicalize().unwrap();
     let bd = racine.join("bd");
     std::fs::create_dir(&bd).unwrap();
-    let s = SourceCommune::nouvelle(Box::new(move || Ok(cfg.clone())), table(&bd), None);
+    let s = SourceCommune::nouvelle(CibleBase::Comicrack, Box::new(move || Ok(cfg.clone())), table(&bd), None);
     let present = Arc::new(AtomicBool::new(true));
     let p = present.clone();
     let compte = CompteCommun::nouveau(s.clone(), &racine, false, false, Box::new(move || p.load(Ordering::SeqCst)))

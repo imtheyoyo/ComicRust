@@ -54,7 +54,8 @@ impl Biblio {
             SourceBiblio::Autonome(_) => SourceBase::Comicrust,
             SourceBiblio::ComicrackXml => SourceBase::ComicrackXml,
             // Base commune pas encore chargée (serveur MySQL arrêté).
-            SourceBiblio::Aucune if self.commune.is_some() => SourceBase::ComicrackMysql,
+            SourceBiblio::Aucune if self.commune().is_some_and(|c| c.est_comicrack()) => SourceBase::ComicrackMysql,
+            SourceBiblio::Aucune if self.commune().is_some() => SourceBase::Comicrust,
             SourceBiblio::Aucune => SourceBase::Aucune,
         };
         let message = self.connexion.message_hors_ligne();
@@ -93,7 +94,7 @@ impl Biblio {
         let (visibles, hors) = self.trier_fiches_avec(std::mem::take(&mut ch.updated), &ch.chemins);
         ch.updated = visibles;
         ch.chemins.retain(|id, _| !hors.contains(id));
-        self.habiller(&mut ch.updated);
+        self.habiller(&mut ch.updated, &ch.chemins);
         let ids: Vec<String> = ch.updated.iter().map(|b| b.id.clone()).collect();
         self.degager_base();
         let (bilan, anciens) = {
@@ -144,6 +145,10 @@ impl Biblio {
     /// Signale les fiches écrites dans la base de ComicRust (`compteur` : valeur renvoyée par
     /// l'écriture ; sans compteur, rien n'est signalé).
     pub fn signaler_ecriture_autonome(&self, ids: impl IntoIterator<Item = String>, compteur: Option<i64>) {
+        // Base commune : l'écriture revient par le sondage, avec l'état du fichier, et réveille les autres comptes.
+        if let Some(c) = &self.commune {
+            return c.source().noter_ecriture();
+        }
         if let Some(c) = compteur {
             self.connexion.ecrit_autonome(ids, c);
         }

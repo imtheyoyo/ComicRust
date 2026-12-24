@@ -78,12 +78,13 @@ impl Biblio {
             let hors = self.hors_commune(base.chemins());
             masques = base.masquer(|b| !hors.contains(b) && filtre.retient(b.file.as_deref()));
         }
-        self.habiller(&mut base.books);
+        base.habiller_avec(|fiches, chemins| self.habiller(fiches, chemins));
         BaseVisible { base, masques }
     }
 
     /// Fiches relues dans la base : (visibles, identifiants en minuscules des autres).
-    pub(super) fn trier_fiches(&self, fiches: Vec<LibraryBook>) -> (Vec<LibraryBook>, HashSet<String>) {
+    pub(super) fn trier_fiches(&self, mut fiches: Vec<LibraryBook>) -> (Vec<LibraryBook>, HashSet<String>) {
+        self.habiller_ecrites(&mut fiches);
         self.trier_fiches_avec(fiches, &HashMap::new())
     }
 

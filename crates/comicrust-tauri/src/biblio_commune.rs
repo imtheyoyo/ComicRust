@@ -6,7 +6,7 @@
 //! [`Biblio::restreindre`](super::Biblio) au chargement, `appliquer_changements` ensuite.
 
 use super::*;
-use crate::commune::SourceCommune;
+use crate::commune::{CibleBase, SourceCommune};
 use crate::historique::ErreurAnnulation;
 use crate::lecture_compte::{DeltaLigne, Lecture, LectureCompte};
 use comicrust_core::chemins::{CheminLivre, Conversion, EtatChemin};
@@ -84,7 +84,7 @@ impl Biblio {
         let mut essai = 1;
         loop {
             let avant = self.etat_contenu();
-            let (cfg, base) = c.source().charger(forcer).map_err(|detail| {
+            let (cfg, base) = c.source().charger(c.est_admin(), forcer).map_err(|detail| {
                 let m = c.message(&detail);
                 self.connexion.passer_hors_ligne(m.clone());
                 m
@@ -96,9 +96,13 @@ impl Biblio {
             let nb_livres = base.base.len();
             // Lecture notée ou fiches changées pendant le chargement : recommencer (voir `ouvrir`).
             let attendu = (essai < ESSAIS_CHARGEMENT).then_some(avant);
-            if self.installer_si(Mode::Comicrack, base, None, Some(cfg), attendu) {
+            let (store, comicrack) = match c.source().cible() {
+                CibleBase::Comicrack => (None, Some(cfg)),
+                CibleBase::Autonome => (Some(StoreConfig::MySql(cfg)), None),
+            };
+            if self.installer_si(mode_de(c), base, store, comicrack, attendu) {
                 self.connexion.revenir_en_ligne();
-                return Ok(etat_commun(nb_livres));
+                return Ok(etat_commun(mode_de(c), nb_livres));
             }
             essai += 1;
         }
@@ -109,7 +113,7 @@ impl Biblio {
     pub(super) fn reprendre_commune(&self, c: &CompteCommun) -> Result<EtatBiblio, String> {
         let deja = self.verrou().base.as_ref().map(|b| b.len());
         match deja {
-            Some(n) => Ok(etat_commun(n)),
+            Some(n) => Ok(etat_commun(mode_de(c), n)),
             None => self.ouvrir_commune(c, false),
         }
     }
@@ -121,11 +125,43 @@ impl Biblio {
         HorsCommune { commune: self.commune.is_some(), sans: sans.map(|(id, _)| id.clone()).collect() }
     }
 
-    /// Fiches lues dans la base commune : l'avancement devient celui du compte.
-    pub(super) fn habiller(&self, fiches: &mut [LibraryBook]) {
-        if let Some(Ok(l)) = self.lectures_communes() {
-            l.habiller(fiches);
+    /// Fiches lues dans la base commune : l'avancement devient celui du compte, et « manquant » l'état constaté
+    /// sur le disque (`chemins`), pas la marque enregistrée. Ces fiches ne sont que montrées, jamais réécrites.
+    pub(super) fn habiller(&self, fiches: &mut [LibraryBook], chemins: &HashMap<String, CheminLivre>) {
+        let Some(Ok(l)) = self.lectures_communes() else { return };
+        l.habiller(fiches.iter_mut());
+        let autonome = self.commune.as_ref().is_some_and(|c| !c.est_comicrack());
+        for b in fiches {
+            let marque = b.missing.filter(|m| *m && autonome);
+            b.missing = match chemins.get(&b.id.to_ascii_lowercase()).map(|c| c.etat) {
+                Some(EtatChemin::Absent) => Some(true),
+                // Dossier vidé : l'analyse, qui sait reconnaître un disque non monté, a tranché.
+                Some(EtatChemin::Inconnu) => marque,
+                // Dossier lu avant l'analyse qui a marqué ce livre : le disque fait foi.
+                Some(EtatChemin::Present) => {
+                    marque.filter(|_| !b.file.as_deref().is_some_and(|f| Path::new(f).exists()))
+                }
+                _ => None,
+            };
         }
+    }
+
+    /// Fiches relues après une écriture de ce compte, montrées en attendant le sondage qui suit.
+    pub(super) fn habiller_ecrites(&self, fiches: &mut [LibraryBook]) {
+        if self.commune.is_none() {
+            return;
+        }
+        if let Ok(base) = self.base() {
+            self.habiller(fiches, base.chemins());
+        }
+    }
+
+    /// Livres tels qu'enregistrés, pour une analyse : la vue du compte est habillée.
+    pub(super) fn livres_enregistres(&self, store: &mut Store) -> Result<Option<Vec<LibraryBook>>, String> {
+        if self.commune.is_none() {
+            return Ok(None);
+        }
+        store.load(None).map(|b| Some(b.books)).map_err(|e| e.to_string())
     }
 
     /// Reporte dans la vue l'avancement actuel de ces livres.
@@ -327,14 +363,15 @@ impl Biblio {
     }
 }
 
-fn etat_commun(nb_livres: usize) -> EtatBiblio {
-    EtatBiblio {
-        mode: Mode::Comicrack,
-        nb_livres,
-        premier_demarrage: false,
-        source: SourceBase::Mysql,
-        base_absente: None,
+fn mode_de(c: &CompteCommun) -> Mode {
+    match c.source().cible() {
+        CibleBase::Comicrack => Mode::Comicrack,
+        CibleBase::Autonome => Mode::Autonome,
     }
+}
+
+fn etat_commun(mode: Mode, nb_livres: usize) -> EtatBiblio {
+    EtatBiblio { mode, nb_livres, premier_demarrage: false, source: SourceBase::Mysql, base_absente: None }
 }
 
 // ───────────────────────────── Copie de l'avancement ─────────────────────────────
@@ -352,7 +389,7 @@ pub fn copier_avancement(
     if !profil.join(SQLITE_FILE_NAME).is_file() {
         return Err("aucune bibliothèque personnelle".into());
     }
-    let (_, mut commune) = source.charger(false)?;
+    let (_, mut commune) = source.charger(false, false)?;
     let lectures = LectureCompte::ouvrir(profil, suit_comicrack)?;
     lectures.habiller(&mut commune.books);
     let mut store = Store::open_existing(&personnelle).map_err(|e| e.to_string())?;

@@ -247,7 +247,7 @@ impl Serveur {
         // Un compte ordinaire n'occupe pas les places de l'administration.
         let places = if chacun { self.places_du_compte(&u).to_vec() } else { vec![self.administration.clone()] };
         self.bloquant(&places, move |s| {
-            let d = Dependances { magasin: &s.magasin, profils: &s.profils, bac: &s.bac };
+            let d = Dependances::de(&s);
             s.base.executer(&d, &u, &nom, &args)
         })
         .await
@@ -362,6 +362,7 @@ impl Serveur {
 
     /// Ferme proprement les profils (arrêt du conteneur).
     pub fn fermer(&self) {
+        self.base.arreter();
         self.profils.fermer_tout();
     }
 }

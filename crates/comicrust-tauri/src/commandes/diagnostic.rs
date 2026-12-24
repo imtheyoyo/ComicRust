@@ -54,9 +54,11 @@ commande! {
         let mut c = diagnostic::configuration(biblio.data())?;
         // Compte restreint : la taille de la base trahirait les livres qu'il ne voit pas.
         c.base_sqlite_taille = c.base_sqlite_taille.filter(|_| !biblio.perimetre().est_restreint());
-        if biblio.commune().is_some() {
+        if let Some(commune) = biblio.commune() {
             // Base commune du serveur : sans rapport avec les réglages du compte.
-            (c.mode, c.comicrack_mysql) = (Some(Mode::Comicrack), true);
+            let comicrack = commune.est_comicrack();
+            c.mode = Some(if comicrack { Mode::Comicrack } else { Mode::Autonome });
+            (c.comicrack_mysql, c.store_mysql) = (comicrack, !comicrack);
         }
         Ok(c)
     }

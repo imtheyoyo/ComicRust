@@ -18,6 +18,7 @@ use comicrust_core::confinement::Perimetre;
 use comicrust_core::db::{ComicDatabase, DbConfig};
 use comicrust_core::library::LibraryBook;
 use comicrust_core::scanner::{is_case_sensitive, path_key, Portee, ScanProgress};
+use comicrust_core::store::copie::VerrouLong;
 use comicrust_core::store::{new_book_id, Store, StoreConfig, SQLITE_FILE_NAME};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -1345,6 +1346,13 @@ impl Biblio {
         };
         // À partir d'ici, toute sortie (erreur, panique du fil) remet l'indicateur à faux.
         let garde = GardeScan(self.interne.clone());
+        let verrou_long = match (&self.commune, &cfg) {
+            (Some(_), StoreConfig::MySql(c)) => match VerrouLong::prendre(c).map_err(|e| e.to_string())? {
+                Some(v) => Some(v),
+                None => return Err(occupation::BASE_COMMUNE_OCCUPEE.into()),
+            },
+            _ => None,
+        };
         // Dossiers lus avant de rendre la main : « aucun dossier » est une erreur de la commande.
         let dossiers = match Store::open_existing(&cfg).and_then(|mut s| s.folders()).map(|d| self.dossiers_visibles(d))
         {
@@ -1357,7 +1365,11 @@ impl Biblio {
         let me = self.clone();
         let lancement = std::thread::Builder::new().name("comicrust-analyse".into()).spawn(move || {
             let resultat = me.analyser(&cfg, &dossiers, &base, generation, &annule, &*sortie);
-            // Libéré avant l'événement final : le front peut relancer aussitôt.
+            // Libérés avant l'événement final : le front peut relancer aussitôt.
+            drop(verrou_long);
+            if let Some(c) = &me.commune {
+                c.source().noter_ecriture();
+            }
             drop(garde);
             sortie(match resultat {
                 Ok(e) => e,
@@ -1388,7 +1400,7 @@ impl Biblio {
     /// dossier surveillé, ni si l'utilisateur l'a désactivée (réglage `analyse.auDemarrage`, activé
     /// par défaut comme `scan_after_load` de la version egui).
     pub fn motif_pas_d_analyse_auto(&self) -> Option<&'static str> {
-        if self.verrou().mode != Some(Mode::Autonome) {
+        if self.verrou().mode != Some(Mode::Autonome) || self.commune.as_ref().is_some_and(|c| !c.modifiable()) {
             return Some("bibliothèque non autonome (lecture seule)");
         }
         if !reglages::lire_reglages_analyse(&self.data).map(|r| r.au_demarrage).unwrap_or(true) {
@@ -1409,7 +1421,11 @@ impl Biblio {
         if self.motif_pas_d_analyse_auto().is_some() {
             return Ok(false);
         }
-        self.lancer_scan(sortie).map(|()| true)
+        match self.lancer_scan(sortie) {
+            // Un autre administrateur analyse déjà la base commune.
+            Err(m) if m == occupation::BASE_COMMUNE_OCCUPEE => Ok(false),
+            r => r.map(|()| true),
+        }
     }
 
     /// Corps de l'analyse (dans son fil) : parcours + enregistrement, puis rechargement.
@@ -1428,10 +1444,12 @@ impl Biblio {
                 let mut store = Store::open_existing(cfg).map_err(|e| e.to_string())?;
                 // Enregistré au fil de l'eau (lots de 200) ; seules les colonnes venant des
                 // fichiers sont écrites (voir `Store::scan_into`).
+                let enregistres = self.livres_enregistres(&mut store)?;
+                let connus = enregistres.as_deref().unwrap_or(&base.books);
                 let masques = self.fiches_masquees(&mut store)?;
                 let portee = Portee { perimetre: &self.perimetre, masques: &masques };
                 let (mut rapport, ecritures) = store
-                    .scan_into_dans(portee, dossiers, &base.books, &progression, annule, new_book_id)
+                    .scan_into_dans(portee, dossiers, connus, &progression, annule, new_book_id)
                     .map_err(|e| e.to_string())?;
                 // Fichiers déjà dans la base sous une autre fiche : ignorés, donc pas « ajoutés ».
                 if !cfg!(windows) {

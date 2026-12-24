@@ -308,6 +308,9 @@ pub type Sortie = Arc<dyn Fn(EvenementManquants) + Send + Sync>;
 /// Où écrire les fiches (relocalisation, retrait), comme `Edition::cible`.
 pub fn cible_ecriture(biblio: &Biblio) -> Cible {
     match biblio.source() {
+        SourceBiblio::Autonome(_) if biblio.commune().is_some_and(|c| !c.modifiable()) => {
+            Cible::LectureSeule(db::LECTURE_SEULE.into())
+        }
         SourceBiblio::Autonome(c) => Cible::Store(c),
         SourceBiblio::ComicrackMysql(_) => match biblio.config_comicrack_ecriture() {
             Some(c) => Cible::Comicrack(c),

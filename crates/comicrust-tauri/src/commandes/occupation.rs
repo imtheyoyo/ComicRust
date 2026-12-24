@@ -12,6 +12,9 @@ pub const EDITION_AVANT_ANALYSE: &str =
     "une opération d'édition est en cours : attends sa fin pour analyser les dossiers";
 /// Modifier la bibliothèque pendant une analyse.
 pub const ANALYSE_EN_COURS: &str = "analyse des dossiers en cours : attends sa fin";
+/// Base commune : une seule analyse ou migration à la fois, tous comptes et tous serveurs confondus.
+pub const BASE_COMMUNE_OCCUPEE: &str =
+    "une analyse ou une migration de la bibliothèque commune est déjà en cours : attends sa fin";
 /// Vérifier les fichiers pendant une analyse.
 pub const ANALYSE_VERIFIE_DEJA: &str = "analyse des dossiers en cours : la vérification des fichiers en fait partie";
 /// Commun aux autres refus (« une analyse est déjà en cours », « … des listes est déjà en cours »…).

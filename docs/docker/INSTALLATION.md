@@ -109,6 +109,20 @@ docker compose up -d
 Ne mettre à jour qu'après validation de la recette de la version. Retour arrière : remettre l'ancienne étiquette
 et, si la version plus récente a modifié les données, restaurer la copie de `/data`.
 
+### De la 0.2.0 à la 0.3.0
+
+Suivre les commandes ci-dessus avec l'étiquette `0.3.0` et une sauvegarde nommée `data.sauvegarde-0.2.0`. Rien ne change
+d'office : chaque compte garde sa bibliothèque personnelle, ses listes et son avancement. La bibliothèque commune MySQL est
+facultative (section 6).
+
+Retour à la 0.2.0 : remettre l'étiquette `0.2.0` et relancer **sans** `compose.mysql.yaml`.
+
+- Chaque compte retrouve sa bibliothèque personnelle. Un compte qui n'a jamais utilisé que la commune revient à l'écran de
+  premier démarrage.
+- La bibliothèque commune et l'avancement qui s'y rattache sont ignorés, pas effacés : ils reviennent avec la 0.3.0. Pour emporter
+  avant le retour les livres, les listes et votre avancement, migrer la commune vers votre bibliothèque personnelle (section 6).
+- Une bibliothèque personnelle remplacée par une migration est gardée dans le profil, sous le nom `comicrust.avant-<date>.db`.
+
 ### De la 0.1.1 à la 0.2.0
 
 Suivre les commandes ci-dessus avec l'étiquette `0.2.0` et une sauvegarde nommée `data.sauvegarde-0.1.1`. Ensuite :
@@ -155,7 +169,115 @@ sudo mv /opt/comicrust/data /opt/comicrust/data.0.1.1
 sudo cp -a /opt/comicrust/data.sauvegarde-0.1.0 /opt/comicrust/data
 ```
 
-## 6. Pilotage par une IA (MCP)
+## 6. Bibliothèque commune MySQL (facultatif)
+
+Une bibliothèque partagée par les comptes qui la choisissent. Deux bases possibles :
+
+- **celle de ComicRack**, toujours en lecture seule. ComicRack continue de s'en servir ; ses changements arrivent en quelques
+  secondes ;
+- **celle de ComicRust**, modifiée et analysée par les administrateurs, consultée par les autres comptes.
+
+Dans les deux cas, chaque compte garde son avancement de lecture et ne voit que ses dossiers partagés. Rien n'est jamais écrit dans
+la base de ComicRack, avancement compris. La liaison MySQL n'est pas chiffrée : réseau local de confiance seulement.
+
+### Utilisateur MySQL
+
+Créer un utilisateur réservé à ComicRust, avec un mot de passe qui ne sert nulle part ailleurs :
+
+```sql
+-- Base de ComicRack : lecture seulement
+CREATE USER 'comicrust_lecture'@'<adresse>' IDENTIFIED BY '<mot de passe>';
+GRANT SELECT ON `<base de ComicRack>`.* TO 'comicrust_lecture'@'<adresse>';
+
+-- Base de ComicRust : base à part, créée vide
+CREATE DATABASE comicrust CHARACTER SET utf8mb4;
+CREATE USER 'comicrust'@'<adresse>' IDENTIFIED BY '<autre mot de passe>';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP ON comicrust.* TO 'comicrust'@'<adresse>';
+```
+
+`<adresse>` est celle que MySQL voit arriver :
+
+| MySQL tourne sur | Adresse vue par MySQL | `MYSQL_SERVEUR` |
+|---|---|---|
+| une autre machine (PC, NAS) | adresse IP du serveur Docker | `<adresse de cette machine>:3306` |
+| le serveur Docker, hors conteneur | adresse du conteneur, qui peut changer : autoriser son réseau, ex. `'172.18.%'` | adresse IP du serveur sur le réseau local, pas `localhost` |
+| un conteneur de la même pile | adresse du conteneur : `'%'`, sans publier le port 3306 | `<nom du service>:3306` |
+
+En cas de doute, tester la connexion dans l'interface : MySQL cite l'adresse refusée (`Access denied for user '...'@'<adresse>'` ou
+`Host '<adresse>' is not allowed`). MySQL doit aussi écouter sur le réseau (`bind-address`) et le pare-feu de sa machine laisser
+passer le serveur Docker sur le port 3306.
+
+### Mot de passe
+
+**Conseillé : fichier secret Docker.** Le mot de passe ne passe alors ni par le navigateur, ni par `/data`.
+
+```sh
+sudo install -d -m 700 -o <PUID> -g <PGID> /opt/comicrust/secrets
+sudo install -m 400 -o <PUID> -g <PGID> /dev/null /opt/comicrust/secrets/mysql
+sudo nano /opt/comicrust/secrets/mysql      # le mot de passe, seul, sur une ligne
+```
+
+Copier `docker/compose.mysql.yaml` à côté de `compose.yaml`, remplir `MYSQL_SERVEUR`, `SECRET_MYSQL` et `DOSSIER_BD2` dans `.env`, puis :
+
+```sh
+docker compose -f compose.yaml -f compose.mysql.yaml up -d
+```
+
+Employer ensuite les deux fichiers dans **toutes** les commandes `docker compose`, ou ajouter à `.env`
+`COMPOSE_FILE=compose.yaml:compose.mysql.yaml`. Un seul secret par serveur : si ComicRust passe de la base de ComicRack à la sienne sur
+le même serveur MySQL, changer le contenu du fichier, ou donner aux deux utilisateurs le même mot de passe. Une migration entre ces deux bases emploie aussi
+ce seul mot de passe.
+
+**Sinon : saisie dans l'interface.** Le mot de passe est chiffré dans `/data/serveur`, à côté de sa clé : qui copie tout `/data` peut le
+déchiffrer. `COMICRUST_CLE_FICHIER` permet de ranger la clé ailleurs ([API.md](API.md), section 11.9).
+
+### Réglage
+
+Avec un compte administrateur : *Réglages*, « Bibliothèque de mon compte », *Bibliothèque commune du serveur…*
+
+1. **Base** : ComicRack ou ComicRust, serveur, utilisateur, nom de la base, puis *Tester la connexion* (n'écrit rien).
+2. **Dossiers** (base de ComicRack) : ComicRack enregistre des chemins Windows. Chaque partage est relié au dossier du conteneur où il est monté :
+
+   | Chemin dans la base | Dossier de l'hôte | Dossier du serveur ComicRust |
+   |---|---|---|
+   | `\\SERVEUR\partage` | `DOSSIER_BD` | `/bd` |
+   | `\\SERVEUR\archives` | `DOSSIER_BD2` | `/bd2` |
+
+   *Proposer automatiquement* compare la base et les dossiers montés ; *Vérifier les chemins* compte les fichiers trouvés. Le nom du serveur, son adresse
+   IP et une lettre de lecteur (`Z:\`) sont des chemins différents : une ligne pour chacun. Pour un troisième partage, ajouter un volume `:ro` et
+   son chemin dans `COMICRUST_BIBLIOTHEQUES`.
+3. **Listes de ComicRack** : elles ne sont pas dans MySQL mais dans `ComicDb.xml`. Fermer ComicRack, copier ce fichier (sous Windows,
+   `%APPDATA%\cYo\ComicRack Community Edition\ComicDb.xml`) dans un dossier de la bibliothèque,
+   puis le choisir. L'interface montre la date de cette copie. Pour actualiser les listes, remplacer la copie : elle est relue d'elle-même.
+4. **Ouvrir aux comptes non administrateurs**, si voulu. Enregistrer.
+
+Chaque compte choisit ensuite sa bibliothèque dans ses réglages ; personne n'est basculé d'office. Un seul administrateur peut déclarer sien
+l'avancement de ComicRack ; tous les autres comptes partent de zéro.
+
+Si MySQL s'arrête, ce qui est déjà chargé reste consultable et lisible, et l'avancement est enregistré. Le retour est automatique.
+
+### Migrer une bibliothèque
+
+*Réglages*, *Migrer une bibliothèque…* (administrateurs). Trajets possibles :
+
+| De | Vers |
+|---|---|
+| bibliothèque personnelle | nouvelle base de ComicRust |
+| base de ComicRack ou `ComicDb.xml` | nouvelle base de ComicRust, bibliothèque personnelle, ou commune de ComicRust déjà en service (ajout) |
+| commune de ComicRust | bibliothèque personnelle |
+
+1. Sauvegarder `/data` et les bases MySQL concernées.
+2. Choisir l'origine et la destination, *Vérifier*, puis *Lancer la copie*. Fermer la page n'arrête rien.
+3. La copie est comparée à l'original. Rien ne change pour les comptes avant *Basculer*.
+
+L'original n'est ni modifié, ni supprimé ; un ajout à la commune en service modifie seulement cette dernière, sans bascule. Une copie arrêtée (panne,
+redémarrage) se reprend depuis la même fenêtre. *Oublier cette migration* avant la bascule efface la copie. Si l'original a changé entre-temps, un livre lu
+compris pour une bibliothèque personnelle, ComicRust demande de copier de nouveau.
+
+L'avancement repris est celui du compte qui migre ; les autres gardent le leur. Après une migration vers MySQL, sauvegarder aussi cette base : elle n'est
+pas dans `/data`.
+
+## 7. Pilotage par une IA (MCP)
 
 Le serveur expose `POST /mcp` sur le même port ([API.md](API.md), section 9). Chaque jeton reprend les droits et le
 profil de son compte. Sans jeton, le point d'accès répond `401`.
@@ -180,11 +302,11 @@ par exemple Claude Code :
 claude mcp add --transport http comicrust http://<serveur>:8080/mcp --header "Authorization: Bearer <jeton>"
 ```
 
-Outils disponibles : `lister_commandes` et `executer_commande`. Les comptes et les jetons ne sont pas gérables par
+Outils disponibles : `lister_commandes` et `executer_commande`. Les comptes, les jetons et la bibliothèque commune ne sont pas gérables par
 MCP ; il n'y a ni capture d'écran ni clic. Révocation : `jetons_lister`, puis `jeton_supprimer` avec l'`id`.
 Changer le mot de passe du compte révoque aussi tous ses jetons.
 
-## 7. Dépannage
+## 8. Dépannage
 
 | Symptôme | Piste |
 |---|---|
@@ -196,4 +318,7 @@ Changer le mot de passe du compte révoque aussi tous ses jetons.
 | Accès refusé avec un nom DNS local (ex. `bd.maison.fr`) | saisir `COMICRUST_URL_PUBLIQUE` dans `.env` ([API.md](API.md), précisions de la section 3) |
 | Pages extraites absentes de l'explorateur Windows alors qu'elles sont sur le serveur | Windows affiche une ancienne liste du partage réseau ; appuyer sur F5 ou rouvrir le dossier |
 | Code d'installation refusé | reprendre le dernier affiché : `docker compose logs comicrust` (il change à chaque démarrage) |
+| « Bibliothèque commune injoignable » | MySQL arrêté, pare-feu, ou adresse refusée ; un administrateur voit le détail dans la fenêtre de la bibliothèque commune |
+| Livres « sans correspondance » | ajouter une ligne pour leur partage (section 6) |
+| Listes de ComicRack anciennes | remplacer la copie de `ComicDb.xml` |
 | Conteneur `unhealthy` | `docker compose logs comicrust` |

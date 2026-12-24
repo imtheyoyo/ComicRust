@@ -2,7 +2,7 @@
 // cette page : l'état est relu à l'ouverture de l'assistant et après une coupure. Paquet web seulement.
 
 import { toasts } from '../toast.svelte';
-import { etatMigration, type CibleMigration, type EtapeMigration, type EtatMigration } from './baseCommune';
+import { etatMigration, type EtapeMigration, type EtatMigration } from './baseCommune';
 import { fenetres } from './fenetres.svelte';
 import { ecouterWeb, surReconnexion, type ErreurHttp } from './http';
 
@@ -17,8 +17,6 @@ const FIN: Partial<Record<EtapeMigration, string>> = {
 
 class SuiviMigration {
   etat = $state.raw<EtatMigration | null>(null);
-  /** Migration lancée depuis cette page, et le genre de sa cible (le serveur ne rend que sa description). */
-  lancee = $state.raw<{ id: string; cible: CibleMigration['genre'] } | null>(null);
   /** Le serveur ne propose pas encore la migration (501). */
   indisponible = $state('');
 

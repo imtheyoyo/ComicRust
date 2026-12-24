@@ -299,6 +299,19 @@ impl Profils {
         r
     }
 
+    /// Travail (analyse, édition) en cours dans le profil ouvert de ce compte ?
+    pub fn est_occupe(&self, cle: &str) -> bool {
+        let place = self.verrou().get(cle).cloned();
+        place.and_then(|p| p.verrou().clone()).is_some_and(|p| p.services.biblio.est_occupee())
+    }
+
+    /// Envoie un événement du serveur à un compte, s'il a une page ouverte.
+    pub fn emettre(&self, cle: &str, nom: &str, charge: &serde_json::Value) {
+        if let Some(p) = self.verrou().get(cle) {
+            let _ = p.evenements.send(Evenement { nom: nom.into(), charge: charge.to_string(), source: None });
+        }
+    }
+
     /// Compte supprimé : ferme ses services et met son dossier de côté, sans l'effacer.
     pub fn retirer(&self, identifiant: &str, cle: &str) -> Result<(), Erreur> {
         let place = self.place(cle);

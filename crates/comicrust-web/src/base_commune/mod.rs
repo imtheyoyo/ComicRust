@@ -1,8 +1,10 @@
-//! Base commune réglée par un administrateur : la base MySQL de ComicRack, toujours en lecture seule.
+//! Base commune réglée par un administrateur : la base MySQL de ComicRack, toujours en lecture seule, ou celle
+//! de ComicRust, écrite par les administrateurs.
 //! Contrat : `docs/docker/API.md`, section 11.
 //!
 //! - réglage dans `<data>/serveur/base-commune.json` (`0600`), mot de passe à part ([`secret`]) ;
 //! - une seule [`SourceCommune`] par réglage, partagée par les comptes ;
+//! - copie d'une bibliothèque vers une autre ([`migration`]) ;
 //! - bibliothèque choisie par chaque compte dans son profil ([`choix`]).
 //!
 //! Un changement remplace les profils concernés ([`Profils::remplacer`]) : ils ne gardent rien de l'ancien
@@ -10,19 +12,22 @@
 //! au disque des livres ou à MySQL).
 
 pub mod choix;
+pub mod migration;
 pub mod secret;
 
 use crate::bac::{Bac, Mode};
 use crate::comptes::{Magasin, Utilisateur};
 use crate::config::Config;
+use crate::http::Serveur;
 use crate::profils::{Profil, Profils};
 use crate::Erreur;
 use choix::{Bibliotheque, Choix};
 use comicrust_core::chemins::{self, Correspondance, Correspondances, ErreurCorrespondance, LimitesProposition};
 use comicrust_core::db::{self, Cadre, DbConfig};
 use comicrust_core::scanner::iso_time;
-use comicrust_core::store::SQLITE_FILE_NAME;
-use comicrust_tauri::commune::{self, SourceCommune, COMICDB_MAX, INJOIGNABLE};
+use comicrust_core::store::copie::{self, EtatSchema};
+use comicrust_core::store::{Store, StoreConfig, SQLITE_FILE_NAME};
+use comicrust_tauri::commune::{self, CibleBase, SourceCommune, COMICDB_MAX, INJOIGNABLE};
 use secret::{Destinataire, Secrets};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -48,6 +53,18 @@ const DELAI_APERCU: Duration = Duration::from_secs(10);
 /// Délai avant de réessayer, annoncé avec un `503`.
 const REESSAYER: u64 = 30;
 
+/// Écriture atomique, lisible du seul serveur (`0600`).
+fn ecrire_prive(chemin: &Path, contenu: &impl Serialize) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let tmp = chemin.with_extension("json.tmp");
+    let _ = std::fs::remove_file(&tmp);
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+    f.write_all(&serde_json::to_vec_pretty(contenu)?)?;
+    f.sync_all()?;
+    std::fs::rename(&tmp, chemin)
+}
+
 /// Commande de ce module ?
 pub fn est_commande(nom: &str) -> bool {
     COMMANDES.contains(&nom) || nom.starts_with("base_") || nom.starts_with(MIGRATION)
@@ -59,8 +76,9 @@ pub fn injoignable(message: impl Into<String>) -> Erreur {
 
 // ───────────────────────────── Réglage enregistré ─────────────────────────────
 
-#[derive(Clone, Serialize, Deserialize)]
-struct Reglage {
+/// Connexion MySQL enregistrée.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ConnexionEnregistree {
     serveur: String,
     port: u16,
     utilisateur: String,
@@ -68,12 +86,24 @@ struct Reglage {
     /// Mot de passe saisi, chiffré ; absent : celui du fichier secret.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     chiffre: Option<String>,
+}
+
+fn cible_comicrack() -> CibleBase {
+    CibleBase::Comicrack
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Reglage {
+    #[serde(default = "cible_comicrack")]
+    cible: CibleBase,
+    #[serde(flatten)]
+    connexion: ConnexionEnregistree,
     comicdb: Option<PathBuf>,
     ouverte_aux_comptes: bool,
     correspondances: Vec<Correspondance>,
 }
 
-impl Reglage {
+impl ConnexionEnregistree {
     fn destinataire(&self) -> Destinataire<'_> {
         Destinataire { serveur: &self.serveur, port: self.port, utilisateur: &self.utilisateur }
     }
@@ -86,13 +116,19 @@ impl Reglage {
         secrets.dechiffrer(chiffre, &self.destinataire())
     }
 
-    fn connexion(&self, mot_de_passe: String) -> DbConfig {
+    fn avec(&self, mot_de_passe: String) -> DbConfig {
         connexion(&self.destinataire(), &self.base, mot_de_passe)
+    }
+
+    /// Connexion en lecture seule, mot de passe relu.
+    fn config(&self, secrets: &Secrets) -> Result<DbConfig, String> {
+        self.mot_de_passe(secrets).map(|m| self.avec(m))
     }
 }
 
-/// Seul endroit du serveur qui compose une connexion MySQL : lecture seule d'office. La table de
-/// correspondance est ajoutée par [`SourceCommune::config`].
+/// Seul endroit du serveur qui compose une connexion MySQL : lecture seule d'office. [`SourceCommune::config`]
+/// ajoute la table de correspondance et, s'il y a lieu, le droit d'écrire ; [`en_ecriture`] sert à créer une
+/// base de ComicRust ou à y copier une bibliothèque.
 fn connexion(pour: &Destinataire, base: &str, mot_de_passe: String) -> DbConfig {
     DbConfig {
         host: pour.serveur.to_string(),
@@ -102,6 +138,16 @@ fn connexion(pour: &Destinataire, base: &str, mot_de_passe: String) -> DbConfig 
         database: base.to_string(),
         cadre: Cadre { lecture_seule: true, correspondances: None },
     }
+}
+
+/// Base de ComicRust à créer ou à remplir. `table` : voir [`Cadre`].
+fn en_ecriture(cfg: DbConfig, table: Correspondances) -> DbConfig {
+    cfg.avec_cadre(Cadre { lecture_seule: false, correspondances: Some(table) })
+}
+
+/// Table sans ligne : la base a les chemins du conteneur.
+fn table_vide() -> Correspondances {
+    Correspondances::enregistrees(&[]).expect("table vide")
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -205,11 +251,10 @@ fn erreur_table(e: ErreurCorrespondance) -> Erreur {
     }
 }
 
-/// `cible` demandée : seule la base de ComicRack est utilisable dans cette étape.
-fn verifier_cible(m: &Map<String, Value>) -> Result<(), Erreur> {
+fn lire_cible(m: &Map<String, Value>) -> Result<CibleBase, Erreur> {
     match m.get("cible").and_then(Value::as_str) {
-        Some("comicrack") => Ok(()),
-        Some("autonome") => Err(Erreur::nouvelle(501, "La base MySQL de ComicRust n'est pas encore disponible.")),
+        Some("comicrack") => Ok(CibleBase::Comicrack),
+        Some("autonome") => Ok(CibleBase::Autonome),
         _ => Err(Erreur::invalide("arguments invalides : « cible » (comicrack ou autonome) attendu")),
     }
 }
@@ -224,6 +269,41 @@ pub struct BaseCommune {
     etat: Mutex<Etat>,
     /// Un réglage, un retrait ou un choix de compte à la fois.
     travaux: Mutex<()>,
+    migration: migration::Migration,
+}
+
+/// Ce que contient une base, sans rien y écrire.
+struct Examen {
+    version: String,
+    schema: &'static str,
+    /// Fichier de chaque livre, forme de la base.
+    chemins: Vec<Option<String>>,
+}
+
+fn examiner(cible: CibleBase, cfg: &DbConfig) -> Result<Examen, String> {
+    match cible {
+        CibleBase::Comicrack => {
+            let e = db::examiner(cfg).map_err(|e| e.to_string())?;
+            Ok(Examen { version: e.version, schema: "present", chemins: e.chemins })
+        }
+        CibleBase::Autonome => {
+            let version = db::version_serveur(cfg).map_err(|e| e.to_string())?;
+            let c = copie::examiner_cible(&copie::Cible::MySql(cfg.clone())).map_err(|e| e.to_string())?;
+            let schema = match c.schema {
+                EtatSchema::Absent => "absent",
+                EtatSchema::Ancien => "ancien",
+                EtatSchema::Present => "present",
+                EtatSchema::Recent => "recent",
+            };
+            let chemins = if c.livres == 0 || c.schema == EtatSchema::Recent {
+                Vec::new()
+            } else {
+                let source = copie::Source::Comicrust(StoreConfig::MySql(cfg.clone()));
+                copie::chemins_source(&source).map_err(|e| e.to_string())?
+            };
+            Ok(Examen { version, schema, chemins })
+        }
+    }
 }
 
 impl BaseCommune {
@@ -264,9 +344,10 @@ impl BaseCommune {
             bibliotheques: config.bibliotheques.clone(),
             etat: Mutex::default(),
             travaux: Mutex::default(),
+            migration: migration::Migration::ouvrir(&dossier),
         };
         if let Some(r) = &fichier.reglage {
-            if let Err(e) = r.mot_de_passe(&base.secrets) {
+            if let Err(e) = r.connexion.mot_de_passe(&base.secrets) {
                 eprintln!("base commune hors ligne : {e}");
             }
         }
@@ -289,23 +370,14 @@ impl BaseCommune {
 
     fn source_de(&self, r: Reglage, table: Correspondances) -> Arc<SourceCommune> {
         let (secrets, comicdb) = (self.secrets.clone(), r.comicdb.clone());
-        let ouvrir = move || r.mot_de_passe(&secrets).map(|m| r.connexion(m));
-        SourceCommune::nouvelle(Box::new(ouvrir), table, comicdb)
+        let connexion = r.connexion;
+        SourceCommune::nouvelle(r.cible, Box::new(move || connexion.config(&secrets)), table, comicdb)
     }
 
     /// Écrit le fichier, puis change l'état.
     fn enregistrer(&self, fichier: Fichier, source: Option<Arc<SourceCommune>>) -> Result<(), Erreur> {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let ecrire = || -> std::io::Result<()> {
-            let tmp = self.chemin.with_extension("json.tmp");
-            let _ = std::fs::remove_file(&tmp);
-            let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
-            f.write_all(&serde_json::to_vec_pretty(&fichier)?)?;
-            f.sync_all()?;
-            std::fs::rename(&tmp, &self.chemin)
-        };
-        ecrire().map_err(|e| Erreur::interne(format!("réglage de la base commune non enregistré : {e}")))?;
+        ecrire_prive(&self.chemin, &fichier)
+            .map_err(|e| Erreur::interne(format!("réglage de la base commune non enregistré : {e}")))?;
         *self.verrou() = Etat { fichier, source };
         Ok(())
     }
@@ -323,7 +395,9 @@ impl BaseCommune {
         match (&g.source, &g.fichier.reglage) {
             (Some(s), Some(r)) if admin || r.ouverte_aux_comptes => Source::Commune {
                 source: s.clone(),
-                suit_comicrack: admin && g.fichier.suit_comicrack.as_deref() == Some(cle),
+                suit_comicrack: admin
+                    && r.cible == CibleBase::Comicrack
+                    && g.fichier.suit_comicrack.as_deref() == Some(cle),
             },
             (Some(_), Some(_)) => Source::Fermee("La bibliothèque commune n'est plus ouverte aux comptes.".into()),
             _ => Source::Fermee("La bibliothèque commune n'est plus réglée sur ce serveur.".into()),
@@ -347,15 +421,22 @@ impl BaseCommune {
                 let choisie = matches!(choix::lire(profil.dossier()), Choix::Personnelle(true));
                 (choisie.then_some("personnelle"), None)
             }
-            Source::Commune { .. } => (Some("commune"), Some(db::LECTURE_SEULE.to_string())),
+            Source::Commune { source, .. } => {
+                (Some("commune"), (!source.modifiable(admin)).then(|| db::LECTURE_SEULE.to_string()))
+            }
             Source::Fermee(m) => (Some("commune"), Some(m.clone())),
             Source::AChoisir => (None, None),
         };
-        let libre = nom == Some("personnelle");
+        let (libre, cible) = match &*source {
+            Source::Personnelle => (nom.is_some(), None),
+            Source::Commune { source, .. } => (source.modifiable(admin), Some(source.cible())),
+            Source::Fermee(_) => (false, self.verrou().fichier.reglage.as_ref().map(|r| r.cible)),
+            Source::AChoisir => (false, None),
+        };
         let mut v = json!({
             "source": nom,
             "choix": choix,
-            "cible": (nom == Some("commune")).then_some("comicrack"),
+            "cible": cible,
             "modifiable": libre,
             "listesModifiables": libre,
             "analyse": libre,
@@ -414,9 +495,7 @@ impl BaseCommune {
                 Ok(json!({ "chemin": chemin, "modifie": modifie.map(iso_time), "listes": listes }))
             }
             "base_choisir" => self.choisir(d, u, m),
-            n if n.starts_with(MIGRATION) => {
-                Err(Erreur::nouvelle(501, "La migration vers MySQL n'est pas encore disponible."))
-            }
+            n if n.starts_with(MIGRATION) => self.migrer(d, u, n, m),
             _ => Err(Erreur::nouvelle(404, format!("Commande inconnue : {nom}"))),
         }
     }
@@ -427,7 +506,7 @@ impl BaseCommune {
             (g.fichier.clone(), g.source.clone())
         };
         let r = f.reglage.as_ref();
-        let mot_de_passe = r.map(|r| r.mot_de_passe(&self.secrets));
+        let mot_de_passe = r.map(|r| r.connexion.mot_de_passe(&self.secrets));
         let defini = matches!(&mot_de_passe, Some(Ok(_)));
         let etat = match (&source, &mot_de_passe) {
             (None, _) => json!({ "enLigne": false }),
@@ -435,7 +514,7 @@ impl BaseCommune {
             (Some(s), _) => {
                 if s.etat().echec.is_none() && s.etat().nb_livres.is_none() {
                     // Aucun compte ne l'a encore ouverte depuis le démarrage.
-                    match compter(s) {
+                    match s.compter() {
                         Ok(_) => s.noter_succes(),
                         Err(e) => s.noter_echec(&e),
                     }
@@ -502,16 +581,15 @@ impl BaseCommune {
         json!({
             "configuree": r.is_some(),
             "revision": f.revision,
-            "cible": r.map(|_| "comicrack"),
-            "connexion": r.map(|r| json!({
+            "cible": r.map(|r| r.cible),
+            "connexion": r.map(|r| &r.connexion).map(|r| json!({
                 "serveur": r.serveur, "port": r.port, "utilisateur": r.utilisateur,
                 "motDePasseDefini": defini, "base": r.base,
             })),
             "motDePasse": origine,
             "cle": cle,
-            "ecriture": false,
-            // Vrai plus tard, pour la base de ComicRust.
-            "ecriturePossible": false,
+            "ecriture": r.is_some_and(|r| r.cible == CibleBase::Autonome),
+            "ecriturePossible": r.is_some_and(|r| r.cible == CibleBase::Autonome),
             "comicdb": comicdb,
             "ouverteAuxComptes": r.is_some_and(|r| r.ouverte_aux_comptes),
             "correspondances": lignes,
@@ -540,37 +618,48 @@ impl BaseCommune {
             .fichier
             .reglage
             .clone()
-            .filter(|r| pour.est(&r.serveur, r.port) && r.utilisateur == s.utilisateur);
+            .map(|r| r.connexion)
+            .filter(|c| pour.est(&c.serveur, c.port) && c.utilisateur == s.utilisateur);
         match ancien {
             Some(r) => r.mot_de_passe(&self.secrets).map_err(Erreur::invalide),
             None => Err(Erreur::invalide("Saisir le mot de passe de cette connexion.")),
         }
     }
 
-    /// Connexion à examiner : celle de la demande, sinon celle qui est enregistrée.
-    fn connexion_demandee(&self, m: &Map<String, Value>) -> Result<DbConfig, Erreur> {
+    /// Connexion saisie, prête à être enregistrée (mot de passe chiffré, sauf s'il vient du fichier secret).
+    fn a_enregistrer(&self, s: Saisie) -> Result<ConnexionEnregistree, Erreur> {
+        let mdp = self.mot_de_passe(&s)?;
+        let chiffre = if self.secrets.par_fichier() {
+            None
+        } else {
+            Some(self.secrets.chiffrer(&mdp, &s.destinataire()).map_err(Erreur::interne)?)
+        };
+        Ok(ConnexionEnregistree { serveur: s.serveur, port: s.port, utilisateur: s.utilisateur, base: s.base, chiffre })
+    }
+
+    /// Base à examiner : celle de la demande, sinon celle qui est enregistrée.
+    fn base_demandee(&self, m: &Map<String, Value>) -> Result<(CibleBase, DbConfig), Erreur> {
         if let Some(c) = m.get("connexion").filter(|c| !c.is_null()) {
-            verifier_cible(m)?;
+            let cible = lire_cible(m)?;
             let s = Saisie::lire(c)?;
             let mdp = self.mot_de_passe(&s)?;
-            return Ok(connexion(&s.destinataire(), &s.base, mdp));
+            return Ok((cible, connexion(&s.destinataire(), &s.base, mdp)));
         }
         let r = self.verrou().fichier.reglage.clone();
         let r = r.ok_or_else(|| Erreur::nouvelle(409, "Aucune base commune n'est réglée."))?;
-        let mdp = r.mot_de_passe(&self.secrets).map_err(injoignable)?;
-        Ok(r.connexion(mdp))
+        Ok((r.cible, r.connexion.config(&self.secrets).map_err(injoignable)?))
     }
 
     fn tester(&self, m: &Map<String, Value>) -> Result<Value, Erreur> {
-        verifier_cible(m)?;
+        let cible = lire_cible(m)?;
         let s = Saisie::lire(m.get("connexion").unwrap_or(&Value::Null))?;
         let cfg = connexion(&s.destinataire(), &s.base, self.mot_de_passe(&s)?);
-        let e = db::examiner(&cfg).map_err(|e| Erreur::invalide(e.to_string()))?;
+        let e = examiner(cible, &cfg).map_err(Erreur::invalide)?;
         Ok(json!({
             "description": cfg.describe(),
             "version": e.version,
             "nbLivres": e.chemins.len(),
-            "schema": "present",
+            "schema": e.schema,
             "chemins": chemins::genre_chemins(&e.chemins),
             "prefixes": chemins::prefixes(&e.chemins),
         }))
@@ -608,20 +697,30 @@ impl BaseCommune {
     }
 
     fn definir(&self, d: &Dependances, m: &Map<String, Value>) -> Result<Value, Erreur> {
-        verifier_cible(m)?;
-        if booleen(m, "ecriture")? {
-            return Err(Erreur::nouvelle(501, "La base de ComicRack s'utilise en lecture seule dans cette version."));
+        let cible = lire_cible(m)?;
+        match (cible, booleen(m, "ecriture")?) {
+            (CibleBase::Comicrack, true) => {
+                return Err(Erreur::nouvelle(
+                    501,
+                    "La base de ComicRack s'utilise en lecture seule dans cette version.",
+                ));
+            }
+            (CibleBase::Autonome, false) => {
+                return Err(Erreur::invalide("La base de ComicRust est modifiable par les administrateurs."));
+            }
+            _ => {}
         }
         let ouverte_aux_comptes = booleen(m, "ouverteAuxComptes")?;
         let saisie = Saisie::lire(m.get("connexion").unwrap_or(&Value::Null))?;
         let lignes = correspondances(m.get("correspondances").unwrap_or(&Value::Null))?;
         let _travail = self.travailler();
+        self.migration.refuser_pendant()?;
         let mut fichier = self.verifier_revision(m)?;
         let ancien = fichier.reglage.clone();
-        let mot_de_passe = self.mot_de_passe(&saisie)?;
         let deja = ancien.as_ref().map(|r| r.correspondances.as_slice()).unwrap_or_default();
         let table = Correspondances::valider(&lignes, &self.bibliotheques, deja).map_err(erreur_table)?;
         let comicdb = match m.get("comicdb") {
+            _ if cible == CibleBase::Autonome => None,
             None | Some(Value::Null) => None,
             Some(Value::String(s)) if s.trim().is_empty() => None,
             Some(Value::String(s)) => {
@@ -631,30 +730,27 @@ impl BaseCommune {
             }
             Some(_) => return Err(Erreur::invalide("arguments invalides : « comicdb » (chemin) attendu")),
         };
-        let chiffre = if self.secrets.par_fichier() {
-            None
-        } else {
-            let pour = saisie.destinataire();
-            Some(self.secrets.chiffrer(&mot_de_passe, &pour).map_err(Erreur::interne)?)
-        };
+        let connexion = self.a_enregistrer(saisie)?;
         let nouvelle_copie = comicdb.is_some() && comicdb != ancien.as_ref().and_then(|r| r.comicdb.clone());
-        let r = Reglage {
-            serveur: saisie.serveur,
-            port: saisie.port,
-            utilisateur: saisie.utilisateur,
-            base: saisie.base,
-            chiffre,
-            comicdb,
-            ouverte_aux_comptes,
-            correspondances: table.lignes().to_vec(),
-        };
+        let r = Reglage { cible, connexion, comicdb, ouverte_aux_comptes, correspondances: table.lignes().to_vec() };
         let source = self.source_de(r.clone(), table);
+        if cible == CibleBase::Autonome {
+            // Tables créées ou mises à niveau. Une base qui reçoit une migration est refusée.
+            let cfg = source.config(true).map_err(Erreur::invalide)?;
+            Store::open(&StoreConfig::MySql(cfg)).map_err(|e| match e {
+                comicrust_core::Error::Conflict(m) => Erreur::nouvelle(409, m),
+                e => Erreur::invalide(e.to_string()),
+            })?;
+        }
         // Ouverte et chargée d'abord : un réglage qui échoue n'est pas enregistré.
-        source.charger(true).map_err(Erreur::invalide)?;
+        source.charger(true, true).map_err(Erreur::invalide)?;
         if let Some(e) = source.listes().filter(|_| nouvelle_copie).and_then(|l| l.lire().erreur) {
             return Err(Erreur::invalide(format!("ComicDb.xml illisible : {e}.")));
         }
         fichier.revision += 1;
+        if cible == CibleBase::Autonome {
+            fichier.suit_comicrack = None;
+        }
         fichier.reglage = Some(r);
         self.enregistrer(fichier, Some(source))?;
         self.remplacer_profils(d, |_| Ok(()))?;
@@ -676,6 +772,7 @@ impl BaseCommune {
 
     fn retirer(&self, d: &Dependances, m: &Map<String, Value>) -> Result<Value, Erreur> {
         let _travail = self.travailler();
+        self.migration.refuser_pendant()?;
         let f = self.verifier_revision(m)?;
         self.enregistrer(Fichier { revision: f.revision + 1, ..Default::default() }, None)?;
         self.remplacer_profils(d, |dossier| choix::ecrire(dossier, None))?;
@@ -689,13 +786,15 @@ impl BaseCommune {
             Some(v) => Correspondances::valider(&correspondances(v)?, &self.bibliotheques, &deja),
         }
         .map_err(erreur_table)?;
-        let e = db::examiner(&self.connexion_demandee(m)?).map_err(|e| injoignable(e.to_string()))?;
+        let (cible, cfg) = self.base_demandee(m)?;
+        let e = examiner(cible, &cfg).map_err(injoignable)?;
         serde_json::to_value(chemins::apercu(&table, &e.chemins, DELAI_APERCU))
             .map_err(|e| Erreur::interne(e.to_string()))
     }
 
     fn proposer(&self, m: &Map<String, Value>) -> Result<Value, Erreur> {
-        let e = db::examiner(&self.connexion_demandee(m)?).map_err(|e| injoignable(e.to_string()))?;
+        let (cible, cfg) = self.base_demandee(m)?;
+        let e = examiner(cible, &cfg).map_err(injoignable)?;
         serde_json::to_value(chemins::proposer(&e.chemins, &self.bibliotheques, LimitesProposition::default()))
             .map_err(|e| Erreur::interne(e.to_string()))
     }
@@ -735,12 +834,15 @@ impl BaseCommune {
             }
             c => c.map(|(s, _)| s),
         };
+        if suivre && commune.as_ref().is_some_and(|s| s.cible() != CibleBase::Comicrack) {
+            return Err(Erreur::invalide("La bibliothèque commune ne vient pas de ComicRack."));
+        }
         if suivre && suivi.as_ref().is_some_and(|s| *s != u.profil) {
             return Err(Erreur::nouvelle(409, "Un autre administrateur suit déjà l'avancement de ComicRack."));
         }
         let montrer = |detail: String| injoignable(if u.admin { detail } else { INJOIGNABLE.into() });
         if let Some(s) = commune.as_ref().filter(|_| vers_commune || copier) {
-            compter(s).map_err(montrer)?;
+            s.compter().map_err(montrer)?;
             s.noter_succes();
         }
         d.profils.remplacer(&u.profil, || {
@@ -766,15 +868,17 @@ impl BaseCommune {
     }
 }
 
-/// La base répond-elle ? Nombre de fiches.
-fn compter(s: &SourceCommune) -> Result<usize, String> {
-    db::test_connection(&s.config()?).map_err(|e| e.to_string())
-}
-
 /// Ce dont les commandes ont besoin dans le serveur.
 pub struct Dependances<'a> {
+    pub serveur: &'a Arc<Serveur>,
     pub magasin: &'a Magasin,
     pub profils: &'a Profils,
     /// Bac d'un administrateur.
     pub bac: &'a Bac,
+}
+
+impl<'a> Dependances<'a> {
+    pub fn de(serveur: &'a Arc<Serveur>) -> Self {
+        Dependances { serveur, magasin: &serveur.magasin, profils: &serveur.profils, bac: &serveur.bac }
+    }
 }

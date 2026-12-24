@@ -18,7 +18,7 @@
 //! Éditeur de listes intelligentes : [`crate::listes_criteres`] ; `.cbl` : [`crate::listes_cbl`].
 
 use crate::biblio::{Biblio, RequeteLivres, SensTri, SourceBiblio};
-use crate::commune::{self, CompteCommun};
+use crate::commune::{self, CibleBase, CompteCommun};
 use crate::historique::{DeltaListes, ErreurAnnulation, Inverse};
 use crate::reglages;
 use crate::tri::ClefTri;
@@ -397,7 +397,7 @@ impl Biblio {
 
     /// Où sont les listes de la bibliothèque ouverte.
     pub(crate) fn source_listes(&self) -> Result<Source, String> {
-        if let Some(s) = self.source_commune() {
+        if let Some(s) = self.source_commune().filter(|s| s.cible() == CibleBase::Comicrack) {
             let chemin = s.listes().map(|l| l.chemin().to_path_buf());
             return chemin.map(Source::ComicDb).ok_or_else(|| commune::SANS_LISTES.to_string());
         }
@@ -431,7 +431,7 @@ impl Biblio {
     /// Relit les listes si la source a changé, si `ComicDb.xml` a changé (date, taille), ou
     /// (`store_aussi`) depuis la base de ComicRust. Lecture hors du verrou.
     pub(crate) fn rafraichir_listes(&self, store_aussi: bool) {
-        if let Some(c) = self.commune() {
+        if let Some(c) = self.commune().filter(|c| c.est_comicrack()) {
             return self.rafraichir_listes_communes(c);
         }
         let voulue = self.source_listes();
@@ -584,7 +584,7 @@ impl Biblio {
 
     /// Pourquoi les listes ne sont pas modifiables maintenant (`None` : modifiables).
     fn raison_lecture_seule(&self, fraiche: bool) -> (Option<String>, bool) {
-        if let Some(c) = self.commune() {
+        if let Some(c) = self.commune().filter(|c| !c.modifiable()) {
             let m = if c.est_admin() { commune::LISTES_LECTURE_SEULE } else { comicrust_core::db::LECTURE_SEULE };
             return (Some(m.into()), false);
         }

@@ -129,7 +129,7 @@
         <li><button type="button" class:choisi={!e.dossier && (choisi || nomFichier) === e.nom} onclick={() => ouvrirEntree(e)}
           ondblclick={() => { if (!e.dossier && resultat) terminer(resultat); }}>
           <Icone nom={e.dossier ? 'dossier' : 'livre-ouvert'} /> <span>{e.nom}</span>
-          {#if !e.dossier && e.taille !== null}<small>{(e.taille / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo</small>{/if}
+          {#if !e.dossier && e.taille !== null}<small>{e.taille < 1048576 ? `${Math.ceil(e.taille / 1024)} Ko` : `${(e.taille / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`}</small>{/if}
         </button></li>
       {:else}
         <li class="discret">{chargement ? 'Lecture…' : genre === 'dossier' ? 'Aucun sous-dossier.' : 'Aucun fichier à afficher.'}</li>

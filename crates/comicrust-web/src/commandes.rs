@@ -139,7 +139,8 @@ pub const AUTORISEES: &[&str] = &[
 pub const ECRITURE_BIBLIOTHEQUE: &[&str] =
     &["ecrire_infos_fichiers", "lancer_ecriture_infos", "convertir_cbr_cbz", "renommer_deplacer"];
 
-/// Base commune : commandes refusées à tous les comptes, elle est en lecture seule (section 11.5).
+/// Commandes qui écrivent dans la bibliothèque, ou qui ne servent qu'à cela (section 11.5). Refusées quand la
+/// base commune est en lecture seule pour le compte.
 pub const REFUSEES_COMMUNE: &[&str] = &[
     "configurer_premier_demarrage",
     "ajouter_dossier",
@@ -199,6 +200,9 @@ pub const ECRIVENT_DANS_LE_COMPTE: &[&str] = &[
     "acquitter_plantage",
     "noter_erreur_js",
 ];
+
+/// Pendant la copie de la base personnelle, ces commandes attendent aussi : elles y écrivent.
+const ECRIVENT_DANS_LA_BASE: &[&str] = &["annuler_derniere_action", "marquer_lecture", "verifier_manquants"];
 
 /// Base commune : relit les dossiers, sans rien enregistrer ; administrateurs seulement.
 const VERIFICATION_COMMUNE: &str = "verifier_manquants";
@@ -538,11 +542,20 @@ fn extraire_par_livre(profil: &Profil, magasin: &Magasin, args: Value) -> Result
 }
 
 /// Ce qu'une commande peut faire selon la bibliothèque du compte. `Ok(Some(_))` : réponse toute faite.
-fn selon_la_bibliotheque(profil: &Profil, d: &Descripteur) -> Result<Option<Value>, Erreur> {
+fn selon_la_bibliotheque(profil: &Profil, serveur: &Serveur, d: &Descripteur) -> Result<Option<Value>, Erreur> {
     let ouvre = ["ouvrir_bibliotheque", "relire_bibliotheque"].contains(&d.nom);
     let independante = SANS_BIBLIOTHEQUE.contains(&d.nom);
     match &*profil.source() {
-        Source::Personnelle => Ok(None),
+        Source::Personnelle => {
+            let ecrit = REFUSEES_COMMUNE.contains(&d.nom) || ECRIVENT_DANS_LA_BASE.contains(&d.nom);
+            if ecrit && serveur.base.copie_personnelle(profil.dossier()) {
+                return Err(Erreur::nouvelle(
+                    409,
+                    "Migration en cours : la bibliothèque personnelle ne se modifie pas pendant la copie.",
+                ));
+            }
+            Ok(None)
+        }
         Source::AChoisir if ouvre => {
             let e = EtatBiblio {
                 mode: reglages::Mode::Autonome,
@@ -559,16 +572,22 @@ fn selon_la_bibliotheque(profil: &Profil, d: &Descripteur) -> Result<Option<Valu
         Source::Commune { source, .. } => {
             let biblio = &profil.services.biblio;
             let admin = !profil.bac.perimetre().est_restreint();
-            let permise = if d.nom == VERIFICATION_COMMUNE {
+            let modifiable = source.modifiable(admin);
+            let modifie = REFUSEES_COMMUNE.contains(&d.nom);
+            let permise = if d.nom == "configurer_premier_demarrage" {
+                false
+            } else if modifiable {
+                true
+            } else if d.nom == VERIFICATION_COMMUNE {
                 admin
             } else {
-                !REFUSEES_COMMUNE.contains(&d.nom) && (!d.ecrit || ECRIVENT_DANS_LE_COMPTE.contains(&d.nom))
+                !modifie && (!d.ecrit || ECRIVENT_DANS_LE_COMPTE.contains(&d.nom))
             };
             if !permise {
                 return Err(Erreur::refus(LECTURE_SEULE));
             }
             // Un essai récent a échoué : ni attente, ni nouvel essai ici.
-            if d.nom == "relire_bibliotheque" && biblio.motif_hors_ligne().is_some() {
+            if (d.nom == "relire_bibliotheque" || modifie) && biblio.motif_hors_ligne().is_some() {
                 return Err(base_commune::injoignable(motif_hors_ligne(profil)));
             }
             if ouvre && !biblio.est_chargee() {
@@ -603,7 +622,7 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
             Erreur::nouvelle(404, format!("Commande inconnue : {nom}"))
         });
     };
-    if let Some(reponse) = selon_la_bibliotheque(profil, d)? {
+    if let Some(reponse) = selon_la_bibliotheque(profil, serveur, d)? {
         return Ok(reponse);
     }
     let args = preparer(profil, d, args)?;
@@ -621,7 +640,14 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
         profil.devenir_personnelle();
         return Ok(r);
     }
-    appeler(d, profil, args)
+    let r = appeler(d, profil, args);
+    if let Source::Commune { source, .. } = &*profil.source() {
+        if REFUSEES_COMMUNE.contains(&d.nom) || d.nom == "annuler_derniere_action" {
+            // Listes, dossiers, retraits : les autres comptes interrogent la base sans attendre.
+            source.noter_ecriture();
+        }
+    }
+    r
 }
 
 fn appeler(d: &Descripteur, profil: &Profil, args: Value) -> Result<Value, Erreur> {

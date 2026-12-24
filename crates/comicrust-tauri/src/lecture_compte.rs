@@ -213,6 +213,15 @@ impl LectureCompte {
         self.actuelle(&self.verrou(), &cle(id))
     }
 
+    /// Avancement de tous les livres lus, tel que le compte le voit.
+    pub fn toutes(&self) -> Vec<(String, Lecture)> {
+        let g = self.verrou();
+        let mut ids: Vec<&String> = g.lignes.keys().chain(g.comicrack.keys()).collect();
+        ids.sort();
+        ids.dedup();
+        ids.into_iter().map(|id| (id.clone(), self.actuelle(&g, id))).collect()
+    }
+
     /// Fin d'une séance de lecture : page courante, page la plus loin vue, date ; une ouverture de plus.
     pub fn noter(&self, id: &str, page: u32, vue: u32, ouvert: &str) -> Result<Lecture, String> {
         let mut g = self.verrou();
@@ -253,6 +262,13 @@ impl LectureCompte {
                 nouvelles.push((id, fusion));
             }
         }
+        self.ecrire(&mut g, nouvelles).map(|d| d.len())
+    }
+
+    /// Fixe l'avancement de ces livres (migration : ce que le compte voyait dans l'ancienne base).
+    pub fn fixer(&self, lectures: Vec<(String, Lecture)>) -> Result<usize, String> {
+        let mut g = self.verrou();
+        let nouvelles = lectures.into_iter().map(|(id, l)| (cle(&id), l)).collect();
         self.ecrire(&mut g, nouvelles).map(|d| d.len())
     }
 

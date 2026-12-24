@@ -5,7 +5,7 @@
 services:
   comicrust:
     # Étiquette figée : la changer ici pour mettre à jour, après validation de la recette.
-    image: ghcr.io/imtheyoyo/comicrust:0.2.0
+    image: ghcr.io/imtheyoyo/comicrust:0.3.0
     container_name: comicrust
     restart: unless-stopped
     # Compte de l'hôte propriétaire des volumes (commande `id`). À saisir dans .env.

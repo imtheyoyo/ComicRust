@@ -5,7 +5,11 @@
 
 #![cfg(unix)]
 
+#[path = "mysql/autonome.rs"]
+mod autonome;
 mod commun;
+#[path = "mysql/migration.rs"]
+mod migration;
 
 use comicrust_core::db::{test_mysql_url, DbConfig};
 use comicrust_web::base_commune::secret::{Destinataire, Secrets};
@@ -103,6 +107,9 @@ impl Relais {
 
 type Contenu = (Vec<(String, Option<i64>, Option<String>)>, Vec<(String, i64, i64)>, Vec<String>, Vec<(String, u64)>);
 
+const TABLES_JETABLES: &str = "DROP TABLE IF EXISTS comics, changes, comicrust_books, comicrust_lists, \
+                               comicrust_folders, comicrust_meta";
+
 /// Base ComicRack jetable. Le compte MySQL de test y a **tous** les droits : la lecture seule doit venir du
 /// serveur ComicRust, pas des droits MySQL.
 struct Comicrack {
@@ -134,7 +141,7 @@ impl Comicrack {
         let base = if creee { base } else { cfg.database.clone() };
         for sql in [
             format!("USE {base}"),
-            "DROP TABLE IF EXISTS comics, changes".into(),
+            TABLES_JETABLES.into(),
             "CREATE TABLE changes (id varchar(40) not null primary key, update_counter bigint default 0, delete_counter bigint default 0)".into(),
             "CREATE TABLE comics (id varchar(40) not null primary key, update_counter bigint default 0, data mediumtext)".into(),
             "INSERT INTO changes VALUES ('00000000-0000-0000-0000-000000000000', 1, 0)".into(),
@@ -201,7 +208,7 @@ impl Drop for Comicrack {
     fn drop(&mut self) {
         let _ = match self.partagee {
             None => self.conn.query_drop(format!("DROP DATABASE IF EXISTS {}", self.base)),
-            Some(_) => self.conn.query_drop("DROP TABLE IF EXISTS comics, changes"),
+            Some(_) => self.conn.query_drop(TABLES_JETABLES),
         };
     }
 }
@@ -420,6 +427,9 @@ fn droits_et_mcp_des_commandes_de_la_base() {
         "migration_apercu",
         "migration_lancer",
         "migration_etat",
+        "migration_annuler",
+        "migration_reprendre",
+        "migration_oublier",
         "migration_basculer",
     ];
     let liste = mcp(&b, &jeton, "lister_commandes", json!({}));
@@ -432,7 +442,7 @@ fn droits_et_mcp_des_commandes_de_la_base() {
             assert_eq!(b.statut(&lea, nom, json!({})), 403, "{nom}");
         }
     }
-    assert_eq!(b.statut(&admin, "migration_etat", json!({})), 501);
+    assert_eq!(b.ok(&admin, "migration_etat", json!({})), json!(null));
     assert_eq!(b.statut(&admin, "base_inconnue", json!({})), 404);
     assert_eq!(b.statut(&admin, "configurer_mysql", json!({})), 501);
     let choix = |s: &str, a: &str| json!({ "source": s, "avancement": a });
@@ -495,7 +505,10 @@ fn aucune_connexion_sans_cadre() {
         let n = t.matches("DbConfig {").count() - t.matches("-> DbConfig {").count();
         let attendu = usize::from(p.ends_with("base_commune/mod.rs"));
         assert_eq!(n, attendu, "{} : connexion composée hors de `connexion`", p.display());
-        assert!(!t.contains("from_connection_string") && !t.contains("StoreConfig::MySql"), "{}", p.display());
+        assert!(!t.contains("from_connection_string"), "{}", p.display());
+        // Toujours à partir de `connexion` ou d'`en_ecriture`, dans ce module seulement.
+        let permis = p.parent().is_some_and(|d| d.ends_with("base_commune"));
+        assert!(permis || !t.contains("StoreConfig::MySql"), "{}", p.display());
     });
     parcourir(&racine.join("../comicrust-core/src"), &mut |p, t| {
         if !p.ends_with("db/mod.rs") {
@@ -515,8 +528,8 @@ fn reglage_test_apercu_et_proposition() {
     let t = b.ok(admin, "base_tester", json!({ "cible": "comicrack", "connexion": connexion }));
     assert_eq!((&t["nbLivres"], &t["chemins"], &t["schema"]), (&json!(6), &json!("windows"), &json!("present")));
     assert_eq!(t["prefixes"][0]["livres"], 3, "{t}");
-    let r = b.cmd(admin, "base_tester", json!({ "cible": "autonome", "connexion": connexion }));
-    assert_eq!(r.statut, 501);
+    let t = b.ok(admin, "base_tester", json!({ "cible": "autonome", "connexion": connexion }));
+    assert_eq!((&t["nbLivres"], &t["chemins"], &t["schema"]), (&json!(0), &json!("aucun"), &json!("absent")));
 
     let p = b.ok(admin, "base_proposer_chemins", json!({ "cible": "comicrack", "connexion": connexion }));
     assert!(p["restes"].as_array().unwrap().iter().any(|r| r["base"] == "Z:\\"), "{p}");

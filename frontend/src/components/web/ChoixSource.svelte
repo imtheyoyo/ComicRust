@@ -30,7 +30,7 @@
 
   const reprises = $derived.by<Array<{ id: ReprisAvancement; titre: string; aide: string }>>(() => {
     if (valeur.source === 'personnelle') {
-      return infos?.source !== 'commune' ? [] : [
+      return infos?.source !== 'commune' || !personnelleExiste ? [] : [
         { id: 'personnelle', titre: 'Reprendre ce que j\'ai lu dans la bibliothèque commune', aide: 'Pour les livres présents dans les deux. La lecture la plus récente et la page la plus avancée sont gardées.' },
         { id: 'aucun', titre: 'Ne rien reprendre', aide: 'La bibliothèque personnelle garde son avancement.' },
       ];

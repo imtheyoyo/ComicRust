@@ -29,8 +29,9 @@
 //! `COMICRUST_TEST_MYSQL` est définie). Contrat : `docs/tauri/ipc-surveillance.md`.
 
 use crate::biblio::{Biblio, Ecartees, SourceBiblio};
+use crate::commune::CibleBase;
 use comicrust_core::db::{Changes, Watcher, WriteReport};
-use comicrust_core::store::{StoreConfig, StoreWatcher};
+use comicrust_core::store::{Store, StoreConfig, StoreWatcher};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -238,6 +239,9 @@ pub struct Sondeur {
     /// Base commune : relectures des dossiers déjà suivies, et version des listes annoncée.
     chemins: (u64, u64),
     listes: u64,
+    /// Base commune de ComicRust : connexion et compteur des listes déjà vu.
+    store_listes: Option<Store>,
+    compteur_listes: Option<i64>,
 }
 
 impl Sondeur {
@@ -254,6 +258,8 @@ impl Sondeur {
             rattraper: false,
             chemins,
             listes: 1, // la première lecture n'est pas un remplacement
+            store_listes: None,
+            compteur_listes: None,
         }
     }
 
@@ -265,9 +271,12 @@ impl Sondeur {
         if let Some(c) = self.biblio.commune().cloned() {
             if c.en_veille() {
                 // Vue et surveillant gardés, connexion fermée : le réveil la rouvre et rattrape la suite.
-                if let Some(Veilleur::Mysql(w)) = self.veilleur.as_mut() {
-                    w.liberer();
+                match self.veilleur.as_mut() {
+                    Some(Veilleur::Mysql(w)) => w.liberer(),
+                    Some(Veilleur::Autonome(w)) => w.liberer(),
+                    None => {}
                 }
+                self.store_listes = None;
                 return evenements;
             }
             if !self.biblio.est_chargee() {
@@ -326,8 +335,14 @@ impl Sondeur {
                     }
                     if self.rattraper {
                         // Le mot de passe du fichier secret a pu changer : connexion redemandée.
-                        if let Ok(cfg) = c.source().config() {
-                            *v = Veilleur::Mysql(Box::new(Watcher::new(cfg, &inst.base)));
+                        if let Ok(cfg) = c.source().config(c.est_admin()) {
+                            *v = match c.source().cible() {
+                                CibleBase::Comicrack => Veilleur::Mysql(Box::new(Watcher::new(cfg, &inst.base))),
+                                CibleBase::Autonome => {
+                                    let cfg = StoreConfig::MySql(cfg);
+                                    Veilleur::Autonome(Box::new(StoreWatcher::new(cfg, &inst.base)))
+                                }
+                            };
                         }
                     }
                     resultat.map_err(|e| c.message(&e))
@@ -380,6 +395,16 @@ impl Sondeur {
                 }
             }
         }
+        if source.cible() == CibleBase::Autonome {
+            // Une erreur de connexion est déjà signalée par le sondage des livres.
+            if let Ok(Some(compteur)) = self.lire_compteur_listes(&source) {
+                if self.compteur_listes.replace(compteur).is_some_and(|c| c != compteur) {
+                    self.biblio.rafraichir_listes(true);
+                    evenements.push(EvenementBase::Listes);
+                }
+            }
+            return;
+        }
         self.biblio.rafraichir_listes(false);
         let version = self.biblio.version_listes();
         if version > self.listes {
@@ -388,12 +413,28 @@ impl Sondeur {
         }
     }
 
+    /// Compteur des listes de la base commune (`None` : base hors ligne, pas d'essai).
+    fn lire_compteur_listes(&mut self, source: &crate::commune::SourceCommune) -> Result<Option<i64>, String> {
+        if self.rattraper {
+            self.store_listes = None;
+            return Ok(None);
+        }
+        let mut store = match self.store_listes.take() {
+            Some(s) => s,
+            None => Store::open_existing(&StoreConfig::MySql(source.config(false)?)).map_err(|e| e.to_string())?,
+        };
+        let compteur = store.lists_counter().map_err(|e| e.to_string())?;
+        self.store_listes = Some(store);
+        Ok(Some(compteur))
+    }
+
     /// Libère le surveillant, donc sa connexion à la base. Base SQLite : sans cela, la connexion
     /// reste ouverte jusqu'à la fin du processus et `comicrust.db-wal` / `comicrust.db-shm` ne
     /// sont jamais supprimés à la fermeture.
     pub(crate) fn liberer(&mut self) {
         self.cle = None;
         self.veilleur = None;
+        self.store_listes = None;
     }
 
     /// État actuel (lu dans la bibliothèque : le dernier sondage fait foi).
@@ -437,7 +478,7 @@ fn sonder_veilleur(
                 }
             }
             w.note_deleted(supprimees.iter().map(String::as_str));
-            w.poll().map_err(|e| e.to_string())
+            if tout { w.full_check() } else { w.poll() }.map_err(|e| e.to_string())
         }
     }
 }
@@ -462,12 +503,17 @@ impl Surveillance {
         let sondeur = Arc::new(Mutex::new(Sondeur::nouveau(biblio)));
         let arret = Arc::new(AtomicBool::new(false));
         let (s, a, o) = (sondeur.clone(), arret.clone(), sortie.clone());
+        let source = commune.as_ref().map(|c| c.source().clone());
         std::thread::Builder::new()
             .name("comicrust-surveillance".into())
             .spawn(move || {
                 let mut prochain = Instant::now() + periode;
+                let ecritures = || source.as_ref().map_or(0, |s| s.ecritures());
+                let mut vues = ecritures();
                 while !a.load(Ordering::Relaxed) {
-                    if Instant::now() >= prochain {
+                    // Base commune écrite par un compte : tous l'interrogent sans attendre.
+                    let ecrit = std::mem::replace(&mut vues, ecritures()) != vues;
+                    if ecrit || Instant::now() >= prochain {
                         let evenements = verrou(&s).sonder();
                         for e in evenements {
                             o(e);

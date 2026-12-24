@@ -157,6 +157,8 @@ export interface EtatMigration {
   total: number;
   source: string;
   cible: string;
+  /** Ce que la bascule changera : la base du compte, ou celle de tous. */
+  cibleGenre: CibleMigration['genre'];
   debut: string;
   fin: string | null;
   message: string | null;

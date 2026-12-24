@@ -134,6 +134,7 @@
     lignes = [...lignes, ...nouvelles.map(({ base, dossier }) => ({ base, dossier }))];
     restes = r.restes;
     proposition = nouvelles.length ? `${compter(nouvelles.length, 'ligne')} ${nouvelles.length > 1 ? 'proposées' : 'proposée'} : vérifiez les dossiers avant d'enregistrer.`
+      : r.propositions.length ? 'Aucune autre ligne à proposer : les partages reconnus sont déjà dans la table.'
       : 'Aucune nouvelle proposition : les fichiers de la base ne se retrouvent pas dans les dossiers du serveur. Choisissez les dossiers à la main.';
   }
   async function faireApercu() {
@@ -162,7 +163,8 @@
       if (!sansLivres) await faireApercu();
     });
     await tick();
-    dialogue?.querySelector(ok ? '[data-testid="apercu-chemins"], [data-testid="resultat-test"]' : '[role="alert"]')?.scrollIntoView({ block: 'center' });
+    const vue = (q: string) => dialogue?.querySelector(q);
+    (ok ? vue('[data-testid="apercu-chemins"]') ?? vue('[data-testid="resultat-test"]') : vue('[role="alert"]'))?.scrollIntoView({ block: 'center' });
   }
 
   async function enregistrer() {

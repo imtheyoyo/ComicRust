@@ -1,5 +1,5 @@
-//! Base commune du serveur : la base MySQL de ComicRack, réglée par un administrateur et lue par plusieurs
-//! comptes. Contrat : `docs/docker/API.md`, section 11. L'application Windows n'utilise pas ce module.
+//! Base commune du serveur : une base MySQL réglée par un administrateur et partagée par plusieurs comptes,
+//! celle de ComicRack ou celle de ComicRust ([`CibleBase`]). Contrat : `docs/docker/API.md`, section 11. L'application Windows n'utilise pas ce module.
 //!
 //! - [`SourceCommune`] : une par réglage, partagée par tous les comptes (table de correspondance et dossiers
 //!   déjà lus, listes de la copie de `ComicDb.xml`, état de la connexion) ;
@@ -7,8 +7,9 @@
 //!   ([`Biblio::avec_commune`](crate::biblio::Biblio::avec_commune)).
 //!
 //! **Lecture seule par construction.** [`SourceCommune::config`] est le seul endroit qui donne une connexion
-//! à la base commune, et elle porte toujours un cadre en lecture seule avec la table de correspondance.
-//! MySQL refuse alors lui-même toute écriture. En plus, le serveur appelle
+//! à la base commune, et elle porte toujours un cadre avec la table de correspondance. Ce cadre est en
+//! lecture seule, sauf pour un administrateur sur une base de ComicRust. MySQL refuse alors lui-même toute
+//! écriture. En plus, le serveur appelle
 //! [`exiger_cadre`](comicrust_core::db::exiger_cadre) : une connexion sans cadre ne s'ouvre pas.
 
 pub use crate::biblio::copier_avancement;
@@ -17,6 +18,7 @@ use comicrust_core::chemins::Correspondances;
 use comicrust_core::comic_lists::{parse_comic_lists, ComicList, ListKind};
 use comicrust_core::confinement;
 use comicrust_core::db::{Cadre, ComicDatabase, DbConfig};
+use comicrust_core::store::{Store, StoreConfig};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -47,6 +49,16 @@ const INTERVALLE_RELECTURE: Duration = Duration::from_secs(30);
 
 fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Nature de la base commune.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CibleBase {
+    /// Base de ComicRack : jamais écrite, listes lues dans une copie de `ComicDb.xml`.
+    Comicrack,
+    /// Base de ComicRust : écrite par les administrateurs.
+    Autonome,
 }
 
 // ───────────────────────────── Listes ─────────────────────────────
@@ -205,6 +217,7 @@ struct SuiviDossiers {
 
 /// Base commune, partagée par les comptes.
 pub struct SourceCommune {
+    cible: CibleBase,
     connexion: Connexion,
     table: Correspondances,
     listes: Option<ListesCommunes>,
@@ -214,11 +227,21 @@ pub struct SourceCommune {
     relectures: AtomicU64,
     /// Idem, mais les contenus gardés sont périmés : chaque compte doit relire.
     montages: AtomicU64,
+    /// Augmente quand un administrateur a écrit : les autres comptes interrogent la base sans attendre.
+    ecritures: AtomicU64,
 }
 
 impl SourceCommune {
-    pub fn nouvelle(connexion: Connexion, table: Correspondances, comicdb: Option<PathBuf>) -> Arc<Self> {
+    /// `comicdb` : sans effet pour une base de ComicRust, qui a ses propres listes.
+    pub fn nouvelle(
+        cible: CibleBase,
+        connexion: Connexion,
+        table: Correspondances,
+        comicdb: Option<PathBuf>,
+    ) -> Arc<Self> {
+        let comicdb = comicdb.filter(|_| cible == CibleBase::Comicrack);
         let source = SourceCommune {
+            cible,
             connexion,
             table,
             listes: comicdb.map(ListesCommunes::nouvelles),
@@ -226,15 +249,44 @@ impl SourceCommune {
             dossiers: Mutex::default(),
             relectures: AtomicU64::new(0),
             montages: AtomicU64::new(0),
+            ecritures: AtomicU64::new(0),
         };
         source.suivre_dossiers();
         Arc::new(source)
     }
 
-    /// Connexion à la base commune : toujours en lecture seule, toujours avec la table. Seul accès.
-    pub fn config(&self) -> Result<DbConfig, String> {
-        let cadre = Cadre { lecture_seule: true, correspondances: Some(self.table.clone()) };
+    pub fn cible(&self) -> CibleBase {
+        self.cible
+    }
+
+    /// Ce compte peut-il écrire dans la base ?
+    pub fn modifiable(&self, admin: bool) -> bool {
+        admin && self.cible == CibleBase::Autonome
+    }
+
+    /// Connexion à la base commune, toujours avec la table. En lecture seule, sauf pour un administrateur sur
+    /// une base de ComicRust. Seul accès.
+    pub fn config(&self, admin: bool) -> Result<DbConfig, String> {
+        let cadre = Cadre { lecture_seule: !self.modifiable(admin), correspondances: Some(self.table.clone()) };
         (self.connexion)().map(|c| c.avec_cadre(cadre))
+    }
+
+    /// La base répond-elle ? Nombre de livres.
+    pub fn compter(&self) -> Result<usize, String> {
+        let cfg = self.config(false)?;
+        match self.cible {
+            CibleBase::Comicrack => comicrust_core::db::test_connection(&cfg),
+            CibleBase::Autonome => Store::open_existing(&StoreConfig::MySql(cfg.clone())).and_then(|mut s| s.count()),
+        }
+        .map_err(|e| crate::connexion::masquer(&e.to_string(), &cfg))
+    }
+
+    pub fn noter_ecriture(&self) {
+        self.ecritures.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub(crate) fn ecritures(&self) -> u64 {
+        self.ecritures.load(Ordering::SeqCst)
     }
 
     pub fn table(&self) -> &Correspondances {
@@ -269,13 +321,21 @@ impl SourceCommune {
 
     /// Charge toute la base. `Err` : message détaillé, pour un administrateur. Après un échec récent,
     /// refus immédiat sauf si `forcer`.
-    pub fn charger(&self, forcer: bool) -> Result<(DbConfig, ComicDatabase), String> {
+    pub fn charger(&self, admin: bool, forcer: bool) -> Result<(DbConfig, ComicDatabase), String> {
         if let Some(m) = self.echec_recent().filter(|_| !forcer) {
             return Err(m);
         }
-        let lue = self.config().and_then(|cfg| match ComicDatabase::load(&cfg, None) {
-            Ok(base) => Ok((cfg, base)),
-            Err(e) => Err(crate::connexion::masquer(&e.to_string(), &cfg)),
+        let lue = self.config(admin).and_then(|cfg| {
+            let base = match self.cible {
+                CibleBase::Comicrack => ComicDatabase::load(&cfg, None),
+                CibleBase::Autonome => {
+                    Store::open_existing(&StoreConfig::MySql(cfg.clone())).and_then(|mut s| s.load(None))
+                }
+            };
+            match base {
+                Ok(base) => Ok((cfg, base)),
+                Err(e) => Err(crate::connexion::masquer(&e.to_string(), &cfg)),
+            }
         });
         match &lue {
             Ok((_, base)) => {
@@ -345,9 +405,10 @@ impl CompteCommun {
         suit_comicrack: bool,
         presence: Presence,
     ) -> Self {
+        let source_comicrack = source.cible == CibleBase::Comicrack;
         CompteCommun {
             source,
-            lectures: LectureCompte::ouvrir(profil, admin && suit_comicrack),
+            lectures: LectureCompte::ouvrir(profil, admin && suit_comicrack && source_comicrack),
             admin,
             presence,
             activite: Mutex::new(Instant::now()),
@@ -366,6 +427,15 @@ impl CompteCommun {
 
     pub fn est_admin(&self) -> bool {
         self.admin
+    }
+
+    /// Ce compte peut-il écrire dans la base commune ?
+    pub fn modifiable(&self) -> bool {
+        self.source.modifiable(self.admin)
+    }
+
+    pub fn est_comicrack(&self) -> bool {
+        self.source.cible == CibleBase::Comicrack
     }
 
     /// Avancement du compte ; `Err` : fichier illisible (il n'est ni remplacé ni effacé).

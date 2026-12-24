@@ -38,7 +38,7 @@ pub use write::{
 };
 
 use crate::cbl::ReadingList;
-use crate::chemins::{CheminLivre, Conversion};
+use crate::chemins::{CheminLivre, Conversion, EtatChemin};
 use crate::library::LibraryBook;
 use crate::Error;
 
@@ -355,6 +355,14 @@ pub fn examiner(cfg: &DbConfig) -> Result<ExamenBase, Error> {
     lire(&mut conn).map_err(|e| nettoyer(&cfg, e))
 }
 
+/// Version annoncée par le serveur MySQL. Toujours en lecture seule.
+pub fn version_serveur(cfg: &DbConfig) -> Result<String, Error> {
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    let version: Option<String> =
+        connect(&cfg)?.query_first("SELECT VERSION()").map_err(|e| nettoyer(&cfg, db_err(e)))?;
+    Ok(version.unwrap_or_default())
+}
+
 /// Attribut `File` de la première balise d'une fiche (le reste peut être tronqué).
 fn fichier_de(xml: &str) -> Option<String> {
     let mut r = quick_xml::Reader::from_str(xml.trim_start_matches('\u{feff}'));
@@ -528,9 +536,13 @@ impl ComicDatabase {
         let id = id.trim().to_ascii_lowercase();
         let Some((ancien, &i)) = self.chemins.get_mut(&id).zip(self.by_id.get(&id)) else { return false };
         let b = &mut self.books[i];
+        let manquant = b.missing;
         let avant = (b.file.replace(ancien.base.clone()), ancien.etat);
         if let Some(c) = conv.convertir_livre(b) {
             *ancien = c;
+        }
+        if ancien.etat == EtatChemin::Inconnu && avant.1 != EtatChemin::Absent {
+            b.missing = manquant; // rien de constaté ici : la marque d'une analyse reste
         }
         (&b.file, ancien.etat) != (&avant.0, avant.1)
     }
@@ -539,6 +551,12 @@ impl ComicDatabase {
     /// table de correspondance.
     pub fn chemins(&self) -> &HashMap<String, CheminLivre> {
         &self.chemins
+    }
+
+    /// Donne les livres à modifier, avec le chemin de chacun ([`ComicDatabase::chemins`]). Les identifiants
+    /// ne doivent pas changer.
+    pub fn habiller_avec(&mut self, f: impl FnOnce(&mut [LibraryBook], &HashMap<String, CheminLivre>)) {
+        f(&mut self.books, &self.chemins);
     }
 
     /// Copie dont chaque livre a son chemin en forme de la base : c'est celle que visent les critères

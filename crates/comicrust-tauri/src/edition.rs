@@ -833,6 +833,9 @@ pub enum Cible {
 /// [`Edition::cible`] et l'annulation, `historique_fiches.rs`).
 pub(crate) fn cible_de(biblio: &Biblio) -> Cible {
     match biblio.source() {
+        SourceBiblio::Autonome(_) if biblio.commune().is_some_and(|c| !c.modifiable()) => {
+            Cible::LectureSeule(db::LECTURE_SEULE.into())
+        }
         SourceBiblio::Autonome(c) => Cible::Store(c),
         SourceBiblio::ComicrackMysql(_) => match biblio.config_comicrack_ecriture() {
             Some(c) => Cible::Comicrack(c),

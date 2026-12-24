@@ -1,0 +1,21 @@
+# Complément facultatif : bibliothèque commune dans une base MySQL qui existe déjà (celle de ComicRack, par exemple).
+# Copier ce fichier à côté de compose.yaml, remplir les variables MySQL de .env, puis :
+#   docker compose -f compose.yaml -f compose.mysql.yaml up -d
+# Voir docs/docker/INSTALLATION.md, section 6.
+services:
+  comicrust:
+    environment:
+      # Seul serveur qui reçoit le mot de passe du fichier secret. Utilisateur et base se règlent dans l'interface.
+      COMICRUST_MYSQL_SERVEUR: "${MYSQL_SERVEUR:?saisir MYSQL_SERVEUR dans .env, ex. serveur.local:3306}"
+      COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER: /run/secrets/mysql_comicrust
+      # Un dossier du conteneur par partage de la base. Un seul partage : retirer cette ligne et `volumes`.
+      COMICRUST_BIBLIOTHEQUES: "/bd:/bd2"
+    volumes:
+      - "${DOSSIER_BD2:?saisir DOSSIER_BD2 dans .env}:/bd2:ro"
+    secrets:
+      - mysql_comicrust
+
+secrets:
+  mysql_comicrust:
+    # Fichier de l'hôte qui ne contient que le mot de passe : propriétaire PUID, chmod 400, hors de DOSSIER_DATA.
+    file: "${SECRET_MYSQL:?saisir SECRET_MYSQL dans .env}"

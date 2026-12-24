@@ -2,7 +2,7 @@
 
 Ce document fixe le contrat entre le serveur (`crates/comicrust-web`) et le front (`frontend`, mode « web »).
 Il découle de `docs/docker/CONCEPTION.md` (sections 2.2, 2.3, 2.6 et 8). En cas de désaccord, ce fichier
-fait foi pour la version `docker-v0.2.0` ; toute évolution se fait ici d'abord.
+fait foi pour la version `docker-v0.3.0` ; toute évolution se fait ici d'abord.
 
 ## 1. Principes
 
@@ -255,12 +255,11 @@ compte affiche « Aucun dossier partagé : demandez à l'administrateur. »
 
 ## 11. MySQL (`docker-v0.3.0`)
 
-État : l'étape 1 est codée côté serveur ; l'étape 2 reste à faire. Complète les sections 3, 4, 7 et 9. Cas principal : la base MySQL **de ComicRack**
+État : codé, étapes 1 et 2. Complète les sections 3, 4, 7 et 9. Cas principal : la base MySQL **de ComicRack**
 existante, dont les livres ont des chemins UNC (`\\SERVEUR\partage\...`), ComicRack restant utilisé sur un PC.
 
 - **Étape 1** : base ComicRack, correspondance des chemins, avancement par compte (11.1 à 11.6).
-- **Étape 2** : base MySQL de ComicRust, migration et import (parties marquées « étape 2 », et 11.7). D'ici là, `cible: "autonome"` et les commandes
-  `migration_*` répondent `501`.
+- **Étape 2** : base MySQL de ComicRust, migration et import (parties marquées « étape 2 », et 11.7).
 
 Vocabulaire : **base personnelle**, le `comicrust.db` du profil d'un compte ; **base commune**, la base MySQL réglée par un administrateur, une
 seule par serveur ; **forme de la base**, `\\SERVEUR\partage\Serie\a.cbz` ; **forme du conteneur**, `/bd/Serie/a.cbz`.
@@ -278,7 +277,8 @@ Chaque compte utilise une source à la fois, `personnelle` ou `commune`, et peut
 **jamais** remplacée d'office par l'autre.
 
 **Une base ComicRack ne se règle qu'en lecture seule dans la 0.3.0** (décision de Yoyo) : `base_definir` avec `ecriture: true` répond `501`, et
-`base_lire` rend `ecriturePossible: false`. Ce qui suit sur « lecture et écriture » décrit une version ultérieure.
+`base_lire` rend `ecriturePossible: false`. Une base de ComicRust (`cible: "autonome"`) est toujours écrite par les administrateurs :
+`ecriture: true` obligatoire (`400` sinon), `ecriturePossible: true`. Ce qui suit sur « lecture et écriture » décrit une version ultérieure.
 
 Repris de Windows tel quel : lecture de `comics` et `changes`, écriture par élément conditionnée par le compteur (`update_books`), `Watcher`,
 schéma `comicrust_*`, `StoreWatcher`, `Store::import_comicrack`, formes `ParametresMysql`, `ParametresMysqlPublic` et `CibleTest`, champs de
@@ -432,6 +432,7 @@ Un segment vide, `.`, `..`, contenant `/` ou un octet nul : livre sans correspon
 
 - Sur une base ComicRack, « manquant » est calculé par le serveur et gardé en mémoire : la marque de ComicRack, vue depuis le PC, est ignorée et
   jamais modifiée. `verifier_manquants` relit les dossiers et n'écrit rien.
+- Sur une base de ComicRust, l'état constaté l'emporte ; la marque posée par une analyse sert quand le disque ne permet pas de trancher (dossier vidé).
 - `sansCorrespondance` (`LivreResume`, `LivreDetail`, absent si faux) n'est montré qu'à un administrateur, avec la forme de la base dans
   `fichier`. Pour tout autre compte, ces livres sont masqués, et la forme de la base n'est jamais rendue.
 
@@ -594,10 +595,13 @@ ComicRack dans la même base ne gênent pas.
 **Annulation** entre deux lots. `effacer: true` ne retire que ce que la migration a écrit, dans une cible trouvée vide qui porte son repère ou dans son
 fichier temporaire. Une fusion annulée garde ses lots complets ; la relancer la termine sans doublon. **Reprise** après annulation, panne ou
 redémarrage, jamais d'office (`/data/serveur/migration.json`, mot de passe chiffré comme en 11.2) : la source est relue, les lignes identiques
-sont laissées, les autres réécrites, les disparues retirées (sauf fusion).
+sont laissées, les autres réécrites, les disparues retirées (sauf fusion). **Oubli** d'une migration non terminée (sauf fusion) : ce qu'elle a écrit est
+effacé ; `503`, et elle reste, si la base est injoignable. Terminée, seul son compte rendu disparaît.
 
-**La source n'est jamais modifiée ni supprimée**, schéma compris. Pendant une copie depuis la base personnelle, ses modifications répondent
-`409` ; la lecture de livres continue.
+**La source n'est jamais modifiée ni supprimée**, schéma compris. Pendant une copie depuis la base personnelle ou vers elle, ses modifications
+répondent `409` ; la lecture de livres continue. Un livre lu pendant ou après la copie d'une base personnelle compte comme un changement : la bascule
+demande alors de reprendre. `base_definir` et `base_retirer` répondent `409` pendant une copie. Une copie vers une base personnelle ne se bascule que
+par le compte qui l'a lancée (`403`).
 
 ### 11.8 MCP
 

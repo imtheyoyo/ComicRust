@@ -137,8 +137,7 @@
 
   const lancer = async () => {
     const ok = await agir('lancement', async () => {
-      const { id } = await lancerMigration(demande(), { listes: avecListes, dossiers: avecDossiers, avancement }, apercu?.nature === 'fusion');
-      migration.lancee = { id, cible: genreCible };
+      await lancerMigration(demande(), { listes: avecListes, dossiers: avecDossiers, avancement }, apercu?.nature === 'fusion');
       connexionSource.motDePasse = connexionCible.motDePasse = '';
       await migration.relire();
     });
@@ -157,7 +156,7 @@
   let basculee = $state(false);
   let ouvrirComptes = $state(false);
   const peut = (a: 'annuler' | 'reprendre' | 'basculer' | 'oublier') => !!etat?.peut.includes(a);
-  const versCommune = $derived(!!etat && migration.lancee?.id === etat.id && migration.lancee.cible === 'mysql');
+  const versCommune = $derived(etat?.cibleGenre === 'mysql');
 
   const NATURES: Record<NatureMigration, string> = { copie: 'Copie exacte', import: 'Import depuis ComicRack', fusion: 'Ajout à la bibliothèque commune' };
   const TITRES: Record<EtapeMigration, string> = {
@@ -395,7 +394,7 @@
       <button type="button" onclick={fermer} disabled={!!occupe}>Fermer</button>
       {#if peut('annuler') && !annulation}<button type="button" class="danger" onclick={() => (annulation = true)} disabled={!!occupe} data-testid="annuler-migration">Arrêter…</button>{/if}
       {#if peut('oublier')}<button type="button" onclick={() => void oublier()} disabled={!!occupe} data-testid="oublier-migration">{basculee || etat.etape === 'terminee' ? 'Terminer' : 'Oublier cette migration'}</button>{/if}
-      {#if peut('reprendre')}<button type="button" class="primaire" onclick={() => void commande('reprise', reprendreMigration)} disabled={!!occupe} data-testid="reprendre-migration">Reprendre</button>{/if}
+      {#if peut('reprendre')}<button type="button" class:primaire={!peut('basculer')} onclick={() => void commande('reprise', reprendreMigration)} disabled={!!occupe} data-testid="reprendre-migration">{peut('basculer') ? 'Copier de nouveau' : 'Reprendre'}</button>{/if}
       {#if peut('basculer') && !bascule}<button type="button" class="primaire" onclick={() => (bascule = true)} disabled={!!occupe} data-testid="basculer">Basculer…</button>{/if}
     {:else if apercu}
       <button type="button" onclick={() => { apercu = null; void viserTitre(); }} disabled={!!occupe}>Revenir au choix</button>
