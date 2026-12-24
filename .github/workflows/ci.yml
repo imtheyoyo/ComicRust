@@ -170,6 +170,8 @@ jobs:
       - name: MySQL de test
         run: |
           # MySQL 8 est préinstallé sur les runners Ubuntu (root/root).
+          # `localhost` peut désigner ::1 ; des tests créent des déclencheurs (journal binaire actif par défaut).
+          printf '[mysqld]\nbind-address=*\nlog_bin_trust_function_creators=1\n' | sudo tee /etc/mysql/mysql.conf.d/zz-tests.cnf
           sudo systemctl start mysql.service
           # Droits sur toutes les bases comicrust_test* : certains tests créent leurs propres bases jetables.
           mysql -uroot -proot <<'SQL'

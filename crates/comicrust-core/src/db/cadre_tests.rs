@@ -1,6 +1,7 @@
 //! Cadre d'une connexion : lecture seule imposée par le serveur MySQL, chemins convertis.
 
 use super::*;
+#[cfg(unix)]
 use crate::chemins::{Correspondance, Correspondances, EtatChemin};
 
 const A: &str = "aaaaaaaa-0000-0000-0000-000000000001";

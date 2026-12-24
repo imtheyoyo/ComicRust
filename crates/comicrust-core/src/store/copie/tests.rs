@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicUsize;
 use super::super::tests::{full_book, simple};
 use super::super::{Store, SQLITE_FILE_NAME};
 use super::*;
+#[cfg(unix)]
 use crate::chemins::Correspondance;
 use crate::db::Cadre;
 use crate::library::LibraryBook;
@@ -622,6 +623,7 @@ fn comicdb(dir: &Path, livres: &[LibraryBook]) -> PathBuf {
     p
 }
 
+#[cfg(unix)]
 fn table(dir: &Path) -> (Correspondances, String) {
     let bd = dir.canonicalize().unwrap().join("bd");
     std::fs::create_dir_all(bd.join("Serie")).unwrap();
@@ -631,6 +633,7 @@ fn table(dir: &Path) -> (Correspondances, String) {
 }
 
 /// Tables de ComicRack, à côté de celles de ComicRust.
+#[cfg(unix)]
 fn comics_mysql(base: &Jetable, livres: &[LibraryBook]) {
     let mut c = base.conn();
     for sql in [
