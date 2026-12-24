@@ -54,7 +54,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-*(à remplir pendant la recette)*
+Aucune. C-02 n'a pas été reproduit à la main (scan trop court) ; la correction est couverte par un test automatique.
 
 ## Limites connues
 
@@ -67,4 +67,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | *(à décider par Yoyo)* |
+| **GO / NO-GO** | GO prononcé par Yoyo le 24/12/2026 (tests MCP et tests manuels, aucune anomalie) |

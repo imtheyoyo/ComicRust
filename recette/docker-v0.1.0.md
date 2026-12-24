@@ -104,4 +104,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | NO-GO proposé par le rapport du 23/12/2026 (27/28, E-02 en échec) : `rapports/docker-v0.1.0-2026-12-23.txt` |
+| **GO / NO-GO** | Remplacée par `docker-v0.1.1` (NO-GO proposé le 23/12/2026 pour E-02, levé ensuite : aucun défaut de ComicRust) |
