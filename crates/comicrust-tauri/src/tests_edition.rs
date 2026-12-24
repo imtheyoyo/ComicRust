@@ -1119,22 +1119,20 @@ impl PointArret {
     fn sortie(self: &Arc<Self>) -> SortieFond {
         let p = self.clone();
         Arc::new(move |e| {
-            match &e {
-                EvenementEdition::Progression { .. } => {
-                    *p.atteint.lock().unwrap() = true;
-                    let mut o = p.ouvert.lock().unwrap();
-                    while !*o {
-                        o = p.signal.wait(o).unwrap();
-                    }
+            if let EvenementEdition::Progression { .. } = &e {
+                *p.atteint.lock().unwrap() = true;
+                let mut o = p.ouvert.lock().unwrap();
+                while !*o {
+                    o = p.signal.wait(o).unwrap();
                 }
-                EvenementEdition::Terminee { bilan, .. } => {
-                    if let Some(tx) = p.fin.lock().unwrap().take() {
-                        let _ = tx.send((**bilan).clone());
-                    }
-                }
-                _ => {}
             }
-            p.evenements.lock().unwrap().push(e);
+            // Événement noté avant de prévenir le test, qui le relit aussitôt.
+            p.evenements.lock().unwrap().push(e.clone());
+            if let EvenementEdition::Terminee { bilan, .. } = e {
+                if let Some(tx) = p.fin.lock().unwrap().take() {
+                    let _ = tx.send(*bilan);
+                }
+            }
         })
     }
     fn liberer(&self) {
