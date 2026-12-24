@@ -114,10 +114,13 @@ pub fn extraire_par_livre(
 /// Dossier où ranger les pages du livre `chemin` quand l'utilisateur a choisi `dossier`.
 fn dossier_du_livre(chemin: &Path, dossier: &Path, reserves: &[PathBuf]) -> PathBuf {
     // Sans tenir compte de la casse : le disque ou le partage réseau peut l'ignorer.
-    let bas = |p: &Path| p.to_string_lossy().to_lowercase();
+    // Chemins comparés élément par élément : `/` et `\` se valent sous Windows.
+    let bas = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
     let reserve = |p: &Path| reserves.iter().any(|r| bas(r) == bas(p));
     let nom = nom_du_livre(chemin);
-    if !reserve(dossier) && dossier.file_name().is_some_and(|n| bas(Path::new(n)) == nom.to_lowercase()) {
+    if !reserve(dossier)
+        && dossier.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == nom.to_lowercase())
+    {
         return dossier.to_path_buf();
     }
     let cible = dossier.join(&nom);
