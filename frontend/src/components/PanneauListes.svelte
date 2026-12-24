@@ -9,7 +9,7 @@
   import {
     analyserCbl, bilanListes, convertirEnLecture, creerListe, decalerListe, deplacerListe, deposerListe, destinationsListe,
     dupliquerListe, exporterCbl, importerCbl, infosConversion, infosSuppression, messageErreur, modifierListe, placeDepotListe,
-    renommerListe, supprimerListe, type Combinaison, type DestinationListe, type InfosSuppression, type NoeudListe, type PlaceListe,
+    renommerListe, supprimerListe, type Combinaison, type DestinationListe, type InfosConversion, type InfosSuppression, type NoeudListe, type PlaceListe,
     type RapportCbl,
   } from '../lib/api';
   import { iconeListe, infobulleListe, type EtatListes, type LigneArbre } from '../lib/listes.svelte';
@@ -37,7 +37,7 @@
   /** Éditeur de liste intelligente : existante (id) ou nouvelle (place). */
   let editeur = $state<{ id?: string; place?: Place } | null>(null);
   let suppression = $state<(InfosSuppression & { id: string }) | null>(null);
-  let conversion = $state<{ id: string; nom: string; nbLivres: number } | null>(null);
+  let conversion = $state<(InfosConversion & { id: string }) | null>(null);
   let modification = $state<{ id: string; nom: string; description: string; combinaison?: Combinaison; initial: string } | null>(null);
   let destination = $state<{ id: string; nom: string; choix: string; liste: DestinationListe[] } | null>(null);
   let importCbl = $state<{ place: Place; chemin: string; nom: string; rapport: RapportCbl | null; importe: boolean; erreur: string; cours: boolean } | null>(null);
@@ -596,6 +596,9 @@
     {#if suppression.dependantes.length > 0}
       <p class="avertissement">Ces listes intelligentes partent de cette liste ; elles partiront de toute la bibliothèque : {suppression.dependantes.map((d) => `« ${d} »`).join(', ')}.</p>
     {/if}
+    {#if suppression.livresNonPartages}
+      <p class="avertissement" role="note" data-testid="suppression-non-partages">{suppression.sousListes > 0 ? 'Ces listes contiennent' : 'Cette liste contient'} aussi des livres de dossiers qui ne sont pas partagés avec vous en ce moment. Si ces dossiers le sont de nouveau, la liste, elle, ne reviendra pas.</p>
+    {/if}
     <p class="discret">Les livres eux-mêmes ne sont pas supprimés.</p>
     <div class="pied">
       <button onclick={() => (suppression = null)}>Annuler</button>
@@ -608,6 +611,9 @@
   <dialog use:modale={{ ouvrirAuMontage: true, fermer: () => (conversion = null) }} aria-labelledby="titre-conversion" data-testid="dialogue-conversion">
     <h2 id="titre-conversion">Convertir en liste de lecture</h2>
     <p>« {conversion.nom} » devient une liste de lecture contenant ses {conversion.nbLivres} livre{conversion.nbLivres > 1 ? 's' : ''} actuel{conversion.nbLivres > 1 ? 's' : ''} ; ses critères sont abandonnés.</p>
+    {#if conversion.livresNonPartages}
+      <p class="avertissement" role="note" data-testid="conversion-non-partages">Des livres de dossiers qui ne sont pas partagés avec vous en ce moment correspondent aussi à cette liste : ils n'en feront plus partie, même si ces dossiers sont de nouveau partagés.</p>
+    {/if}
     <p class="discret">Les listes intelligentes qui en partent continuent de fonctionner.</p>
     <div class="pied">
       <button onclick={() => (conversion = null)}>Annuler</button>

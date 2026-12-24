@@ -91,6 +91,10 @@ Les commandes de `commandes/tauri_seul.txt` et celles marquées `local` dans le 
 - Limites : corps reçu en 15 s (`408`), 4 Mio (`413`), 16 Kio sans session ; envoi coupé après 120 s sans aucun progrès ;
   128 connexions par adresse (IPv6 : par /64) ; 20 flux d'événements par compte (`429`).
 
+- Au plus 4 commandes en cours par compte, sessions et jetons MCP confondus : les suivantes attendent leur tour, 30 s au plus
+  (`429` ensuite). La gestion des comptes a ses propres places : retirer un accès n'attend pas les autres commandes.
+- `/bd/Serie` et `/bd/serie` sont deux dossiers différents, comme pour le système de fichiers (0.2.0).
+
 ## 4. Événements
 
 `GET /api/evenements` : flux SSE (`text/event-stream`), un abonnement par session. Format de chaque message :
@@ -120,6 +124,10 @@ Le serveur construit `Services` avec `BaseUrlImages::http("/api/couverture/", "/
 `urlCouverture` et `urlBase` des réponses sont donc des chemins relatifs, utilisables tels quels (`urlBase + "/" + index`).
 Elles exigent le cookie de session.
 
+Pour un compte non administrateur, couvertures et pages sont en `Cache-Control: private, no-cache` avec un `ETag` : le navigateur
+les redemande à chaque affichage et reçoit `304` si elles n'ont pas changé. Une image déjà vue ne se réaffiche donc plus après un
+retrait d'accès (`403` ou `404`).
+
 ## 6. Santé et statiques
 
 - `GET /sante` : `200 ok` sans authentification (`HEALTHCHECK`).
@@ -143,7 +151,8 @@ Elles exigent le cookie de session.
 Tout argument de chemin passe par un composant central, d'après `chemins:` du descripteur de la commande :
 chemin absolu, canonicalisé, sans `..`, liens symboliques résolus, contenu dans une racine déclarée, en mode `Lecture`
 (racines de bibliothèque et d'extraction) ou `Ecriture` (racine d'extraction seulement). Sinon `403`. Les racines sont celles
-du compte (section 10) ; pour un compte non administrateur, le chemin tel qu'écrit doit lui aussi être dans une racine.
+du compte (section 10). Le chemin tel qu'écrit doit lui aussi être dans une racine : c'est contrôlé en premier, avant tout accès
+au disque.
 
 ## 9. Pilotage MCP
 
@@ -198,12 +207,22 @@ partagés : une racine de bibliothèque ou n'importe lequel de ses sous-dossiers
 - Un livre déjà connu qui sort des dossiers partagés disparaît de toutes les réponses (livres, fiches, listes et leurs totaux,
   piles, propositions de valeurs, récents, manquants, rapports, exports). Ses données restent dans la base du compte : il
   revient avec son avancement et ses listes, à la même place, si le dossier est de nouveau partagé. L'envoi de son identifiant
-  à n'importe quelle commande répond `403`. Une liste intelligente convertie en liste de lecture ne garde que les livres visibles.
-- Un lien symbolique placé dans un dossier partagé et menant ailleurs n'est ni montré, ni analysé, ni lu.
+  à n'importe quelle commande répond `403`.
+- Supprimer une liste efface aussi la place qu'y avaient ses livres masqués, et une liste intelligente convertie en liste de lecture
+  ne garde que les livres visibles. `infos_suppression` (sous-listes comprises) et `infos_conversion` rendent alors
+  `livresNonPartages: true`, sans nombre ni nom ; champ absent sinon. Le front affiche un avertissement avant de confirmer.
+- Un livre masqué dont le fichier est déplacé vers un dossier partagé est reconnu par l'analyse et garde sa fiche (avancement,
+  listes), à condition que ce soit sûr : même nom, même taille, une seule correspondance de part et d'autre, et fichier parti de
+  son ancien emplacement alors que le disque répond. **Limite** : sinon, une nouvelle fiche est créée, et l'ancienne réapparaît, avec
+  son avancement, si son dossier est de nouveau partagé. Les deux fiches ne sont pas fusionnées.
+- Un lien symbolique placé dans un dossier partagé et menant ailleurs n'est ni montré, ni analysé, ni lu, ni nommé dans le bilan de
+  l'analyse. La vérification des fichiers l'ignore : le livre n'est compté ni présent ni manquant.
+- `configuration_biblio` ne rend pas `baseSqliteTaille` à un compte non administrateur.
 - `/extraction` : un administrateur voit tout le dossier. Tout autre compte n'a que son sous-dossier, `/extraction/<nom>`,
   créé par le serveur, réservé à ce compte et jamais repris par un homonyme créé plus tard : si le nom a déjà servi ou existe
   sur le disque, un numéro est ajouté (`/extraction/lea-2`). Lire le chemin dans `racines`. Sans aucun dossier partagé, ce
-  sous-dossier n'est pas accessible non plus ; son contenu reste sur le disque.
+  sous-dossier n'est pas accessible non plus ; son contenu reste sur le disque. Avec au moins un
+  dossier partagé, les pages déjà extraites restent lisibles par le compte, **même celles d'un dossier qui ne lui est plus partagé** : ce sont des copies à lui.
 
 ### Comptes créés avant la 0.2.0
 

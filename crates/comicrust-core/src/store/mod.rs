@@ -55,7 +55,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::confinement::Perimetre;
 use crate::db::{Changes, ComicDatabase, Counters, DbConfig, LoadProgress, FULL_CHECK};
 use crate::library::LibraryBook;
-use crate::scanner::{self, ScanProgress, ScanReport};
+use crate::scanner::{self, Portee, ScanProgress, ScanReport};
 use crate::Error;
 use conn::{Conn, Engine, Val};
 use schema::{BOOKS, FOLDERS};
@@ -417,14 +417,16 @@ impl Store {
         cancel: &AtomicBool,
         new_id: impl Fn() -> String + Sync,
     ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
-        self.scan_into_dans(&Perimetre::illimite(), folders, known, progress, cancel, new_id)
+        let portee = Portee { perimetre: &Perimetre::illimite(), masques: &[] };
+        self.scan_into_dans(portee, folders, known, progress, cancel, new_id)
     }
 
-    /// [`scan_into`](Self::scan_into) limité aux dossiers d'un compte (serveur) ; `known` : les
-    /// livres qu'il voit. Les autres lignes de la base ne sont ni lues ni modifiées.
+    /// [`scan_into`](Self::scan_into) limité à la portée d'un compte (serveur) ; `known` : les livres
+    /// qu'il voit. Les autres lignes de la base ne sont pas modifiées, sauf celle d'un livre retrouvé dans
+    /// un de ses dossiers (voir [`scanner::scan_batched_dans`]).
     pub fn scan_into_dans(
         &mut self,
-        perimetre: &Perimetre,
+        portee: Portee,
         folders: &[PathBuf],
         known: &[LibraryBook],
         progress: &ScanProgress,
@@ -436,9 +438,12 @@ impl Store {
         let mut failed = false;
         // Chemins de la copie analysée : l'enregistrement final ne touche pas une fiche
         // dont le fichier a été déplacé entre-temps (voir `apply_scan_seen`).
-        let seen: HashMap<String, String> =
-            known.iter().filter_map(|b| Some((b.id.to_ascii_lowercase(), b.file.clone()?))).collect();
-        let mut report = scanner::scan_batched_dans(perimetre, folders, known, progress, cancel, new_id, |batch| {
+        let seen: HashMap<String, String> = known
+            .iter()
+            .chain(portee.masques)
+            .filter_map(|b| Some((b.id.to_ascii_lowercase(), b.file.clone()?)))
+            .collect();
+        let mut report = scanner::scan_batched_dans(portee, folders, known, progress, cancel, new_id, |batch| {
             if failed {
                 return;
             }

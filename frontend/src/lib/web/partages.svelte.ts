@@ -13,9 +13,9 @@ export const estDans = (chemin: string, parent: string): boolean =>
 export const estCouvert = (chemin: string, dossiers: string[]): boolean =>
   dossiers.some((d) => d === chemin || estDans(chemin, d));
 
-/** Racines de bibliothèque : tout sauf l'emplacement d'extraction, seul en écriture. */
+/** Racines de bibliothèque (sans l'emplacement d'extraction). */
 export const dossiersBibliotheque = (c: Capacites | null): string[] =>
-  (c?.racines ?? []).filter((r) => !r.ecriture).map((r) => r.chemin);
+  (c?.racines ?? []).filter((r) => r.genre === 'bibliotheque').map((r) => r.chemin);
 
 class EtatPartages {
   /** Compte limité aux dossiers partagés (non administrateur). */

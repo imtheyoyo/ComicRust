@@ -21,9 +21,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local | *(à confirmer)* |
-| Chaque commande prenant un chemin ou un livre essayée hors des dossiers partagés : refusée | local (`tests/dossiers.rs`) | *(à confirmer)* |
-| Revue de sécurité indépendante : aucune fuite ni élévation ; sept défauts trouvés puis corrigés | local | *(à confirmer)* |
+| rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local | OK |
+| Chaque commande prenant un chemin ou un livre essayée hors des dossiers partagés : refusée | local (`tests/dossiers.rs`) | OK |
+| Revue de sécurité indépendante : aucune fuite ni élévation ; sept défauts trouvés puis corrigés | local | OK |
 | Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | *(à confirmer)* |
 
 ## 1. Mise à jour depuis la 0.1.1
@@ -47,6 +47,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [ ] **D-02 [B]** Retirer un dossier pendant que ce compte lit un de ses livres : le lecteur se ferme avec un message, et les livres disparaissent de la bibliothèque, des listes et de la recherche.
 - [ ] **D-03 [B]** Remettre le dossier : les livres reviennent avec leur avancement et leur place dans les listes.
 - [ ] **D-04 [M]** Un avertissement s'affiche avant tout retrait d'accès.
+- [ ] **D-05 [m]** Compte restreint, dossier retiré : supprimer une liste qui contient des livres masqués affiche un avertissement.
 
 ## 4. Extraction
 
@@ -69,6 +70,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - Tout compte administrateur voit tous les dossiers.
 - Les pages extraites avant un retrait d'accès restent dans le sous-dossier du compte.
+- Un livre masqué déplacé vers un dossier partagé garde son avancement seulement si son nom et sa taille le désignent sans ambiguïté.
 - L'historique « Annuler » d'un compte est vidé quand ses droits changent.
 - Pas encore disponibles : MySQL et migration, scripts, traduction, scan périodique, dispositions B et C.
 

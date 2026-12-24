@@ -61,7 +61,7 @@
 //!
 //! `File` est le chemin tel que trouvé (dossier choisi + sous-dossiers). Pour comparer, les
 //! chemins sont normalisés ([`path_key`]) : `\` → `/`, minuscules, sans `/` final —
-//! un partage Windows (`\\NAS\BD`) ne distingue pas la casse.
+//! un partage Windows (`\\NAS\BD`) ne distingue pas la casse. Sous Linux, un chemin Unix garde la sienne.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
@@ -143,8 +143,20 @@ impl ScanReport {
     }
 }
 
-/// Clé de comparaison d'un chemin : insensible à la casse et au séparateur.
+/// `path` désigne-t-il un fichier dont la casse compte ? Chemin Unix, sur un système qui la
+/// distingue : `/bd/Serie/1.cbz` et `/bd/serie/1.cbz` y sont deux fichiers. Les chemins de forme Windows
+/// (`Z:\`, `\\NAS\…`), même lus sous Linux, ne la distinguent pas.
+pub fn is_case_sensitive(path: &str) -> bool {
+    cfg!(all(unix, not(target_os = "macos"))) && path.starts_with('/') && !path.starts_with("//")
+}
+
+/// Clé de comparaison d'un chemin : insensible à la casse et au séparateur, sauf pour un chemin Unix
+/// ([`is_case_sensitive`]), gardé tel quel sans `/` final.
 pub fn path_key(path: &str) -> String {
+    if is_case_sensitive(path) {
+        let k = path.trim_end_matches('/');
+        return if k.is_empty() { "/".into() } else { k.to_string() };
+    }
     let mut k = path.replace('\\', "/").to_lowercase();
     while k.len() > 1 && k.ends_with('/') {
         k.pop();
@@ -560,7 +572,12 @@ fn walk(
             // Mode confiné : dossier surveillé devenu un lien vers l'extérieur des racines.
             if !permis(&dir) {
                 w.unreadable.push(path_key(&dir.to_string_lossy()));
-                w.errors.push((dir, "dossier hors des racines autorisées ou inaccessible".into()));
+                // Compte restreint : rien ne lui dit qu'un sous-dossier mène ailleurs.
+                if !perimetre.est_restreint() {
+                    w.errors.push((dir, "dossier hors des racines autorisées ou inaccessible".into()));
+                } else if dir == *root {
+                    w.errors.push((dir, "dossier inaccessible".into()));
+                }
                 continue;
             }
             let rd = match std::fs::read_dir(&dir) {
@@ -613,8 +630,10 @@ fn walk(
                 // Mode confiné : un lien qui sort des racines n'est pas lu.
                 if ft.is_symlink() && !permis(&path) {
                     w.unreadable.push(path_key(&path.to_string_lossy()));
-                    w.errors
-                        .push((path, "lien ignoré : sa cible est hors des racines autorisées ou inaccessible".into()));
+                    if !perimetre.est_restreint() {
+                        let motif = "lien ignoré : sa cible est hors des racines autorisées ou inaccessible";
+                        w.errors.push((path, motif.into()));
+                    }
                     continue;
                 }
                 // Lien symbolique : on suit vers le fichier (pas vers les dossiers, pour
@@ -736,13 +755,39 @@ pub fn scan_batched(
     on_added: impl FnMut(&[LibraryBook]),
 ) -> ScanReport {
     let tout = crate::confinement::Perimetre::illimite();
-    scan_batched_dans(&tout, folders, known, progress, cancel, new_id, on_added)
+    scan_batched_dans(Portee { perimetre: &tout, masques: &[] }, folders, known, progress, cancel, new_id, on_added)
 }
 
-/// [`scan_batched`] limité à `perimetre` (compte du serveur) : ce qui en sort n'est ni parcouru, ni
-/// lu, ni déclaré manquant.
+/// Pour qui l'analyse est faite (compte du serveur).
+#[derive(Clone, Copy)]
+pub struct Portee<'a> {
+    /// Ce que le compte peut lire.
+    pub perimetre: &'a crate::confinement::Perimetre,
+    /// Livres de sa base qu'il ne voit pas. Ils ne servent qu'à reconnaître un fichier déplacé vers un
+    /// de ses dossiers.
+    pub masques: &'a [LibraryBook],
+}
+
+/// Un livre masqué a-t-il quitté son ancien emplacement ? Un disque débranché ne suffit pas : son point
+/// de montage, absent ou vide, ne prouve rien.
+fn parti(fichier: &Path) -> bool {
+    let absent = |p: &Path| matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+    fichier.is_absolute()
+        && absent(fichier)
+        && fichier
+            .ancestors()
+            .skip(1)
+            .find(|a| !absent(a))
+            .is_some_and(|a| std::fs::read_dir(a).is_ok_and(|mut d| d.next().is_some()))
+}
+
+/// [`scan_batched`] limité à la portée d'un compte : ce qui sort de son périmètre n'est ni parcouru, ni
+/// lu, ni déclaré manquant, ni nommé dans les erreurs.
+///
+/// Fichier nouveau qui a le nom et la taille d'un seul livre masqué, parti de son emplacement : c'est ce
+/// livre, déplacé. Il garde sa fiche, donc son avancement et sa place dans les listes.
 pub fn scan_batched_dans(
-    perimetre: &crate::confinement::Perimetre,
+    portee: Portee,
     folders: &[PathBuf],
     known: &[LibraryBook],
     progress: &ScanProgress,
@@ -754,7 +799,7 @@ pub fn scan_batched_dans(
     progress.done.store(0, Ordering::Relaxed);
     let mut report = ScanReport::default();
 
-    let Some(walk) = walk(perimetre, folders, progress, cancel) else {
+    let Some(walk) = walk(portee.perimetre, folders, progress, cancel) else {
         report.cancelled = true;
         return report;
     };
@@ -851,6 +896,21 @@ pub fn scan_batched_dans(
             }
         }
     }
+    // Livres masqués et fichiers nouveaux, par nom exact et taille : une seule correspondance de part et
+    // d'autre, sinon rien n'est conclu.
+    let nom_et_taille = |p: &Path, taille: u64| (p.file_name().map(|n| n.to_os_string()), taille);
+    let mut masques: HashMap<_, Vec<&LibraryBook>> = HashMap::new();
+    let mut nouveaux: HashMap<_, usize> = HashMap::new();
+    if !portee.masques.is_empty() {
+        for b in portee.masques {
+            if let (Some(file), Some(taille)) = (b.file.as_deref(), b.file_size) {
+                masques.entry(nom_et_taille(Path::new(file), taille)).or_default().push(b);
+            }
+        }
+        for f in &new_files {
+            *nouveaux.entry(nom_et_taille(&f.path, f.meta.len())).or_default() += 1;
+        }
+    }
     let mut claimed: HashSet<&str> = HashSet::new();
     for f in new_files {
         let name = file_name_key(&f.path.to_string_lossy());
@@ -861,6 +921,13 @@ pub fn scan_batched_dans(
                 // sinon on vérifie (seulement pour ces rares candidats).
                 !claimed.contains(b.id.as_str()) && (in_scope(&path_key(file)) || !Path::new(file).exists())
             })
+        });
+        let old = old.or_else(|| {
+            let cle = nom_et_taille(&f.path, f.meta.len());
+            match masques.get(&cle).map(Vec::as_slice) {
+                Some([b]) if nouveaux[&cle] == 1 && b.file.as_deref().is_some_and(|x| parti(Path::new(x))) => Some(*b),
+                _ => None,
+            }
         });
         match old {
             Some(b) => {
@@ -1154,6 +1221,16 @@ mod tests {
         assert_eq!(parse_iso_secs("n'importe quoi"), None);
         let t = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1569927480);
         assert_eq!(parse_iso_secs(&iso_time(t)), Some(1569927480));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn chemins_unix_sensibles_a_la_casse() {
+        assert_ne!(path_key("/bd/Casse/x.cbz"), path_key("/bd/casse/x.cbz"));
+        assert_eq!(path_key("/bd/Casse/"), "/bd/Casse");
+        assert_eq!(path_key("/"), "/");
+        assert_eq!(path_key("//NAS/BD"), path_key(r"\\nas\bd"));
+        assert_eq!(path_key(r"Z:\BD"), path_key("z:/bd/"));
     }
 
     #[test]

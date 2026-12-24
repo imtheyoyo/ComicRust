@@ -15,7 +15,7 @@
   let { onfermer }: Props = $props();
 
   /** `dossiers` : `null` pour un administrateur (il voit tout). */
-  interface Compte { identifiant: string; admin: boolean; cree: string | number; dossiers: string[] | null }
+  interface Compte { identifiant: string; admin: boolean; cree: string | number; dossiers: string[] | null; dossiersAbsents: string[] | null }
   interface Jeton { id: string | number; libelle: string; cree: string | number }
 
   const moi = capacites()!.utilisateur;
@@ -289,7 +289,7 @@
             {#if aPartager === c.identifiant}
               <div class="partage" role="group" aria-label="Dossiers partagés avec {c.identifiant}" data-testid="modifier-partage">
                 <p class="discret">Cochez les dossiers que « {c.identifiant} » peut voir. Un dossier coché comprend tous ses sous-dossiers.</p>
-                <ChoixDossiers bind:choisis={partage} etiquette="Dossiers du serveur à partager avec {c.identifiant}" desactive={occupe} />
+                <ChoixDossiers bind:choisis={partage} absents={c.dossiersAbsents ?? []} etiquette="Dossiers du serveur à partager avec {c.identifiant}" desactive={occupe} />
                 {#if retraitAConfirmer}
                   <div class="signal" role="alertdialog" aria-label="Confirmer le retrait d'accès" aria-describedby="texte-retrait" data-testid="confirmer-retrait">
                     <Icone nom="avertissement" />
@@ -319,7 +319,7 @@
               <strong class="dossiers absent"><Icone nom="avertissement" /> Aucun dossier partagé</strong>
             {:else}
               <ul class="dossiers" aria-label="Dossiers partagés avec {c.identifiant}">
-                {#each c.dossiers ?? [] as d (d)}<li><Icone nom="dossier" /> <code>{d}</code></li>{/each}
+                {#each c.dossiers ?? [] as d (d)}<li><Icone nom={c.dossiersAbsents?.includes(d) ? 'avertissement' : 'dossier'} /> <code>{d}</code>{#if c.dossiersAbsents?.includes(d)} <strong>introuvable</strong>{/if}</li>{/each}
               </ul>
             {/if}
           </li>

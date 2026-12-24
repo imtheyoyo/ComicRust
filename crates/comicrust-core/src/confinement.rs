@@ -11,7 +11,8 @@
 //! décidé par son [`Perimetre`], que ses services emportent partout, fils de fond compris.
 
 use crate::Error;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,6 +81,8 @@ pub fn resoudre(chemin: &Path) -> Option<PathBuf> {
 struct Limites {
     /// Dossiers partagés (bibliothèque).
     dossiers: Vec<PathBuf>,
+    /// Les mêmes, pour les retrouver sans les parcourir.
+    index: HashSet<PathBuf>,
     /// Dossier propre au compte (pages extraites), hors bibliothèque.
     annexe: Option<PathBuf>,
     /// Interdits même à l'intérieur d'un dossier partagé (sauf `annexe`).
@@ -92,21 +95,21 @@ fn en_place(dossier: &Path) -> bool {
 }
 
 impl Limites {
-    fn racines(&self) -> impl Iterator<Item = &PathBuf> {
-        self.dossiers.iter().chain(&self.annexe)
+    /// Dossier autorisé qui contient `chemin`, et s'il s'agit de l'annexe. Remonte les ancêtres du
+    /// chemin : le coût ne dépend pas du nombre de dossiers partagés. Sans accès au disque.
+    fn racine<'a>(&self, chemin: &'a Path) -> Option<(&'a Path, bool)> {
+        if let Some(a) = chemin.ancestors().find(|a| self.annexe.as_deref() == Some(*a)) {
+            return Some((a, true));
+        }
+        if self.exclus.iter().any(|e| chemin.starts_with(e)) {
+            return None;
+        }
+        chemin.ancestors().find(|a| self.index.contains(*a)).map(|a| (a, false))
     }
 
     /// `chemin`, tel qu'écrit, est-il sous un dossier autorisé ? Sans accès au disque.
     fn ecrit_dedans(&self, chemin: &Path) -> bool {
-        chemin.is_absolute()
-            && !chemin.components().any(|c| c == Component::ParentDir)
-            && self.racines().any(|r| chemin.starts_with(r))
-    }
-
-    /// `canonique` est-il sous un dossier de `racines` ?
-    fn contient<'a>(&self, canonique: &Path, mut racines: impl Iterator<Item = &'a PathBuf>) -> bool {
-        let annexe = self.annexe.as_ref().is_some_and(|a| canonique.starts_with(a));
-        (annexe || !self.exclus.iter().any(|e| canonique.starts_with(e))) && racines.any(|r| canonique.starts_with(r))
+        chemin.is_absolute() && !chemin.components().any(|c| c == Component::ParentDir) && self.racine(chemin).is_some()
     }
 }
 
@@ -129,7 +132,8 @@ impl Perimetre {
 
     /// `dossiers` (partagés), `annexe` et `exclus` sont canoniques ; voir [`resoudre`].
     pub fn restreint(dossiers: Vec<PathBuf>, annexe: Option<PathBuf>, exclus: Vec<PathBuf>) -> Perimetre {
-        Perimetre { limites: Some(Arc::new(Limites { dossiers, annexe, exclus })), revoque: Arc::default() }
+        let index = dossiers.iter().cloned().collect();
+        Perimetre { limites: Some(Arc::new(Limites { dossiers, index, annexe, exclus })), revoque: Arc::default() }
     }
 
     /// Le compte est-il limité à certains dossiers ?
@@ -170,20 +174,29 @@ impl Perimetre {
     /// `ecrit` (saisie) et `reel` (le même, résolu par [`resoudre`], qui peut ne pas exister)
     /// sont-ils tous deux dans un dossier autorisé ?
     pub fn admet(&self, ecrit: &Path, reel: &Path) -> bool {
-        if self.est_revoque() {
-            return false;
+        !self.est_revoque() && (self.limites.is_none() || self.racine_admise(ecrit, reel).is_some())
+    }
+
+    /// Compte restreint : dans quoi se trouve le chemin (`Some(true)` : son annexe, `Some(false)` : un
+    /// dossier partagé, `None` : refusé). Voir [`Perimetre::admet`].
+    pub fn racine_admise(&self, ecrit: &Path, reel: &Path) -> Option<bool> {
+        let l = self.limites.as_ref().filter(|_| !self.est_revoque())?;
+        if !l.ecrit_dedans(ecrit) {
+            return None;
         }
-        let Some(l) = &self.limites else { return true };
-        l.ecrit_dedans(ecrit) && l.contient(reel, l.racines().filter(|r| reel.starts_with(r) && en_place(r)))
+        l.racine(reel).filter(|(racine, _)| en_place(racine)).map(|(_, annexe)| annexe)
+    }
+
+    /// Le chemin, tel qu'écrit, peut-il être permis ? Premier contrôle, avant tout accès au disque.
+    pub fn ecrit_permis(&self, chemin: &Path) -> bool {
+        !self.est_revoque() && self.limites.as_ref().is_none_or(|l| l.ecrit_dedans(chemin))
     }
 
     /// `dossier` est-il dans un dossier **partagé** (pas l'annexe) ? Il peut être absent du disque.
     pub fn est_partage(&self, dossier: &Path) -> bool {
         let Some(l) = &self.limites else { return true };
         l.ecrit_dedans(dossier)
-            && resoudre(dossier).is_some_and(|c| {
-                !l.exclus.iter().any(|e| c.starts_with(e)) && l.dossiers.iter().any(|r| c.starts_with(r) && en_place(r))
-            })
+            && resoudre(dossier).is_some_and(|c| l.racine(&c).is_some_and(|(r, annexe)| !annexe && en_place(r)))
     }
 
     /// `dossier` (canonique) existe-t-il en ce moment, sans être devenu un lien ?
@@ -193,19 +206,28 @@ impl Perimetre {
 
     /// Filtre de la vue de la bibliothèque, à créer pour chaque chargement.
     pub fn filtre(&self) -> Filtre {
-        let limites = self.limites.clone();
-        let en_place = limites.iter().flat_map(|l| l.racines()).filter(|r| en_place(r)).cloned().collect();
-        Filtre { limites, en_place, parents: HashMap::new() }
+        Filtre { limites: self.limites.clone(), en_place: HashMap::new(), parents: HashMap::new() }
     }
+}
+
+/// Dossier contenant des livres, lu une seule fois par chargement.
+struct Parent {
+    reel: PathBuf,
+    /// Écrit et réel sont dans un dossier autorisé : un fichier ordinaire l'est donc aussi.
+    admis: bool,
+    /// Noms des liens symboliques qu'il contient, seuls à résoudre un par un.
+    liens: HashSet<OsString>,
 }
 
 /// Décide quels livres un compte voit (voir [`Perimetre::filtre`]). Un livre dont le fichier est
 /// absent reste visible s'il est à sa place dans un dossier autorisé.
+///
+/// Un seul parcours par dossier de livres, aucun accès par livre (disques froids, NAS). Ce filtre ne
+/// décide que de l'affichage : l'ouverture d'un fichier passe par [`Perimetre::canonique`].
 pub struct Filtre {
     limites: Option<Arc<Limites>>,
-    en_place: Vec<PathBuf>,
-    /// Dossiers déjà résolus : un seul accès par dossier, puis un seul par livre.
-    parents: HashMap<PathBuf, Option<PathBuf>>,
+    en_place: HashMap<PathBuf, bool>,
+    parents: HashMap<PathBuf, Option<Parent>>,
 }
 
 impl Filtre {
@@ -219,15 +241,53 @@ impl Filtre {
         if !l.ecrit_dedans(chemin) {
             return false;
         }
-        let reel = match std::fs::symlink_metadata(chemin) {
-            Ok(m) if m.file_type().is_symlink() => chemin.canonicalize().ok(),
-            Err(e) if e.kind() != ErrorKind::NotFound => None,
-            _ => chemin.parent().zip(chemin.file_name()).and_then(|(parent, nom)| {
-                let resolu = self.parents.entry(parent.to_path_buf()).or_insert_with(|| resoudre(parent));
-                resolu.as_ref().map(|p| p.join(nom))
-            }),
+        let Some((parent, nom)) = chemin.parent().zip(chemin.file_name()) else { return false };
+        if !self.parents.contains_key(parent) {
+            let lu = self.lire_parent(&l, parent);
+            self.parents.insert(parent.to_path_buf(), lu);
+        }
+        let Some(p) = &self.parents[parent] else { return false };
+        let reel = if p.liens.contains(nom) {
+            match chemin.canonicalize() {
+                Ok(c) => c,
+                Err(_) => return false,
+            }
+        } else {
+            let reel = p.reel.join(nom);
+            if p.admis && !l.exclus.contains(&reel) {
+                return true;
+            }
+            reel
         };
-        reel.is_some_and(|r| l.contient(&r, self.en_place.iter()))
+        self.contient(&l, &reel)
+    }
+
+    fn contient(&mut self, l: &Limites, reel: &Path) -> bool {
+        l.racine(reel).is_some_and(|(r, _)| match self.en_place.get(r) {
+            Some(oui) => *oui,
+            None => *self.en_place.entry(r.to_path_buf()).or_insert_with(|| en_place(r)),
+        })
+    }
+
+    /// `None` : dossier illisible (ses livres sont masqués).
+    fn lire_parent(&mut self, l: &Limites, parent: &Path) -> Option<Parent> {
+        let reel = resoudre(parent)?;
+        let mut liens = HashSet::new();
+        match std::fs::read_dir(&reel) {
+            Ok(entrees) => {
+                for e in entrees {
+                    let e = e.ok()?;
+                    if e.file_type().ok()?.is_symlink() {
+                        liens.insert(e.file_name());
+                    }
+                }
+            }
+            // Dossier absent (disque débranché) : ses livres restent affichés, manquants.
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        let admis = l.ecrit_dedans(parent) && self.contient(l, &reel);
+        Some(Parent { reel, admis, liens })
     }
 }
 

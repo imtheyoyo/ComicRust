@@ -771,3 +771,237 @@ fn livre_deplace_hors_des_dossiers_par_une_autre_ecriture() {
         assert_eq!(b.statut(&lea, "detail_livre", json!({ "id": x })), 403);
     }
 }
+
+// ───────────── Défauts trouvés par la revue de sécurité ─────────────
+
+#[test]
+fn un_compte_ne_prend_pas_la_place_des_autres() {
+    let (b, admin) = banc();
+    let lea = b.compte(&admin, "lea");
+    analyser(&b, &lea);
+    let jeton = b.ok(&lea, "jeton_creer", json!({ "libelle": "ia" }))["jeton"].as_str().unwrap().to_string();
+    b.ok(&admin, "configurer_premier_demarrage", json!({ "choix": { "mode": "autonome" } }));
+    // Chaque demande de Léa reste bloquée : une réservation empêche l'extraction de lire le livre.
+    let alpha = b.chemin("bd/A/Alpha 01.cbz");
+    let reservation = comicrust_tauri::liberation::reserver([Path::new(&alpha)]);
+    let args = json!({ "fichier": alpha, "images": [0], "dossier": b.chemin("extraction/lea") });
+    let porteur = format!("Bearer {jeton}");
+    std::thread::scope(|s| {
+        let mut envois = Vec::new();
+        for i in 0..80 {
+            let (b, lea, args, porteur) = (&b, &lea, &args, &porteur);
+            envois.push(s.spawn(move || {
+                if i % 2 == 0 {
+                    return b.statut(lea, "extraire_pages", args.clone());
+                }
+                let params = json!({ "name": "executer_commande",
+                                     "arguments": { "nom": "extraire_pages", "arguments": args } });
+                let corps = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params }).to_string();
+                let entetes = [("Content-Type", "application/json"), ("Authorization", porteur.as_str())];
+                b.requete("POST", "/mcp", &entetes, corps.as_bytes()).statut
+            }));
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        let debut = Instant::now();
+        b.ok(&admin, "lister_livres", json!({ "requete": requete(None) }));
+        b.ok(&admin, "comptes_lister", json!({}));
+        assert!(debut.elapsed() < Duration::from_secs(2), "administrateur ralenti : {:?}", debut.elapsed());
+        // Au plus quatre à la fois, session et MCP confondus : les autres attendent leur tour.
+        assert!(envois.iter().all(|e| !e.is_finished()));
+        drop(reservation);
+        let debut = Instant::now();
+        partager(&b, &admin, "lea", &["bd/A"]);
+        assert!(debut.elapsed() < Duration::from_secs(5), "retrait retardé : {:?}", debut.elapsed());
+        for e in envois {
+            assert!([200, 409, 429].contains(&e.join().unwrap()));
+        }
+    });
+}
+
+#[test]
+fn bilan_d_analyse_sans_nom_de_lien_sortant() {
+    let (b, admin) = banc();
+    symlink(b.chemin("bd/Interdit/Secretissime 01.cbz"), b.chemin("bd/A/Renvoi 01.cbz")).unwrap();
+    symlink(b.chemin("bd/absent.cbz"), b.chemin("bd/A/Renvoi 02.cbz")).unwrap();
+    let lea = b.compte_partage(&admin, "lea", &["bd/A"]);
+    b.ok(&lea, "configurer_premier_demarrage", json!({ "choix": { "mode": "autonome" } }));
+    let mut flux = b.flux(&lea);
+    b.ok(&lea, "lancer_scan", json!({}));
+    attendre(&mut flux, "event: scan-bilan");
+    let mut bilan = String::new();
+    std::io::BufRead::read_line(&mut flux, &mut bilan).unwrap();
+    assert!(bilan.contains("0 erreurs") && !bilan.contains("Renvoi"), "{bilan}");
+}
+
+#[test]
+fn livre_masque_deplace_vers_un_dossier_partage_garde_sa_fiche() {
+    let d = decor();
+    let (b, lea) = (&d.b, d.lea.as_str());
+    std::fs::rename(b.chemin("bd/Interdit/Secretissime 01.cbz"), b.chemin("bd/A/Secretissime 01.cbz")).unwrap();
+    // Copié, l'original toujours là : c'est un autre livre.
+    std::fs::copy(b.chemin("bd/Interdit/Secretissime 02.cbz"), b.chemin("bd/A/Secretissime 02.cbz")).unwrap();
+    // Deux candidats du même nom : rien n'est conclu.
+    std::fs::rename(b.chemin("bd/AB/Abusif 01.cbz"), b.chemin("bd/A/Abusif 01.cbz")).unwrap();
+    std::fs::copy(b.chemin("bd/A/Abusif 01.cbz"), b.chemin("bd/A/sous/Abusif 01.cbz")).unwrap();
+    analyser(b, lea);
+    assert_eq!(id(b, lea, "Secretissime 01"), d.masques[0], "même fiche, déplacée");
+    assert_eq!(b.ok(lea, "detail_livre", json!({ "id": d.masques[0] }))["pageCourante"], json!(1));
+    assert_eq!(noms(b, lea, Some(&d.liste)), ["Secretissime 01", "Alpha 01", "Alpha 02", "Alpha 03"]);
+    assert_ne!(id(b, lea, "Secretissime 02"), d.masques[1]);
+    assert!(livres(b, lea, None).iter().all(|l| l.1 != d.masques[2]));
+
+    // Dossier partagé de nouveau : une seule fiche pour le livre déplacé.
+    partager(b, &d.admin, "lea", &["bd"]);
+    analyser(b, lea);
+    assert_eq!(noms(b, lea, None).iter().filter(|n| *n == "Secretissime 01").count(), 1);
+}
+
+#[test]
+fn disque_debranche_n_est_pas_un_deplacement() {
+    let d = decor();
+    let (b, lea) = (&d.b, d.lea.as_str());
+    // Point de montage vide, et une copie du livre dans le dossier partagé.
+    std::fs::copy(b.chemin("bd/Interdit/Secretissime 01.cbz"), b.chemin("bd/A/Secretissime 01.cbz")).unwrap();
+    for f in ["Secretissime 01.cbz", "Secretissime 02.cbz"] {
+        std::fs::remove_file(b.chemin(&format!("bd/Interdit/{f}"))).unwrap();
+    }
+    analyser(b, lea);
+    assert_ne!(id(b, lea, "Secretissime 01"), d.masques[0]);
+}
+
+#[test]
+fn suppression_et_conversion_avertissent_des_livres_non_partages() {
+    let d = decor();
+    let (b, lea) = (&d.b, d.lea.as_str());
+    let suppression = |id: &str| b.ok(lea, "infos_suppression", json!({ "id": id }));
+    assert_eq!(suppression(&d.liste)["livresNonPartages"], json!(true));
+    let nette = creer_liste(b, lea, "Nette", &[&id(b, lea, "Alpha 01")]);
+    assert_eq!(suppression(&nette)["livresNonPartages"], json!(null), "champ absent");
+    // Dossier de listes : la sous-liste compte.
+    let r = b.ok(lea, "creer_liste", json!({ "demande": { "type": "dossier", "nom": "Rangement" } }));
+    let dossier = r["creee"].as_str().unwrap().to_string();
+    b.ok(lea, "deplacer_liste", json!({ "id": d.liste, "parent": dossier }));
+    let infos = suppression(&dossier);
+    assert_eq!(infos["livresNonPartages"], json!(true));
+    sans_fuite("infos_suppression", &infos.to_string(), &d.masques);
+
+    // Liste intelligente dont les critères retiennent aussi des livres masqués.
+    let intelligente = |valeur: &str| {
+        let mut critere =
+            b.ok(lea, "nouveau_critere", json!({ "typeCritere": "ComicBookWriterMatcher", "ancien": null }));
+        critere["valeur"] = json!(valeur);
+        let mut criteres = b.ok(lea, "lire_criteres", json!({ "id": null }))["criteres"].clone();
+        criteres["nom"] = json!("Auteur");
+        criteres["noeuds"] = json!([critere]);
+        let r = b.ok(lea, "enregistrer_criteres", json!({ "id": null, "criteres": criteres }));
+        r["creee"].as_str().unwrap().to_string()
+    };
+    let conversion = |id: &str| b.ok(lea, "infos_conversion", json!({ "id": id }));
+    let masquee = conversion(&intelligente("Auteur Secretissime"));
+    assert_eq!((&masquee["nbLivres"], &masquee["livresNonPartages"]), (&json!(0), &json!(true)));
+    assert_eq!(conversion(&intelligente("Personne"))["livresNonPartages"], json!(null));
+}
+
+#[test]
+fn casse_des_chemins_unix() {
+    let (b, admin) = banc();
+    for (d, n) in [("Casse", 1), ("casse", 2)] {
+        std::fs::create_dir(b.chemin(&format!("bd/{d}"))).unwrap();
+        cbz(Path::new(&b.chemin(&format!("bd/{d}/Titre {n}.cbz"))));
+        cbz(Path::new(&b.chemin(&format!("bd/{d}/meme.cbz"))));
+    }
+    let lea = b.compte(&admin, "lea");
+    b.ok(&lea, "configurer_premier_demarrage", json!({ "choix": { "mode": "autonome" } }));
+    let mut flux = b.flux(&lea);
+    b.ok(&lea, "lancer_scan", json!({}));
+    attendre(&mut flux, "event: scan-bilan");
+    let mut bilan = String::new();
+    std::io::BufRead::read_line(&mut flux, &mut bilan).unwrap();
+    assert!(bilan.contains("12 fichiers : 12 ajoutés"), "{bilan}");
+    let memes: Vec<_> = livres(&b, &lea, None).into_iter().filter(|l| l.0 == "meme").collect();
+    assert_eq!(memes.len(), 2, "deux fichiers, deux fiches");
+    // Chacun s'ouvre avec sa propre fiche.
+    for d in ["Casse", "casse"] {
+        let f = b.chemin(&format!("bd/{d}/meme.cbz"));
+        let r = b.ok(&lea, "ouvrir_fichier", json!({ "chemin": f }));
+        assert_eq!(b.ok(&lea, "detail_livre", json!({ "id": r["id"] }))["fichier"], json!(f));
+    }
+
+    // L'un est partagé, l'autre non.
+    partager(&b, &admin, "lea", &["bd/casse"]);
+    analyser(&b, &lea);
+    let mut vus = noms(&b, &lea, None);
+    vus.sort();
+    assert_eq!(vus, ["Titre 2", "meme"]);
+    assert_eq!(b.statut(&lea, "ouvrir_fichier", json!({ "chemin": b.chemin("bd/Casse/meme.cbz") })), 403);
+}
+
+#[test]
+fn livre_deja_connu_non_compte_comme_ajoute() {
+    let d = decor();
+    let (b, lea) = (&d.b, d.lea.as_str());
+    // Livre masqué parce qu'il était un lien vers l'extérieur ; remplacé par un vrai fichier, l'analyse le
+    // trouve, mais il est déjà dans la base.
+    let f = b.chemin("bd/A/Alpha 01.cbz");
+    std::fs::rename(&f, b.chemin("bd/Interdit/garde.cbz")).unwrap();
+    symlink(b.chemin("bd/Interdit/garde.cbz"), &f).unwrap();
+    b.ok(lea, "relire_bibliotheque", json!({}));
+    std::fs::remove_file(&f).unwrap();
+    std::fs::rename(b.chemin("bd/Interdit/garde.cbz"), &f).unwrap();
+    let mut flux = b.flux(lea);
+    b.ok(lea, "lancer_scan", json!({}));
+    attendre(&mut flux, "event: scan-termine");
+    let mut ligne = String::new();
+    std::io::BufRead::read_line(&mut flux, &mut ligne).unwrap();
+    assert!(ligne.contains("\"ajoutes\":0"), "{ligne}");
+    assert_eq!(noms(b, lea, None).len(), 4);
+}
+
+#[test]
+fn images_d_un_compte_restreint_revalidees() {
+    let (b, admin) = banc();
+    let lea = b.compte_partage(&admin, "lea", &["bd/A"]);
+    analyser(&b, &lea);
+    let alpha = id(&b, &lea, "Alpha 01");
+    let base = b.ok(&lea, "ouvrir_livre", json!({ "id": alpha }))["urlBase"].as_str().unwrap().to_string();
+    let (couverture, page) = (format!("/api/couverture/{alpha}"), format!("{base}/0"));
+    for adresse in [&couverture, &page] {
+        let r = b.get(adresse, &lea);
+        assert_eq!((r.statut, r.entete("cache-control")), (200, Some("private, no-cache")), "{adresse}");
+        let etag = r.entete("etag").unwrap().to_string();
+        let revoir = || b.requete("GET", adresse, &[("Cookie", &lea), ("If-None-Match", &etag)], b"");
+        let r = revoir();
+        assert_eq!((r.statut, r.corps.len(), r.entete("cache-control")), (304, 0, Some("private, no-cache")));
+        let autre = b.requete("GET", adresse, &[("Cookie", &lea), ("If-None-Match", "\"autre\"")], b"");
+        assert_eq!(autre.statut, 200);
+    }
+    let etag = b.get(&couverture, &lea).entete("etag").unwrap().to_string();
+    partager(&b, &admin, "lea", &["bd/AB"]);
+    for (adresse, statut) in [(&couverture, 403), (&page, 404)] {
+        let r = b.requete("GET", adresse, &[("Cookie", &lea), ("If-None-Match", &etag)], b"");
+        assert_eq!(r.statut, statut, "{adresse}");
+    }
+    // Administrateur : inchangé.
+    let id_admin = b.bibliotheque(&admin);
+    let r = b.couverture(&admin, &id_admin);
+    assert!(r.entete("cache-control").unwrap().contains("max-age") && r.entete("etag").is_none());
+}
+
+#[test]
+fn ni_taille_de_base_ni_verification_hors_perimetre() {
+    let d = decor();
+    let (b, lea) = (&d.b, d.lea.as_str());
+    assert_eq!(b.ok(lea, "configuration_biblio", json!({}))["baseSqliteTaille"], json!(null));
+    b.ok(&d.admin, "configurer_premier_demarrage", json!({ "choix": { "mode": "autonome" } }));
+    assert!(b.ok(&d.admin, "configuration_biblio", json!({}))["baseSqliteTaille"].is_u64());
+    // Livre devenu un lien vers un dossier interdit : la vérification ne dit pas si la cible existe.
+    let (alpha, f) = (id(b, lea, "Alpha 01"), b.chemin("bd/A/Alpha 01.cbz"));
+    for cible in ["bd/Interdit/Secretissime 01.cbz", "bd/Interdit/absent.cbz"] {
+        std::fs::remove_file(&f).unwrap();
+        symlink(b.chemin(cible), &f).unwrap();
+        let r = b.ok(lea, "verifier_manquants", json!({}));
+        assert_eq!((&r["presents"], &r["manquants"]), (&json!(3), &json!(0)), "{cible} : {r}");
+        assert_eq!(b.statut(lea, "sonder_livre", json!({ "id": alpha })), 403);
+        assert!(!b.ok(lea, "detail_livre", json!({ "id": alpha }))["fichierPresent"].as_bool().unwrap());
+    }
+}

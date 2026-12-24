@@ -676,7 +676,9 @@ impl Manquants {
         }
         let (items, vus) = {
             let base = self.biblio.base()?;
-            elements_verification(&base.books, false)
+            let mut filtre = self.biblio.perimetre().filtre();
+            // Fichier devenu un lien vers l'extérieur du périmètre : ni présent ni manquant.
+            elements_verification(base.books.iter().filter(|b| filtre.retient(b.file.as_deref())), false)
         };
         let dossiers = self.dossiers_surveilles();
         let (_occupation, progression, annule) = self.occuper(Genre::Verification, None)?;
@@ -758,6 +760,9 @@ impl Manquants {
     pub fn sonder_livre(&self, id: &str) -> Result<SondeLivre, String> {
         let fiche = self.biblio.livre(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
         let fichier = fiche.file.clone().filter(|f| !f.trim().is_empty()).ok_or("livre sans fichier")?;
+        if !self.biblio.perimetre().filtre().retient(Some(&fichier)) {
+            return Err("fichier hors des dossiers autorisés".into());
+        }
         let sonde = sonder_fichier(&fichier);
         let (etat, racine, manquant) = match &sonde {
             Sonde::Present => (EtatFichier::Present, None, Some(false)),
@@ -970,7 +975,8 @@ impl Manquants {
         if livres.is_empty() {
             return Err("aucun livre connu dans la sélection".into());
         }
-        let (items, _) = elements_verification(&livres, true);
+        let mut filtre = self.biblio.perimetre().filtre();
+        let (items, _) = elements_verification(livres.iter().filter(|b| filtre.retient(b.file.as_deref())), true);
         let dossiers = self.dossiers_surveilles();
         let rapport =
             comicrust_core::missing::check_files(&items, &dossiers, &Progress::default(), &AtomicBool::new(false));

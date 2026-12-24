@@ -81,7 +81,8 @@ de lire. Ce qui sort de ses dossiers disparaît pour elle, sans être effacé : 
 son avancement et ses listes. Après un ajout, elle lance le scan pour voir les nouveaux livres.
 
 **Pages extraites** : un compte non administrateur écrit dans son propre sous-dossier de `/extraction`, qui porte son nom (suivi
-d'un numéro si ce nom a déjà servi). Un administrateur voit tout `/extraction`. Ces règles valent dans ComicRust : quiconque a
+d'un numéro si ce nom a déjà servi). Un administrateur voit tout `/extraction`. Retirer un dossier n'efface
+pas les pages que le compte en a déjà extraites : elles restent dans son sous-dossier ; les supprimer si besoin. Ces règles valent dans ComicRust : quiconque a
 accès au partage réseau du NAS y voit ce que les droits du NAS lui permettent.
 
 ## 5. Mise à jour et retour arrière

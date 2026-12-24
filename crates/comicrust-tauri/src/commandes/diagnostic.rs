@@ -50,7 +50,10 @@ commande! {
     configuration_biblio(biblio: &Biblio; ) -> Result<ConfigurationBiblio, String>
     { famille: "diagnostic", ecrit: false, local: false, mode: async, chemins: [] }
     {
-        diagnostic::configuration(biblio.data())
+        let mut c = diagnostic::configuration(biblio.data())?;
+        // Compte restreint : la taille de la base trahirait les livres qu'il ne voit pas.
+        c.base_sqlite_taille = c.base_sqlite_taille.filter(|_| !biblio.perimetre().est_restreint());
+        Ok(c)
     }
 }
 

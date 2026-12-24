@@ -710,8 +710,9 @@ export interface DemandeNouvelleListe {
   apresListe?: string;
 }
 
-export interface InfosSuppression { nom: string; sousListes: number; dependantes: string[] }
-export interface InfosConversion { nom: string; nbLivres: number }
+/** `livresNonPartages` (version web) : des livres que ce compte ne voit pas en ce moment seraient perdus par la liste. */
+export interface InfosSuppression { nom: string; sousListes: number; dependantes: string[]; livresNonPartages?: boolean }
+export interface InfosConversion { nom: string; nbLivres: number; livresNonPartages?: boolean }
 export interface DestinationListe { id: string | null; nom: string; profondeur: number; actuel: boolean }
 export interface GroupeVue { titre: string; nombre: number }
 

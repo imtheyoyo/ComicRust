@@ -16,7 +16,7 @@ use crate::urls::BaseUrlImages;
 use comicrust_core::confinement::Perimetre;
 use comicrust_core::db::{ComicDatabase, DbConfig};
 use comicrust_core::library::LibraryBook;
-use comicrust_core::scanner::{path_key, ScanProgress};
+use comicrust_core::scanner::{is_case_sensitive, path_key, Portee, ScanProgress};
 use comicrust_core::store::{new_book_id, Store, StoreConfig, SQLITE_FILE_NAME};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -720,6 +720,9 @@ impl Biblio {
             if let Some(mut f) = self.crochet_chargement.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 f();
             }
+            if self.perimetre.est_revoque() {
+                return Err("droits du compte modifiés pendant le chargement".into());
+            }
             let base = self.restreindre(base);
             let (nb, source) = (base.base.len(), source_de(&store, &cr));
             let force = essai >= ESSAIS_CHARGEMENT;
@@ -1402,9 +1405,17 @@ impl Biblio {
                 let mut store = Store::open_existing(cfg).map_err(|e| e.to_string())?;
                 // Enregistré au fil de l'eau (lots de 200) ; seules les colonnes venant des
                 // fichiers sont écrites (voir `Store::scan_into`).
-                let (rapport, _) = store
-                    .scan_into_dans(&self.perimetre, dossiers, &base.books, &progression, annule, new_book_id)
+                let masques = self.fiches_masquees(&mut store)?;
+                let portee = Portee { perimetre: &self.perimetre, masques: &masques };
+                let (mut rapport, ecritures) = store
+                    .scan_into_dans(portee, dossiers, &base.books, &progression, annule, new_book_id)
                     .map_err(|e| e.to_string())?;
+                // Fichiers déjà dans la base sous une autre fiche : ignorés, donc pas « ajoutés ».
+                if !cfg!(windows) {
+                    let ignores: std::collections::HashSet<String> =
+                        ecritures.into_iter().flat_map(|e| e.skipped).collect();
+                    rapport.added.retain(|b| !ignores.contains(&b.id));
+                }
                 Ok(rapport)
             });
             while !travail.is_finished() {
@@ -1584,13 +1595,17 @@ impl Biblio {
         self.verrou().base.as_ref()?.get(id).cloned()
     }
 
-    /// Fiche du livre dont le fichier est `chemin` (casse indifférente, comme la version egui).
+    /// Fiche du livre dont le fichier est `chemin` (casse indifférente, comme la version egui, sauf pour un
+    /// chemin Unix).
     pub fn livre_par_chemin(&self, chemin: &Path) -> Option<LibraryBook> {
         let base = self.verrou().base.clone()?;
         let p = chemin.to_string_lossy();
+        let exact = is_case_sensitive(&p);
         base.books
             .iter()
-            .find(|b| b.file.as_deref().is_some_and(|f| f.eq_ignore_ascii_case(&p) || Path::new(f) == chemin))
+            .find(|b| {
+                b.file.as_deref().is_some_and(|f| (!exact && f.eq_ignore_ascii_case(&p)) || Path::new(f) == chemin)
+            })
             .cloned()
     }
 

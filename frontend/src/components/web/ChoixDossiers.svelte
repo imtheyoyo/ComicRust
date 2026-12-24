@@ -15,8 +15,10 @@
     /** Nom de l'arbre pour les lecteurs d'écran. */
     etiquette: string;
     desactive?: boolean;
+    /** Dossiers déjà partagés, introuvables sur le serveur en ce moment (`dossiersAbsents`). */
+    absents?: string[];
   }
-  let { choisis = $bindable(), etiquette, desactive = false }: Props = $props();
+  let { choisis = $bindable(), etiquette, desactive = false, absents = [] }: Props = $props();
 
   interface Ligne { chemin: string; nom: string; niveau: number; parent: string | null; rang: number; nombre: number }
   type Etat = 'choisi' | 'couvert' | 'partiel' | 'non';
@@ -24,13 +26,12 @@
   const toutes = [...new Set(dossiersBibliotheque(capacites()))];
   /** Une racine contenue dans une autre se trouve déjà dans l'arbre de celle-ci. */
   const racines = toutes.filter((r) => !toutes.some((autre) => estDans(r, autre)));
-  /** Emplacements en écriture (extraction) : jamais partageables, même placés dans une bibliothèque. */
-  const exclus = (capacites()?.racines ?? []).filter((r) => r.ecriture).map((r) => r.chemin);
+  /** Extraction : jamais partageables, même placés dans une bibliothèque. */
+  const exclus = (capacites()?.racines ?? []).filter((r) => r.genre === 'extraction').map((r) => r.chemin);
 
   const enfants = new SvelteMap<string, string[]>();
   const ouverts = new SvelteSet<string>();
   const lectures = new SvelteSet<string>();
-  const introuvables = new SvelteSet<string>();
   let courant = $state(racines[0] ?? '');
   let annonce = $state('');
   let erreur = $state('');
@@ -156,12 +157,6 @@
 
   onMount(() => {
     if (racines.length === 1) void deplier(racines[0]);
-    // Le contrat ne dit pas si un dossier déjà partagé existe encore : on essaie de le lire.
-    for (const c of choisis) {
-      void lister(c).catch((e) => {
-        if ([400, 403, 404, 500].includes((e as ErreurHttp).statut)) introuvables.add(c);
-      });
-    }
   });
 </script>
 
@@ -208,7 +203,7 @@
         {#each tries as d (d)}
           <li>
             <code>{d}</code>
-            {#if introuvables.has(d)}<span class="absent"><Icone nom="avertissement" /> introuvable ou illisible sur le serveur</span>{/if}
+            {#if absents.includes(d)}<span class="absent"><Icone nom="avertissement" /> introuvable sur le serveur</span>{/if}
             <button type="button" disabled={desactive} onclick={() => void retirer(d)} aria-label="Retirer {d}">Retirer</button>
           </li>
         {/each}

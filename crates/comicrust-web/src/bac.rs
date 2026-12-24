@@ -142,8 +142,22 @@ impl Bac {
 
     /// `ecrit`, dont `canonique` est la forme résolue, est-il permis en `mode` ?
     fn autorise(&self, ecrit: &Path, canonique: &Path, mode: Mode) -> bool {
-        self.perimetre.admet(ecrit, canonique)
-            && racine_de(&self.canoniques(), canonique).is_some_and(|ecriture| mode == Mode::Lecture || ecriture)
+        let ecriture = if self.perimetre.est_restreint() {
+            self.perimetre.racine_admise(ecrit, canonique)
+        } else {
+            racine_de(&self.canoniques(), canonique)
+        };
+        ecriture.is_some_and(|ecriture| mode == Mode::Lecture || ecriture)
+    }
+
+    /// Le chemin, tel qu'écrit, est-il sous une racine ? Contrôlé avant tout accès à ce chemin : ni la
+    /// réponse ni sa durée ne disent ce qui existe ailleurs.
+    fn ecrit_dedans(&self, chemin: &Path) -> bool {
+        if self.perimetre.est_restreint() {
+            return self.perimetre.ecrit_permis(chemin);
+        }
+        self.racines.iter().any(|(r, _)| chemin.starts_with(r))
+            || self.canoniques().iter().any(|(r, _)| chemin.starts_with(r))
     }
 
     /// Vérifie une saisie et rend le chemin canonique. La cible peut ne pas exister (écriture, ou
@@ -152,6 +166,9 @@ impl Bac {
         let texte = nettoyer(saisie);
         let chemin = Path::new(texte);
         if texte.contains('\0') || !chemin.is_absolute() || chemin.components().any(|c| c == Component::ParentDir) {
+            return Err(refus());
+        }
+        if !self.ecrit_dedans(chemin) {
             return Err(refus());
         }
         let canonique = resoudre(chemin).ok_or_else(refus)?;
@@ -270,6 +287,9 @@ mod tests {
         // Cas le plus défavorable : l'extraction est à l'intérieur de la bibliothèque.
         let general = Bac::nouveau(&[t.path().join("bd")], &t.path().join("bd/ex"), &t.path().join("data")).unwrap();
         assert_eq!(general.verifier_partageable(&p("bd/A/lien")).unwrap(), p("bd/B"));
+        // Refusé d'après le chemin écrit, avant tout accès au disque, même si un lien mène dans la bibliothèque.
+        symlink(t.path().join("bd/A"), t.path().join("dehors")).unwrap();
+        assert_eq!(general.verifier(&p("dehors/sous"), Mode::Lecture), Err(refus()));
         assert!(general.verifier_partageable(&p("bd")).is_ok());
         for non in ["bd/ex", "bd/ex/tom", "data", "bd/absent", "bd/../data", "bd/B/../../data"] {
             assert_eq!(general.verifier_partageable(&p(non)).unwrap_err().statut, 403, "{non}");

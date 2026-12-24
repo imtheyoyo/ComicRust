@@ -184,6 +184,10 @@ pub struct InfosSuppression {
     pub nom: String,
     pub sous_listes: usize,
     pub dependantes: Vec<String>,
+    /// La liste, ou une de ses sous-listes, contient des livres que le compte ne voit pas en ce moment
+    /// (serveur : dossiers non partagés). Absent sinon.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub livres_non_partages: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -191,6 +195,9 @@ pub struct InfosSuppression {
 pub struct InfosConversion {
     pub nom: String,
     pub nb_livres: usize,
+    /// Des livres que le compte ne voit pas en ce moment sortiraient de la liste. Absent sinon.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub livres_non_partages: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -971,7 +978,13 @@ impl Biblio {
     pub fn infos_suppression(&self, id: &str) -> Result<InfosSuppression, String> {
         let items = self.items_frais();
         let nom = self.nom_de(&items, id)?;
+        let branche = ComicList::find(&items, id).map(std::slice::from_ref).unwrap_or_default();
+        let livres_non_partages = flatten(branche).iter().any(|(l, _)| match &l.kind {
+            ListKind::Ids(ids) => self.contient_masques(ids),
+            _ => false,
+        });
         Ok(InfosSuppression {
+            livres_non_partages,
             nom,
             sous_listes: subtree(&items, id).len().saturating_sub(1),
             dependantes: base_dependents(&items, id),
@@ -1100,7 +1113,8 @@ impl Biblio {
 
     pub fn infos_conversion(&self, id: &str) -> Result<InfosConversion, String> {
         let (nom, livres) = self.livres_pour_conversion(id)?;
-        Ok(InfosConversion { nom, nb_livres: livres.len() })
+        let livres_non_partages = self.liste_a_des_masques(&self.items_frais(), id)?;
+        Ok(InfosConversion { nom, nb_livres: livres.len(), livres_non_partages })
     }
 
     pub fn convertir_en_lecture(&self, id: &str) -> Result<ResultatListes, String> {

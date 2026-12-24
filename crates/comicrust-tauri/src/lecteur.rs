@@ -1517,9 +1517,10 @@ impl Drop for GardeLiberation {
     }
 }
 
-/// Même fichier ? (casse ignorée, comme les chemins Windows de la bibliothèque)
+/// Même fichier ? (casse ignorée, comme les chemins Windows de la bibliothèque, sauf chemin Unix)
 fn meme_chemin(a: &Path, b: &Path) -> bool {
-    a == b || a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    let texte = a.to_string_lossy();
+    a == b || (!comicrust_core::scanner::is_case_sensitive(&texte) && texte.eq_ignore_ascii_case(&b.to_string_lossy()))
 }
 
 #[cfg(test)]

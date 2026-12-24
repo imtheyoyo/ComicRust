@@ -9,6 +9,7 @@ export const MODE_WEB: boolean = import.meta.env.MODE === 'web';
 
 export interface Racine {
   chemin: string;
+  genre: 'bibliotheque' | 'extraction';
   ecriture: boolean;
   libelle: string;
 }

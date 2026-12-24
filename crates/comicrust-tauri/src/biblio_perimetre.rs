@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::reglages::Recent;
+use comicrust_core::comic_lists::{resolve_all, ComicList, Members};
 use comicrust_core::confinement::Perimetre;
 use std::collections::HashSet;
 
@@ -83,6 +84,36 @@ impl Biblio {
         !g.masques.is_empty() && g.masques.contains(&id.trim().to_ascii_lowercase())
     }
 
+    /// Fiches masquées, relues dans la base (elles ne sont pas gardées en mémoire).
+    pub(super) fn fiches_masquees(&self, store: &mut Store) -> Result<Vec<LibraryBook>, String> {
+        let masques = self.verrou().masques.clone();
+        if masques.is_empty() {
+            return Ok(Vec::new());
+        }
+        store.get(&masques.into_iter().collect::<Vec<_>>()).map_err(|e| e.to_string())
+    }
+
+    /// Un de ces livres est-il masqué ?
+    pub(crate) fn contient_masques<'a>(&self, ids: impl IntoIterator<Item = &'a String>) -> bool {
+        let g = self.verrou();
+        !g.masques.is_empty() && ids.into_iter().any(|i| g.masques.contains(&i.trim().to_ascii_lowercase()))
+    }
+
+    /// Des livres masqués feraient-ils partie de la liste `id` si le compte les voyait ? Calculé sur la
+    /// base entière.
+    pub(crate) fn liste_a_des_masques(&self, items: &[ComicList], id: &str) -> Result<bool, String> {
+        if self.verrou().masques.is_empty() {
+            return Ok(false);
+        }
+        let tout =
+            Store::open_existing(&self.config_store()?).and_then(|mut s| s.load(None)).map_err(|e| e.to_string())?;
+        Ok(match resolve_all(items, &tout).into_iter().find(|(l, _)| l.eq_ignore_ascii_case(id.trim())) {
+            Some((_, Members::Ids(ids))) => self.contient_masques(&ids),
+            Some((_, Members::All)) => true,
+            _ => false,
+        })
+    }
+
     /// Analyse ou opération d'édition en cours.
     pub fn est_occupee(&self) -> bool {
         let g = self.verrou();
@@ -127,10 +158,11 @@ impl Biblio {
         if connus == partages {
             return Ok(());
         }
+        let connus: HashSet<PathBuf> = connus.into_iter().collect();
         let mut store = Store::open_existing(&self.config_store()?).map_err(|e| e.to_string())?;
         let mut liste = store.folders().map_err(|e| e.to_string())?;
         let avant = liste.len();
-        for d in partages.iter().filter(|d| !connus.contains(d)) {
+        for d in partages.iter().filter(|d| !connus.contains(*d)) {
             if !liste.contains(d) {
                 liste.push(d.clone());
             }

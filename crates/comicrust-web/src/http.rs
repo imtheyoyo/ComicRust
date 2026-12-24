@@ -19,10 +19,12 @@ use axum::routing::{any, get, post};
 use axum::{Extension, Router};
 use comicrust_tauri::lecteur;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 use tokio::sync::{broadcast, oneshot, Semaphore};
 use tower_http::compression::CompressionLayer;
@@ -39,6 +41,10 @@ const ESSAIS_INSTALLATION: &str = "#installation";
 /// Dossiers partagés avec un compte.
 const DOSSIERS_MAX: usize = 500;
 const COMMANDES_SIMULTANEES: usize = 64;
+/// Par compte, sessions et jetons MCP confondus : un compte ne prend pas la place des autres.
+const COMMANDES_PAR_COMPTE: usize = 4;
+/// Places réservées à la gestion des comptes (retirer un accès ne doit rien attendre).
+const ADMINISTRATIONS_SIMULTANEES: usize = 4;
 const HACHAGES_SIMULTANES: usize = 2;
 const ATTENTE_PLACE: Duration = Duration::from_secs(30);
 const BATTEMENT: Duration = Duration::from_secs(15);
@@ -57,6 +63,8 @@ pub struct Serveur {
     /// Code exigé pour créer le premier compte ; `None` dès qu'un compte existe.
     installation: Mutex<Option<String>>,
     commandes: Arc<Semaphore>,
+    par_compte: Mutex<HashMap<String, Weak<Semaphore>>>,
+    administration: Arc<Semaphore>,
     hachages: Arc<Semaphore>,
 }
 
@@ -87,6 +95,8 @@ impl Serveur {
             flux: Compteur::nouveau(FLUX_PAR_COMPTE),
             installation: Mutex::new(installation),
             commandes: Arc::new(Semaphore::new(COMMANDES_SIMULTANEES)),
+            par_compte: Mutex::default(),
+            administration: Arc::new(Semaphore::new(ADMINISTRATIONS_SIMULTANEES)),
             hachages: Arc::new(Semaphore::new(HACHAGES_SIMULTANES)),
             config,
         }))
@@ -108,17 +118,37 @@ impl Serveur {
         })
     }
 
+    /// Places d'une commande de ce compte.
+    fn places_du_compte(&self, u: &Utilisateur) -> [Arc<Semaphore>; 2] {
+        let mut g = self.par_compte.lock().unwrap_or_else(PoisonError::into_inner);
+        let compte = g.get(&u.profil).and_then(Weak::upgrade).unwrap_or_else(|| {
+            g.retain(|_, s| s.strong_count() > 0);
+            let s = Arc::new(Semaphore::new(COMMANDES_PAR_COMPTE));
+            g.insert(u.profil.clone(), Arc::downgrade(&s));
+            s
+        });
+        [compte, self.commandes.clone()]
+    }
+
     /// Exécute un travail bloquant dans un fil dédié, avec un nombre de places limité.
     async fn bloquant<T: Send + 'static>(
         self: &Arc<Self>,
-        places: &Arc<Semaphore>,
+        places: &[Arc<Semaphore>],
         travail: impl FnOnce(Arc<Serveur>) -> Result<T, Erreur> + Send + 'static,
     ) -> Result<T, Erreur> {
-        let place = tokio::time::timeout(ATTENTE_PLACE, places.clone().acquire_owned())
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .ok_or_else(|| Erreur { statut: 429, message: "Trop de requêtes.".into(), attendre: Some(5) })?;
+        // Dans l'ordre : attendre sa place de compte n'occupe pas de place commune.
+        let prendre = async {
+            let mut prises = Vec::new();
+            for p in places {
+                prises.push(p.clone().acquire_owned().await.ok()?);
+            }
+            Some(prises)
+        };
+        let place = tokio::time::timeout(ATTENTE_PLACE, prendre).await.ok().flatten().ok_or_else(|| Erreur {
+            statut: 429,
+            message: "Trop de requêtes.".into(),
+            attendre: Some(5),
+        })?;
         let serveur = self.clone();
         tokio::task::spawn_blocking(move || {
             let _place = place;
@@ -187,7 +217,7 @@ impl Serveur {
 
     /// Exécute une commande de l'application ou du serveur (hors comptes), pour l'API et MCP.
     pub async fn commande(self: &Arc<Self>, u: Utilisateur, nom: String, args: Value) -> Result<Value, Erreur> {
-        let places = self.commandes.clone();
+        let places = self.places_du_compte(&u);
         self.bloquant(&places, move |s| {
             avec_profil(
                 || s.profil(&u),
@@ -210,9 +240,16 @@ impl Serveur {
         nom: String,
         args: Value,
     ) -> Result<Value, Erreur> {
-        // Ces deux-là ne calculent pas d'empreinte, et peuvent attendre un disque ou des travaux.
-        let sans_hachage = ["compte_definir_dossiers", "comptes_lister"].contains(&nom.as_str());
-        let places = if sans_hachage { self.commandes.clone() } else { self.hachages.clone() };
+        // Refusé avant d'attendre une place : un compte ordinaire n'occupe pas celles de l'administration.
+        let gestion = ["comptes_lister", "compte_creer", "compte_definir_dossiers", "compte_supprimer"];
+        if gestion.contains(&nom.as_str()) && !u.admin {
+            return Err(Erreur::refus("Action réservée aux administrateurs."));
+        }
+        let places = match nom.as_str() {
+            "compte_creer" | "compte_changer_mot_de_passe" => vec![self.hachages.clone()],
+            n if gestion.contains(&n) => vec![self.administration.clone()],
+            _ => self.places_du_compte(&u).to_vec(),
+        };
         self.bloquant(&places, move |s| {
             let texte = |n: &str| {
                 args.get(n)
@@ -528,7 +565,7 @@ async fn premier_compte(
         ));
     }
     s.limite.reussite(pair.ip(), ESSAIS_INSTALLATION);
-    let places = s.hachages.clone();
+    let places = [s.hachages.clone()];
     let u = s.bloquant(&places, move |s| s.magasin.premier_compte(&id, &mdp)).await?;
     s.installation.lock().unwrap_or_else(PoisonError::into_inner).take();
     Ok(ouvrir_session(&s, &u))
@@ -541,7 +578,7 @@ async fn connexion(
 ) -> Result<Response, Erreur> {
     let (id, mdp) = identifiants(&corps)?;
     s.limite.tenter(pair.ip(), &id).map_err(trop_d_essais)?;
-    let places = s.hachages.clone();
+    let places = [s.hachages.clone()];
     let essai = id.clone();
     let u = s
         .bloquant(&places, move |s| {
@@ -607,7 +644,7 @@ async fn evenements(State(s): State<Arc<Serveur>>, entetes: HeaderMap) -> Result
         message: "Trop d'onglets ouverts pour ce compte.".into(),
         attendre: Some(30),
     })?;
-    let places = s.commandes.clone();
+    let places = s.places_du_compte(&u);
     let profil = s.bloquant(&places, move |s| s.profil(&u)).await?;
     let rx = profil.evenements.subscribe();
     // L'abonnement ne garde pas le profil : sa suppression ferme le canal.
@@ -648,13 +685,35 @@ fn reponse_image(statut: u16, mime: &'static str, octets: Vec<u8>) -> Response {
     r
 }
 
+/// Image d'un compte. Compte restreint : le navigateur la redemande à chaque affichage (`no-cache`) et
+/// reçoit `304` si elle n'a pas changé ; après un retrait d'accès, il ne peut donc plus la montrer.
+fn image_du_compte(profil: &Profil, entetes: &HeaderMap, mime: &'static str, octets: Vec<u8>) -> Response {
+    if !profil.bac.perimetre().est_restreint() {
+        return reponse_image(200, mime, octets);
+    }
+    let empreinte: String = Sha256::digest(&octets).iter().take(16).map(|o| format!("{o:02x}")).collect();
+    let etag = format!("\"{empreinte}\"");
+    let connue = entetes
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|e| e.trim().trim_start_matches("W/") == etag);
+    let mut r = if connue { reponse_image(304, mime, Vec::new()) } else { reponse_image(200, mime, octets) };
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    if let Ok(v) = HeaderValue::from_str(&etag) {
+        r.headers_mut().insert(header::ETAG, v);
+    }
+    r
+}
+
 async fn couverture(
     State(s): State<Arc<Serveur>>,
     Path(id): Path<String>,
     entetes: HeaderMap,
 ) -> Result<Response, Erreur> {
     let (u, _) = session(&s, &entetes)?;
-    let places = s.commandes.clone();
+    let places = s.places_du_compte(&u);
     let livre = id.clone();
     let profil = s
         .bloquant(&places, move |s| {
@@ -667,7 +726,7 @@ async fn couverture(
     });
     let image = tokio::time::timeout(DELAI_IMAGE, rx).await;
     Ok(match profil.valider(image)? {
-        Ok(Ok(Some(jpeg))) => reponse_image(200, "image/jpeg", jpeg),
+        Ok(Ok(Some(jpeg))) => image_du_compte(&profil, &entetes, "image/jpeg", jpeg),
         Ok(_) => reponse_image(404, "image/jpeg", Vec::new()),
         Err(_) => reponse_image(504, "image/jpeg", Vec::new()),
     })
@@ -684,7 +743,7 @@ async fn page(
     else {
         return Ok(reponse_image(404, "text/plain; charset=utf-8", b"adresse de page invalide".to_vec()));
     };
-    let places = s.commandes.clone();
+    let places = s.places_du_compte(&u);
     let profil = s.bloquant(&places, move |s| s.profil(&u)).await?;
     let (tx, rx) = oneshot::channel();
     // `servir` ne lit pas le disque : il répond du cache ou confie la page au fil du livre.
@@ -693,6 +752,7 @@ async fn page(
     });
     let image = tokio::time::timeout(DELAI_IMAGE, rx).await;
     Ok(match profil.valider(image)? {
+        Ok(Ok(p)) if p.statut == 200 => image_du_compte(&profil, &entetes, p.mime, p.octets),
         Ok(Ok(p)) => reponse_image(p.statut, p.mime, p.octets),
         _ => reponse_image(504, "text/plain; charset=utf-8", b"page non disponible".to_vec()),
     })
