@@ -7,6 +7,7 @@
 
 use super::emetteur::Emetteur;
 use crate::biblio::Biblio;
+use crate::commune::CompteCommun;
 use crate::couvertures_communes::CacheCommun;
 use crate::edition::Edition;
 use crate::historique::Historique;
@@ -71,12 +72,15 @@ impl Services {
             scripts,
             None,
             Perimetre::illimite(),
+            None,
         )
     }
 
     /// Comme [`Services::assembler`], avec la forme des adresses d'images et l'emplacement des
-    /// scripts choisis, un cache de couvertures partagé et ce que le compte peut lire (serveur web).
+    /// scripts choisis, un cache de couvertures partagé, ce que le compte peut lire et la base
+    /// commune qu'il utilise (serveur web).
     #[cfg_attr(not(any(test, feature = "app")), allow(unused_variables))]
+    #[allow(clippy::too_many_arguments)]
     pub fn assembler_avec(
         data: PathBuf,
         dossier_app: PathBuf,
@@ -85,9 +89,12 @@ impl Services {
         config_scripts: ConfigScripts,
         couvertures: Option<Arc<CacheCommun>>,
         perimetre: Perimetre,
+        commune: Option<CompteCommun>,
     ) -> Services {
-        let biblio =
-            Biblio::avec_urls(data.clone(), urls).avec_couvertures_communes(couvertures).avec_perimetre(perimetre);
+        let biblio = Biblio::avec_urls(data.clone(), urls)
+            .avec_couvertures_communes(couvertures)
+            .avec_perimetre(perimetre)
+            .avec_commune(commune);
         let lecteur = Lecteur::nouveau(data.clone(), biblio.clone());
         biblio.brancher_lecteur(lecteur.clone());
         let edition = Edition::nouvelle(biblio.clone(), lecteur.clone());

@@ -31,6 +31,11 @@ pub struct Config {
     pub extraction: PathBuf,
     /// URL vue par l'utilisateur (`Host`, `Origin`, cookie `Secure`).
     pub url_publique: Option<String>,
+    /// Fichier contenant le mot de passe MySQL de la base commune, et seul serveur qui le reçoit.
+    pub mysql_mot_de_passe_fichier: Option<PathBuf>,
+    pub mysql_serveur: Option<String>,
+    /// Clé de chiffrement d'un mot de passe saisi dans l'interface.
+    pub cle_fichier: Option<PathBuf>,
     /// Front compilé.
     pub statique: PathBuf,
     /// Délais (pas de variable d'environnement).
@@ -58,6 +63,9 @@ impl Config {
                 .collect(),
             extraction: chemin("COMICRUST_EXTRACTION", "/extraction"),
             url_publique: v("COMICRUST_URL_PUBLIQUE").map(|u| u.trim_end_matches('/').to_string()),
+            mysql_mot_de_passe_fichier: v("COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER").map(PathBuf::from),
+            mysql_serveur: v("COMICRUST_MYSQL_SERVEUR"),
+            cle_fichier: v("COMICRUST_CLE_FICHIER").map(PathBuf::from),
             statique: chemin("COMICRUST_STATIQUE", "/app/web"),
             delais: Delais::default(),
         }

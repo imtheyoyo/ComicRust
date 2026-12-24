@@ -18,6 +18,7 @@
 //! Éditeur de listes intelligentes : [`crate::listes_criteres`] ; `.cbl` : [`crate::listes_cbl`].
 
 use crate::biblio::{Biblio, RequeteLivres, SensTri, SourceBiblio};
+use crate::commune::{self, CompteCommun};
 use crate::historique::{DeltaListes, ErreurAnnulation, Inverse};
 use crate::reglages;
 use crate::tri::ClefTri;
@@ -104,6 +105,9 @@ pub struct EtatListes {
     pub erreur: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub en_cours: Option<String>,
+    /// Base commune du serveur : date de la copie de `ComicDb.xml` dont viennent ces listes (ISO 8601).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modifie: Option<String>,
     pub version: u64,
 }
 
@@ -248,9 +252,12 @@ pub(crate) type MembresListes = Arc<HashMap<String, Members>>;
 /// titres des groupes.
 type VueGroupee = (Vec<String>, Vec<Vec<String>>, Vec<String>);
 
+/// Génération et révision de la base, version des listes, jour.
+type CleContenu = (u64, u64, u64, chrono::NaiveDate);
+
 /// Contenu calculé de toutes les listes, pour un état de la base, des listes et un jour donnés.
 struct Resolu {
-    cle: (u64, u64, u64, chrono::NaiveDate),
+    cle: CleContenu,
     membres: Arc<HashMap<String, Members>>,
 }
 
@@ -267,6 +274,10 @@ pub struct CacheListes {
     pub(crate) jauges: Option<crate::jauges::JaugesEnCache>,
     en_cours: Option<String>,
     sonde: Option<(Instant, Result<bool, String>)>,
+    /// Base commune : version des listes partagées reprise ici, et sa date.
+    commune: Option<(u64, Option<SystemTime>)>,
+    /// Base commune, compte limité à des dossiers : listes où il voit un livre, pour ce contenu.
+    visibles: Option<(CleContenu, Arc<Vec<ComicList>>)>,
     detecteur: Option<Detecteur>,
 }
 
@@ -386,6 +397,10 @@ impl Biblio {
 
     /// Où sont les listes de la bibliothèque ouverte.
     pub(crate) fn source_listes(&self) -> Result<Source, String> {
+        if let Some(s) = self.source_commune() {
+            let chemin = s.listes().map(|l| l.chemin().to_path_buf());
+            return chemin.map(Source::ComicDb).ok_or_else(|| commune::SANS_LISTES.to_string());
+        }
         match self.source() {
             SourceBiblio::Autonome(cfg) => Ok(Source::Store(cfg)),
             SourceBiblio::ComicrackXml => {
@@ -407,12 +422,18 @@ impl Biblio {
 
     /// Option « Lecture et écriture » du mode lié.
     fn ecriture_comicrack(&self) -> bool {
+        if self.commune().is_some() {
+            return false;
+        }
         reglages::lire(self.data()).ok().and_then(|r| r.edition.ecriture_comicrack).unwrap_or(false)
     }
 
     /// Relit les listes si la source a changé, si `ComicDb.xml` a changé (date, taille), ou
     /// (`store_aussi`) depuis la base de ComicRust. Lecture hors du verrou.
     pub(crate) fn rafraichir_listes(&self, store_aussi: bool) {
+        if let Some(c) = self.commune() {
+            return self.rafraichir_listes_communes(c);
+        }
         let voulue = self.source_listes();
         let a_lire: Option<(Source, Option<Empreinte>)> = {
             let mut c = self.cache();
@@ -470,22 +491,76 @@ impl Biblio {
         c.empreinte = e;
     }
 
+    /// Reprend la dernière version valable de la copie de `ComicDb.xml`, lue une fois pour tous les comptes.
+    fn rafraichir_listes_communes(&self, compte: &CompteCommun) {
+        let etat = compte.source().listes().map(|l| l.lire());
+        let mut c = self.cache();
+        let Some(etat) = etat else {
+            c.erreur = None;
+            return;
+        };
+        c.erreur = etat.erreur.as_deref().map(|e| compte.message_listes(e));
+        if c.commune.is_none_or(|(n, _)| n != etat.numero) {
+            if !Arc::ptr_eq(&c.items, &etat.items) {
+                c.items = etat.items;
+                c.version += 1;
+            }
+            c.commune = Some((etat.numero, etat.modifie));
+        }
+    }
+
     /// Listes affichées et leur version.
     pub(crate) fn listes_lues(&self) -> (Arc<Vec<ComicList>>, u64) {
+        if self.commune().is_some() && self.perimetre().est_restreint() {
+            // Une liste sans livre visible n'existe pas pour ce compte, où qu'on la demande.
+            return self.listes_visibles_du_compte();
+        }
+        self.toutes_les_listes()
+    }
+
+    pub(crate) fn version_listes(&self) -> u64 {
+        self.cache().version
+    }
+
+    fn toutes_les_listes(&self) -> (Arc<Vec<ComicList>>, u64) {
         let c = self.cache();
         (c.items.clone(), c.version)
+    }
+
+    fn listes_visibles_du_compte(&self) -> (Arc<Vec<ComicList>>, u64) {
+        let (items, version) = self.toutes_les_listes();
+        let Some((_, (generation, contenu))) = self.base_et_contenu() else { return (Arc::default(), version) };
+        let cle = (generation, contenu, version, chrono::Local::now().date_naive());
+        if let Some((_, v)) = self.cache().visibles.as_ref().filter(|(k, _)| *k == cle) {
+            return (v.clone(), version);
+        }
+        let Ok((membres, base)) = self.membres_toutes() else { return (Arc::default(), version) };
+        let visibles = Arc::new(self.listes_visibles(&items, &membres, &base));
+        self.cache().visibles = Some((cle, visibles.clone()));
+        (visibles, version)
+    }
+
+    /// Base sur laquelle calculer les critères : ceux des listes de ComicRack qui portent sur le chemin visent
+    /// les chemins de sa base, pas ceux du serveur.
+    fn base_des_criteres(&self, base: &Arc<ComicDatabase>) -> Arc<ComicDatabase> {
+        let sur_chemins = self.source_commune().and_then(|s| s.listes()).is_some_and(|l| l.lire().sur_chemins);
+        if sur_chemins {
+            Arc::new(base.en_forme_de_la_base())
+        } else {
+            base.clone()
+        }
     }
 
     /// Contenu calculé de toutes les listes (en cache tant que la base, les listes et le jour
     /// ne changent pas).
     pub(crate) fn membres_toutes(&self) -> Result<(MembresListes, Arc<ComicDatabase>), String> {
         let (base, (generation, contenu)) = self.base_et_contenu().ok_or("aucune bibliothèque ouverte")?;
-        let (items, version) = self.listes_lues();
+        let (items, version) = self.toutes_les_listes();
         let cle = (generation, contenu, version, chrono::Local::now().date_naive());
         if let Some(r) = self.cache().resolu.as_ref().filter(|r| r.cle == cle) {
             return Ok((r.membres.clone(), base));
         }
-        let membres = Arc::new(resolve_all(&items, &base));
+        let membres = Arc::new(resolve_all(&items, &self.base_des_criteres(&base)));
         let mut c = self.cache();
         if c.version == version {
             c.resolu = Some(Resolu { cle, membres: membres.clone() });
@@ -509,6 +584,10 @@ impl Biblio {
 
     /// Pourquoi les listes ne sont pas modifiables maintenant (`None` : modifiables).
     fn raison_lecture_seule(&self, fraiche: bool) -> (Option<String>, bool) {
+        if let Some(c) = self.commune() {
+            let m = if c.est_admin() { commune::LISTES_LECTURE_SEULE } else { comicrust_core::db::LECTURE_SEULE };
+            return (Some(m.into()), false);
+        }
         let src = match self.source_listes() {
             Ok(s) => s,
             Err(e) => return (Some(e), false),
@@ -562,6 +641,9 @@ impl Biblio {
             Ok(Source::ComicDb(p)) => (SourceListes::Comicdb, Some(p.display().to_string())),
             Err(_) => (SourceListes::Aucune, None),
         };
+        // Emplacement sur le serveur : pour un administrateur seulement.
+        let chemin = chemin.filter(|_| self.commune().is_none_or(|c| c.est_admin()));
+        let date = |t: SystemTime| chrono::DateTime::<chrono::Local>::from(t).to_rfc3339();
         EtatListes {
             source,
             chemin,
@@ -570,6 +652,7 @@ impl Biblio {
             comicrack_lance: lance,
             erreur: c.erreur.clone(),
             en_cours: c.en_cours.clone(),
+            modifie: c.commune.and_then(|(_, d)| d).map(date),
             version: c.version,
         }
     }
@@ -714,7 +797,7 @@ impl Biblio {
         let src = self.source_listes()?;
         if let Source::ComicDb(_) = src {
             if !self.ecriture_comicrack() {
-                return Err(LECTURE_SEULE.into());
+                return Err(self.raison_lecture_seule(false).0.unwrap_or_else(|| LECTURE_SEULE.into()));
             }
         }
         if let (Source::Store(_), Some(m)) = (&src, self.motif_hors_ligne()) {

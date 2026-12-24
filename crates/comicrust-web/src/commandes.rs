@@ -6,12 +6,20 @@
 //! objets obligatoires (serde accepterait sinon un tableau à la place d'une structure).
 
 use crate::bac::{Bac, Mode};
+use crate::base_commune::{self, BaseCommune, Source};
 use crate::comptes::{Magasin, Utilisateur};
+use crate::http::Serveur;
 use crate::profils::Profil;
 use crate::Erreur;
+use comicrust_core::chemins::EtatChemin;
+use comicrust_core::db::LECTURE_SEULE;
+use comicrust_tauri::biblio::EtatBiblio;
 use comicrust_tauri::commandes::occupation;
 use comicrust_tauri::commandes::registre::{self, Descripteur, ModeChemin};
+use comicrust_tauri::commune::INJOIGNABLE;
+use comicrust_tauri::connexion::SourceBase;
 use comicrust_tauri::extraction;
+use comicrust_tauri::reglages;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -131,6 +139,100 @@ pub const AUTORISEES: &[&str] = &[
 pub const ECRITURE_BIBLIOTHEQUE: &[&str] =
     &["ecrire_infos_fichiers", "lancer_ecriture_infos", "convertir_cbr_cbz", "renommer_deplacer"];
 
+/// Base commune : commandes refusées à tous les comptes, elle est en lecture seule (section 11.5).
+pub const REFUSEES_COMMUNE: &[&str] = &[
+    "configurer_premier_demarrage",
+    "ajouter_dossier",
+    "retirer_dossier",
+    "lancer_scan",
+    "proposer_fichier",
+    "chercher_manquants",
+    "appliquer_relocalisations",
+    "preparer_retrait",
+    "retirer_livres",
+    "appliquer_modifications",
+    "creer_liste",
+    "renommer_liste",
+    "modifier_liste",
+    "dupliquer_liste",
+    "supprimer_liste",
+    "deplacer_liste",
+    "decaler_liste",
+    "deposer_liste",
+    "convertir_en_lecture",
+    "ajouter_livres_liste",
+    "retirer_livres_liste",
+    "decaler_livres_liste",
+    "deplacer_livres_liste",
+    "deplacer_groupes_liste",
+    "decaler_groupe_liste",
+    "deplacer_piles_liste",
+    "decaler_pile_liste",
+    "importer_cbl",
+    "enregistrer_criteres",
+    "lire_criteres",
+    "apercu_criteres",
+];
+
+/// Base commune : commandes qui écrivent (`ecrit: true`), mais seulement dans le profil du compte ou dans son
+/// dossier d'extraction. Une commande qui écrit et n'est pas ici est refusée (un test exige qu'elle soit classée).
+pub const ECRIVENT_DANS_LE_COMPTE: &[&str] = &[
+    "lister_themes",
+    "importer_theme",
+    "supprimer_theme",
+    "reinitialiser_themes_livres",
+    "enregistrer_preferences_vue",
+    "enregistrer_reglages_analyse",
+    "enregistrer_reglages_edition",
+    "ouvrir_bibliotheque",
+    "lancer_scan_auto",
+    "enregistrer_avancement",
+    "fermer_livre",
+    "marquer_lecture",
+    "annuler_derniere_action",
+    "ajouter_recent",
+    "retirer_recent",
+    "vider_recents",
+    "extraire_pages",
+    "exporter_cbl",
+    "sonder_livre",
+    "acquitter_plantage",
+    "noter_erreur_js",
+];
+
+/// Base commune : relit les dossiers, sans rien enregistrer ; administrateurs seulement.
+const VERIFICATION_COMMUNE: &str = "verifier_manquants";
+
+/// Commandes utilisables sans bibliothèque ouverte (base commune arrêtée, retirée ou fermée au compte).
+const SANS_BIBLIOTHEQUE: &[&str] = &[
+    "infos",
+    "lister_themes",
+    "charger_theme",
+    "importer_theme",
+    "exporter_theme",
+    "supprimer_theme",
+    "reinitialiser_themes_livres",
+    "lire_preferences_vue",
+    "enregistrer_preferences_vue",
+    "lire_reglages_analyse",
+    "enregistrer_reglages_analyse",
+    "lire_reglages_edition",
+    "enregistrer_reglages_edition",
+    "etat_base",
+    "reessayer_base",
+    "etat_operation",
+    "annuler_operation",
+    "etat_historique",
+    "arreter_scan",
+    "arreter_manquants",
+    "infos_diagnostic",
+    "texte_diagnostic",
+    "configuration_biblio",
+    "lire_plantage",
+    "acquitter_plantage",
+    "noter_erreur_js",
+];
+
 /// Commandes de comptes et de jetons (session web seulement).
 pub const COMMANDES_COMPTES: &[&str] = &[
     "comptes_lister",
@@ -154,7 +256,8 @@ pub fn autorisee(nom: &str) -> Option<&'static Descripteur> {
 }
 
 /// Réponse de `capacites`.
-pub fn capacites(bac: &Bac, utilisateur: &Utilisateur) -> Value {
+pub fn capacites(profil: &Profil, utilisateur: &Utilisateur, base: &BaseCommune) -> Value {
+    let bac = &profil.bac;
     let mut familles: Vec<&str> = AUTORISEES.iter().filter_map(|n| autorisee(n)).map(|d| d.famille).collect();
     familles.sort_unstable();
     familles.dedup();
@@ -168,6 +271,7 @@ pub fn capacites(bac: &Bac, utilisateur: &Utilisateur) -> Value {
         "racines": bac.racines(),
         "familles": familles,
         "indisponibles": indisponibles,
+        "base": base.capacites(profil),
     })
 }
 
@@ -248,10 +352,34 @@ pub fn verifier_livre(profil: &Profil, id: &str) -> Result<(), Erreur> {
     if profil.services.biblio.est_masque(id) {
         return Err(livre_refuse());
     }
+    // Base commune : fichier cherché sur le disque d'après la table de correspondance.
+    match profil.services.biblio.etat_fichier(id) {
+        None | Some(EtatChemin::Present) => {}
+        Some(EtatChemin::Absent) => {
+            return Err(Erreur::nouvelle(404, "Le fichier de ce livre est introuvable sur le serveur."));
+        }
+        Some(EtatChemin::Inconnu) => {
+            return Err(base_commune::injoignable("Le disque de ce livre ne répond pas."));
+        }
+        Some(EtatChemin::SansCorrespondance) => return Err(livre_refuse()),
+    }
     match profil.services.biblio.livre(id).and_then(|l| l.file) {
         Some(f) if !f.trim().is_empty() => bac.verifier_livre(&f).map(drop),
         _ => Ok(()),
     }
+}
+
+/// Comme [`verifier_livre`], pour une couverture : un livre visible de la base commune dont le fichier ne
+/// peut pas être lu n'a pas de couverture (404).
+pub fn verifier_couverture(profil: &Profil, id: &str) -> Result<(), Erreur> {
+    let biblio = &profil.services.biblio;
+    verifier_livre(profil, id).map_err(|e| {
+        if biblio.commune().is_some() && !biblio.est_masque(id) {
+            Erreur::nouvelle(404, "Aucune couverture.")
+        } else {
+            e
+        }
+    })
 }
 
 /// Refuse, où qu'il soit dans les arguments, l'identifiant d'un livre masqué. Les commandes partent
@@ -316,6 +444,12 @@ fn preparer(profil: &Profil, d: &Descripteur, args: Value) -> Result<Value, Erre
         }
         "ouvrir_livre" | "lire_pages" => verifier_livre(profil, &texte(m, "id")?)?,
         // Dit si le fichier existe : contrôlé pour un compte limité à certains dossiers.
+        // Base commune : la commande donne elle-même l'état du fichier.
+        "sonder_livre" if profil.services.biblio.commune().is_some() => {
+            if profil.services.biblio.etat_fichier(&texte(m, "id")?) == Some(EtatChemin::SansCorrespondance) {
+                return Err(livre_refuse());
+            }
+        }
         "sonder_livre" if bac.perimetre().est_restreint() => verifier_livre(profil, &texte(m, "id")?)?,
         "configurer_premier_demarrage" => {
             let choix = objet(champ(m, "choix")?, "choix")?;
@@ -403,8 +537,62 @@ fn extraire_par_livre(profil: &Profil, magasin: &Magasin, args: Value) -> Result
     serde_json::to_value(rapport).map_err(|e| Erreur::interne(e.to_string()))
 }
 
+/// Ce qu'une commande peut faire selon la bibliothèque du compte. `Ok(Some(_))` : réponse toute faite.
+fn selon_la_bibliotheque(profil: &Profil, d: &Descripteur) -> Result<Option<Value>, Erreur> {
+    let ouvre = ["ouvrir_bibliotheque", "relire_bibliotheque"].contains(&d.nom);
+    let independante = SANS_BIBLIOTHEQUE.contains(&d.nom);
+    match &*profil.source() {
+        Source::Personnelle => Ok(None),
+        Source::AChoisir if ouvre => {
+            let e = EtatBiblio {
+                mode: reglages::Mode::Autonome,
+                nb_livres: 0,
+                premier_demarrage: true,
+                source: SourceBase::Sqlite,
+                base_absente: None,
+            };
+            serde_json::to_value(e).map(Some).map_err(|e| Erreur::interne(e.to_string()))
+        }
+        Source::AChoisir => Ok(None),
+        Source::Fermee(_) if independante => Ok(None),
+        Source::Fermee(motif) => Err(Erreur::refus(motif.clone())),
+        Source::Commune { source, .. } => {
+            let biblio = &profil.services.biblio;
+            let admin = !profil.bac.perimetre().est_restreint();
+            let permise = if d.nom == VERIFICATION_COMMUNE {
+                admin
+            } else {
+                !REFUSEES_COMMUNE.contains(&d.nom) && (!d.ecrit || ECRIVENT_DANS_LE_COMPTE.contains(&d.nom))
+            };
+            if !permise {
+                return Err(Erreur::refus(LECTURE_SEULE));
+            }
+            // Un essai récent a échoué : ni attente, ni nouvel essai ici.
+            if d.nom == "relire_bibliotheque" && biblio.motif_hors_ligne().is_some() {
+                return Err(base_commune::injoignable(motif_hors_ligne(profil)));
+            }
+            if ouvre && !biblio.est_chargee() {
+                return match biblio.reprendre() {
+                    Ok(_) => Ok(None),
+                    Err(m) if source.etat().echec.is_some() => Err(base_commune::injoignable(m)),
+                    Err(m) => Err(Erreur::interne(m)),
+                };
+            }
+            if !independante && !biblio.est_chargee() {
+                return Err(base_commune::injoignable(motif_hors_ligne(profil)));
+            }
+            Ok(None)
+        }
+    }
+}
+
+/// Pourquoi la base commune ne répond pas (détail pour un administrateur seulement).
+fn motif_hors_ligne(profil: &Profil) -> String {
+    profil.services.biblio.etat_base().message.unwrap_or_else(|| INJOIGNABLE.into())
+}
+
 /// Exécute une commande de l'application (bloquant).
-pub fn executer(profil: &Profil, magasin: &Magasin, nom: &str, args: Value) -> Result<Value, Erreur> {
+pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> Result<Value, Erreur> {
     if ECRITURE_BIBLIOTHEQUE.contains(&nom) {
         return Err(Erreur::refus("La bibliothèque est en lecture seule : cette action modifie ses fichiers."));
     }
@@ -415,13 +603,23 @@ pub fn executer(profil: &Profil, magasin: &Magasin, nom: &str, args: Value) -> R
             Erreur::nouvelle(404, format!("Commande inconnue : {nom}"))
         });
     };
+    if let Some(reponse) = selon_la_bibliotheque(profil, d)? {
+        return Ok(reponse);
+    }
     let args = preparer(profil, d, args)?;
     if d.nom == "exporter_cbl" {
         let chemin = args.get("chemin").and_then(Value::as_str).unwrap_or_default().to_string();
         return exporter_sans_ecraser(&chemin, || appeler(d, profil, args));
     }
     if d.nom == "extraire_pages" {
-        return extraire_par_livre(profil, magasin, args);
+        return extraire_par_livre(profil, &serveur.magasin, args);
+    }
+    if d.nom == "configurer_premier_demarrage" && !matches!(*profil.source(), Source::Personnelle) {
+        // La base commune qu'utilisait ce compte a été retirée : il choisit sa bibliothèque personnelle.
+        let r = appeler(d, profil, args)?;
+        serveur.base.noter_personnelle(profil.dossier())?;
+        profil.devenir_personnelle();
+        return Ok(r);
     }
     appeler(d, profil, args)
 }
@@ -469,6 +667,22 @@ mod tests {
         for nom in AUTORISEES {
             assert!(autorisee(nom).is_some(), "{nom} : inconnue ou locale");
             assert!(noms_application().any(|n| n == *nom), "{nom} absente de commandes.txt");
+        }
+    }
+
+    /// Une commande qui écrit est classée « base » (refusée sur la base commune) ou « compte ».
+    #[test]
+    fn chaque_ecriture_est_classee_pour_la_base_commune() {
+        for d in AUTORISEES.iter().filter_map(|n| autorisee(n)).filter(|d| d.ecrit) {
+            let classes = [
+                REFUSEES_COMMUNE.contains(&d.nom),
+                ECRIVENT_DANS_LE_COMPTE.contains(&d.nom),
+                d.nom == VERIFICATION_COMMUNE,
+            ];
+            assert_eq!(classes.iter().filter(|c| **c).count(), 1, "commande à classer : {}", d.nom);
+        }
+        for n in REFUSEES_COMMUNE.iter().chain(ECRIVENT_DANS_LE_COMPTE).chain(SANS_BIBLIOTHEQUE) {
+            assert!(autorisee(n).is_some(), "{n} : inconnue");
         }
     }
 

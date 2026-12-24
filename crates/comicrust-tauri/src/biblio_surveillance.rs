@@ -42,7 +42,9 @@ impl Biblio {
     /// activée par défaut comme `auto_refresh` d'egui). Ne concerne que la base MySQL de
     /// ComicRack : la base de ComicRust est toujours surveillée.
     pub fn suivre_comicrack(&self) -> bool {
-        reglages::lire_reglages_analyse(&self.data).map(|r| r.suivre_comicrack).unwrap_or(true)
+        // Base commune : toujours suivie, c'est la seule voie des modifications.
+        self.commune.is_some()
+            || reglages::lire_reglages_analyse(&self.data).map(|r| r.suivre_comicrack).unwrap_or(true)
     }
 
     /// État de la connexion, tel que `etat_base` et `base-etat` le donnent.
@@ -51,6 +53,8 @@ impl Biblio {
             SourceBiblio::ComicrackMysql(_) => SourceBase::ComicrackMysql,
             SourceBiblio::Autonome(_) => SourceBase::Comicrust,
             SourceBiblio::ComicrackXml => SourceBase::ComicrackXml,
+            // Base commune pas encore chargée (serveur MySQL arrêté).
+            SourceBiblio::Aucune if self.commune.is_some() => SourceBase::ComicrackMysql,
             SourceBiblio::Aucune => SourceBase::Aucune,
         };
         let message = self.connexion.message_hors_ligne();
@@ -86,8 +90,10 @@ impl Biblio {
         generation: u64,
         mut ch: Changes,
     ) -> Result<(Applied, Vec<String>), Ecartees> {
-        let (visibles, hors) = self.trier_fiches(std::mem::take(&mut ch.updated));
+        let (visibles, hors) = self.trier_fiches_avec(std::mem::take(&mut ch.updated), &ch.chemins);
         ch.updated = visibles;
+        ch.chemins.retain(|id, _| !hors.contains(id));
+        self.habiller(&mut ch.updated);
         let ids: Vec<String> = ch.updated.iter().map(|b| b.id.clone()).collect();
         self.degager_base();
         let (bilan, anciens) = {

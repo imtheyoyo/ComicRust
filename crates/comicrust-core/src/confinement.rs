@@ -113,6 +113,19 @@ impl Limites {
     }
 }
 
+/// Contrôle fait juste avant chaque ouverture : chemin réel à lire, ou `None`.
+type ControleOuverture = dyn Fn(&Path) -> Option<PathBuf> + Send + Sync;
+
+/// Voir [`Perimetre::avec_garde`].
+#[derive(Clone)]
+struct Garde(Arc<ControleOuverture>);
+
+impl std::fmt::Debug for Garde {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Garde")
+    }
+}
+
 /// Ce qu'un compte du serveur a le droit de lire. Point de décision unique : le bac à sable des
 /// commandes, la vue de la bibliothèque, l'analyse, les couvertures, les pages et l'extraction
 /// interrogent le même objet.
@@ -123,6 +136,8 @@ impl Limites {
 pub struct Perimetre {
     limites: Option<Arc<Limites>>,
     revoque: Arc<AtomicBool>,
+    /// Base commune ([`Perimetre::avec_garde`]).
+    garde: Option<Garde>,
 }
 
 impl Perimetre {
@@ -133,7 +148,18 @@ impl Perimetre {
     /// `dossiers` (partagés), `annexe` et `exclus` sont canoniques ; voir [`resoudre`].
     pub fn restreint(dossiers: Vec<PathBuf>, annexe: Option<PathBuf>, exclus: Vec<PathBuf>) -> Perimetre {
         let index = dossiers.iter().cloned().collect();
-        Perimetre { limites: Some(Arc::new(Limites { dossiers, index, annexe, exclus })), revoque: Arc::default() }
+        Perimetre {
+            limites: Some(Arc::new(Limites { dossiers, index, annexe, exclus })),
+            revoque: Arc::default(),
+            garde: None,
+        }
+    }
+
+    /// Les mêmes droits (révocation partagée), avec un contrôle de plus à chaque ouverture de fichier, y
+    /// compris pour un compte sans restriction. Base commune :
+    /// [`Correspondances::chemin_sur`](crate::chemins::Correspondances::chemin_sur).
+    pub fn avec_garde(self, garde: impl Fn(&Path) -> Option<PathBuf> + Send + Sync + 'static) -> Perimetre {
+        Perimetre { garde: Some(Garde(Arc::new(garde))), ..self }
     }
 
     /// Le compte est-il limité à certains dossiers ?
@@ -156,14 +182,21 @@ impl Perimetre {
     }
 
     /// Chemin à lire, liens résolus, si le compte y a droit. Le fichier doit exister, être écrit sous
-    /// un dossier autorisé **et** s'y trouver réellement. Sans restriction : `chemin` tel quel.
+    /// un dossier autorisé **et** s'y trouver réellement. Sans restriction ni garde : `chemin` tel quel.
     pub fn canonique(&self, chemin: &Path) -> Option<PathBuf> {
         if self.est_revoque() {
             return None;
         }
-        let Some(l) = &self.limites else { return Some(chemin.to_path_buf()) };
+        let Some(l) = &self.limites else {
+            return match &self.garde {
+                Some(g) => g.0(chemin),
+                None => Some(chemin.to_path_buf()),
+            };
+        };
         let reel = l.ecrit_dedans(chemin).then(|| chemin.canonicalize().ok()).flatten()?;
-        self.admet(chemin, &reel).then_some(reel)
+        // Les deux contrôles doivent porter sur le même fichier (lien changé entre-temps : refus).
+        let garde = self.garde.as_ref().is_none_or(|g| g.0(chemin).as_ref() == Some(&reel));
+        (garde && self.admet(chemin, &reel)).then_some(reel)
     }
 
     /// Voir [`Perimetre::canonique`].

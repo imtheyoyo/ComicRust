@@ -783,6 +783,11 @@ pub fn rename_or_move(target: EditTarget<'_>, book: &LibraryBook, new_path: &Pat
     // Chemin normalisé (séparateurs, style du chemin d'origine) : c'est lui qui est écrit
     // dans la fiche.
     let normalized = normalize_rename(&from.to_string_lossy(), &new_path.to_string_lossy()).map_err(invalid)?;
+    let mut target = target;
+    if let EditTarget::Store(store) = &mut target {
+        // Refus certain connu avant de toucher au fichier (base commune).
+        store.verifier_chemin(&normalized)?;
+    }
     let new_path = Path::new(&normalized);
     let moved = move_file(&from, new_path)?;
     let undo_after = |e: Error, moved: &MovedFile| -> Error {

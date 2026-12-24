@@ -94,6 +94,10 @@ pub enum EvenementBase {
     Etat(EtatBase),
     /// Des modifications extérieures ont été appliquées à la bibliothèque affichée.
     Modifiee { ids: Vec<String>, ajoutes: usize, modifies: usize, supprimes: usize },
+    /// Base commune du serveur : la copie de `ComicDb.xml` a été remplacée.
+    Listes,
+    /// Base commune du serveur, chargée après un démarrage où elle ne répondait pas : tout relire.
+    Remplacee,
 }
 
 impl EvenementBase {
@@ -108,6 +112,8 @@ impl EvenementBase {
                 "bibliotheque-modifiee",
                 json!({"ids": ids, "origine": "externe", "ajoutes": ajoutes, "modifies": modifies, "supprimes": supprimes}),
             ),
+            EvenementBase::Listes => ("listes-modifiees", json!({"origine": "externe"})),
+            EvenementBase::Remplacee => ("bibliotheque-remplacee", json!({})),
         }
     }
 }
@@ -227,10 +233,17 @@ pub struct Sondeur {
     veilleur: Option<Veilleur>,
     /// Dernier état émis ou lu (pour n'émettre que les transitions).
     dernier: Option<EtatBase>,
+    /// Base commune : le dernier sondage a échoué, le prochain compare tout (suppressions comprises).
+    rattraper: bool,
+    /// Base commune : relectures des dossiers déjà suivies, et version des listes annoncée.
+    chemins: (u64, u64),
+    listes: u64,
 }
 
 impl Sondeur {
     pub fn nouveau(biblio: Biblio) -> Self {
+        // Relevé avant le chargement de la base : une relecture faite avant le premier sondage est vue.
+        let chemins = biblio.source_commune().map(|s| s.suivre_dossiers()).unwrap_or_default();
         Sondeur {
             biblio,
             #[cfg(test)]
@@ -238,6 +251,9 @@ impl Sondeur {
             cle: None,
             veilleur: None,
             dernier: None,
+            rattraper: false,
+            chemins,
+            listes: 1, // la première lecture n'est pas un remplacement
         }
     }
 
@@ -246,6 +262,22 @@ impl Sondeur {
     /// reportent elles-mêmes la base ; le sondage les prendrait pour des modifications extérieures).
     pub fn sonder(&mut self) -> Vec<EvenementBase> {
         let mut evenements = Vec::new();
+        if let Some(c) = self.biblio.commune().cloned() {
+            if c.en_veille() {
+                // Vue et surveillant gardés, connexion fermée : le réveil la rouvre et rattrape la suite.
+                if let Some(Veilleur::Mysql(w)) = self.veilleur.as_mut() {
+                    w.liberer();
+                }
+                return evenements;
+            }
+            if !self.biblio.est_chargee() {
+                if c.source().a_reessayer() && self.biblio.ouvrir().is_ok() {
+                    evenements.push(EvenementBase::Remplacee);
+                }
+                self.noter_etat(&mut evenements);
+                return evenements;
+            }
+        }
         let Some(inst) = self.biblio.instantane_surveillance() else {
             self.cle = None;
             self.veilleur = None;
@@ -282,7 +314,24 @@ impl Sondeur {
                 let mut garde = verrou(&connexion.supprimees);
                 let supprimees = std::mem::take(&mut *garde);
                 let ecrites = std::mem::take(&mut *verrou(&connexion.ecrites));
-                sonder_veilleur(v, ecrites, supprimees)
+                sonder_veilleur(v, ecrites, supprimees, self.rattraper)
+            };
+            let resultat = match self.biblio.commune() {
+                None => resultat,
+                Some(c) => {
+                    self.rattraper = resultat.is_err();
+                    match &resultat {
+                        Ok(_) => c.source().noter_succes(),
+                        Err(e) => c.source().noter_echec(&masquer_secret(e, &secret)),
+                    }
+                    if self.rattraper {
+                        // Le mot de passe du fichier secret a pu changer : connexion redemandée.
+                        if let Ok(cfg) = c.source().config() {
+                            *v = Veilleur::Mysql(Box::new(Watcher::new(cfg, &inst.base)));
+                        }
+                    }
+                    resultat.map_err(|e| c.message(&e))
+                }
             };
             match resultat {
                 Ok(Some(ch)) => {
@@ -312,8 +361,31 @@ impl Sondeur {
                 Err(e) => connexion.passer_hors_ligne(masquer_secret(&e, &secret)),
             }
         }
+        self.suivre_commune(&mut evenements);
         self.noter_etat(&mut evenements);
         evenements
+    }
+
+    /// Base commune : dossiers relus par un autre compte, disque monté ou démonté, listes remplacées.
+    fn suivre_commune(&mut self, evenements: &mut Vec<EvenementBase>) {
+        let Some(source) = self.biblio.source_commune().cloned() else { return };
+        let vus = source.suivre_dossiers();
+        let avant = self.chemins;
+        if vus != avant {
+            if let Some((ids, partis)) = self.biblio.suivre_chemins(vus.1 != avant.1) {
+                self.chemins = vus;
+                if !ids.is_empty() || partis > 0 {
+                    let modifies = ids.len();
+                    evenements.push(EvenementBase::Modifiee { ids, ajoutes: 0, modifies, supprimes: partis });
+                }
+            }
+        }
+        self.biblio.rafraichir_listes(false);
+        let version = self.biblio.version_listes();
+        if version > self.listes {
+            self.listes = version;
+            evenements.push(EvenementBase::Listes);
+        }
     }
 
     /// Libère le surveillant, donc sa connexion à la base. Base SQLite : sans cela, la connexion
@@ -346,6 +418,7 @@ fn sonder_veilleur(
     v: &mut Veilleur,
     ecrites: Vec<Ecriture>,
     supprimees: Vec<String>,
+    tout: bool,
 ) -> Result<Option<Changes>, String> {
     match v {
         Veilleur::Mysql(w) => {
@@ -355,7 +428,7 @@ fn sonder_veilleur(
                 }
             }
             w.note_deleted(supprimees.iter().map(String::as_str));
-            w.poll().map_err(|e| e.to_string())
+            if tout { w.full_check() } else { w.poll() }.map_err(|e| e.to_string())
         }
         Veilleur::Autonome(w) => {
             for e in ecrites {
@@ -374,6 +447,8 @@ pub type Sortie = Arc<dyn Fn(EvenementBase) + Send + Sync>;
 
 /// Fil de sondage ; arrêté quand il est libéré.
 pub struct Surveillance {
+    /// Hors du sondeur : un sondage en cours (serveur muet) ne retarde pas les commandes.
+    commune: Option<Arc<crate::commune::CompteCommun>>,
     sondeur: Arc<Mutex<Sondeur>>,
     sortie: Sortie,
     arret: Arc<AtomicBool>,
@@ -383,6 +458,7 @@ impl Surveillance {
     /// Démarre le fil : un sondage toutes les `periode` (le premier après une période, la
     /// bibliothèque venant d'être lue).
     pub fn demarrer(biblio: Biblio, periode: Duration, sortie: Sortie) -> Self {
+        let commune = biblio.commune().cloned();
         let sondeur = Arc::new(Mutex::new(Sondeur::nouveau(biblio)));
         let arret = Arc::new(AtomicBool::new(false));
         let (s, a, o) = (sondeur.clone(), arret.clone(), sortie.clone());
@@ -404,7 +480,7 @@ impl Surveillance {
                 }
             })
             .expect("fil de surveillance");
-        Surveillance { sondeur, sortie, arret }
+        Surveillance { commune, sondeur, sortie, arret }
     }
 
     /// Bouton « Réessayer » : sondage immédiat (dans le fil de l'appelant), événements émis,
@@ -423,6 +499,14 @@ impl Surveillance {
 }
 
 impl Surveillance {
+    /// Serveur : le compte se sert de l'application. Après une veille, la base est interrogée avant de
+    /// répondre.
+    pub fn reveiller(&self) {
+        if self.commune.as_ref().is_some_and(|c| c.noter_activite()) {
+            self.reessayer();
+        }
+    }
+
     /// À la fermeture de l'application : arrête le fil de sondage et ferme la connexion du
     /// surveillant (la base SQLite reporte alors son journal et ne laisse que `comicrust.db`).
     pub fn arreter(&self) {

@@ -1086,7 +1086,7 @@ pub fn chemin_secours(data: &Path) -> PathBuf {
 /// courant, NTFS peut garder le renommage mais pas les données). Avec `secours`, l'ancien fichier
 /// est d'abord copié en `<chemin>.bak` (lui aussi vidé sur le disque). Le temporaire est supprimé
 /// en cas d'échec.
-pub(crate) fn ecrire_atomique(chemin: &Path, octets: &[u8], secours: Option<&Path>) -> Result<(), String> {
+pub fn ecrire_atomique(chemin: &Path, octets: &[u8], secours: Option<&Path>) -> Result<(), String> {
     use std::io::Write;
     let dossier = chemin.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let nom = chemin.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

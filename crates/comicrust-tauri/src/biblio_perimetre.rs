@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::reglages::Recent;
+use comicrust_core::chemins::CheminLivre;
 use comicrust_core::comic_lists::{resolve_all, ComicList, Members};
 use comicrust_core::confinement::Perimetre;
 use std::collections::HashSet;
@@ -74,18 +75,31 @@ impl Biblio {
         let mut masques = HashSet::new();
         if self.perimetre.est_restreint() {
             let mut filtre = self.perimetre.filtre();
-            masques = base.masquer(|b| filtre.retient(b.file.as_deref()));
+            let hors = self.hors_commune(base.chemins());
+            masques = base.masquer(|b| !hors.contains(b) && filtre.retient(b.file.as_deref()));
         }
+        self.habiller(&mut base.books);
         BaseVisible { base, masques }
     }
 
     /// Fiches relues dans la base : (visibles, identifiants en minuscules des autres).
     pub(super) fn trier_fiches(&self, fiches: Vec<LibraryBook>) -> (Vec<LibraryBook>, HashSet<String>) {
+        self.trier_fiches_avec(fiches, &HashMap::new())
+    }
+
+    /// Comme [`Biblio::trier_fiches`], avec les chemins de ces fiches dans la base commune.
+    pub(super) fn trier_fiches_avec(
+        &self,
+        fiches: Vec<LibraryBook>,
+        chemins: &HashMap<String, CheminLivre>,
+    ) -> (Vec<LibraryBook>, HashSet<String>) {
         if !self.perimetre.est_restreint() {
             return (fiches, HashSet::new());
         }
         let mut filtre = self.perimetre.filtre();
-        let (visibles, hors): (Vec<_>, Vec<_>) = fiches.into_iter().partition(|b| filtre.retient(b.file.as_deref()));
+        let sans = self.hors_commune(chemins);
+        let (visibles, hors): (Vec<_>, Vec<_>) =
+            fiches.into_iter().partition(|b| !sans.contains(b) && filtre.retient(b.file.as_deref()));
         (visibles, hors.into_iter().map(|b| b.id.to_ascii_lowercase()).collect())
     }
 
@@ -130,7 +144,8 @@ impl Biblio {
     /// Des livres masqués feraient-ils partie de la liste `id` si le compte les voyait ? Calculé sur la
     /// base entière.
     pub(crate) fn liste_a_des_masques(&self, items: &[ComicList], id: &str) -> Result<bool, String> {
-        if self.verrou().masques.is_empty() {
+        // Base commune : ses listes ne se suppriment ni ne se convertissent ici.
+        if self.verrou().masques.is_empty() || self.commune.is_some() {
             return Ok(false);
         }
         let tout =

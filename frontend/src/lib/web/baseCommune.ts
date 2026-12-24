@@ -25,6 +25,8 @@ export interface BaseServeur {
   motDePasse: 'fichier' | 'saisi' | 'absent';
   cle: 'fichier' | 'data' | null;
   ecriture: boolean;
+  /** Faux : la base ne se règle qu'en lecture seule (toujours pour ComicRack). */
+  ecriturePossible: boolean;
   comicdb: { chemin: string; present: boolean; modifie: string | null } | null;
   ouverteAuxComptes: boolean;
   correspondances: Array<Correspondance & { present: boolean }>;
@@ -90,6 +92,14 @@ export const retirerBase = (revision: number) => commandeWeb<null>('base_retirer
 export const apercuChemins = (c: ConnexionProposee, correspondances: Correspondance[]) =>
   commandeWeb<ApercuChemins>('base_apercu_chemins', { ...c, correspondances });
 export const proposerChemins = (c: ConnexionProposee) => commandeWeb<Propositions>('base_proposer_chemins', c);
+
+/** Copie de ComicDb.xml lue en entier, avant de la régler. */
+export interface ControleComicdb {
+  chemin: string;
+  modifie: string | null;
+  listes: number;
+}
+export const controlerComicdb = (chemin: string) => commandeWeb<ControleComicdb>('base_controler_comicdb', { chemin });
 
 /** Relit ce que le compte peut faire. Les dossiers partagés sont suivis à part (`suiviPartages.ts`). */
 export async function relireBaseCompte(): Promise<void> {

@@ -42,7 +42,7 @@ impl Store {
             return Ok(report);
         }
         let ids: Vec<String> = groups.iter().map(|g| g.id.clone()).collect();
-        let (changed, counter, avant) = self.conn.write_tx(|conn| {
+        let (changed, counter, avant) = self.ecrire(|conn| {
             let current = read_for_update(conn, &ids)?;
             let mut writes: Vec<(String, Vec<(&'static str, Val)>)> = Vec::new();
             let mut avant: Vec<LibraryBook> = Vec::new();
@@ -93,6 +93,10 @@ impl Store {
             let books = ids.iter().filter_map(|i| fresh.get(&i.to_ascii_lowercase()).cloned()).collect();
             Ok((books, Some(counter), avant))
         })?;
+        let (mut changed, mut avant) = (changed, avant);
+        let mut passe = self.passe();
+        passe.lire_tous(&mut changed);
+        passe.lire_tous(&mut avant);
         report.changed = changed;
         report.store_counter = counter;
         if let Some(c) = counter {
@@ -111,7 +115,9 @@ impl Store {
             return Ok(report);
         }
         let ids: Vec<String> = items.iter().map(|i| i.book.id.clone()).collect();
-        let (written, counter) = self.conn.write_tx(|conn| {
+        let mut passe = self.passe();
+        passe.preparer(&mut self.conn, Some(&ids.iter().map(String::as_str).collect::<Vec<_>>()))?;
+        let (mut written, counter) = self.ecrire(|conn| {
             let lock = if conn.engine() == Engine::MySql { " FOR UPDATE" } else { "" };
             let mut current: HashMap<String, (LibraryBook, i64)> = HashMap::new();
             for chunk in ids.chunks(200) {
@@ -158,10 +164,12 @@ impl Store {
                                 Error::Database(format!("livre {} sans fichier à restaurer", it.book.id))
                             })?;
                         let (moved, _) = crate::edit::files::moved_book(cur, std::path::Path::new(path))?;
+                        let moved = passe.en_base_tout(conn, vec![moved])?.remove(0);
                         update_columns(conn, &moved, MOVE_COLUMNS, false, counter, "")?;
                     }
                 }
             }
+            let rows = passe.en_base_tout(conn, rows)?;
             let refs: Vec<&LibraryBook> = rows.iter().collect();
             super::write_rows(conn, &refs, counter, "REPLACE")?;
             let all: Vec<String> = ids.clone();
@@ -169,6 +177,7 @@ impl Store {
             let books = all.iter().filter_map(|i| fresh.get(&i.to_ascii_lowercase()).cloned()).collect();
             Ok((books, Some(counter)))
         })?;
+        passe.lire_tous(&mut written);
         report.written = written;
         report.store_counter = counter;
         Ok(report)
@@ -179,8 +188,11 @@ impl Store {
     /// dans `moved` ; `missing` à NULL. Rend le compteur et la fiche relue ; erreur si le
     /// livre est absent.
     pub(crate) fn set_file_location(&mut self, moved: &LibraryBook) -> Result<(i64, LibraryBook), Error> {
-        self.conn.write_tx(|conn| {
+        let mut passe = self.passe();
+        passe.preparer(&mut self.conn, Some(&[&moved.id]))?;
+        let (counter, mut book) = self.ecrire(|conn| {
             let counter = schema::bump(conn, "update_counter")?;
+            let moved = &passe.en_base_tout(conn, vec![moved.clone()])?.remove(0);
             if update_columns(conn, moved, MOVE_COLUMNS, false, counter, "")? == 0 {
                 return Err(Error::Database(format!("livre {} absent de la base", moved.id)));
             }
@@ -189,7 +201,9 @@ impl Store {
                 .remove(&moved.id.to_ascii_lowercase())
                 .ok_or_else(|| Error::Database(format!("livre {} absent de la base", moved.id)))?;
             Ok((counter, book))
-        })
+        })?;
+        passe.lire(&mut book);
+        Ok((counter, book))
     }
 }
 

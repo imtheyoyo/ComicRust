@@ -216,50 +216,17 @@ fn decor() -> Decor {
     Decor { b, admin, lea, masques, liste }
 }
 
-/// Arguments valables pour chaque nom d'argument du registre. Un nom inconnu fait échouer le test : une
-/// commande nouvelle doit être balayée elle aussi.
+/// Voir [`commun::argument`].
 fn argument(d: &Decor, commande: &str, nom: &str, liste: &str, livre: &str) -> Value {
-    let livre_attendu = ["detail_livre", "ouvrir_livre", "lire_pages", "sonder_livre", "proposer_fichier"];
-    match nom {
-        "id" if livre_attendu.contains(&commande) => json!(livre),
-        "id" if commande.ends_with("_theme") => json!("classique"),
-        "id" | "glissee" => json!(liste),
-        "cible" => json!(d.liste),
-        "ids" | "livres" => json!([livre]),
-        "chemin" => match commande {
-            "ajouter_dossier" | "retirer_dossier" => json!(d.b.chemin("bd/A")),
-            "analyser_cbl" | "importer_cbl" => json!(d.b.chemin("bd/A/tout.cbl")),
-            "exporter_cbl" => json!(d.b.chemin("extraction/lea/export.cbl")),
-            _ => json!(d.b.chemin("bd/A/Alpha 01.cbz")),
-        },
-        "fichier" => json!(d.b.chemin("bd/A/Alpha 01.cbz")),
-        "dossier" if commande == "extraire_pages" => json!(d.b.chemin("extraction/lea")),
-        "dossier" => json!(d.b.chemin("bd/A")),
-        "requete" => requete(Some(liste)),
-        "choix" => json!({ "mode": "autonome" }),
-        "champ" => json!("Writer"),
-        "texte" | "cle" => json!("a"),
-        "images" => json!([0]),
-        "demande" if commande == "creer_liste" => json!({ "type": "lecture", "nom": "Neuve", "livres": [livre] }),
-        "demande" => json!({ "ids": [livre], "champs": [{ "nom": "Notes", "valeur": "vu" }] }),
-        "demandes" | "champs" | "existantes" | "pages" => json!([]),
-        "groupes" | "series" => json!(["Alpha"]),
-        "groupe" | "serie" => json!("Alpha"),
-        "nom" | "titre" => json!("Essai"),
-        "css" => json!(":root { --cr-fond: #fff; }"),
-        "erreur" => json!({ "message": "essai" }),
-        "reglages" | "preferences" => json!({}),
-        "confirme" | "lu" | "tout" | "haut" | "termine" => json!(true),
-        "insertion" | "page" | "position" => json!(0),
-        "max" => json!(100),
-        "place" => json!("apres"),
-        "operation" => json!({ "op": "x" }),
-        "type_critere" => json!("ComicBookSeriesMatcher"),
-        "jeton" => json!("inconnu"),
-        "criteres" | "ancien" | "apres_liste" | "parent" | "liste_affichee" | "remplace" | "combinaison"
-        | "description" => json!(null),
-        autre => panic!("argument à classer dans ce test : {commande}.{autre}"),
-    }
+    let v = Valables {
+        fichier: d.b.chemin("bd/A/Alpha 01.cbz"),
+        dossier: d.b.chemin("bd/A"),
+        cbl: d.b.chemin("bd/A/tout.cbl"),
+        extraction: d.b.chemin("extraction/lea"),
+        cible: d.liste.clone(),
+        requete: requete(Some(liste)),
+    };
+    commun::argument(&v, commande, nom, liste, livre)
 }
 
 #[test]

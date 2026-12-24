@@ -87,6 +87,9 @@ async fn appel(s: &Arc<Serveur>, u: Utilisateur, params: &Value) -> Result<Value
             if commandes::COMMANDES_COMPTES.contains(&nom.as_str()) {
                 return Ok(contenu("403 : les comptes et les jetons ne sont pas accessibles par MCP.".into(), true));
             }
+            if crate::base_commune::est_commande(&nom) {
+                return Ok(contenu("403 : la base commune ne se règle pas par MCP.".into(), true));
+            }
             let a = args.get("arguments").cloned().unwrap_or(Value::Null);
             Ok(match s.commande(u, nom, a).await {
                 Ok(v) => contenu(v.to_string(), false),

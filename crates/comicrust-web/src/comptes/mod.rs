@@ -260,6 +260,11 @@ impl Magasin {
         }
     }
 
+    /// Tous les comptes.
+    pub fn comptes(&self) -> Vec<Utilisateur> {
+        self.verrou().comptes.iter().map(Compte::utilisateur).collect()
+    }
+
     pub fn lister(&self) -> Vec<serde_json::Value> {
         let tous = self.verrou().comptes.clone();
         let comptes: Vec<_> = tous

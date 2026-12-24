@@ -112,7 +112,13 @@ impl Biblio {
             }
         }
         let (membres, base) = self.membres_toutes()?;
-        let calcul = Arc::new(calculer(&base, &membres, jour));
+        let mut jauges = calculer(&base, &membres, jour);
+        if self.commune().is_some() && self.perimetre().est_restreint() {
+            // Listes que ce compte ne voit pas : leur identifiant non plus.
+            let items = self.listes_lues().0;
+            jauges.listes.retain(|id, _| comicrust_core::comic_lists::ComicList::find(&items, id).is_some());
+        }
+        let calcul = Arc::new(jauges);
         let mut c = self.cache();
         if c.version == version {
             c.jauges = Some((cle, calcul.clone()));

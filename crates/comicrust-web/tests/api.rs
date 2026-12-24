@@ -397,6 +397,9 @@ fn donnees_dans_une_racine_refusees() {
         bibliotheques: vec![r.join("bd")],
         extraction: r.join("extraction"),
         url_publique: None,
+        mysql_mot_de_passe_fichier: None,
+        mysql_serveur: None,
+        cle_fichier: None,
         statique: r.join("web"),
         delais: Delais::default(),
     };

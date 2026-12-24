@@ -38,7 +38,7 @@
 //! avec [`Historique::definir_notification`] (voir `app.rs`).
 
 use crate::biblio::Biblio;
-pub use crate::historique_fiches::{DeltaFiches, DeltaLecture, DeltaRetrait, NOTE_COMICINFO};
+pub use crate::historique_fiches::{DeltaFiches, DeltaLecture, DeltaLectureCommune, DeltaRetrait, NOTE_COMICINFO};
 use crate::reglages::VueListe;
 use comicrust_core::lists_edit::ListRow;
 use serde::Serialize;
@@ -191,6 +191,8 @@ pub enum Inverse {
     Fiches(DeltaFiches),
     /// « Marquer comme lu / non lu » : lecture d'avant et avancement local.
     Lecture(DeltaLecture),
+    /// La même action sur la base commune du serveur : avancement du compte seulement.
+    LectureCommune(DeltaLectureCommune),
     /// « Retirer de la bibliothèque » (mode ComicRust) : fiches à réinsérer.
     Retrait(DeltaRetrait),
 }
@@ -202,6 +204,7 @@ impl Inverse {
             Inverse::Listes(d) => d.annuler(biblio),
             Inverse::Fiches(d) => d.annuler(biblio),
             Inverse::Lecture(d) => d.annuler(biblio),
+            Inverse::LectureCommune(d) => d.annuler(biblio),
             Inverse::Retrait(d) => d.annuler(biblio),
         }
     }
@@ -212,6 +215,7 @@ impl Inverse {
             Inverse::Listes(_) => biblio.raison_listes_non_modifiables(),
             Inverse::Fiches(d) => d.raison_refus(biblio),
             Inverse::Lecture(d) => d.fiches.raison_refus(biblio),
+            Inverse::LectureCommune(_) => None,
             Inverse::Retrait(d) => d.raison_refus(biblio),
         }
     }

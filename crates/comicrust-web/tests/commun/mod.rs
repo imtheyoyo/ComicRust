@@ -12,7 +12,11 @@ use std::time::{Duration, Instant};
 
 pub const MDP: &str = "mot-de-passe-de-test";
 
+/// Changement de configuration propre à un test, gardé au redémarrage.
+pub type Regler = fn(&Path, &mut Config);
+
 pub struct Banc {
+    pub regler: Regler,
     pub dossier: tempfile::TempDir,
     pub adresse: SocketAddr,
     pub serveur: Arc<Serveur>,
@@ -104,6 +108,10 @@ impl Banc {
     }
 
     pub fn avec(delais: Delais) -> Banc {
+        Self::regle(delais, |_, _| {})
+    }
+
+    pub fn regle(delais: Delais, regler: Regler) -> Banc {
         let dossier = tempfile::tempdir().unwrap();
         let r = dossier.path().canonicalize().unwrap();
         for d in ["bd", "extraction", "dehors", "web"] {
@@ -112,20 +120,24 @@ impl Banc {
         cbz(&r.join("bd/Album 01.cbz"));
         cbz(&r.join("dehors/secret.cbz"));
         std::fs::write(r.join("web/index.html"), "<p>accueil ComicRust</p>").unwrap();
-        let (adresse, serveur, execution) = Self::demarrer(&r, delais);
-        Banc { dossier, adresse, serveur, execution }
+        let (adresse, serveur, execution) = Self::demarrer(&r, delais, regler);
+        Banc { regler, dossier, adresse, serveur, execution }
     }
 
-    pub fn demarrer(r: &Path, delais: Delais) -> (SocketAddr, Arc<Serveur>, tokio::runtime::Runtime) {
-        let config = Config {
+    pub fn demarrer(r: &Path, delais: Delais, regler: Regler) -> (SocketAddr, Arc<Serveur>, tokio::runtime::Runtime) {
+        let mut config = Config {
             data: r.join("data"),
             ecoute: String::new(),
             bibliotheques: vec![r.join("bd")],
             extraction: r.join("extraction"),
             url_publique: None,
+            mysql_mot_de_passe_fichier: None,
+            mysql_serveur: None,
+            cle_fichier: None,
             statique: r.join("web"),
             delais,
         };
+        regler(r, &mut config);
         let serveur = Serveur::nouveau(config).unwrap();
         let execution = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let prise = execution.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
@@ -136,12 +148,13 @@ impl Banc {
 
     /// Arrête le serveur puis en démarre un autre sur les mêmes données (les sessions sont perdues).
     pub fn relancer(self) -> Banc {
-        let Banc { dossier, serveur, execution, .. } = self;
+        let Banc { regler, dossier, serveur, execution, .. } = self;
         serveur.fermer();
         execution.shutdown_timeout(Duration::from_secs(5));
         drop(serveur);
-        let (adresse, serveur, execution) = Self::demarrer(&dossier.path().canonicalize().unwrap(), Delais::default());
-        Banc { dossier, adresse, serveur, execution }
+        let (adresse, serveur, execution) =
+            Self::demarrer(&dossier.path().canonicalize().unwrap(), Delais::default(), regler);
+        Banc { regler, dossier, adresse, serveur, execution }
     }
 
     /// Dossier de profil du compte.
@@ -271,4 +284,68 @@ pub fn chercher(l: &mut BufReader<TcpStream>, motif: &str) -> bool {
 
 pub fn attendre(l: &mut BufReader<TcpStream>, motif: &str) {
     assert!(chercher(l, motif), "« {motif} » jamais reçu");
+}
+
+/// Valeurs correctes pour le compte qui sert à balayer les commandes.
+pub struct Valables {
+    pub fichier: String,
+    pub dossier: String,
+    pub cbl: String,
+    pub extraction: String,
+    /// Liste cible d'un déplacement.
+    pub cible: String,
+    pub requete: Value,
+}
+
+/// Arguments valables pour chaque nom d'argument du registre. Un nom inconnu fait échouer le test : une
+/// commande nouvelle doit être balayée elle aussi.
+pub fn argument(d: &Valables, commande: &str, nom: &str, liste: &str, livre: &str) -> Value {
+    let livre_attendu = ["detail_livre", "ouvrir_livre", "lire_pages", "sonder_livre", "proposer_fichier"];
+    match nom {
+        "id" if livre_attendu.contains(&commande) => json!(livre),
+        "id" if commande.ends_with("_theme") => json!("classique"),
+        "id" | "glissee" => json!(liste),
+        "cible" => json!(d.cible),
+        "ids" | "livres" => json!([livre]),
+        "chemin" => match commande {
+            "ajouter_dossier" | "retirer_dossier" => json!(d.dossier),
+            "analyser_cbl" | "importer_cbl" => json!(d.cbl),
+            "exporter_cbl" => json!(format!("{}/export.cbl", d.extraction)),
+            _ => json!(d.fichier),
+        },
+        "fichier" => json!(d.fichier),
+        "dossier" if commande == "extraire_pages" => json!(d.extraction),
+        "dossier" => json!(d.dossier),
+        "requete" => d.requete.clone(),
+        "choix" => json!({ "mode": "autonome" }),
+        "champ" => json!("Writer"),
+        "texte" | "cle" => json!("a"),
+        "images" => json!([0]),
+        "demande" if commande == "creer_liste" => json!({ "type": "lecture", "nom": "Neuve", "livres": [livre] }),
+        "demande" => json!({ "ids": [livre], "champs": [{ "nom": "Notes", "valeur": "vu" }] }),
+        "demandes" | "champs" | "existantes" | "pages" => json!([]),
+        "groupes" | "series" => json!(["Alpha"]),
+        "groupe" | "serie" => json!("Alpha"),
+        "nom" | "titre" => json!("Essai"),
+        "css" => json!(":root { --cr-fond: #fff; }"),
+        "erreur" => json!({ "message": "essai" }),
+        "reglages" | "preferences" => json!({}),
+        "confirme" | "lu" | "tout" | "haut" | "termine" => json!(true),
+        "insertion" | "page" | "position" => json!(0),
+        "max" => json!(100),
+        "place" => json!("apres"),
+        "operation" => json!({ "op": "x" }),
+        "type_critere" => json!("ComicBookSeriesMatcher"),
+        "jeton" => json!("inconnu"),
+        "criteres" | "ancien" | "apres_liste" | "parent" | "liste_affichee" | "remplace" | "combinaison"
+        | "description" => json!(null),
+        autre => panic!("argument à classer dans ce test : {commande}.{autre}"),
+    }
+}
+
+/// `type_critere` → `typeCritere`.
+pub fn camel(a: &str) -> String {
+    let mut mots = a.split('_');
+    let debut = mots.next().unwrap().to_string();
+    mots.fold(debut, |s, m| s + &m[..1].to_uppercase() + &m[1..])
 }

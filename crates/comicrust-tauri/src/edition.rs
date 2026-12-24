@@ -836,6 +836,7 @@ pub(crate) fn cible_de(biblio: &Biblio) -> Cible {
         SourceBiblio::Autonome(c) => Cible::Store(c),
         SourceBiblio::ComicrackMysql(_) => match biblio.config_comicrack_ecriture() {
             Some(c) => Cible::Comicrack(c),
+            None if biblio.commune().is_some() => Cible::LectureSeule(db::LECTURE_SEULE.into()),
             None => Cible::LectureSeule(LECTURE_SEULE_COMICRACK.into()),
         },
         SourceBiblio::ComicrackXml => Cible::LectureSeule(LECTURE_SEULE_XML.into()),

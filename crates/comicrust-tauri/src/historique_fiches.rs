@@ -438,16 +438,41 @@ impl DeltaLecture {
             }
         }
         self.fiches.annuler_tenu(biblio)?;
-        if let Some(l) = &lecteur {
-            for a in &self.avancements {
-                // Avancement changé depuis (lecture) : on ne l'écrase pas.
-                if l.avancement_de(&a.fichier) == a.apres {
-                    if let Err(e) = l.fixer_avancement(&a.fichier, a.avant) {
-                        eprintln!("avancement local non remis ({}) : {e}", a.fichier.display());
-                    }
-                }
+        remettre_avancements(lecteur.as_ref(), &self.avancements);
+        Ok(())
+    }
+}
+
+fn remettre_avancements(lecteur: Option<&Lecteur>, avancements: &[AvancementLocal]) {
+    let Some(l) = lecteur else { return };
+    for a in avancements {
+        // Avancement changé depuis (lecture) : on ne l'écrase pas.
+        if l.avancement_de(&a.fichier) == a.apres {
+            if let Err(e) = l.fixer_avancement(&a.fichier, a.avant) {
+                eprintln!("avancement local non remis ({}) : {e}", a.fichier.display());
             }
         }
+    }
+}
+
+/// « Marquer comme lu / non lu » sur la base commune du serveur.
+#[derive(Debug, Clone)]
+pub struct DeltaLectureCommune {
+    pub lignes: Vec<crate::lecture_compte::DeltaLigne>,
+    pub avancements: Vec<AvancementLocal>,
+}
+
+impl DeltaLectureCommune {
+    /// Comme [`DeltaLecture::annuler`] ; la base commune n'est ni écrite ni interrogée.
+    pub fn annuler(&self, biblio: &Biblio) -> Result<(), ErreurAnnulation> {
+        let _garde = biblio.prendre_edition().map_err(ErreurAnnulation::Impossible)?;
+        let lecteur = biblio.lecteur_branche();
+        let ouverts = lecteur.as_ref().map(|l| l.ids_ouverts()).unwrap_or_default();
+        if self.lignes.iter().any(|d| ouverts.iter().any(|o| o.eq_ignore_ascii_case(&d.id))) {
+            return Err(ErreurAnnulation::Impossible("Un de ces livres est ouvert dans le lecteur.".into()));
+        }
+        biblio.annuler_lectures_communes(&self.lignes)?;
+        remettre_avancements(lecteur.as_ref(), &self.avancements);
         Ok(())
     }
 }

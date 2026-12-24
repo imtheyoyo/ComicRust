@@ -285,7 +285,7 @@ pub(crate) fn join_under(dir: &str, rest: &str, orig: &str) -> String {
 /// Dossiers de ComicRack à ajouter à ceux de la base (`existing`) : sans doublon au sens
 /// de `path_key`, ni dossier **physiquement identique** à un dossier déjà présent ou déjà
 /// retenu (`Z:\BD` et `\\NAS\BD` : avertissement « déjà présent sous la forme… »).
-fn plan_folders(existing: &[PathBuf], from_cr: Vec<PathBuf>, warnings: &mut Vec<String>) -> Vec<PathBuf> {
+pub(super) fn plan_folders(existing: &[PathBuf], from_cr: Vec<PathBuf>, warnings: &mut Vec<String>) -> Vec<PathBuf> {
     let mut keys: HashSet<String> = existing.iter().map(|f| scanner::path_key(&f.to_string_lossy())).collect();
     // Identités ouvertes au premier besoin (accès disque, éventuellement réseau).
     let mut known: Vec<(PathBuf, Option<Option<Handle>>)> = existing.iter().map(|f| (f.clone(), None)).collect();
@@ -525,6 +525,10 @@ impl Store {
         progress: Option<&LoadProgress>,
         cancel: Option<&AtomicBool>,
     ) -> Result<ImportReport, Error> {
+        if self.table.is_some() {
+            // Chemins de la source et de la base sous deux formes : c'est le travail de `copie`.
+            return Err(Error::Database("import dans une base commune : utiliser store::copie".into()));
+        }
         let mut report = ImportReport::default();
         let cancelled = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
 
@@ -582,7 +586,7 @@ impl Store {
             }
             // Existence des fichiers (NAS : lent) vérifiée hors de la transaction d'écriture.
             let kept = files_to_keep(&mut self.conn, chunk)?;
-            let counts = self.conn.write_tx(|conn| import_batch(conn, chunk, &by_path, &kept))?;
+            let counts = self.ecrire(|conn| import_batch(conn, chunk, &by_path, &kept))?;
             report.books_added += counts.added;
             report.books_replaced += counts.replaced;
             report.books_updated += counts.updated;
@@ -616,7 +620,7 @@ impl Store {
             match split_lists(xml, &mut report.warnings) {
                 Ok(rows) => {
                     report.lists = rows.len();
-                    self.conn.write_tx(|conn| save_lists(conn, &rows))?;
+                    self.ecrire(|conn| save_lists(conn, &rows))?;
                 }
                 Err(e) => report.warnings.push(format!("listes non transférées : {e}")),
             }

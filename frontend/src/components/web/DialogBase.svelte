@@ -13,8 +13,8 @@
   import { fermerModale, modale } from '../../lib/modale';
   import { baseCompte } from '../../lib/web/baseCompte.svelte';
   import {
-    apercuChemins, compter, dateHeure, definirBase, lireBase, proposerChemins, relireBaseCompte, retirerBase, testerBase,
-    type ApercuChemins, type BaseServeur, type CibleBase, type ConnexionProposee, type Correspondance, type ResultatTest, type Reste,
+    apercuChemins, compter, controlerComicdb, dateHeure, definirBase, lireBase, proposerChemins, relireBaseCompte, retirerBase, testerBase,
+    type ApercuChemins, type BaseServeur, type CibleBase, type ConnexionProposee, type ControleComicdb, type Correspondance, type ResultatTest, type Reste,
   } from '../../lib/web/baseCommune';
   import { fenetres } from '../../lib/web/fenetres.svelte';
   import { prendreFocus } from '../../lib/web/focus';
@@ -39,6 +39,8 @@
   let valeurs = $state<ValeursMysql>(mysqlVide());
   let lignes = $state<Correspondance[]>([]);
   let comicdb = $state<string | null>(null);
+  /** Copie choisie mais pas encore enregistrée : date et nombre de listes, ou raison du refus. */
+  let controle = $state.raw<ControleComicdb | string | null>(null);
   let ecriture = $state(false);
   let ouverte = $state(false);
   let demandeEcriture = $state(false);
@@ -189,7 +191,15 @@
 
   async function choisirComicdb() {
     const c = await choisirFichier({ titre: 'Copie de ComicDb.xml', cheminInitial: comicdb ?? lignes.find((l) => l.dossier)?.dossier, filtres: [FILTRE_XML] });
-    if (c) comicdb = c;
+    if (!c) return;
+    comicdb = c;
+    controle = null;
+    try {
+      const r = await controlerComicdb(c);
+      if (comicdb === c) controle = r;
+    } catch (e) {
+      if (comicdb === c) controle = texteErreur(e);
+    }
   }
 
   // Autre base : la permission d'écrire donnée pour l'ancienne ne vaut plus.
@@ -302,7 +312,10 @@
             <div class="bloc" class:hors={base.comicdb?.chemin === comicdb && !base.comicdb.present} data-testid="comicdb">
               <Icone nom={base.comicdb?.chemin === comicdb && !base.comicdb.present ? 'avertissement' : 'fichier'} />
               <div><p><code>{comicdb}</code></p>
-                {#if base.comicdb?.chemin !== comicdb}<p class="discret">La date de la copie s'affichera après l'enregistrement.</p>
+                {#if base.comicdb?.chemin !== comicdb}
+                  {#if controle === null}<p class="discret" role="status">Lecture de la copie…</p>
+                  {:else if typeof controle === 'string'}<p class="alerte" role="alert">{controle}</p>
+                  {:else}<p>Copie du <strong>{dateHeure(controle.modifie)}</strong> : {compter(controle.listes, 'liste')}.</p>{/if}
                 {:else if !base.comicdb.present}<p>Fichier introuvable. Les dernières listes lues restent affichées.</p>
                 {:else}<p>Copie du <strong>{dateHeure(base.comicdb.modifie)}</strong>. <span class="discret">Les listes changées depuis dans ComicRack n'y sont pas.</span></p>{/if}
               </div>
@@ -317,7 +330,9 @@
 
       <section aria-labelledby="t-droits">
         <h3 id="t-droits">Droits</h3>
-        {#if cible === 'comicrack'}
+        {#if cible === 'comicrack' && !base.ecriturePossible}
+          <p class="discret" data-testid="lecture-seule-imposee">Lecture seule : ComicRust n'écrit rien dans la base de ComicRack. Les fiches et les listes se modifient dans ComicRack.</p>
+        {:else if cible === 'comicrack'}
           <fieldset class="cartes" disabled={!!occupe}>
             <legend class="cache-legende">Écriture dans la base de ComicRack</legend>
             <label class="carte" class:actif={!ecriture}><input type="radio" name="ecriture" checked={!ecriture} onchange={() => { ecriture = false; demandeEcriture = false; }} data-testid="lecture-seule" />

@@ -1098,6 +1098,8 @@ impl Lecteur {
             (a, b) => (b.or(a).unwrap_or(0), None),
         };
         let mut page_reprise = visible_de(reprise);
+        // Base commune, compte qui ne suit pas ComicRack : les deux pages sont les siennes, rien à demander.
+        let autre = autre.filter(|_| self.biblio.commune().is_none_or(|c| c.suit_comicrack()));
         let mut page_reprise_comicrack = autre.map(visible_de).filter(|r| *r != page_reprise);
         if let Some(nom) = &image_depart {
             if let Some(img) = o.noms.iter().position(|n| n == nom) {
@@ -1451,7 +1453,12 @@ impl Lecteur {
     /// Écrit la lecture préparée par [`Session::a_ecrire`] : base de ComicRust en mode autonome
     /// (page courante, page la plus loin, date, comme `store_progress` de la version egui), fiche
     /// ComicRack en mode lié avec l'option « Lecture et écriture » ; rien sinon.
+    ///
+    /// Base commune du serveur : avancement du compte seulement, jamais la base (`lecture_compte.rs`).
     fn ecrire_base(&self, e: Ecriture) -> Result<(), String> {
+        if let Some(l) = self.biblio.lectures_communes() {
+            return self.biblio.noter_lecture_commune(l?, &e.id, e.courante, e.vue);
+        }
         let Some(cfg) = e.cfg.clone() else {
             return self.ecrire_comicrack(&e);
         };

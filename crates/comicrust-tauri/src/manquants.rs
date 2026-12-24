@@ -26,6 +26,7 @@ use crate::edition::{Cible, AUCUNE_BIBLIOTHEQUE};
 use crate::historique::{DeltaRetrait, Inverse};
 use crate::listes::Source;
 use crate::surveillance::CONFIG_MYSQL_INCOMPLETE;
+use comicrust_core::chemins::EtatChemin;
 use comicrust_core::comic_lists::Members;
 use comicrust_core::db::{self, BookEdit, ComicDatabase, DbConfig, FileState};
 use comicrust_core::library::LibraryBook;
@@ -310,6 +311,7 @@ pub fn cible_ecriture(biblio: &Biblio) -> Cible {
         SourceBiblio::Autonome(c) => Cible::Store(c),
         SourceBiblio::ComicrackMysql(_) => match biblio.config_comicrack_ecriture() {
             Some(c) => Cible::Comicrack(c),
+            None if biblio.commune().is_some() => Cible::LectureSeule(db::LECTURE_SEULE.into()),
             None => Cible::LectureSeule(LECTURE_SEULE_MYSQL.into()),
         },
         SourceBiblio::ComicrackXml => Cible::LectureSeule(LECTURE_SEULE_XML.into()),
@@ -674,6 +676,9 @@ impl Manquants {
         if self.biblio.analyse_en_cours() {
             return Err(crate::commandes::occupation::ANALYSE_VERIFIE_DEJA.into());
         }
+        if self.biblio.commune().is_some() {
+            return self.verifier_commune();
+        }
         let (items, vus) = {
             let base = self.biblio.base()?;
             let mut filtre = self.biblio.perimetre().filtre();
@@ -689,6 +694,66 @@ impl Manquants {
         }
         self.verrou().derniere = Some(bilan.clone());
         Ok(bilan)
+    }
+
+    /// Base commune du serveur : relit les dossiers de la table de correspondance, sans rien enregistrer.
+    fn verifier_commune(&self) -> Result<BilanVerification, String> {
+        let _occupation = self.occuper(Genre::Verification, None)?;
+        let v = self.biblio.verifier_fichiers_communs().ok_or("aucune bibliothèque ouverte")?;
+        let indetermines = v.inconnus + v.sans_correspondance;
+        let mut resume = format!(
+            "{} livre{} présent{}, {} manquant{}",
+            v.presents,
+            pluriel(v.presents),
+            pluriel(v.presents),
+            v.absents,
+            pluriel(v.absents)
+        );
+        if v.inconnus > 0 {
+            resume.push_str(&format!(", {} sur un disque qui ne répond pas", v.inconnus));
+        }
+        if v.sans_correspondance > 0 {
+            resume.push_str(&format!(", {} sans correspondance", v.sans_correspondance));
+        }
+        let bilan = BilanVerification {
+            resume: resume + ".",
+            manquants: v.absents,
+            presents: v.presents,
+            injoignables: v.injoignables.into_iter().map(|(racine, livres)| VolumeSignale { racine, livres }).collect(),
+            bloques: Vec::new(),
+            indetermines,
+            interrompu: false,
+            concluant: indetermines == 0,
+            avertissement: None,
+        };
+        self.signaler(v.changes, 0);
+        self.verrou().derniere = Some(bilan.clone());
+        Ok(bilan)
+    }
+
+    /// Base commune : état du fichier relu par la table de correspondance.
+    fn sonder_commun(&self, id: &str) -> Result<SondeLivre, String> {
+        let manquant = |b: &Biblio| b.livre(id).is_some_and(|l| est_manquant(&l));
+        let avant = manquant(&self.biblio);
+        let etat = self.biblio.etat_fichier(id);
+        let fiche = self.biblio.livre(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
+        let fichier = fiche.file.clone().filter(|f| !f.trim().is_empty()).ok_or("livre sans fichier")?;
+        if est_manquant(&fiche) != avant {
+            self.signaler(vec![fiche.id.clone()], 0);
+        }
+        let etat = match etat {
+            Some(EtatChemin::Present) => EtatFichier::Present,
+            Some(EtatChemin::Inconnu) => EtatFichier::VolumeInjoignable,
+            _ => EtatFichier::Introuvable,
+        };
+        Ok(SondeLivre {
+            id: fiche.id.clone(),
+            titre: fiche.caption(),
+            fichier,
+            etat,
+            racine: None,
+            avertissement: None,
+        })
     }
 
     /// Pose le résultat d'une vérification en mémoire (seulement pour les fiches qui ont encore le
@@ -760,6 +825,9 @@ impl Manquants {
     pub fn sonder_livre(&self, id: &str) -> Result<SondeLivre, String> {
         let fiche = self.biblio.livre(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
         let fichier = fiche.file.clone().filter(|f| !f.trim().is_empty()).ok_or("livre sans fichier")?;
+        if self.biblio.commune().is_some() {
+            return self.sonder_commun(id);
+        }
         if !self.biblio.perimetre().filtre().retient(Some(&fichier)) {
             return Err("fichier hors des dossiers autorisés".into());
         }

@@ -163,6 +163,7 @@ retrait d'accès (`403` ou `404`).
 | `COMICRUST_URL_PUBLIQUE` | (vide) | URL publique, pour `Host`/`Origin` et le cookie `Secure` |
 | `COMICRUST_SCRIPTS_ACTIFS` | `0` | scripts Python (désactivés en v0.1.x) |
 | `COMICRUST_STATIQUE` | `/app/web` | dossier du front compilé |
+| `COMICRUST_MYSQL_*`, `COMICRUST_CLE_FICHIER` | (vide) | base commune (section 11.9) |
 
 ## 8. Bac à sable de chemins
 
@@ -254,7 +255,7 @@ compte affiche « Aucun dossier partagé : demandez à l'administrateur. »
 
 ## 11. MySQL (`docker-v0.3.0`)
 
-État : contrat de conception, rien n'est encore codé. Complète les sections 3, 4, 7 et 9. Cas principal : la base MySQL **de ComicRack**
+État : l'étape 1 est codée côté serveur ; l'étape 2 reste à faire. Complète les sections 3, 4, 7 et 9. Cas principal : la base MySQL **de ComicRack**
 existante, dont les livres ont des chemins UNC (`\\SERVEUR\partage\...`), ComicRack restant utilisé sur un PC.
 
 - **Étape 1** : base ComicRack, correspondance des chemins, avancement par compte (11.1 à 11.6).
@@ -270,11 +271,14 @@ seule par serveur ; **forme de la base**, `\\SERVEUR\partage\Serie\a.cbz` ; **fo
 |---|---|---|---|
 | Base personnelle | SQLite du profil | le compte | par le compte |
 | Commune `comicrack`, lecture seule (**défaut**) | table `comics`, listes de `ComicDb.xml` | personne | non, ComicRack gère sa bibliothèque |
-| Commune `comicrack`, lecture et écriture | les mêmes | administrateurs, fiches seulement | non |
+| Commune `comicrack`, lecture et écriture : **non livré en 0.3.0** | les mêmes | administrateurs, fiches seulement | non |
 | Commune `autonome` (étape 2) | tables `comicrust_*` | administrateurs | administrateurs |
 
 Chaque compte utilise une source à la fois, `personnelle` ou `commune`, et peut en changer sans rien perdre. Une base injoignable n'est
 **jamais** remplacée d'office par l'autre.
+
+**Une base ComicRack ne se règle qu'en lecture seule dans la 0.3.0** (décision de Yoyo) : `base_definir` avec `ecriture: true` répond `501`, et
+`base_lire` rend `ecriturePossible: false`. Ce qui suit sur « lecture et écriture » décrit une version ultérieure.
 
 Repris de Windows tel quel : lecture de `comics` et `changes`, écriture par élément conditionnée par le compteur (`update_books`), `Watcher`,
 schéma `comicrust_*`, `StoreWatcher`, `Store::import_comicrack`, formes `ParametresMysql`, `ParametresMysqlPublic` et `CibleTest`, champs de
@@ -290,8 +294,11 @@ un seul compte, et le test y crée des tables. Les commandes ci-dessous les remp
   dans le bilan. ComicRack voit la modification à son actualisation suivante, puis réécrit lui-même la fiche : cet écho est normal.
 - Les listes ne passent pas par MySQL : ComicRack les garde dans `ComicDb.xml`, qu'il réécrit à sa fermeture et de temps en temps. Elles sont
   **toujours en lecture seule** ici, car le serveur ne peut pas savoir si ComicRack est ouvert. `ComicDb.xml` est facultatif ; il se
-  choisit dans une racine. Une simple copie n'est à jour qu'à sa date, que l'interface affiche. Fichier illisible pendant sa
-  réécriture : les dernières listes lues restent affichées et la lecture est retentée. Sans ce fichier, il n'y a pas de listes.
+  choisit dans une racine. Une simple copie n'est à jour qu'à sa date, que l'interface affiche (`etat_listes.modifie`, pour tous les comptes). Une copie
+  n'est prise que si elle est entière (balise racine fermée, fichier inchangé pendant la lecture) : absente, incomplète ou abîmée, les dernières
+  listes lues restent affichées, `etat_listes.erreur` le dit et la lecture est retentée. Cette dernière version est en mémoire : elle ne survit pas à
+  un redémarrage du serveur. Sans ce fichier, il n'y a pas de listes.
+  Les critères « dossier » et « chemin complet » des listes intelligentes sont calculés sur les chemins de la base, pas sur ceux du conteneur.
 
 ### 11.2 Réglage par un administrateur
 
@@ -309,7 +316,8 @@ Correspondance        {"base": "\\\\SERVEUR\\partage","dossier": "/bd"}
 {"configuree": bool, "revision": number,
  "cible": "comicrack"|"autonome"|null, "connexion": ParametresMysqlPublic|null,
  "motDePasse": "fichier"|"saisi"|"absent", "cle": "fichier"|"data"|null,
- "ecriture": bool, "comicdb": {"chemin","present": bool,"modifie": string|null}|null, "ouverteAuxComptes": bool,
+ "ecriture": bool, "ecriturePossible": bool,
+ "comicdb": {"chemin","present": bool,"modifie": string|null,"erreur"?: string}|null, "ouverteAuxComptes": bool,
  "correspondances": [{"base","dossier","present": bool}],
  "etat": {"enLigne": bool, "message"?: string, "nbLivres"?: number, "illisibles"?: number},
  "comptes": [{"identifiant","source": "personnelle"|"commune"|null,"suitComicrack": bool}],
@@ -317,6 +325,12 @@ Correspondance        {"base": "\\\\SERVEUR\\partage","dossier": "/bd"}
 ```
 
 `motDePasse: "absent"` alors que `configuree` est vrai : clé perdue ou fichier absent, à ressaisir. `illisibles` : fiches au XML invalide, ignorées.
+`ecriturePossible` : faux pour une base ComicRack, le front ne propose alors pas « Lecture et écriture ». `cle` : clé qui sert, ou servirait, à chiffrer un
+mot de passe saisi ; `null` si le mot de passe vient du fichier secret. `serveurImpose` : `null` sans fichier secret déclaré. `comicdb.modifie` : date de la
+version affichée, la dernière valable ; `comicdb.erreur` : pourquoi le fichier actuel n'est pas lisible.
+
+**`base_controler_comicdb`** `{"chemin"}` → `{"chemin","modifie": string|null,"listes": number}`. Lit la copie en entier, dès son choix et sans rien
+enregistrer. `403` hors des racines ; `400` si elle est absente, trop grosse, incomplète ou n'est pas un `ComicDb.xml`.
 
 **`base_tester`** `{"cible","connexion": ParametresMysql}` →
 `{"description": "utilisateur@serveur:port/base","version","nbLivres": number|null,"schema": "present"|"absent"|"ancien"|"recent",
@@ -376,6 +390,12 @@ quand `modifiable` est faux.
 - `"commune"` : `403` si `ouverteAuxComptes` est faux et le compte non administrateur ; `503` si elle est injoignable (choix non enregistré).
 - `"personnelle"` sans base existante : `source` redevient `null` ; écran de premier démarrage et `configurer_premier_demarrage` inchangés.
 
+- `"personnelle"` avec `avancement: "personnelle"` copie aussi, dans l'autre sens : `503` si la base commune est injoignable (choisir alors `"aucun"`).
+- `409` si aucune base commune n'est réglée. Après `base_retirer`, `source` vaut `null`, même si une base personnelle existe : `ouvrir_bibliotheque` répond
+  `premierDemarrage: true`, et `base_choisir` ou `configurer_premier_demarrage` rouvrent la base personnelle telle quelle.
+- `configuration_biblio` décrit toujours la base **personnelle** du compte (`baseSqlite`, `baseSqlitePresente`), même en source commune : elle dit si un retour
+  retrouve une bibliothèque ou en crée une. Seuls `mode` et `comicrackMysql` décrivent alors la base commune.
+
 Le choix est dans `<profil>/bibliotheque.json`, ignoré par une version antérieure, qui rouvre la base personnelle. Aucun compte n'est basculé
 d'office. Si `ouverteAuxComptes` est refermé, `ouvrir_bibliotheque` répond `403` avec le motif et `choix` ne contient plus que `personnelle`.
 
@@ -414,6 +434,8 @@ Un segment vide, `.`, `..`, contenant `/` ou un octet nul : livre sans correspon
   jamais modifiée. `verifier_manquants` relit les dossiers et n'écrit rien.
 - `sansCorrespondance` (`LivreResume`, `LivreDetail`, absent si faux) n'est montré qu'à un administrateur, avec la forme de la base dans
   `fichier`. Pour tout autre compte, ces livres sont masqués, et la forme de la base n'est jamais rendue.
+
+- Une fiche sans fichier n'est dans aucun dossier partagé : elle est masquée aux comptes non administrateurs.
 
 **Périmètre.** La conversion a lieu **avant** le filtre du compte. Seule la forme du conteneur, à la casse réelle, entre dans la vue, le bac à
 sable, les couvertures, les pages et l'extraction, avec les contrôles de la section 10, liens symboliques compris.
@@ -506,7 +528,7 @@ répond comme pour une liste inconnue. `etat_listes.chemin` est absent pour un c
   prend pas ce verrou : ne pas analyser la même base des deux côtés en même temps.
 
 **Serveur MySQL arrêté** (par exemple s'il tourne sur le PC). Le conteneur démarre et `/sante` répond `200`. Base jamais chargée :
-`ouvrir_bibliotheque` répond `503` et le sondage réessaie toutes les 30 s. Base déjà chargée : consultation, pages, couvertures et avancement continuent ; une commande
+`ouvrir_bibliotheque` répond `503` et le sondage réessaie toutes les 30 s ; quand elle revient, le front reçoit `base-etat` puis `bibliotheque-remplacee`. Base déjà chargée : consultation, pages, couvertures et avancement continuent ; une commande
 qui a besoin de la base répond `503` aussitôt. `base-etat` signale la perte et le retour. Au retour, une vérification complète rattrape
 les changements manqués, suppressions comprises. Une écriture interrompue est annulée par sa transaction, pas rejouée.
 
@@ -516,7 +538,7 @@ les changements manqués, suppressions comprises. Une écriture interrompue est 
 |---|---|---|
 | `bibliotheque-remplacee` | `{}` | aucune analyse en cours ; relire `capacites`, puis `ouvrir_bibliotheque` |
 | `listes-modifiees` | `{"origine": "externe"}` | relire `arbre_listes` |
-| `migration-progression` (étape 2) | forme de `migration_etat` | administrateur qui l'a lancée, 5 par seconde au plus |
+| `migration-progression` (étape 2) | forme de `migration_etat` | tous les administrateurs, 5 par seconde au plus |
 
 ### 11.7 Étape 2 : base de ComicRust, migration et import
 
@@ -545,13 +567,13 @@ ComicRack dans la même base ne gênent pas.
   "avertissements": [string]}`. N'écrit rien. Un livre sans correspondance est importé avec son chemin d'origine, et compté.
 - **`migration_lancer`** `{"source","cible","correspondances","options": {"listes": bool,"dossiers": bool,"avancement": "moi"|"aucun"},
   "confirmerFusion"?}` → `{"id"}` tout de suite. `409` : cible non vide (sauf fusion), migration ou analyse en cours. `400` : source et cible identiques.
-- **`migration_etat`** `{}` → `null` ou la forme ci-dessous.
+- **`migration_etat`** `{}` → `null` ou la forme ci-dessous. `cibleGenre` dit ce que la bascule changera (base du compte ou base de tous).
 - **`migration_annuler`** `{"id","effacer": bool}`, **`migration_reprendre`** `{"id"}`, **`migration_oublier`** `{"id"}`,
   **`migration_basculer`** `{"id","ouverteAuxComptes"?: bool}` → `null` ; `409` si `peut` ne contient pas l'action.
 
 ```
 {"id","nature","etape": "lecture"|"copie"|"verification"|"verifiee"|"terminee"|"interrompue"|"annulee"|"echec",
- "fait","total","source": string,"cible": string,"debut","fin": string|null,"message": string|null,
+ "fait","total","source": string,"cible": string,"cibleGenre": "personnelle"|"commune"|"mysql","debut","fin": string|null,"message": string|null,
  "bilan": {"livres": {"source","cible","differents"},"listes": {"source","cible","differents"},"dossiers": {"source","cible"},
            "ajoutes","remplaces","misAJour","ecartes","sansCorrespondance","lectures","doublons","avertissements": [string]}|null,
  "peut": ["annuler"|"reprendre"|"basculer"|"oublier"]}

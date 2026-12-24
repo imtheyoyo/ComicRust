@@ -37,6 +37,12 @@ mod unix {
                 eprintln!("{nom} ignorée : {raison} n'est pas géré dans cette version.");
             }
         }
+        if std::env::var_os("COMICRUST_MYSQL_MOT_DE_PASSE").is_some() {
+            eprintln!(
+                "COMICRUST_MYSQL_MOT_DE_PASSE ignorée : un mot de passe en clair dans l'environnement n'est pas lu, \
+                 utiliser COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER."
+            );
+        }
         std::fs::create_dir_all(&config.data).map_err(|e| format!("{} : {e}", config.data.display()))?;
         // Deux serveurs sur les mêmes données les corrompraient.
         let verrou = std::fs::File::create(config.data.join(".verrou")).map_err(|e| format!("verrou : {e}"))?;

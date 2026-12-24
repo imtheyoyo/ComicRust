@@ -34,6 +34,7 @@ pub mod biblio;
 pub mod cmd_vue;
 /// Couche de commandes neutre (registre, `Services`, `Emetteur`), sans dépendance à Tauri.
 pub mod commandes;
+pub mod commune;
 pub mod connexion;
 pub mod couvertures;
 /// Cache de couvertures commun aux comptes du serveur web.
@@ -49,6 +50,7 @@ pub mod historique_fiches;
 pub mod hote;
 pub mod jauges;
 pub mod lecteur;
+pub mod lecture_compte;
 pub mod lecture_etat;
 pub mod liberation;
 pub mod listes;

@@ -25,7 +25,7 @@ mod config;
 pub mod write;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use mysql::prelude::Queryable;
@@ -285,9 +285,22 @@ fn nettoyer(cfg: &DbConfig, e: Error) -> Error {
     }
 }
 
+/// Voir [`exiger_cadre`].
+static CADRE_EXIGE: AtomicBool = AtomicBool::new(false);
+
+/// Processus serveur : plus aucune connexion MySQL ne s'ouvre sans [`Cadre`] choisi explicitement (lecture
+/// seule, ou table de correspondance, même vide). Un appel qui oublierait le cadre échoue au lieu d'ouvrir
+/// une session en écriture. Il n'y a pas de retour arrière. Jamais appelé par l'application Windows.
+pub fn exiger_cadre() {
+    CADRE_EXIGE.store(true, Ordering::SeqCst);
+}
+
 /// Seul endroit où une connexion MySQL est ouverte. En lecture seule, l'instruction est exécutée par le
 /// pilote à l'ouverture et à chaque remise à zéro de la session ; si elle échoue, il n'y a pas de connexion.
 pub(crate) fn connect(cfg: &DbConfig) -> Result<Conn, Error> {
+    if CADRE_EXIGE.load(Ordering::SeqCst) && cfg.cadre == Cadre::default() {
+        return Err(Error::Database("connexion MySQL refusée : aucun cadre défini pour cette base".into()));
+    }
     let init = if cfg.cadre.lecture_seule { vec!["SET SESSION TRANSACTION READ ONLY"] } else { Vec::new() };
     let opts = OptsBuilder::new()
         .init(init)
@@ -506,19 +519,38 @@ impl ComicDatabase {
     /// [`conversion_fraiche`](crate::chemins::Correspondances::conversion_fraiche)). Renvoie les
     /// identifiants des livres dont le chemin ou l'état a changé.
     pub fn revoir_chemins(&mut self, conv: &mut Conversion) -> Vec<String> {
-        let mut changes = Vec::new();
-        for b in &mut self.books {
-            let id = b.id.to_ascii_lowercase();
-            let Some(ancien) = self.chemins.get_mut(&id) else { continue };
-            let avant = (b.file.replace(ancien.base.clone()), ancien.etat);
-            if let Some(c) = conv.convertir_livre(b) {
-                *ancien = c;
-            }
-            if (&b.file, ancien.etat) != (&avant.0, avant.1) {
-                changes.push(b.id.clone());
+        let ids: Vec<String> = self.books.iter().map(|b| b.id.clone()).collect();
+        ids.into_iter().filter(|id| self.revoir_chemin(id, conv)).collect()
+    }
+
+    /// Comme [`ComicDatabase::revoir_chemins`], pour un livre. Vrai si son chemin ou son état a changé.
+    pub fn revoir_chemin(&mut self, id: &str, conv: &mut Conversion) -> bool {
+        let id = id.trim().to_ascii_lowercase();
+        let Some((ancien, &i)) = self.chemins.get_mut(&id).zip(self.by_id.get(&id)) else { return false };
+        let b = &mut self.books[i];
+        let avant = (b.file.replace(ancien.base.clone()), ancien.etat);
+        if let Some(c) = conv.convertir_livre(b) {
+            *ancien = c;
+        }
+        (&b.file, ancien.etat) != (&avant.0, avant.1)
+    }
+
+    /// Chemin d'origine et état de chaque livre qui a un fichier (identifiant en minuscules). Vide sans
+    /// table de correspondance.
+    pub fn chemins(&self) -> &HashMap<String, CheminLivre> {
+        &self.chemins
+    }
+
+    /// Copie dont chaque livre a son chemin en forme de la base : c'est celle que visent les critères
+    /// « dossier » et « chemin complet » des listes de ComicRack.
+    pub fn en_forme_de_la_base(&self) -> ComicDatabase {
+        let mut copie = self.clone();
+        for b in &mut copie.books {
+            if let Some(c) = self.chemins.get(&b.id.to_ascii_lowercase()) {
+                b.file = Some(c.base.clone());
             }
         }
-        changes
+        copie
     }
 
     /// Reporte le chemin d'une fiche remplacée. Sans chemin fourni, celui qui est connu reste, sauf si la

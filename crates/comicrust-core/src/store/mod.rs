@@ -30,7 +30,11 @@
 //! enregistrée entre-temps ([`Store::set_progress`]) : [`Store::apply_scan`],
 //! [`Store::scan_into`], [`Store::replace_file`], [`Store::set_comic_info_written`].
 
+mod cadre;
+#[cfg(test)]
+mod cadre_tests;
 mod conn;
+pub mod copie;
 mod edit;
 pub mod import;
 #[cfg(test)]
@@ -52,14 +56,17 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::chemins::Correspondances;
 use crate::confinement::Perimetre;
 use crate::db::{Changes, ComicDatabase, Counters, DbConfig, LoadProgress, FULL_CHECK};
 use crate::library::LibraryBook;
 use crate::scanner::{self, Portee, ScanProgress, ScanReport};
 use crate::Error;
+use cadre::{Memoire, Passe};
 use conn::{Conn, Engine, Val};
 use schema::{BOOKS, FOLDERS};
 
+pub use cadre::RefusChemin;
 pub use import::{read_watch_folders, ComicRackSource, ImportOptions, ImportReport};
 pub use lists::ListsSnapshot;
 pub use schema::SCHEMA_VERSION;
@@ -165,12 +172,20 @@ fn statement_batches(rows: &[Vec<Val>], max_rows: usize, max_bytes: usize) -> Ve
 }
 
 /// Connexion à la base ComicRust. `Send` : utilisable depuis un fil d'arrière-plan.
+///
+/// Avec un cadre ([`crate::db::Cadre`] de la connexion MySQL), voir [`cadre`].
 pub struct Store {
     conn: Conn,
+    /// Correspondance des chemins (base commune de la version Docker).
+    table: Option<Correspondances>,
+    lecture_seule: bool,
+    /// Pendant une analyse : chemins déjà convertis, gardés d'un lot à l'autre.
+    memoire: Option<Memoire>,
 }
 
 impl Store {
-    /// Ouvre la base et crée le schéma s'il est absent (ou le complète / migre).
+    /// Ouvre la base et crée le schéma s'il est absent (ou le complète / migre). Refuse la cible d'une
+    /// migration inachevée ([`copie`]).
     pub fn open(cfg: &StoreConfig) -> Result<Store, Error> {
         let mut conn = match cfg {
             StoreConfig::MySql(c) => Conn::open_mysql(c)?,
@@ -179,10 +194,20 @@ impl Store {
         // Schéma à jour (cas courant) : pas de transaction d'écriture à chaque ouverture
         // (surveillance, opérations sur les listes…), qui attendait le verrou d'un autre
         // écrivain jusqu'à 15 s en SQLite.
+        let cadre = match cfg {
+            StoreConfig::MySql(c) => c.cadre.clone(),
+            _ => Default::default(),
+        };
         if !schema::up_to_date(&mut conn) {
+            if cadre.lecture_seule {
+                return Err(Error::Database(
+                    "la bibliothèque commune doit d'abord être préparée ou mise à niveau par un administrateur".into(),
+                ));
+            }
             conn.write_tx(schema::ensure)?;
         }
-        Ok(Store { conn })
+        copie::refuser_incomplete(&mut conn)?;
+        Ok(Store { table: cadre.correspondances, lecture_seule: cadre.lecture_seule, ..Store::brut(conn) })
     }
 
     /// Ouvre une base **qui doit déjà exister** (démarrage normal, surveillance, fils
@@ -221,7 +246,7 @@ impl Store {
     /// `rows` = `update_counter` de chaque ligne (identifiant en minuscules), `counters`
     /// = compteurs lus dans la même transaction.
     pub fn load(&mut self, progress: Option<&LoadProgress>) -> Result<ComicDatabase, Error> {
-        self.conn.read_tx(|conn| {
+        let (counters, books, rows) = self.conn.read_tx(|conn| {
             let counters = read_counters(conn)?;
             if let Some(p) = progress {
                 let n = conn.query(&format!("SELECT COUNT(*) FROM {BOOKS}"), &[])?;
@@ -240,11 +265,33 @@ impl Store {
                 }
                 Ok(())
             })?;
-            let mut db = ComicDatabase::from_books(books);
-            db.counters = counters;
-            db.rows = rows;
-            Ok(db)
-        })
+            Ok((counters, books, rows))
+        })?;
+        if self.table.is_some() {
+            // Chemins convertis hors de la transaction.
+            let mut ch = Changes { updated: books, counters, rows: rows.into_iter().collect(), ..Default::default() };
+            self.convertir(&mut ch);
+            let mut db = ComicDatabase::default();
+            db.apply(ch);
+            return Ok(db);
+        }
+        let mut db = ComicDatabase::from_books(books);
+        db.counters = counters;
+        db.rows = rows;
+        Ok(db)
+    }
+
+    /// Met les livres relus en forme du conteneur, avec l'état de leur fichier.
+    fn convertir(&mut self, ch: &mut Changes) {
+        if self.table.is_none() {
+            return;
+        }
+        let mut passe = self.passe();
+        for b in &mut ch.updated {
+            if let Some(c) = passe.lire(b) {
+                ch.chemins.insert(b.id.to_ascii_lowercase(), c);
+            }
+        }
     }
 
     /// Livres d'après leurs identifiants (sans casse) ; les absents sont ignorés.
@@ -259,6 +306,7 @@ impl Store {
                 Ok(())
             })?;
         }
+        self.passe().lire_tous(&mut out);
         Ok(out)
     }
 
@@ -283,13 +331,23 @@ impl Store {
 
     /// Insère ou remplace des livres (fiche complète, identifiés par `id`), en une
     /// transaction. Le compteur global est incrémenté une fois et sa nouvelle valeur,
-    /// renvoyée, est donnée à toutes les lignes écrites. Un livre sans `id` est refusé.
+    /// renvoyée, est donnée à toutes les lignes écrites. Un livre sans `id` est refusé, et rien n'est écrit
+    /// si un chemin n'a pas de forme dans une base commune.
     pub fn upsert(&mut self, books: &[LibraryBook]) -> Result<i64, Error> {
         if let Some(b) = books.iter().find(|b| b.id.trim().is_empty()) {
             return Err(Error::Database(format!("livre sans identifiant : {}", b.caption())));
         }
-        self.conn.write_tx(|conn| {
+        let mut passe = self.passe();
+        passe.preparer(&mut self.conn, Some(&ids_de(books)))?;
+        self.ecrire(|conn| {
             let counter = schema::bump(conn, "update_counter")?;
+            let convertis;
+            let books = if passe.active() {
+                convertis = passe.en_base_tout(conn, books.to_vec())?;
+                &convertis
+            } else {
+                books
+            };
             let refs: Vec<&LibraryBook> = books.iter().collect();
             write_rows(conn, &refs, counter, "REPLACE")?;
             Ok(counter)
@@ -341,17 +399,35 @@ impl Store {
             return Err(Error::Database(format!("livre sans identifiant : {}", b.caption())));
         }
         let moved: HashSet<String> = report.moved.iter().map(|i| i.to_ascii_lowercase()).collect();
-        self.conn.write_tx(|conn| {
+        self.exiger_ecriture()?;
+        let mut passe = self.passe();
+        let mut vises: Vec<&str> = ids_de(&report.updated);
+        vises.extend(report.missing.iter().chain(&report.back).map(String::as_str));
+        // Les ajouts se comparent à tous les fichiers de la base.
+        passe.preparer(&mut self.conn, if report.added.is_empty() { Some(&vises) } else { None })?;
+        let mut w = self.ecrire(|conn| {
             let counter = schema::bump(conn, "update_counter")?;
             let c = Val::Int(counter);
+            let actuels = if passe.active() { cadre::textes(conn, &vises)? } else { HashMap::new() };
+            let mut refuses = Vec::new();
+            let convertis;
+            let updated: &[LibraryBook] = if passe.active() {
+                let (bons, refus) = passe.en_base(conn, report.updated.clone())?;
+                refuses.extend(refus);
+                convertis = bons;
+                &convertis
+            } else {
+                &report.updated
+            };
             // Chemin vu par l'analyse : condition ajoutée à chaque écriture (voir plus haut).
-            let guard = |id: &str| -> (String, Vec<Val>) {
-                match seen.and_then(|m| m.get(&id.to_ascii_lowercase())) {
-                    Some(f) => (" AND `file` = ?".to_string(), vec![Val::Text(f.clone())]),
+            let mut guard = |id: &str| -> (String, Vec<Val>) {
+                let id = id.to_ascii_lowercase();
+                match seen.and_then(|m| m.get(&id)) {
+                    Some(f) => cadre::condition_fichier(&mut passe, actuels.get(&id), f),
                     None => (String::new(), Vec::new()),
                 }
             };
-            for u in &report.updated {
+            for u in updated {
                 let (cond, params) = guard(&u.id);
                 if moved.contains(&u.id.to_ascii_lowercase()) {
                     update_columns_if(conn, u, MOVE_COLUMNS, false, counter, &cond, &params)?;
@@ -383,8 +459,14 @@ impl Store {
                     conn.exec(&format!("UPDATE {BOOKS} SET {sql} `id` IN ({marks})"), &params)?;
                 }
             }
-            let (insert, skipped) = new_books(conn, &report.added)?;
-            write_rows(conn, &insert, counter, "INSERT")?;
+            let (insert, skipped) = new_books(conn, &report.added, &mut passe)?;
+            if passe.active() {
+                let (insert, refus) = passe.en_base(conn, insert.into_iter().cloned().collect())?;
+                refuses.extend(refus);
+                write_rows(conn, &insert.iter().collect::<Vec<_>>(), counter, "INSERT")?;
+            } else {
+                write_rows(conn, &insert, counter, "INSERT")?;
+            }
             let mut books = Vec::new();
             conn.query_each(
                 &format!("SELECT {} FROM {BOOKS} WHERE `update_counter` = ?", schema::column_list()),
@@ -394,8 +476,11 @@ impl Store {
                     Ok(())
                 },
             )?;
-            Ok(StoreWrite { counter, books, skipped })
-        })
+            Ok(StoreWrite { counter, books, skipped, refuses })
+        })?;
+        passe.lire_tous(&mut w.books);
+        self.rendre(passe);
+        Ok(w)
     }
 
     /// Analyse les dossiers ([`scanner::scan_batched`]) et enregistre le résultat **au fil
@@ -433,6 +518,25 @@ impl Store {
         cancel: &AtomicBool,
         new_id: impl Fn() -> String + Sync,
     ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
+        self.exiger_ecriture()?;
+        let (known, masques) = (self.suivis(known), self.suivis(portee.masques));
+        let known = known.as_ref();
+        let portee = Portee { masques: &masques, ..portee };
+        self.memoire = self.table.as_ref().map(|_| Memoire::new());
+        let r = self.analyser(portee, folders, known, progress, cancel, new_id);
+        self.memoire = None;
+        r
+    }
+
+    fn analyser(
+        &mut self,
+        portee: Portee,
+        folders: &[PathBuf],
+        known: &[LibraryBook],
+        progress: &ScanProgress,
+        cancel: &AtomicBool,
+        new_id: impl Fn() -> String + Sync,
+    ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
         let mut writes = Vec::new();
         let mut flushed: HashSet<String> = HashSet::new();
         let mut failed = false;
@@ -462,13 +566,16 @@ impl Store {
         let last = self.apply_scan_seen(&report, Some(&seen));
         report.added = all;
         writes.push(last?);
+        for r in writes.iter().flat_map(|w| &w.refuses) {
+            report.errors.push((PathBuf::from(&r.fichier), format!("non enregistré : {}", r.motif)));
+        }
         Ok((report, writes))
     }
 
     /// Marque des livres comme écrits dans leur fichier (`comic_info_is_dirty` à NULL),
     /// en une transaction ; rien d'autre ne change. Renvoie le nouveau compteur.
     pub fn set_comic_info_written(&mut self, ids: &[String]) -> Result<i64, Error> {
-        self.conn.write_tx(|conn| {
+        self.ecrire(|conn| {
             let counter = schema::bump(conn, "update_counter")?;
             for chunk in ids.chunks(200) {
                 let marks = vec!["?"; chunk.len()].join(",");
@@ -493,8 +600,11 @@ impl Store {
     pub fn replace_file(&mut self, id: &str, fresh: &LibraryBook) -> Result<i64, Error> {
         let mut fresh = fresh.clone();
         fresh.id = id.to_string();
-        self.conn.write_tx(|conn| {
+        let mut passe = self.passe();
+        passe.preparer(&mut self.conn, Some(&[id]))?;
+        self.ecrire(|conn| {
             let counter = schema::bump(conn, "update_counter")?;
+            let fresh = passe.en_base_tout(conn, vec![fresh])?.remove(0);
             let n = update_columns(conn, &fresh, FILE_COLUMNS, false, counter, "")?;
             if n == 0 {
                 return Err(Error::Database(format!("livre {id} absent de la base")));
@@ -509,7 +619,7 @@ impl Store {
         if ids.is_empty() {
             return Ok(0);
         }
-        self.conn.write_tx(|conn| {
+        self.ecrire(|conn| {
             let mut n = 0;
             for chunk in ids.chunks(200) {
                 let marks = vec!["?"; chunk.len()].join(",");
@@ -532,7 +642,7 @@ impl Store {
         last_page_read: u32,
         opened: &str,
     ) -> Result<i64, Error> {
-        self.conn.write_tx(|conn| {
+        self.ecrire(|conn| {
             let counter = schema::bump(conn, "update_counter")?;
             let n = conn.exec(
                 &format!(
@@ -558,11 +668,7 @@ impl Store {
     /// Dossiers de BD surveillés, triés (ordre des octets, le même pour les deux moteurs),
     /// sans doublon.
     pub fn folders(&mut self) -> Result<Vec<PathBuf>, Error> {
-        let rows = self.conn.query(&format!("SELECT `path` FROM {FOLDERS}"), &[])?;
-        let mut paths: Vec<String> = rows.into_iter().filter_map(|r| r.into_iter().next()?.into_text()).collect();
-        paths.sort();
-        paths.dedup();
-        Ok(paths.into_iter().map(PathBuf::from).collect())
+        self.dossiers_lus()
     }
 
     /// Remplace la liste des dossiers surveillés (doublons exacts ignorés ; en MySQL, la
@@ -571,18 +677,13 @@ impl Store {
         let mut seen = HashSet::new();
         let paths: Vec<String> =
             folders.iter().map(|f| f.to_string_lossy().into_owned()).filter(|p| seen.insert(p.clone())).collect();
-        self.conn.write_tx(|conn| {
+        self.exiger_ecriture()?;
+        let paths = self.dossiers_a_ecrire(paths)?;
+        self.ecrire(|conn| {
             conn.exec(&format!("DELETE FROM {FOLDERS}"), &[])?;
-            let sql = match conn.engine() {
-                Engine::Sqlite => format!("INSERT OR IGNORE INTO {FOLDERS} (`path`) VALUES (?)"),
-                Engine::MySql => {
-                    format!("INSERT IGNORE INTO {FOLDERS} (`path_hash`, `path`) VALUES (SHA2(?, 256), ?)")
-                }
-            };
-            let mysql = conn.engine() == Engine::MySql;
+            let (sql, fois) = cadre::ajout_dossier(conn.engine());
             for p in &paths {
-                let v = Val::Text(p.clone());
-                conn.exec(&sql, &if mysql { vec![v.clone(), v] } else { vec![v] })?;
+                conn.exec(&sql, &vec![Val::Text(p.clone()); fois])?;
             }
             Ok(())
         })
@@ -655,6 +756,8 @@ pub struct StoreWrite {
     /// Identifiants des livres de `added` non insérés : déjà présents en base (même
     /// identifiant ou même fichier).
     pub skipped: Vec<String>,
+    /// Base commune : fiches de `added` ou `updated` non écrites, faute de chemin possible dans la base.
+    pub refuses: Vec<RefusChemin>,
 }
 
 /// Colonnes qui décrivent le fichier d'un livre déplacé (contenu identique).
@@ -745,6 +848,10 @@ fn write_rows(conn: &mut Conn, books: &[&LibraryBook], counter: i64, verb: &str)
     Ok(())
 }
 
+fn ids_de(livres: &[LibraryBook]) -> Vec<&str> {
+    livres.iter().map(|b| b.id.as_str()).collect()
+}
+
 /// Clé de comparaison des fichiers à l'ajout : [`scanner::path_key`] (sans casse,
 /// `\\` = `/`) en NFC (un chemin écrit en NFD par macOS ou un NAS est le même fichier).
 fn added_file_key(f: &str) -> String {
@@ -776,21 +883,22 @@ const ID_CHUNK: usize = 200;
 ///   clé que `REPLACE` aurait ramenée est dans la lecture complète) ; seul un fichier
 ///   enregistré avec une normalisation Unicode panachée, que la recherche ciblée ratait,
 ///   est en plus reconnu.
-fn new_books<'a>(conn: &mut Conn, added: &'a [LibraryBook]) -> Result<(Vec<&'a LibraryBook>, Vec<String>), Error> {
+///
+/// Base commune : tous les chemins sont relus et comparés une fois convertis.
+fn new_books<'a>(
+    conn: &mut Conn,
+    added: &'a [LibraryBook],
+    passe: &mut Passe,
+) -> Result<(Vec<&'a LibraryBook>, Vec<String>), Error> {
     let mut known_ids: HashSet<String> = HashSet::new();
     let mut known_keys: HashSet<String> = HashSet::new();
     if added.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
     // Lecture complète des chemins : SQLite toujours ; MySQL dès qu'il y a plus d'un paquet.
-    let ciblee = conn.engine() == Engine::MySql && added.len() <= ID_CHUNK;
+    let ciblee = conn.engine() == Engine::MySql && added.len() <= ID_CHUNK && !passe.active();
     if !ciblee {
-        conn.query_each(&format!("SELECT `file` FROM {BOOKS} WHERE `file` IS NOT NULL"), &[], |r| {
-            if let Some(f) = r.into_iter().next().and_then(Val::into_text) {
-                known_keys.insert(added_file_key(&f));
-            }
-            Ok(())
-        })?;
+        known_keys.extend(cadre::tous_les_textes(conn)?.iter().map(|f| added_file_key(&passe.lire_texte(f))));
     }
     for chunk in added.chunks(ID_CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
@@ -889,6 +997,11 @@ impl StoreWatcher {
         }
     }
 
+    /// Ferme la connexion d'un profil en veille ; l'interrogation suivante la rouvre.
+    pub fn liberer(&mut self) {
+        self.store = None;
+    }
+
     /// Vérification complète immédiate (sinon faite toutes les `FULL_CHECK`).
     pub fn full_check(&mut self) -> Result<Option<Changes>, Error> {
         self.last_full = Instant::now() - FULL_CHECK;
@@ -932,6 +1045,9 @@ impl StoreWatcher {
         }
         if ch.is_empty() {
             return Ok(None);
+        }
+        if let Some(store) = &mut self.store {
+            store.convertir(&mut ch);
         }
         Ok(Some(ch))
     }

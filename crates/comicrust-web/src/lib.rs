@@ -3,6 +3,7 @@
 //!
 //! - [`config`] : variables d'environnement ;
 //! - [`bac`] : bac à sable de chemins (tout chemin reçu du réseau y passe) ;
+//! - [`base_commune`] : base MySQL de ComicRack partagée par les comptes, son mot de passe, le choix de chacun ;
 //! - [`comptes`] : comptes, jetons MCP, sessions, limitation des essais ;
 //! - [`profils`] : un jeu de services par compte, sous `<data>/profils/<nom aléatoire>/` ;
 //! - [`commandes`] : politique et exécution des commandes (communes à l'API et à MCP) ;
@@ -17,6 +18,7 @@
 #![cfg(unix)]
 
 pub mod bac;
+pub mod base_commune;
 pub mod commandes;
 pub mod comptes;
 pub mod config;
@@ -36,7 +38,7 @@ pub const NOM: &str = "ComicRust Docker";
 pub struct Erreur {
     pub statut: u16,
     pub message: String,
-    /// Valeur de l'en-tête `Retry-After` (429).
+    /// Valeur de l'en-tête `Retry-After` (429, 503).
     pub attendre: Option<u64>,
 }
 

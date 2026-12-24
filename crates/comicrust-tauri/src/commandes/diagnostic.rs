@@ -11,6 +11,7 @@ use crate::biblio::{Biblio, EtatBiblio, RequeteLivres, SourceBiblio};
 use crate::diagnostic::{self, ConfigurationBiblio, InfosDiagnostic, SessionDiagnostic};
 use crate::lecteur::Lecteur;
 use crate::memoire::{self, DiagnosticMemoire, EtatCache};
+use crate::reglages::Mode;
 use comicrust_core::store::StoreConfig;
 
 /// Ce que la session sait de la bibliothèque ouverte (mode, source, nombre de livres).
@@ -53,6 +54,10 @@ commande! {
         let mut c = diagnostic::configuration(biblio.data())?;
         // Compte restreint : la taille de la base trahirait les livres qu'il ne voit pas.
         c.base_sqlite_taille = c.base_sqlite_taille.filter(|_| !biblio.perimetre().est_restreint());
+        if biblio.commune().is_some() {
+            // Base commune du serveur : sans rapport avec les réglages du compte.
+            (c.mode, c.comicrack_mysql) = (Some(Mode::Comicrack), true);
+        }
         Ok(c)
     }
 }

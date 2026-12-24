@@ -7,6 +7,7 @@
 //! plan : on ne touche pas à `crates/comicrust`).
 
 use crate::commandes::occupation;
+use crate::commune::CompteCommun;
 use crate::connexion::{self, ChoixMysql, SourceBase, TypeStore};
 use crate::couvertures;
 use crate::couvertures_communes::CacheCommun;
@@ -195,6 +196,10 @@ pub struct LivreResume {
     /// Fichier introuvable (livres manquants) : badge sur la couverture, indicateur du tableau.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub manquant: bool,
+    /// Base commune du serveur : aucune ligne de la table ne convertit son chemin (administrateur
+    /// seulement ; `fichier` garde alors la forme de la base).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sans_correspondance: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -350,6 +355,9 @@ pub struct LivreDetail {
     pub fichier: Option<String>,
     pub fichier_present: bool,
     pub manquant: bool,
+    /// Voir [`LivreResume::sans_correspondance`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sans_correspondance: bool,
     pub url_couverture: String,
 }
 
@@ -569,6 +577,8 @@ pub struct Biblio {
     communes: Option<Arc<CacheCommun>>,
     /// Ce que le compte peut lire (serveur web) ; illimité dans l'application.
     perimetre: Perimetre,
+    /// Base commune du serveur utilisée par ce compte (`biblio_commune`) ; `None` dans l'application.
+    commune: Option<Arc<CompteCommun>>,
     /// Cache négatif : identifiants dont la couverture a échoué, avec l'heure de l'échec.
     negatif: Arc<Mutex<HashMap<String, Instant>>>,
     /// Révision de la couverture des livres modifiés (ajoutée à `urlCouverture` : la WebView
@@ -633,6 +643,7 @@ impl Biblio {
             pool: Arc::new(couvertures::Pool::nouveau(couvertures::FILS)),
             communes: None,
             perimetre: Perimetre::illimite(),
+            commune: None,
             negatif: Arc::default(),
             revisions: Arc::default(),
             listes: Arc::default(),
@@ -684,6 +695,9 @@ impl Biblio {
     /// pendant une analyse ou une opération d'édition, comme un changement de bibliothèque.
     pub fn ouvrir(&self) -> Result<EtatBiblio, String> {
         self.refuser_pendant_analyse()?;
+        if let Some(c) = &self.commune {
+            return self.ouvrir_commune(c, true);
+        }
         // Anciens réglages avec un mot de passe MySQL en clair : rechiffrés tout de suite.
         if let Err(e) = reglages::rechiffrer_mots_de_passe(&self.data) {
             eprintln!("mots de passe des réglages non rechiffrés : {e}");
@@ -743,6 +757,9 @@ impl Biblio {
     /// page retrouve l'opération en cours (`etat_operation`) au lieu d'un écran d'erreur. Hors
     /// opération, c'est exactement [`Biblio::ouvrir`].
     pub fn reprendre(&self) -> Result<EtatBiblio, String> {
+        if let Some(c) = &self.commune {
+            return self.reprendre_commune(c);
+        }
         let occupe = {
             let g = self.verrou();
             g.scan_en_cours || g.edition_en_cours
@@ -960,6 +977,7 @@ impl Biblio {
                     r.groupe = Some(groupe.titre(&base.books[i]));
                 }
                 r.url_couverture = avec_revision(r.url_couverture, revs.get(&r.id.to_ascii_lowercase()));
+                r.sans_correspondance = sans_correspondance(&base, &r.id);
                 if avec_rang {
                     r.rang = vue.rang(i).map(|n| n + 1);
                 }
@@ -1120,6 +1138,11 @@ impl Biblio {
         let b = base.get(id).ok_or_else(|| format!("livre introuvable : {id}"))?;
         let mut d = detail(b, &self.urls);
         d.url_couverture = self.url_couverture(&d.id);
+        d.sans_correspondance = sans_correspondance(&base, &d.id);
+        if self.commune.as_ref().is_some_and(|c| !c.suit_comicrack()) {
+            // Rien ne vient de ComicRack pour ce compte.
+            d.source_lecture = d.source_lecture.map(|_| "comicrust".to_string());
+        }
         // Le disque (souvent un partage réseau) peut ne plus répondre : délai maximal.
         if let Some(f) = d.fichier.clone() {
             let f = PathBuf::from(f);
@@ -1486,6 +1509,9 @@ impl Biblio {
     /// Base MySQL de ComicRack où écrire, si l'option « Lecture et écriture » est choisie
     /// (`comicrack_write_config` de la version egui).
     pub fn config_comicrack_ecriture(&self) -> Option<DbConfig> {
+        if self.commune.is_some() {
+            return None; // base commune : lecture seule, quels que soient les réglages du compte
+        }
         let SourceBiblio::ComicrackMysql(cfg) = self.source() else { return None };
         let ecriture = reglages::lire(&self.data).ok()?.edition.ecriture_comicrack.unwrap_or(false);
         ecriture.then_some(cfg)
@@ -1644,6 +1670,10 @@ impl Biblio {
     }
 }
 
+#[path = "biblio_commune.rs"]
+mod commune_biblio;
+pub use commune_biblio::copier_avancement;
+use commune_biblio::sans_correspondance;
 #[path = "biblio_manquants.rs"]
 mod manquants_biblio;
 #[path = "biblio_perimetre.rs"]
@@ -1862,6 +1892,7 @@ fn resume(b: &LibraryBook, urls: &BaseUrlImages) -> LivreResume {
         groupe: None,
         rang: None,
         manquant: crate::manquants::est_manquant(b),
+        sans_correspondance: false, // posé par `Biblio::lister`
     }
 }
 
@@ -1952,6 +1983,7 @@ fn detail(b: &LibraryBook, urls: &BaseUrlImages) -> LivreDetail {
         fichier,
         // Même règle que le badge de la liste (`LivreResume::manquant`) : le livre a un fichier.
         manquant: crate::manquants::est_manquant(b),
+        sans_correspondance: false, // posé par `Biblio::detail`
         url_couverture: url_couverture(urls, &b.id),
     }
 }

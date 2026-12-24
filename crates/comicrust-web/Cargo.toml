@@ -25,6 +25,8 @@ comicrust-core = { path = "../comicrust-core" }
 argon2 = "0.5"
 sha2 = "0.10"
 getrandom = "0.3"
+# Mot de passe MySQL saisi dans l'interface, chiffré dans /data (base_commune/secret.rs).
+chacha20poly1305 = "0.10"
 # Serveur HTTP : axum (routage, SSE) sur hyper ; boucle d'acceptation écrite ici (délais, connexions).
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query"] }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
@@ -42,3 +44,7 @@ tempfile = "3"
 # maîtriser `Host`, `Origin` et les flux d'événements).
 zip = { version = "2", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Base ComicRack fabriquée par les tests (COMICRUST_TEST_MYSQL) : connexion à part, le serveur n'en ouvre
+# aucune en écriture.
+mysql = { version = "28", default-features = false, features = ["default-rust", "client_ed25519"] }
+rusqlite = { version = "0.43", features = ["bundled"] }

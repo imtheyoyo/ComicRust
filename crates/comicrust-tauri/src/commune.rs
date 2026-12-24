@@ -1,0 +1,411 @@
+//! Base commune du serveur : la base MySQL de ComicRack, réglée par un administrateur et lue par plusieurs
+//! comptes. Contrat : `docs/docker/API.md`, section 11. L'application Windows n'utilise pas ce module.
+//!
+//! - [`SourceCommune`] : une par réglage, partagée par tous les comptes (table de correspondance et dossiers
+//!   déjà lus, listes de la copie de `ComicDb.xml`, état de la connexion) ;
+//! - [`CompteCommun`] : ce qu'un compte en fait (droits, avancement, veille), donné à sa bibliothèque
+//!   ([`Biblio::avec_commune`](crate::biblio::Biblio::avec_commune)).
+//!
+//! **Lecture seule par construction.** [`SourceCommune::config`] est le seul endroit qui donne une connexion
+//! à la base commune, et elle porte toujours un cadre en lecture seule avec la table de correspondance.
+//! MySQL refuse alors lui-même toute écriture. En plus, le serveur appelle
+//! [`exiger_cadre`](comicrust_core::db::exiger_cadre) : une connexion sans cadre ne s'ouvre pas.
+
+pub use crate::biblio::copier_avancement;
+use crate::lecture_compte::LectureCompte;
+use comicrust_core::chemins::Correspondances;
+use comicrust_core::comic_lists::{parse_comic_lists, ComicList, ListKind};
+use comicrust_core::confinement;
+use comicrust_core::db::{Cadre, ComicDatabase, DbConfig};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+/// Seul détail donné à un compte non administrateur quand la base ne répond pas.
+pub const INJOIGNABLE: &str = "Bibliothèque commune injoignable.";
+/// Copie de `ComicDb.xml` illisible, pour un compte non administrateur.
+const LISTES_ILLISIBLES: &str = "Listes momentanément illisibles : la dernière version lue reste affichée.";
+/// Pourquoi les listes ne se modifient pas.
+pub const LISTES_LECTURE_SEULE: &str =
+    "Les listes viennent d'une copie de la bibliothèque ComicRack : elles se modifient dans ComicRack.";
+/// Aucune copie de `ComicDb.xml` n'est réglée.
+pub const SANS_LISTES: &str = "Aucune liste : la copie de ComicDb.xml n'est pas réglée.";
+
+/// Taille maximale de la copie de `ComicDb.xml`.
+pub const COMICDB_MAX: u64 = 512 * 1024 * 1024;
+/// Délai entre deux essais d'une base jamais chargée ; d'ici là, le refus est immédiat.
+pub const DELAI_ESSAI: Duration = Duration::from_secs(30);
+/// Sans commande ni flux d'événements, un profil ferme sa connexion.
+pub const DELAI_VEILLE: Duration = Duration::from_secs(600);
+/// Intervalle entre deux contrôles des dossiers de la table (disque monté ou démonté).
+const INTERVALLE_DOSSIERS: Duration = Duration::from_secs(30);
+/// Intervalle entre deux contrôles de la date de `ComicDb.xml`, tous comptes confondus.
+const INTERVALLE_LISTES: Duration = Duration::from_secs(1);
+/// Copie illisible mais inchangée : nouvel essai de lecture (erreur passagère du partage).
+const INTERVALLE_RELECTURE: Duration = Duration::from_secs(30);
+
+fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+// ───────────────────────────── Listes ─────────────────────────────
+
+type Empreinte = (Option<SystemTime>, u64);
+
+/// Dernière version valable de la copie de `ComicDb.xml`.
+#[derive(Clone, Default)]
+pub struct EtatComicDb {
+    pub items: Arc<Vec<ComicList>>,
+    /// Augmente à chaque nouvelle version lue.
+    pub numero: u64,
+    /// Date du fichier de cette version (`None` : rien de lu).
+    pub modifie: Option<SystemTime>,
+    /// Pourquoi le fichier présent n'est pas lisible (administrateur seulement).
+    pub erreur: Option<String>,
+    /// Des critères portent sur le chemin des livres : à calculer avec les chemins de la base.
+    pub sur_chemins: bool,
+}
+
+#[derive(Default)]
+struct LectureListes {
+    etat: EtatComicDb,
+    /// Fichier du dernier essai de lecture, réussi ou non.
+    essaye: Option<(Empreinte, Instant)>,
+    controle: Option<Instant>,
+}
+
+/// Copie de `ComicDb.xml` déposée sur le serveur. ComicRack n'est jamais lu directement : la copie peut être
+/// remplacée à tout moment, être incomplète ou manquer un instant.
+pub struct ListesCommunes {
+    chemin: PathBuf,
+    lecture: Mutex<LectureListes>,
+}
+
+fn empreinte(m: &std::fs::Metadata) -> Empreinte {
+    (m.modified().ok(), m.len())
+}
+
+/// Lit une copie **complète** : la balise racine est fermée, et le fichier n'a pas changé pendant la lecture.
+fn lire_comicdb(chemin: &Path) -> Result<(Vec<ComicList>, bool, Empreinte), String> {
+    // Un lien vers l'extérieur du serveur n'est pas suivi, un tube ou un périphérique n'est pas ouvert.
+    if !confinement::permis(chemin) {
+        return Err("fichier absent ou hors des dossiers du serveur".into());
+    }
+    let etat = || std::fs::metadata(chemin).map_err(|e| e.to_string());
+    let avant = etat()?;
+    if !avant.is_file() {
+        return Err("ce n'est pas un fichier".into());
+    }
+    if avant.len() > COMICDB_MAX {
+        return Err(format!("fichier de plus de {} Mio", COMICDB_MAX / 1024 / 1024));
+    }
+    let octets = std::fs::read(chemin).map_err(|e| e.to_string())?;
+    if empreinte(&etat()?) != empreinte(&avant) || octets.len() as u64 != avant.len() {
+        return Err("fichier en cours de copie".into());
+    }
+    let texte = String::from_utf8_lossy(&octets);
+    if !est_complet(&texte) {
+        return Err("copie incomplète, ou fichier qui n'est pas un ComicDb.xml".into());
+    }
+    let listes = parse_comic_lists(&texte).map_err(|e| e.to_string())?;
+    let sur_chemins = ["ComicBookDirectoryMatcher", "ComicBookFullPathMatcher", "ComicBookAllPropertiesMatcher"]
+        .iter()
+        .any(|m| texte.contains(m));
+    Ok((listes, sur_chemins, empreinte(&avant)))
+}
+
+/// `<ComicDatabase …>` … `</ComicDatabase>` : une copie coupée n'a pas la fin.
+fn est_complet(xml: &str) -> bool {
+    const RACINE: &str = "ComicDatabase";
+    // La déclaration et d'éventuels commentaires tiennent dans le premier kilo-octet.
+    let debut: String = xml.chars().take(1024).collect();
+    let fin = xml.trim_end().strip_suffix('>').map(str::trim_end);
+    debut.contains(&format!("<{RACINE}")) && fin.is_some_and(|f| f.ends_with(&format!("</{RACINE}")))
+}
+
+/// Contrôle d'une copie de `ComicDb.xml` avant de la régler : nombre de listes (dossiers compris) et date.
+pub fn controler_comicdb(chemin: &Path) -> Result<(usize, Option<SystemTime>), String> {
+    fn compter(l: &[ComicList]) -> usize {
+        l.iter()
+            .map(|x| match &x.kind {
+                ListKind::Folder { children, .. } => 1 + compter(children),
+                _ => 1,
+            })
+            .sum()
+    }
+    lire_comicdb(chemin).map(|(listes, _, lue)| (compter(&listes), lue.0))
+}
+
+impl ListesCommunes {
+    pub fn nouvelles(chemin: PathBuf) -> Self {
+        ListesCommunes { chemin, lecture: Mutex::default() }
+    }
+
+    pub fn chemin(&self) -> &Path {
+        &self.chemin
+    }
+
+    /// Dernière version valable, relue d'abord si le fichier a été remplacé.
+    pub fn lire(&self) -> EtatComicDb {
+        let mut g = verrou(&self.lecture);
+        if g.controle.is_some_and(|t| t.elapsed() < INTERVALLE_LISTES) {
+            return g.etat.clone();
+        }
+        let fichier = std::fs::metadata(&self.chemin).ok().map(|m| empreinte(&m));
+        let deja = match (&fichier, &g.essaye) {
+            (Some(f), Some((e, quand))) => {
+                f == e && (g.etat.erreur.is_none() || quand.elapsed() < INTERVALLE_RELECTURE)
+            }
+            _ => false,
+        };
+        if !deja {
+            match lire_comicdb(&self.chemin) {
+                Ok((items, sur_chemins, lue)) => {
+                    if g.etat.modifie.is_none() || *g.etat.items != items {
+                        g.etat.items = Arc::new(items);
+                    }
+                    g.etat.numero += 1;
+                    g.etat.sur_chemins = sur_chemins;
+                    g.etat.modifie = lue.0;
+                    g.etat.erreur = None;
+                    g.essaye = Some((lue, Instant::now()));
+                }
+                Err(e) => {
+                    g.etat.erreur = Some(e);
+                    g.essaye = fichier.map(|f| (f, Instant::now()));
+                }
+            }
+        }
+        g.controle = Some(Instant::now());
+        g.etat.clone()
+    }
+}
+
+// ───────────────────────────── Source ─────────────────────────────
+
+/// Donne la connexion au moment de l'ouvrir : le mot de passe d'un fichier secret peut avoir changé.
+pub type Connexion = Box<dyn Fn() -> Result<DbConfig, String> + Send + Sync>;
+
+/// État de la connexion, tous comptes confondus.
+#[derive(Debug, Clone, Default)]
+pub struct EtatSource {
+    /// Dernier échec : quand, et pourquoi (administrateur seulement).
+    pub echec: Option<(Instant, String)>,
+    pub nb_livres: Option<usize>,
+    pub illisibles: usize,
+}
+
+/// Dossiers de la table : a-t-elle quelque chose à y lire ?
+#[derive(Default)]
+struct SuiviDossiers {
+    controle: Option<Instant>,
+    vus: Vec<bool>,
+}
+
+/// Base commune, partagée par les comptes.
+pub struct SourceCommune {
+    connexion: Connexion,
+    table: Correspondances,
+    listes: Option<ListesCommunes>,
+    etat: Mutex<EtatSource>,
+    dossiers: Mutex<SuiviDossiers>,
+    /// Augmente quand des dossiers ont été relus (vérification des fichiers, disque revenu).
+    relectures: AtomicU64,
+    /// Idem, mais les contenus gardés sont périmés : chaque compte doit relire.
+    montages: AtomicU64,
+}
+
+impl SourceCommune {
+    pub fn nouvelle(connexion: Connexion, table: Correspondances, comicdb: Option<PathBuf>) -> Arc<Self> {
+        let source = SourceCommune {
+            connexion,
+            table,
+            listes: comicdb.map(ListesCommunes::nouvelles),
+            etat: Mutex::default(),
+            dossiers: Mutex::default(),
+            relectures: AtomicU64::new(0),
+            montages: AtomicU64::new(0),
+        };
+        source.suivre_dossiers();
+        Arc::new(source)
+    }
+
+    /// Connexion à la base commune : toujours en lecture seule, toujours avec la table. Seul accès.
+    pub fn config(&self) -> Result<DbConfig, String> {
+        let cadre = Cadre { lecture_seule: true, correspondances: Some(self.table.clone()) };
+        (self.connexion)().map(|c| c.avec_cadre(cadre))
+    }
+
+    pub fn table(&self) -> &Correspondances {
+        &self.table
+    }
+
+    pub fn listes(&self) -> Option<&ListesCommunes> {
+        self.listes.as_ref()
+    }
+
+    pub fn etat(&self) -> EtatSource {
+        verrou(&self.etat).clone()
+    }
+
+    pub fn noter_echec(&self, message: &str) {
+        verrou(&self.etat).echec = Some((Instant::now(), message.to_string()));
+    }
+
+    pub fn noter_succes(&self) {
+        verrou(&self.etat).echec = None;
+    }
+
+    /// Dernier échec trop récent pour essayer de nouveau.
+    fn echec_recent(&self) -> Option<String> {
+        verrou(&self.etat).echec.as_ref().filter(|(t, _)| t.elapsed() < DELAI_ESSAI).map(|(_, m)| m.clone())
+    }
+
+    /// Un échec date-t-il d'assez longtemps pour réessayer ?
+    pub(crate) fn a_reessayer(&self) -> bool {
+        self.echec_recent().is_none()
+    }
+
+    /// Charge toute la base. `Err` : message détaillé, pour un administrateur. Après un échec récent,
+    /// refus immédiat sauf si `forcer`.
+    pub fn charger(&self, forcer: bool) -> Result<(DbConfig, ComicDatabase), String> {
+        if let Some(m) = self.echec_recent().filter(|_| !forcer) {
+            return Err(m);
+        }
+        let lue = self.config().and_then(|cfg| match ComicDatabase::load(&cfg, None) {
+            Ok(base) => Ok((cfg, base)),
+            Err(e) => Err(crate::connexion::masquer(&e.to_string(), &cfg)),
+        });
+        match &lue {
+            Ok((_, base)) => {
+                *verrou(&self.etat) =
+                    EtatSource { echec: None, nb_livres: Some(base.len()), illisibles: base.unreadable }
+            }
+            Err(m) => self.noter_echec(m),
+        }
+        lue
+    }
+
+    /// Les dossiers ont été relus : les autres comptes reprennent ce qui a été lu.
+    pub(crate) fn dossiers_relus(&self) {
+        self.relectures.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// `(relectures, montages)`, après un contrôle des dossiers de la table s'il date.
+    pub(crate) fn suivre_dossiers(&self) -> (u64, u64) {
+        let mut g = verrou(&self.dossiers);
+        if g.controle.is_none_or(|t| t.elapsed() >= INTERVALLE_DOSSIERS) {
+            // Un disque non monté laisse en général un dossier vide.
+            let vus: Vec<bool> = self
+                .table
+                .lignes()
+                .iter()
+                .zip(self.table.presentes())
+                .map(|(l, la)| la && std::fs::read_dir(&l.dossier).is_ok_and(|mut d| d.next().is_some()))
+                .collect();
+            if g.controle.is_some() && vus != g.vus {
+                self.montages.fetch_add(1, Ordering::SeqCst);
+            }
+            g.vus = vus;
+            g.controle = Some(Instant::now());
+        }
+        (self.relectures.load(Ordering::SeqCst), self.montages.load(Ordering::SeqCst))
+    }
+
+    /// Tests : le prochain contrôle a lieu tout de suite.
+    #[cfg(test)]
+    pub(crate) fn oublier_controles(&self) {
+        verrou(&self.dossiers).controle = Some(Instant::now() - INTERVALLE_DOSSIERS);
+    }
+}
+
+// ───────────────────────────── Compte ─────────────────────────────
+
+/// Le compte a-t-il une page ouverte (flux d'événements) ?
+pub type Presence = Box<dyn Fn() -> bool + Send + Sync>;
+
+/// Usage de la base commune par un compte.
+pub struct CompteCommun {
+    source: Arc<SourceCommune>,
+    lectures: Result<LectureCompte, String>,
+    admin: bool,
+    presence: Presence,
+    activite: Mutex<Instant>,
+    veille: Duration,
+}
+
+impl CompteCommun {
+    /// `profil` : dossier du compte. `suit_comicrack` : l'administrateur qui a déclaré sien l'avancement de
+    /// ComicRack.
+    pub fn nouveau(
+        source: Arc<SourceCommune>,
+        profil: &Path,
+        admin: bool,
+        suit_comicrack: bool,
+        presence: Presence,
+    ) -> Self {
+        CompteCommun {
+            source,
+            lectures: LectureCompte::ouvrir(profil, admin && suit_comicrack),
+            admin,
+            presence,
+            activite: Mutex::new(Instant::now()),
+            veille: DELAI_VEILLE,
+        }
+    }
+
+    /// Délai de veille choisi (tests).
+    pub fn avec_veille(self, veille: Duration) -> Self {
+        CompteCommun { veille, ..self }
+    }
+
+    pub fn source(&self) -> &Arc<SourceCommune> {
+        &self.source
+    }
+
+    pub fn est_admin(&self) -> bool {
+        self.admin
+    }
+
+    /// Avancement du compte ; `Err` : fichier illisible (il n'est ni remplacé ni effacé).
+    pub fn lectures(&self) -> Result<&LectureCompte, String> {
+        self.lectures.as_ref().map_err(Clone::clone)
+    }
+
+    pub fn suit_comicrack(&self) -> bool {
+        self.lectures.as_ref().is_ok_and(LectureCompte::suit_comicrack)
+    }
+
+    /// Message à montrer pour un échec de connexion : le détail nomme le serveur et l'utilisateur MySQL.
+    pub fn message(&self, detail: &str) -> String {
+        if self.admin { detail } else { INJOIGNABLE }.to_string()
+    }
+
+    /// Message pour des listes illisibles : le détail nomme le fichier.
+    pub(crate) fn message_listes(&self, detail: &str) -> String {
+        match self.source.listes().filter(|_| self.admin) {
+            Some(l) => format!("{} : {detail}. La dernière version lue reste affichée.", l.chemin().display()),
+            None => LISTES_ILLISIBLES.to_string(),
+        }
+    }
+
+    /// Le compte se sert de l'application. Vrai s'il était en veille.
+    pub(crate) fn noter_activite(&self) -> bool {
+        let dormait = self.en_veille();
+        *verrou(&self.activite) = Instant::now();
+        dormait
+    }
+
+    pub(crate) fn en_veille(&self) -> bool {
+        if (self.presence)() {
+            *verrou(&self.activite) = Instant::now();
+            return false;
+        }
+        verrou(&self.activite).elapsed() >= self.veille
+    }
+}
+
+#[cfg(test)]
+#[path = "tests_commune.rs"]
+mod tests;

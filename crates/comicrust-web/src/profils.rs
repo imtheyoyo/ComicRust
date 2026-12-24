@@ -14,15 +14,17 @@
 //! [`Perimetre`]: comicrust_core::confinement::Perimetre
 
 use crate::bac::Bac;
+use crate::base_commune::Source;
 use crate::Erreur;
 use comicrust_core::confinement::Perimetre;
 use comicrust_tauri::commandes::emetteur::Emetteur;
 use comicrust_tauri::commandes::services::Services;
+use comicrust_tauri::commune::CompteCommun;
 use comicrust_tauri::couvertures_communes::{CacheCommun, Limites};
 use comicrust_tauri::scripts::ConfigScripts;
 use comicrust_tauri::urls::BaseUrlImages;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
@@ -54,12 +56,19 @@ pub struct Profil {
     pub emetteur: Emetteur,
     pub evenements: broadcast::Sender<Evenement>,
     pub bac: Bac,
+    /// Bibliothèque de ce compte. Ne change en place que lorsqu'un compte qui devait choisir configure sa
+    /// bibliothèque personnelle ; tout autre changement remplace le profil.
+    source: Mutex<Arc<Source>>,
+    dossier: PathBuf,
     /// Tenue en lecture par chaque commande en cours.
     porte: RwLock<()>,
 }
 
 fn droits_changes() -> Erreur {
-    Erreur::nouvelle(409, "Les dossiers partagés de ce compte viennent de changer : recharger puis réessayer.")
+    Erreur::nouvelle(
+        409,
+        "Les dossiers ou la bibliothèque de ce compte viennent de changer : recharger puis réessayer.",
+    )
 }
 
 impl Profil {
@@ -68,8 +77,18 @@ impl Profil {
         couvertures: Arc<CacheCommun>,
         bac: Bac,
         evenements: broadcast::Sender<Evenement>,
+        ouverture: &Ouverture,
     ) -> Result<Profil, Erreur> {
         std::fs::create_dir_all(&data).map_err(|e| Erreur::interne(format!("profil inutilisable : {e}")))?;
+        let source = (ouverture.source)(&data);
+        let commune = match &source {
+            Source::Commune { source, suit_comicrack } => {
+                let abonnes = evenements.clone();
+                let presence = Box::new(move || abonnes.receiver_count() > 0);
+                Some(CompteCommun::nouveau(source.clone(), &data, ouverture.admin, *suit_comicrack, presence))
+            }
+            _ => None,
+        };
         let (tx, perimetre) = (evenements.clone(), bac.perimetre().clone());
         let emetteur = Emetteur::nouveau(move |nom, charge| {
             if !perimetre.est_revoque() {
@@ -83,18 +102,37 @@ impl Profil {
         });
         let scripts = ConfigScripts::desactives(data.clone());
         let services = Services::assembler_avec(
-            data,
+            data.clone(),
             PathBuf::new(),
             &emetteur,
             BaseUrlImages::http("/api/couverture/", "/api/page/"),
             scripts,
             Some(couvertures),
             bac.perimetre().clone(),
+            commune,
         );
         // Bibliothèque déjà configurée : ouverte tout de suite (les appels MCP n'ont pas d'étape
         // d'ouverture). Une erreur sera redonnée par `ouvrir_bibliotheque`.
-        let _ = services.biblio.reprendre();
-        Ok(Profil { services, emetteur, evenements, bac, porte: RwLock::new(()) })
+        if matches!(source, Source::Personnelle | Source::Commune { .. }) {
+            let _ = services.biblio.reprendre();
+        }
+        let source = Mutex::new(Arc::new(source));
+        Ok(Profil { services, emetteur, evenements, bac, source, dossier: data, porte: RwLock::new(()) })
+    }
+
+    /// Bibliothèque choisie par ce compte.
+    pub fn source(&self) -> Arc<Source> {
+        self.source.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Le compte, qui devait choisir, vient de configurer sa bibliothèque personnelle.
+    pub fn devenir_personnelle(&self) {
+        *self.source.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(Source::Personnelle);
+    }
+
+    /// Dossier de données du compte.
+    pub fn dossier(&self) -> &Path {
+        &self.dossier
     }
 
     /// Les droits du compte ont-ils changé depuis l'ouverture de ce profil ?
@@ -142,6 +180,14 @@ impl Profil {
     }
 }
 
+/// De quoi ouvrir un profil : droits et bibliothèque actuels du compte.
+pub struct Ouverture<'a> {
+    pub bac: Bac,
+    pub admin: bool,
+    /// Bibliothèque choisie, d'après le dossier du profil.
+    pub source: Box<dyn Fn(&Path) -> Source + 'a>,
+}
+
 /// Place d'un compte : son profil ouvert et son canal d'événements, qui survit au remplacement.
 struct Place {
     profil: Mutex<Option<Arc<Profil>>>,
@@ -186,22 +232,31 @@ impl Profils {
     }
 
     /// Profil du compte, créé au premier besoin (bloquant). `cle` : nom du dossier, aléatoire et
-    /// jamais réutilisé (`Utilisateur::profil`). `bac` donne les droits actuels du compte, lus sous le
+    /// jamais réutilisé (`Utilisateur::profil`). `ouverture` donne les droits actuels du compte, lus sous le
     /// verrou de sa place ; `None` : un compte supprimé entre-temps ne rouvre pas son profil. Une
     /// requête encore en cours pendant la suppression peut au pire recréer un dossier orphelin, que
     /// personne ne reprendra.
-    pub fn obtenir(&self, cle: &str, bac: impl FnOnce() -> Option<Bac>) -> Result<Arc<Profil>, Erreur> {
+    pub fn obtenir<'a>(
+        &self,
+        cle: &str,
+        ouverture: impl FnOnce() -> Option<Ouverture<'a>>,
+    ) -> Result<Arc<Profil>, Erreur> {
         let place = self.place(cle);
         let mut g = place.verrou();
         if let Some(p) = g.as_ref() {
             return Ok(p.clone());
         }
-        let Some(bac) = bac() else {
+        let Some(ouverture) = ouverture() else {
             self.verrou().remove(cle);
             return Err(Erreur::nouvelle(401, "Session expirée."));
         };
-        let data = self.data.join("profils").join(cle);
-        let p = Arc::new(Profil::creer(data, self.couvertures.clone(), bac, place.evenements.clone())?);
+        let p = Arc::new(Profil::creer(
+            self.dossier(cle),
+            self.couvertures.clone(),
+            ouverture.bac.clone(),
+            place.evenements.clone(),
+            &ouverture,
+        )?);
         *g = Some(p.clone());
         Ok(p)
     }
@@ -225,6 +280,25 @@ impl Profils {
         r
     }
 
+    /// Dossier de données d'un compte.
+    pub fn dossier(&self, cle: &str) -> PathBuf {
+        self.data.join("profils").join(cle)
+    }
+
+    /// Change la bibliothèque du compte. Comme [`Profils::changer_droits`], sauf que `changer` n'est appelé
+    /// qu'une fois l'ancien profil terminé, avancement enregistré.
+    pub fn remplacer(&self, cle: &str, changer: impl FnOnce() -> Result<(), Erreur>) -> Result<(), Erreur> {
+        let place = self.place(cle);
+        let mut g = place.verrou();
+        if let Some(p) = g.take() {
+            p.terminer();
+        }
+        let r = changer();
+        let evenement = Evenement { nom: "bibliotheque-remplacee".into(), charge: "{}".into(), source: None };
+        let _ = place.evenements.send(evenement);
+        r
+    }
+
     /// Compte supprimé : ferme ses services et met son dossier de côté, sans l'effacer.
     pub fn retirer(&self, identifiant: &str, cle: &str) -> Result<(), Erreur> {
         let place = self.place(cle);
@@ -233,7 +307,7 @@ impl Profils {
             p.terminer();
         }
         self.verrou().remove(cle);
-        let dossier = self.data.join("profils").join(cle);
+        let dossier = self.dossier(cle);
         if !dossier.exists() {
             return Ok(());
         }
@@ -261,6 +335,8 @@ pub fn avec_profil<T>(
     for _ in 0..3 {
         let p = obtenir()?;
         let Some(_garde) = p.entrer() else { continue };
+        // Base commune : après une veille, elle est interrogée avant de répondre.
+        p.services.surveillance.reveiller();
         let r = travail(&p);
         return p.valider(r)?;
     }

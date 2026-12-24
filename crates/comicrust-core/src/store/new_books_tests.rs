@@ -138,7 +138,7 @@ pub(super) fn equivalence_scenario(cfg: &StoreConfig) {
     for n in [0, 1, 37, 200, 201, 450] {
         let a = &grand[..n.min(grand.len())];
         let avant = ids(new_books_ancien(&mut s.conn, a).unwrap());
-        let apres = ids(new_books(&mut s.conn, a).unwrap());
+        let apres = ids(new_books(&mut s.conn, a, &mut Passe::default()).unwrap());
         assert_eq!(avant, apres, "{n} ajouts");
         if n == 450 {
             assert!(!avant.0.is_empty() && !avant.1.is_empty(), "le jeu doit mêler insérés et écartés");
@@ -174,7 +174,7 @@ fn new_books_chrono() {
         let avant = ids(new_books_ancien(&mut s.conn, &ajouts).unwrap());
         let t_avant = t.elapsed();
         let t = Instant::now();
-        let apres = ids(new_books(&mut s.conn, &ajouts).unwrap());
+        let apres = ids(new_books(&mut s.conn, &ajouts, &mut Passe::default()).unwrap());
         let t_apres = t.elapsed();
         assert_eq!(avant, apres);
         eprintln!("new_books {nom} : {m} en base, {n} ajouts : ancien {t_avant:?}, nouveau {t_apres:?}");

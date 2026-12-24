@@ -1,13 +1,14 @@
 //! Routes HTTP, gardes (Host, Origin, CSRF), session, images, événements et fichiers statiques.
 
 use crate::bac::Bac;
+use crate::base_commune::{self, BaseCommune, Dependances};
 use crate::commandes;
 use crate::comptes::limite::{reseau, Limite};
 use crate::comptes::sessions::{Sessions, Titulaire, DUREE};
 use crate::comptes::{aleatoire_hexa, empreinte_jeton, Droits, Magasin, Utilisateur};
 use crate::config::{Config, Delais};
 use crate::flux::{Compteur, EcritureBornee};
-use crate::profils::{avec_profil, Profil, Profils};
+use crate::profils::{avec_profil, Ouverture, Profil, Profils};
 use crate::Erreur;
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{DefaultBodyLimit, Path, RawQuery, Request, State};
@@ -58,6 +59,7 @@ pub struct Serveur {
     pub magasin: Magasin,
     pub sessions: Sessions,
     pub profils: Profils,
+    pub base: BaseCommune,
     limite: Limite,
     flux: Compteur<String>,
     /// Code exigé pour créer le premier compte ; `None` dès qu'un compte existe.
@@ -81,6 +83,7 @@ impl Serveur {
         // Rapports et diagnostic au nom du serveur, thèmes livrés sans copie.
         comicrust_tauri::hote::definir(crate::NOM, env!("CARGO_PKG_VERSION"));
         let magasin = Magasin::ouvrir(data.join("comptes.json"))?;
+        let base = BaseCommune::ouvrir(&data, &config)?;
         let retires = crate::migration::nettoyer_profils(&data);
         if retires > 0 {
             println!("Profils allégés : {retires} fichiers devenus inutiles supprimés (couvertures, thèmes livrés).");
@@ -89,6 +92,7 @@ impl Serveur {
         Ok(Arc::new(Serveur {
             bac,
             magasin,
+            base,
             sessions: Sessions::default(),
             profils: Profils::nouveaux(data),
             limite: Limite::default(),
@@ -161,10 +165,13 @@ impl Serveur {
     /// Profil du compte (bloquant).
     pub fn profil(&self, u: &Utilisateur) -> Result<Arc<Profil>, Erreur> {
         self.profils.obtenir(&u.profil, || {
-            Some(match self.magasin.droits(&u.profil)? {
-                Droits::Tout => self.bac.administrateur(),
-                Droits::Dossiers(d) => self.bac.pour_compte(&d, self.extraction_du_compte(u, &d)),
-            })
+            let (admin, bac) = match self.magasin.droits(&u.profil)? {
+                Droits::Tout => (true, self.bac.administrateur()),
+                Droits::Dossiers(d) => (false, self.bac.pour_compte(&d, self.extraction_du_compte(u, &d))),
+            };
+            let source =
+                Box::new(move |dossier: &std::path::Path| self.base.source_du_compte(dossier, &u.profil, admin));
+            Some(Ouverture { bac, admin, source })
         })
     }
 
@@ -222,11 +229,26 @@ impl Serveur {
             avec_profil(
                 || s.profil(&u),
                 |profil| match nom.as_str() {
-                    "capacites" => Ok(commandes::capacites(&profil.bac, &u)),
+                    "capacites" => Ok(commandes::capacites(profil, &u, &s.base)),
                     "lister_repertoire" => commandes::lister_repertoire(&profil.bac, &args),
-                    _ => commandes::executer(profil, &s.magasin, &nom, args),
+                    _ => commandes::executer(profil, &s, &nom, args),
                 },
             )
+        })
+        .await
+    }
+
+    /// Commandes de la base commune (session web seulement).
+    async fn commande_base(self: &Arc<Self>, u: Utilisateur, nom: String, args: Value) -> Result<Value, Erreur> {
+        let chacun = nom == "base_choisir";
+        if !chacun && !u.admin {
+            return Err(Erreur::refus("Action réservée aux administrateurs."));
+        }
+        // Un compte ordinaire n'occupe pas les places de l'administration.
+        let places = if chacun { self.places_du_compte(&u).to_vec() } else { vec![self.administration.clone()] };
+        self.bloquant(&places, move |s| {
+            let d = Dependances { magasin: &s.magasin, profils: &s.profils, bac: &s.bac };
+            s.base.executer(&d, &u, &nom, &args)
         })
         .await
     }
@@ -298,6 +320,7 @@ impl Serveur {
                     let supprime = s.magasin.supprimer(&id)?;
                     s.sessions.fermer_compte(&id);
                     s.profils.retirer(&id, &supprime.profil)?;
+                    s.base.oublier_compte(&supprime.profil)?;
                     Ok(Value::Null)
                 }
                 "compte_changer_mot_de_passe" => {
@@ -628,6 +651,8 @@ async fn commande(
     let args = corps_json(&corps)?;
     let v = if commandes::COMMANDES_COMPTES.contains(&nom.as_str()) {
         s.commande_compte(u, cookie, pair.ip(), nom, args).await?
+    } else if base_commune::est_commande(&nom) {
+        s.commande_base(u, nom, args).await?
     } else {
         s.commande(u, nom, args).await?
     };
@@ -717,7 +742,10 @@ async fn couverture(
     let livre = id.clone();
     let profil = s
         .bloquant(&places, move |s| {
-            avec_profil(|| s.profil(&u), |profil| commandes::verifier_livre(profil, &livre).map(|()| profil.clone()))
+            avec_profil(
+                || s.profil(&u),
+                |profil| commandes::verifier_couverture(profil, &livre).map(|()| profil.clone()),
+            )
         })
         .await?;
     let (tx, rx) = oneshot::channel();

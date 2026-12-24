@@ -47,7 +47,7 @@ impl Store {
         for r in rows {
             crate::lists_edit::xml::check_xml_document(&r.xml, &format!("Liste « {} »", r.name))?;
         }
-        self.conn.write_tx(|conn| {
+        self.ecrire(|conn| {
             let counter = schema::bump(conn, "lists_counter")?;
             if counter != expected_counter + 1 {
                 return Err(Error::Conflict(
