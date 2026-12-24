@@ -696,7 +696,7 @@ fn sqlite_pages_edit() {
     let r = s.apply_edits(&[FieldEdit::pages(A, edited_pages())]).unwrap();
     assert!(r.errors.is_empty(), "{:?}", r.errors);
     let a = &r.changed[0];
-    assert_eq!(a.pages.page, crate::pages::validate(&edited_pages()).unwrap());
+    assert_eq!(*a.pages.page, crate::pages::validate(&edited_pages()).unwrap());
     assert_eq!(a.comic_info_is_dirty, Some(true));
     let db = s.load(None).unwrap();
     let p = &db.get(A).unwrap().pages.page;

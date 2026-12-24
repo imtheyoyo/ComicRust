@@ -64,7 +64,7 @@ Dans Portainer (*Stacks*), coller `compose.yaml` et saisir les variables de `.en
 | `/bd` | bibliothèque de BD | lecture seule |
 | `/extraction` | pages extraites, un sous-dossier par livre, dans celui du compte s'il n'est pas administrateur | lecture et écriture |
 
-Pour plusieurs bibliothèques : ajouter un volume `:ro` par dossier et lister les chemins du conteneur dans
+Pour deux bibliothèques : `docker/compose.partage2.yaml` monte `DOSSIER_BD2` sous `/bd2`. Au-delà : ajouter un volume `:ro` par dossier et lister les chemins du conteneur dans
 `COMICRUST_BIBLIOTHEQUES`, séparés par `:`. Toutes les variables sont décrites dans [API.md](API.md), section 7.
 
 ## 4. Comptes et dossiers partagés
@@ -180,6 +180,10 @@ Une bibliothèque partagée par les comptes qui la choisissent. Deux bases possi
 Dans les deux cas, chaque compte garde son avancement de lecture et ne voit que ses dossiers partagés. Rien n'est jamais écrit dans
 la base de ComicRack, avancement compris. La liaison MySQL n'est pas chiffrée : réseau local de confiance seulement.
 
+> **Deux bases distinctes.** Pour « Celle de ComicRust », ne jamais donner le nom de la base de ComicRack : créer une base à part,
+> vide. ComicRust refuse une base qui contient les tables de ComicRack, et n'y crée rien. Un utilisateur MySQL limité à `SELECT` sur la base de
+> ComicRack est une seconde protection.
+
 ### Utilisateur MySQL
 
 Créer un utilisateur réservé à ComicRust, avec un mot de passe qui ne sert nulle part ailleurs :
@@ -207,6 +211,19 @@ En cas de doute, tester la connexion dans l'interface : MySQL cite l'adresse ref
 `Host '<adresse>' is not allowed`). MySQL doit aussi écouter sur le réseau (`bind-address`) et le pare-feu de sa machine laisser
 passer le serveur Docker sur le port 3306.
 
+### Mémoire
+
+Chaque compte connecté sur la bibliothèque commune en garde une copie en mémoire, réduite à ce qu'il peut voir. Mesuré avec 20 000 livres de
+30 pages (55 Mio de fiches) :
+
+| Comptes connectés | Mémoire du serveur |
+|---|---|
+| 1 | environ 320 Mio |
+| 5, tous les livres partagés avec chacun | environ 660 Mio |
+
+Compter environ 60 Mio par compte de plus, davantage si les fiches sont plus longues. Prévoir **1 Gio** pour 20 000 livres et 5 comptes, avec de
+la marge pour une migration. Un profil ouvert reste en mémoire jusqu'au redémarrage du conteneur.
+
 ### Mot de passe
 
 **Conseillé : fichier secret Docker.** Le mot de passe ne passe alors ni par le navigateur, ni par `/data`.
@@ -217,13 +234,16 @@ sudo install -m 400 -o <PUID> -g <PGID> /dev/null /opt/comicrust/secrets/mysql
 sudo nano /opt/comicrust/secrets/mysql      # le mot de passe, seul, sur une ligne
 ```
 
-Copier `docker/compose.mysql.yaml` à côté de `compose.yaml`, remplir `MYSQL_SERVEUR`, `SECRET_MYSQL` et `DOSSIER_BD2` dans `.env`, puis :
+Copier `docker/compose.mysql.yaml` à côté de `compose.yaml`, remplir `MYSQL_SERVEUR` et `SECRET_MYSQL` dans `.env`, puis :
 
 ```sh
 docker compose -f compose.yaml -f compose.mysql.yaml up -d
 ```
 
-Employer ensuite les deux fichiers dans **toutes** les commandes `docker compose`, ou ajouter à `.env`
+Livres répartis dans **deux partages** seulement : copier aussi `docker/compose.partage2.yaml`, remplir `DOSSIER_BD2` et ajouter
+`-f compose.partage2.yaml` à la commande.
+
+Employer ensuite les mêmes fichiers dans **toutes** les commandes `docker compose`, ou les ajouter à `.env`, par exemple
 `COMPOSE_FILE=compose.yaml:compose.mysql.yaml`. Un seul secret par serveur : si ComicRust passe de la base de ComicRack à la sienne sur
 le même serveur MySQL, changer le contenu du fichier, ou donner aux deux utilisateurs le même mot de passe. Une migration entre ces deux bases emploie aussi
 ce seul mot de passe.
@@ -241,7 +261,7 @@ Avec un compte administrateur : *Réglages*, « Bibliothèque de mon compte », 
    | Chemin dans la base | Dossier de l'hôte | Dossier du serveur ComicRust |
    |---|---|---|
    | `\\SERVEUR\partage` | `DOSSIER_BD` | `/bd` |
-   | `\\SERVEUR\archives` | `DOSSIER_BD2` | `/bd2` |
+   | `\\SERVEUR\archives` (s'il y a un deuxième partage) | `DOSSIER_BD2` | `/bd2` |
 
    *Proposer automatiquement* compare la base et les dossiers montés ; *Vérifier les chemins* compte les fichiers trouvés. Le nom du serveur, son adresse
    IP et une lettre de lecteur (`Z:\`) sont des chemins différents : une ligne pour chacun. Pour un troisième partage, ajouter un volume `:ro` et
@@ -266,9 +286,20 @@ Si MySQL s'arrête, ce qui est déjà chargé reste consultable et lisible, et l
 | base de ComicRack ou `ComicDb.xml` | nouvelle base de ComicRust, bibliothèque personnelle, ou commune de ComicRust déjà en service (ajout) |
 | commune de ComicRust | bibliothèque personnelle |
 
-1. Sauvegarder `/data` et les bases MySQL concernées.
+1. Sauvegarder `/data`, **conteneur arrêté** (une base SQLite ouverte ne se copie pas sans risque), et les bases MySQL concernées :
+
+   ```sh
+   docker compose stop
+   sudo cp -a /opt/comicrust/data /opt/comicrust/data.avant-migration
+   docker compose start
+   ```
+
 2. Choisir l'origine et la destination, *Vérifier*, puis *Lancer la copie*. Fermer la page n'arrête rien.
 3. La copie est comparée à l'original. Rien ne change pour les comptes avant *Basculer*.
+
+**Ajouter des livres de ComicRack à une bibliothèque qui en a déjà** : seuls les livres nouveaux sont ajoutés. Un livre déjà présent (même fichier ou même
+identifiant) garde sa fiche, sa place dans les listes et l'avancement de chaque compte ; une liste déjà présente ne change pas non plus. S'il est demandé,
+l'avancement de ComicRack ne sert qu'aux livres que votre compte n'a jamais ouverts ici. La vérification annonce les deux nombres avant de commencer.
 
 L'original n'est ni modifié, ni supprimé ; un ajout à la commune en service modifie seulement cette dernière, sans bascule. Une copie arrêtée (panne,
 redémarrage) se reprend depuis la même fenêtre. *Oublier cette migration* avant la bascule efface la copie. Si l'original a changé entre-temps, un livre lu

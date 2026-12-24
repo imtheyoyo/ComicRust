@@ -333,10 +333,11 @@ version affichée, la dernière valable ; `comicdb.erreur` : pourquoi le fichier
 enregistrer. `403` hors des racines ; `400` si elle est absente, trop grosse, incomplète ou n'est pas un `ComicDb.xml`.
 
 **`base_tester`** `{"cible","connexion": ParametresMysql}` →
-`{"description": "utilisateur@serveur:port/base","version","nbLivres": number|null,"schema": "present"|"absent"|"ancien"|"recent",
+`{"description": "utilisateur@serveur:port/base","version","nbLivres": number|null,"schema": "present"|"absent"|"ancien"|"recent"|"comicrack",
 "chemins": "windows"|"conteneur"|"mixtes"|"aucun","prefixes": [{"base": "\\\\SERVEUR\\partage","livres"}]}`
 
-- **N'écrit rien** (connexion en lecture seule, 11.5). `schema` porte sur les tables de la cible ; `recent` : version ultérieure, base refusée.
+- **N'écrit rien** (connexion en lecture seule, 11.5). `schema` porte sur les tables de la cible ; `recent` : version ultérieure, base refusée ;
+  `comicrack` : `autonome` demandé pour la base de ComicRack, refusée elle aussi, le front propose le genre `comicrack`.
 - `400` : connexion impossible, base absente, table `comics` absente pour `comicrack`. Délai de connexion : 8 s.
 
 **`base_definir`** `{"revision","cible","connexion","ecriture": bool,"comicdb": string|null,"ouverteAuxComptes": bool,
@@ -533,6 +534,10 @@ répond comme pour une liste inconnue. `etat_listes.chemin` est absent pour un c
 qui a besoin de la base répond `503` aussitôt. `base-etat` signale la perte et le retour. Au retour, une vérification complète rattrape
 les changements manqués, suppressions comprises. Une écriture interrompue est annulée par sa transaction, pas rejouée.
 
+**Serveur MySQL muet** (connexion acceptée, aucune réponse). Compter, tester et sonder abandonnent après 10 s, charger ou basculer après 30 s
+sans réponse. MySQL est interrogé hors de tout verrou, puis les droits et le réglage sont vérifiés de nouveau : supprimer un compte, changer ses
+dossiers ou retirer la base n'attend pas. Les commandes `base_*` et `migration_*` ont leurs propres places, distinctes de celles des comptes.
+
 `503`, nouveau statut : base commune ou disque injoignable, réessayer plus tard (`Retry-After: 30`).
 
 | Événement | Charge | Effet dans le front |
@@ -560,24 +565,28 @@ Cible   {"genre": "personnelle"} | {"genre": "commune"} | {"genre": "mysql","con
 | comicrack, comicdb, commune `comicrack` | personnelle | import dans une **copie** de la base personnelle |
 | comicrack, comicdb | commune `autonome` | fusion sur place, avec `confirmerFusion: true` |
 
-Autre combinaison : `400`. `personnelle` : celle de l'administrateur connecté. « Vide » : aucune ligne dans les tables `comicrust_*` ; les tables de
-ComicRack dans la même base ne gênent pas.
+Autre combinaison : `400`. `personnelle` : celle de l'administrateur connecté. « Vide » : aucune ligne dans les tables `comicrust_*`.
+
+**Le serveur n'écrit jamais dans la base de ComicRack.** Une base qui contient une table `comics` ou `changes` est refusée comme base de ComicRust et comme
+cible, avant toute création : `base_definir` répond `400`, `migration_apercu` remplit `bloque`, `migration_lancer` et `migration_basculer` répondent `409`.
+Contrôlé d'abord en lecture seule, puis de nouveau par `db::connect` à chaque connexion en écriture du serveur (reprise, oubli et redémarrage compris) ; oublier une
+migration dont la cible est devenue celle de ComicRack n'y efface rien. L'application Windows garde le droit de cohabiter.
 
 - **`migration_apercu`** `{"source","cible","correspondances"}` → `{"source": {"description","livres","listes","dossiers"},"cible": {"description",
-  "livres","listes","vide": bool,"schema"},"nature": "copie"|"import"|"fusion","chemins": <base_apercu_chemins>|null,"bloque": string|null,
+  "livres","listes","vide": bool,"schema"},"nature": "copie"|"import"|"fusion","ajout": {"ajoutes","conserves"}|null,"chemins": <base_apercu_chemins>|null,"bloque": string|null,
   "avertissements": [string]}`. N'écrit rien. Un livre sans correspondance est importé avec son chemin d'origine, et compté.
 - **`migration_lancer`** `{"source","cible","correspondances","options": {"listes": bool,"dossiers": bool,"avancement": "moi"|"aucun"},
   "confirmerFusion"?}` → `{"id"}` tout de suite. `409` : cible non vide (sauf fusion), migration ou analyse en cours. `400` : source et cible identiques.
 - **`migration_etat`** `{}` → `null` ou la forme ci-dessous. `cibleGenre` dit ce que la bascule changera (base du compte ou base de tous).
-- **`migration_annuler`** `{"id","effacer": bool}`, **`migration_reprendre`** `{"id"}`, **`migration_oublier`** `{"id"}`,
+- **`migration_annuler`** `{"id","effacer": bool}`, **`migration_reprendre`** `{"id"}`, **`migration_oublier`** `{"id"}`, **`migration_avancement`** `{"id"}`,
   **`migration_basculer`** `{"id","ouverteAuxComptes"?: bool}` → `null` ; `409` si `peut` ne contient pas l'action.
 
 ```
 {"id","nature","etape": "lecture"|"copie"|"verification"|"verifiee"|"terminee"|"interrompue"|"annulee"|"echec",
  "fait","total","source": string,"cible": string,"cibleGenre": "personnelle"|"commune"|"mysql","debut","fin": string|null,"message": string|null,
  "bilan": {"livres": {"source","cible","differents"},"listes": {"source","cible","differents"},"dossiers": {"source","cible"},
-           "ajoutes","remplaces","misAJour","ecartes","sansCorrespondance","lectures","doublons","avertissements": [string]}|null,
- "peut": ["annuler"|"reprendre"|"basculer"|"oublier"]}
+           "ajoutes","conserves","misAJour","ecartes","sansCorrespondance","lectures","doublons","avertissements": [string]}|null,
+ "peut": ["annuler"|"reprendre"|"basculer"|"oublier"|"avancement"]}
 ```
 
 1. **Lecture** de la source dans une seule transaction, en lecture seule ; ses compteurs sont notés.
@@ -585,12 +594,20 @@ ComicRack dans la même base ne gênent pas.
    `migration` est écrit d'abord dans `comicrust_meta` ; tant qu'il est là, `base_definir` refuse cette base. Cible personnelle : fichier
    `comicrust.db.migration` à côté de l'actuel.
 3. **Vérification** sur une nouvelle connexion : nombre et empreinte SHA-256 de chaque fiche (hors compteur et avancement), liste et dossier. Un seul
-   écart : `echec`, pas de bascule. Import et fusion : chaque livre de la source est présent, aucun fichier en double.
+   écart : `echec`, pas de bascule. Import : chaque livre de la source est présent.
+   Fusion : chaque livre nouveau est présent, tout ce qui était là est inchangé.
 4. **Avancement** : jamais écrit dans une base commune. Il va dans `lecture-commune.db` de l'administrateur (`"moi"`), ou dans les colonnes de sa
    base personnelle si elle est la cible ; `lectures` le compte. Celui des autres comptes suit tout seul, par identifiant.
 5. **Bascule** sur ordre seulement ; `409` si la source a changé depuis la copie (reprendre d'abord). Vers `mysql` : la connexion devient la base
    commune, le repère est retiré ; l'ancienne base commune n'est ni modifiée ni supprimée. Vers la base personnelle : l'ancien fichier
-   devient `comicrust.avant-<date>.db`. Une fusion n'a pas de bascule.
+   devient `comicrust.avant-<date>.db`. Une fusion n'a pas de bascule. Si l'avancement ne peut pas être écrit, la
+   bibliothèque change quand même : `terminee`, `message` le dit et `peut` contient `avancement` ; `migration_avancement` le reprend.
+
+**Fusion** (ajout à la commune en service, ou à une base personnelle remplie). Un livre de ComicRack déjà présent, par identifiant ou sinon par fichier, est
+**conservé tel quel** : identifiant, fiche, listes, avancement de tous les comptes. Seuls les livres nouveaux sont ajoutés. Une liste de même
+identifiant est conservée ; une liste nouvelle est ajoutée après les autres et désigne le livre conservé. Avec `avancement: "moi"`, un livre que le
+compte n'a jamais lu ni marqué prend l'avancement de ComicRack. `ajout` (aperçu) et `ajoutes`, `conserves` (bilan) comptent les livres. Relancer n'ajoute rien de plus.
+L'import de l'application Windows garde sa règle : la fiche de ComicRack y remplace celle de la base.
 
 **Annulation** entre deux lots. `effacer: true` ne retire que ce que la migration a écrit, dans une cible trouvée vide qui porte son repère ou dans son
 fichier temporaire. Une fusion annulée garde ses lots complets ; la relancer la termine sans doublon. **Reprise** après annulation, panne ou

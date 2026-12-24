@@ -1,5 +1,5 @@
 //! Base MySQL de ComicRust comme bibliothèque commune : écrite par les administrateurs, lue par les autres.
-//! Ses tables sont dans la même base que celles de ComicRack, qu'elles ne gênent pas.
+//! Ses tables sont dans une base à part : le serveur n'écrit jamais dans celle de ComicRack.
 
 use super::*;
 use comicrust_core::chemins::Correspondances;
@@ -13,11 +13,13 @@ impl Decor {
     /// Contenu des tables de ComicRack seulement.
     pub fn comicrack(&mut self) -> Tables {
         let c = &mut self.cr.conn;
+        let tables: Vec<String> = c.query("SHOW TABLES").unwrap();
+        assert_eq!(tables, ["changes", "comics"], "rien n'est créé dans la base de ComicRack");
         (c.query("SELECT * FROM comics ORDER BY id").unwrap(), c.query("SELECT * FROM changes").unwrap())
     }
 
     pub fn demande_autonome(&self, revision: u64) -> Value {
-        json!({ "revision": revision, "cible": "autonome", "connexion": self.cr.connexion(), "ecriture": true,
+        json!({ "revision": revision, "cible": "autonome", "connexion": self.cr.connexion_neuve(), "ecriture": true,
                 "comicdb": null, "ouverteAuxComptes": true, "correspondances": [] })
     }
 
@@ -29,15 +31,18 @@ impl Decor {
 
     /// Livres de la base de ComicRust qui portent un avancement.
     pub fn lus_en_base(&mut self) -> u64 {
-        let sql = "SELECT COUNT(*) FROM comicrust_books WHERE current_page > 0 OR last_page_read > 0 \
-                   OR opened IS NOT NULL OR open_count > 0";
+        let sql = format!(
+            "SELECT COUNT(*) FROM {}.comicrust_books WHERE current_page > 0 OR last_page_read > 0 \
+             OR opened IS NOT NULL OR open_count > 0",
+            self.cr.neuve()
+        );
         self.cr.conn.query_first(sql).unwrap().unwrap()
     }
 
     pub fn verrou_long(&self) -> Option<VerrouLong> {
         let url = std::env::var("COMICRUST_TEST_MYSQL").unwrap();
         let mut cfg = DbConfig::from_connection_string(&url).unwrap();
-        cfg.database = self.cr.base.clone();
+        cfg.database = self.cr.neuve().into();
         let cadre = Cadre { lecture_seule: false, correspondances: Some(Correspondances::enregistrees(&[]).unwrap()) };
         VerrouLong::prendre(&cfg.avec_cadre(cadre)).unwrap()
     }
@@ -62,7 +67,7 @@ pub fn changer_serie(b: &Banc, c: &str, id: &str, serie: &str) -> u16 {
 
 #[test]
 fn base_de_comicrust_partagee() {
-    let Some(mut d) = decor() else { return };
+    let Some(mut d) = decor_neuf() else { return };
     let comicrack = d.comicrack();
     let mut sans_ecriture = d.demande_autonome(0);
     sans_ecriture["ecriture"] = json!(false);

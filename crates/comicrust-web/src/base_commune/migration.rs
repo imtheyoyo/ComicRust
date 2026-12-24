@@ -15,7 +15,7 @@ use comicrust_core::store::copie::{Avancement, Chemins, Demande, ErreurCopie, Et
 use comicrust_core::store::new_book_id;
 use comicrust_tauri::lecture_compte::{Lecture, LectureCompte};
 use comicrust_tauri::reglages::{self, Mode as ModeBiblio};
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -23,6 +23,7 @@ use std::time::Instant;
 const PERIODE: Duration = Duration::from_millis(200);
 /// Attente de la fin du lot en cours à l'arrêt du serveur.
 const DELAI_ARRET: Duration = Duration::from_secs(8);
+const AVANCEMENT_MANQUE: &str = "l'avancement de lecture n'a pas été repris";
 const NOM_PERSONNELLE: &str = "Bibliothèque personnelle";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +61,23 @@ enum GenreCible {
     Personnelle,
     Commune,
     Mysql,
+}
+
+/// Que faire de l'avancement qu'un compte a déjà sur la base commune.
+#[derive(Clone, Copy)]
+enum Regle {
+    Fixer,
+    /// La lecture la plus récente et la page la plus avancée.
+    Reunir,
+    /// Seulement les livres jamais lus ici.
+    Completer,
+}
+
+/// Avancement à écrire pour un compte.
+struct Report {
+    compte: String,
+    lectures: Vec<(String, Lecture)>,
+    regle: Regle,
 }
 
 /// Bibliothèque d'un côté de la migration.
@@ -109,6 +127,12 @@ struct Travail {
     fin: Option<String>,
     message: Option<String>,
     bilan: Option<Value>,
+    /// Compte qui suivait ComicRack avant la bascule : il garde ce qu'il voyait.
+    #[serde(default)]
+    suiveur: Option<String>,
+    /// Bibliothèque en service, avancement de lecture pas encore repris.
+    #[serde(default)]
+    avancement_manque: bool,
 }
 
 impl Travail {
@@ -116,6 +140,7 @@ impl Travail {
         match self.etape {
             e if e.active() => vec!["annuler"],
             Etape::Verifiee => vec!["basculer", "reprendre", "oublier"],
+            Etape::Terminee if self.avancement_manque => vec!["avancement", "oublier"],
             Etape::Terminee => vec!["oublier"],
             _ => vec!["reprendre", "oublier"],
         }
@@ -331,8 +356,9 @@ impl BaseCommune {
             }
             "migration_basculer" => {
                 let _travail = self.travailler();
-                let t = self.migration.demandee(m)?;
+                let mut t = self.migration.demandee(m)?;
                 t.exiger("basculer")?;
+                let mut manque = None;
                 match t.cible {
                     Cote::Personnelle if t.compte != u.profil => {
                         return Err(Erreur::refus(format!(
@@ -341,11 +367,27 @@ impl BaseCommune {
                         )));
                     }
                     Cote::Personnelle => self.basculer_personnelle(d, &t)?,
-                    _ => self.basculer_commune(d, &t, m.get("ouverteAuxComptes").and_then(Value::as_bool))?,
+                    _ => {
+                        let ouverte = m.get("ouverteAuxComptes").and_then(Value::as_bool);
+                        manque = self.basculer_commune(d, &mut t, ouverte)?;
+                    }
                 }
                 let fini = self.migration.changer(&t.id, |t| {
                     t.etape = Etape::Terminee;
                     t.fin = Some(maintenant());
+                    t.avancement_manque = manque.is_some();
+                    t.message = manque.map(|e| format!("Bibliothèque en service, mais {AVANCEMENT_MANQUE} : {e}"));
+                });
+                self.diffuser(d, &fini.map_or(Value::Null, |t| t.json()));
+                Ok(Value::Null)
+            }
+            "migration_avancement" => {
+                let _travail = self.travailler();
+                let t = self.migration.demandee(m)?;
+                t.exiger("avancement")?;
+                self.reprendre_avancement(d, &t)?;
+                let fini = self.migration.changer(&t.id, |t| {
+                    t.avancement_manque = false;
                     t.message = None;
                 });
                 self.diffuser(d, &fini.map_or(Value::Null, |t| t.json()));
@@ -456,6 +498,8 @@ impl BaseCommune {
             fin: None,
             message: None,
             bilan: None,
+            suiveur: None,
+            avancement_manque: false,
         })
     }
 
@@ -507,6 +551,11 @@ impl BaseCommune {
         t: &mut Travail,
     ) -> Result<(Demande, copie::ExamenSource, copie::ExamenCible, Result<(), String>), Erreur> {
         let demande = self.demande(d, t)?;
+        // Rien n'est jamais créé dans la base de ComicRack, même vide de tables de ComicRust.
+        let comicrack = match &demande.cible {
+            copie::Cible::MySql(c) => db::est_comicrack(c).map_err(|e| injoignable(e.to_string()))?,
+            copie::Cible::Fichier(_) => false,
+        };
         let mut source = copie::examiner_source(&demande.source).map_err(erreur_copie)?;
         let mut cible = copie::examiner_cible(&demande.cible).map_err(erreur_copie)?;
         for (cote, description) in [(&t.source, &mut source.description), (&t.cible, &mut cible.description)] {
@@ -516,7 +565,9 @@ impl BaseCommune {
         }
         t.source_texte = source.description.clone();
         t.cible_texte = cible.description.clone();
-        let refus = if source.livres == 0 {
+        let refus = if comicrack {
+            Err(db::BASE_DE_COMICRACK.into())
+        } else if source.livres == 0 {
             Err("La bibliothèque d'origine ne contient aucun livre.".into())
         } else if cible.schema == EtatSchema::Recent {
             Err("La base de destination a été créée par une version plus récente de ComicRust.".into())
@@ -545,9 +596,19 @@ impl BaseCommune {
                 Nature::Copie => {
                     "La bibliothèque personnelle actuelle sera remplacée. Son fichier reste à côté, sous un autre nom."
                 }
-                _ => "Les livres s'ajoutent à une copie de la bibliothèque personnelle ; l'actuelle est gardée à part.",
+                _ => {
+                    "Les livres s'ajoutent à une copie de la bibliothèque personnelle ; l'actuelle est gardée à part. \
+                     Ceux qui y sont déjà ne changent pas."
+                }
             });
         }
+        // Ajout à une bibliothèque qui a déjà des livres : ce qui est nouveau, ce qui est déjà là.
+        let ajout = if refus.is_ok() && demande.si_non_vide == SiNonVide::Fusionner {
+            let r = copie::rapprocher(&demande, false).map_err(erreur_copie)?;
+            Some(json!({ "ajoutes": r.ajoutes, "conserves": r.conserves }))
+        } else {
+            None
+        };
         let chemins = match (&t.source, &t.correspondances) {
             (Cote::Comicrack { .. } | Cote::Comicdb(_), Some(lignes)) => {
                 let table = Correspondances::enregistrees(lignes).map_err(erreur_table)?;
@@ -562,6 +623,7 @@ impl BaseCommune {
                        "vide": cible.vide, "schema": cible.schema },
             "nature": t.nature,
             "chemins": chemins,
+            "ajout": ajout,
             "bloque": refus.err(),
             "avertissements": avertissements,
         }))
@@ -570,19 +632,26 @@ impl BaseCommune {
     // ───────────── Copie ─────────────
 
     fn lancer(&self, d: &Dependances, u: &Utilisateur, m: &Map<String, Value>) -> Result<Value, Erreur> {
-        let _travail = self.travailler();
-        if self.migration.verrou().as_ref().is_some_and(|t| t.etape != Etape::Terminee) {
-            return Err(Erreur::nouvelle(
-                409,
-                "Une autre migration n'est pas terminée : la finir ou l'oublier d'abord.",
-            ));
-        }
+        let libre = || match &*self.migration.verrou() {
+            Some(t) if t.etape != Etape::Terminee => {
+                Err(Erreur::nouvelle(409, "Une autre migration n'est pas terminée : la finir ou l'oublier d'abord."))
+            }
+            _ => Ok(()),
+        };
+        libre()?;
+        let revision = self.verrou().fichier.revision;
         let mut t = self.lire_demande(d, u, m)?;
         if t.nature == Nature::Fusion && m.get("confirmerFusion") != Some(&Value::Bool(true)) {
             return Err(Erreur::invalide("La fusion modifie la bibliothèque commune : elle doit être confirmée."));
         }
         let (_, _, _, refus) = self.examiner_demande(d, &mut t)?;
         refus.map_err(|m| Erreur::nouvelle(409, m))?;
+        // Les bases ont été examinées sans verrou : MySQL peut se taire.
+        let _travail = self.travailler();
+        libre()?;
+        if (t.source_commune || t.genre_cible == GenreCible::Commune) && self.verrou().fichier.revision != revision {
+            return Err(revision_depassee());
+        }
         let id = t.id.clone();
         self.demarrer(d, t)?;
         Ok(json!({ "id": id }))
@@ -662,6 +731,10 @@ impl BaseCommune {
                 }
                 bilan = Some(b);
                 match (r.reussie, r.a_basculer) {
+                    (false, _) if t.nature == Nature::Fusion => (
+                        Etape::Echec,
+                        Some("Des livres n'ont pas été ajoutés comme prévu ; ceux qui étaient déjà là restent.".into()),
+                    ),
                     (false, _) => (
                         Etape::Echec,
                         Some(
@@ -679,11 +752,19 @@ impl BaseCommune {
             Err(ErreurCopie::Base(m)) => (Etape::Interrompue, Some(m)),
             Err(e) => (Etape::Echec, Some(e.to_string())),
         };
+        let mut manque = false;
         if etape == Etape::Terminee {
-            message = self
-                .finir_fusion(d, t, demande)
-                .err()
-                .map(|e| format!("Livres ajoutés, mais l'avancement de lecture n'a pas été repris : {}", e.message));
+            match self.finir_fusion(d, t, demande) {
+                Ok(n) => {
+                    if let Some(b) = &mut bilan {
+                        b["lectures"] = json!(n);
+                    }
+                }
+                Err(e) => {
+                    manque = true;
+                    message = Some(format!("Livres ajoutés, mais {AVANCEMENT_MANQUE} : {}", e.message));
+                }
+            }
         }
         if etape == Etape::Annulee && self.migration.effacer.load(Ordering::SeqCst) {
             if let Err(e) = self.effacer_copie(d, t) {
@@ -691,7 +772,7 @@ impl BaseCommune {
             }
         }
         let fini = self.migration.changer(&t.id, |x| {
-            (x.etape, x.message, x.bilan) = (etape, message, bilan);
+            (x.etape, x.message, x.bilan, x.avancement_manque) = (etape, message, bilan, manque);
             x.fin = Some(maintenant());
         });
         self.diffuser(d, &fini.map_or(Value::Null, |t| t.json()));
@@ -710,77 +791,123 @@ impl BaseCommune {
 
     // ───────────── Bascule et avancement ─────────────
 
-    /// Donne au compte un avancement sur la base commune. `fixer` : à la place du sien ; sinon, réuni au sien.
-    fn donner_avancement(
-        &self,
-        d: &Dependances,
-        compte: &str,
-        lectures: Vec<(String, Lecture)>,
-        fixer: bool,
-    ) -> Result<(), Erreur> {
-        let dossier = d.profils.dossier(compte);
-        let ecrire = || {
+    /// Donne au compte un avancement sur la base commune.
+    fn donner_avancement(&self, d: &Dependances, r: &Report) -> Result<usize, Erreur> {
+        let dossier = d.profils.dossier(&r.compte);
+        let mut donnes = 0;
+        let mut ecrire = || {
+            // Un compte qui n'a encore rien ouvert n'a pas de dossier.
+            std::fs::create_dir_all(&dossier).map_err(|e| Erreur::interne(e.to_string()))?;
             let l = LectureCompte::ouvrir(&dossier, false).map_err(Erreur::interne)?;
-            if fixer { l.fixer(lectures) } else { l.importer(lectures) }.map(drop).map_err(Erreur::interne)
+            let lectures = r.lectures.clone();
+            donnes = match r.regle {
+                Regle::Fixer => l.fixer(lectures),
+                Regle::Reunir => l.importer(lectures),
+                Regle::Completer => l.completer(lectures),
+            }
+            .map_err(Erreur::interne)?;
+            Ok(())
         };
         if choix::lire(&dossier) == Choix::Commune {
             // Le profil ouvert garde cet avancement en mémoire : il est rouvert.
-            d.profils.remplacer(compte, ecrire)
+            d.profils.remplacer(&r.compte, ecrire)?;
         } else {
-            ecrire()
+            ecrire()?;
         }
+        Ok(donnes)
     }
 
-    fn finir_fusion(&self, d: &Dependances, t: &Travail, demande: &Demande) -> Result<(), Erreur> {
+    /// Avancements que cette migration doit porter dans la nouvelle base commune, lus dans l'ancienne
+    /// bibliothèque. Peut être relancé après la bascule : l'ancienne n'est jamais modifiée.
+    fn avancements_a_porter(&self, d: &Dependances, t: &Travail, demande: &Demande) -> Result<Vec<Report>, Erreur> {
+        let mut reports = Vec::new();
+        // Celui qui suivait ComicRack garde ce qu'il voyait ; les autres ont déjà le leur, par identifiant.
+        if let Some(cle) = &t.suiveur {
+            let lectures = vue_du_suiveur(&d.profils.dossier(cle), &demande.source)?;
+            reports.push(Report { compte: cle.clone(), lectures, regle: Regle::Fixer });
+        }
+        if t.options.moi && !t.source_commune {
+            let mut lectures = lectures_de(&demande.source)?;
+            let mut regle = Regle::Reunir;
+            if t.nature == Nature::Fusion {
+                // Les livres déjà là gardent leur identifiant et l'avancement que le compte y avait.
+                let ids = copie::rapprocher(demande, false).map_err(erreur_copie)?.ids;
+                lectures.retain_mut(|(id, _)| ids.get(&id.to_ascii_lowercase()).map(|n| id.clone_from(n)).is_some());
+                regle = Regle::Completer;
+            }
+            reports.push(Report { compte: t.compte.clone(), lectures, regle });
+        }
+        reports.retain(|r| !r.lectures.is_empty());
+        Ok(reports)
+    }
+
+    fn porter(&self, d: &Dependances, reports: &[Report]) -> Result<usize, Erreur> {
+        let mut donnes = 0;
+        for r in reports {
+            donnes += self.donner_avancement(d, r)?;
+        }
+        Ok(donnes)
+    }
+
+    fn finir_fusion(&self, d: &Dependances, t: &Travail, demande: &Demande) -> Result<usize, Erreur> {
         if let Some(s) = &self.verrou().source {
             s.noter_ecriture();
         }
-        if !t.options.moi {
-            return Ok(());
-        }
-        self.donner_avancement(d, &t.compte, lectures_de(&demande.source)?, false)
+        self.porter(d, &self.avancements_a_porter(d, t, demande)?)
     }
 
-    /// La base copiée devient la base commune.
-    fn basculer_commune(&self, d: &Dependances, t: &Travail, ouverte: Option<bool>) -> Result<(), Erreur> {
+    /// `migration_avancement` : nouvel essai, quand la bibliothèque a changé mais pas l'avancement.
+    fn reprendre_avancement(&self, d: &Dependances, t: &Travail) -> Result<(), Erreur> {
+        let demande = self.demande(d, t)?;
+        self.porter(d, &self.avancements_a_porter(d, t, &demande)?).map(drop)
+    }
+
+    /// La base copiée devient la base commune. Rend un avertissement si l'avancement n'a pas suivi : la
+    /// bibliothèque a alors changé quand même.
+    fn basculer_commune(
+        &self,
+        d: &Dependances,
+        t: &mut Travail,
+        ouverte: Option<bool>,
+    ) -> Result<Option<String>, Erreur> {
         let Cote::Comicrust(connexion) = &t.cible else {
             return Err(Erreur::interne("destination inattendue"));
         };
+        let connexion = connexion.clone();
         let demande = self.demande(d, t)?;
-        let (mut fichier, suivi) = {
-            let f = self.verrou().fichier.clone();
-            let suivi = f.suit_comicrack.clone();
-            (f, suivi)
-        };
-        // Lu avant toute modification : un échec ici ne change rien.
         let de_la_commune = t.source_commune && matches!(t.source, Cote::Comicrack { .. });
-        let miennes = if t.options.moi && !t.source_commune { lectures_de(&demande.source)? } else { Vec::new() };
-        let ancienne_vue = match suivi.filter(|_| de_la_commune) {
-            Some(cle) => Some((vue_du_suiveur(&d.profils.dossier(&cle), &demande.source)?, cle)),
-            None => None,
-        };
+        // Bascule relancée après une coupure : la base commune a déjà changé, le compte noté avant reste le bon.
+        let deja = self.verrou().fichier.reglage.as_ref().is_some_and(|r| r.connexion == connexion);
+        if !deja {
+            t.suiveur = self.verrou().fichier.suit_comicrack.clone().filter(|_| de_la_commune);
+        }
+        // Lu avant toute modification : un échec ici ne change rien.
+        let reports = self.avancements_a_porter(d, t, &demande)?;
+        // Enregistré avant la bascule, qui oublie qui suivait ComicRack.
+        let suiveur = t.suiveur.clone();
+        self.migration.changer(&t.id, |x| x.suiveur = suiveur);
         copie::basculer(&demande).map_err(erreur_copie)?;
-        let precedente = fichier.reglage.as_ref().is_some_and(|r| r.ouverte_aux_comptes);
-        let r = Reglage {
-            cible: CibleBase::Autonome,
-            connexion: connexion.clone(),
-            comicdb: None,
-            ouverte_aux_comptes: ouverte.unwrap_or(precedente),
-            correspondances: Vec::new(),
-        };
-        let source = self.source_de(r.clone(), table_vide());
-        fichier.revision += 1;
-        fichier.reglage = Some(r);
-        fichier.suit_comicrack = None;
-        self.enregistrer(fichier, Some(source))?;
-        // Chacun garde le sien, par identifiant. Celui qui suivait ComicRack garde ce qu'il voyait.
-        if let Some((lectures, cle)) = ancienne_vue {
-            self.donner_avancement(d, &cle, lectures, true)?;
+        self.modifier(|fichier, source| {
+            let precedente = fichier.reglage.as_ref().is_some_and(|r| r.ouverte_aux_comptes);
+            let r = Reglage {
+                cible: CibleBase::Autonome,
+                connexion,
+                comicdb: None,
+                ouverte_aux_comptes: ouverte.unwrap_or(precedente),
+                correspondances: Vec::new(),
+            };
+            *source = Some(self.source_de(r.clone(), table_vide()));
+            fichier.revision += 1;
+            fichier.reglage = Some(r);
+            fichier.suit_comicrack = None;
+            Ok(())
+        })?;
+        // La bibliothèque commune a changé : rien de ce qui suit ne doit empêcher les comptes de l'ouvrir.
+        let porte = self.porter(d, &reports);
+        if let Err(e) = self.remplacer_profils(d, |_| Ok(())) {
+            eprintln!("bascule : profil non rouvert : {}", e.message);
         }
-        if !miennes.is_empty() {
-            self.donner_avancement(d, &t.compte, miennes, false)?;
-        }
-        self.remplacer_profils(d, |_| Ok(()))
+        Ok(porte.err().map(|e| e.message))
     }
 
     /// La copie devient la base personnelle du compte, qui l'utilise aussitôt.
@@ -795,7 +922,7 @@ impl BaseCommune {
                     Cote::Comicrack { .. } if suit => vue_du_suiveur(&dossier, &demande.source)?,
                     _ => LectureCompte::ouvrir(&dossier, false).map_err(Erreur::interne)?.toutes(),
                 };
-                self.ecrire_avancement(&dossier, t, lectures)?;
+                self.ecrire_avancement(&dossier, t, &demande, lectures)?;
             }
             copie::basculer(&demande).map_err(erreur_copie)?;
             reglages::modifier(&dossier, |r| r.mode = Some(ModeBiblio::Autonome)).map_err(Erreur::interne)?;
@@ -804,28 +931,33 @@ impl BaseCommune {
         })
     }
 
-    fn ecrire_avancement(&self, dossier: &Path, t: &Travail, lectures: Vec<(String, Lecture)>) -> Result<(), Erreur> {
+    /// Avancement du compte sur la base commune, porté dans la copie de sa base personnelle.
+    fn ecrire_avancement(
+        &self,
+        dossier: &Path,
+        t: &Travail,
+        demande: &Demande,
+        mut lectures: Vec<(String, Lecture)>,
+    ) -> Result<(), Erreur> {
         let fichier = dossier.join(SQLITE_FILE_NAME);
-        let ids: Vec<String> = lectures.iter().map(|(id, _)| id.clone()).collect();
-        // Import dans une bibliothèque qui existe déjà : ce qui y est lu compte aussi.
-        let deja: HashMap<String, Lecture> = if t.nature == Nature::Import && fichier.is_file() {
-            let livres = Store::open_existing(&StoreConfig::Sqlite(fichier.clone())).and_then(|mut s| s.get(&ids));
-            let livres = livres.map_err(|e| Erreur::interne(e.to_string()))?;
-            livres.iter().map(|b| (b.id.to_ascii_lowercase(), Lecture::de(b))).collect()
-        } else {
-            HashMap::new()
-        };
+        if t.nature == Nature::Import && fichier.is_file() {
+            // Les livres déjà dans la base personnelle y gardent leur identifiant et leur avancement.
+            let ids = copie::rapprocher(demande, true).map_err(erreur_copie)?.ids;
+            lectures.retain_mut(|(id, _)| ids.get(&id.to_ascii_lowercase()).map(|n| id.clone_from(n)).is_some());
+            let deja: HashSet<String> = lectures_de(&copie::Source::Comicrust(StoreConfig::Sqlite(fichier.clone())))?
+                .into_iter()
+                .map(|(id, _)| id.to_ascii_lowercase())
+                .collect();
+            lectures.retain(|(id, _)| !deja.contains(&id.to_ascii_lowercase()));
+        }
         let lignes: Vec<copie::LectureLivre> = lectures
             .into_iter()
-            .map(|(id, l)| {
-                let l = deja.get(&id.to_ascii_lowercase()).map_or(l.clone(), |d| d.fusionner(&l));
-                copie::LectureLivre {
-                    id,
-                    page_courante: Some(l.page).filter(|n| *n > 0),
-                    derniere_page: Some(l.derniere).filter(|n| *n > 0),
-                    ouvert: l.ouvert,
-                    ouvertures: Some(l.ouvertures).filter(|n| *n > 0),
-                }
+            .map(|(id, l)| copie::LectureLivre {
+                id,
+                page_courante: Some(l.page).filter(|n| *n > 0),
+                derniere_page: Some(l.derniere).filter(|n| *n > 0),
+                ouvert: l.ouvert,
+                ouvertures: Some(l.ouvertures).filter(|n| *n > 0),
             })
             .collect();
         copie::ecrire_avancement(&fichier, &t.id, &lignes).map(drop).map_err(erreur_copie)

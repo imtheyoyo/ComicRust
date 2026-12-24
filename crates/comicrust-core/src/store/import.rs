@@ -368,7 +368,11 @@ impl Resolver<'_> {
 /// Réécrit (copies en mémoire seulement) les chemins des fiches qui ne sont sous aucun
 /// dossier surveillé mais dont un dossier parent est physiquement un dossier surveillé
 /// (voir le module). Renvoie le nombre de chemins réécrits ; avertissements ajoutés.
-fn rewrite_paths(books: &mut [Cow<'_, LibraryBook>], watched: &[PathBuf], warnings: &mut Vec<String>) -> usize {
+pub(super) fn rewrite_paths(
+    books: &mut [Cow<'_, LibraryBook>],
+    watched: &[PathBuf],
+    warnings: &mut Vec<String>,
+) -> usize {
     let watched: Vec<Watched> = watched
         .iter()
         .map(|w| {

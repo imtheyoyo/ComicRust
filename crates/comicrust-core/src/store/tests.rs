@@ -99,7 +99,8 @@ pub(super) fn full_book(id: &str) -> LibraryBook {
                     key: Some("Z:\\BD\\x.cbz:1".into()),
                 },
                 PageInfo { image: 7, kind: Some("FrontCover, InnerCover".into()), ..Default::default() },
-            ],
+            ]
+            .into(),
         },
     }
 }
@@ -117,7 +118,9 @@ pub(super) fn simple(i: usize) -> LibraryBook {
         series: Some("Série é".into()),
         number: Some(i.to_string()),
         page_count: Some(24),
-        pages: PageList { page: vec![PageInfo { image: 0, kind: Some("FrontCover".into()), ..Default::default() }] },
+        pages: PageList {
+            page: vec![PageInfo { image: 0, kind: Some("FrontCover".into()), ..Default::default() }].into(),
+        },
         ..Default::default()
     }
 }

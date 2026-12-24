@@ -267,6 +267,13 @@ impl Sondeur {
     /// Rien n'est fait pendant une analyse ou une opération d'édition (elles rechargent ou
     /// reportent elles-mêmes la base ; le sondage les prendrait pour des modifications extérieures).
     pub fn sonder(&mut self) -> Vec<EvenementBase> {
+        if self.biblio.commune().is_none() {
+            return self.sonder_base();
+        }
+        comicrust_core::db::avec_delai(crate::commune::DELAI_COURT, || self.sonder_base())
+    }
+
+    fn sonder_base(&mut self) -> Vec<EvenementBase> {
         let mut evenements = Vec::new();
         if let Some(c) = self.biblio.commune().cloned() {
             if c.en_veille() {
@@ -524,6 +531,10 @@ impl Surveillance {
                     }
                     std::thread::sleep(PAS);
                 }
+                // `arreter` n'a pas attendu un sondage en cours sur la base commune.
+                if source.is_some() {
+                    verrou(&s).liberer();
+                }
             })
             .expect("fil de surveillance");
         Surveillance { commune, sondeur, sortie, arret }
@@ -535,6 +546,9 @@ impl Surveillance {
         let (evenements, etat) = {
             let mut s = verrou(&self.sondeur);
             let ev = s.sonder();
+            if self.arret.load(Ordering::Relaxed) {
+                s.liberer();
+            }
             (ev, s.etat())
         };
         for e in evenements {
@@ -555,9 +569,15 @@ impl Surveillance {
 
     /// À la fermeture de l'application : arrête le fil de sondage et ferme la connexion du
     /// surveillant (la base SQLite reporte alors son journal et ne laisse que `comicrust.db`).
+    ///
+    /// Base commune : un sondage en cours n'est pas attendu, MySQL peut être muet ; son fil fermera la connexion.
     pub fn arreter(&self) {
         self.arret.store(true, Ordering::Relaxed);
-        verrou(&self.sondeur).liberer();
+        if self.commune.is_none() {
+            verrou(&self.sondeur).liberer();
+        } else if let Ok(mut s) = self.sondeur.try_lock() {
+            s.liberer();
+        }
     }
 }
 

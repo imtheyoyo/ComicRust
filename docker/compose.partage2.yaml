@@ -1,0 +1,10 @@
+# Complément facultatif : deuxième dossier de bibliothèque, visible dans le conteneur sous /bd2.
+# Copier ce fichier à côté de compose.yaml, remplir DOSSIER_BD2 dans .env, puis l'ajouter à la commande :
+#   docker compose -f compose.yaml -f compose.partage2.yaml up -d
+# Avec MySQL : -f compose.yaml -f compose.mysql.yaml -f compose.partage2.yaml
+services:
+  comicrust:
+    environment:
+      COMICRUST_BIBLIOTHEQUES: "/bd:/bd2"
+    volumes:
+      - "${DOSSIER_BD2:?saisir DOSSIER_BD2 dans .env}:/bd2:ro"

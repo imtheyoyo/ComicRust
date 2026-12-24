@@ -609,7 +609,7 @@ fn comicdb(dir: &Path, livres: &[LibraryBook]) -> PathBuf {
  </Books>
  <ComicLists>
   <Item xsi:type="ComicListItemFolder" Id="{}" Name="Dossier"><Items>
-   <Item xsi:type="ComicIdListItem" Id="{}" Name="Lecture"><Books><Book><Id>{CR1}</Id></Book></Books></Item>
+   <Item xsi:type="ComicIdListItem" Id="{}" Name="Lecture"><BookIds><guid>{CR2}</guid><guid>{CR3}</guid><guid>{CR1}</guid></BookIds></Item>
    <Item xsi:type="ComicSmartListItem" Id="{}" Name="Critères 🦸"><Matchers/></Item></Items></Item>
  </ComicLists>
  <WatchFolders><WatchFolder Folder="\\SERVEUR\partage" Watch="true"/><WatchFolder Folder="\\SERVEUR\partage\serie"/></WatchFolders>
@@ -750,9 +750,36 @@ fn deja_remplie(cfg: &StoreConfig) {
     remplir(cfg, 4);
     let mut s = Store::open(cfg).unwrap();
     let vieux = LibraryBook { last_page_read: Some(99), title: Some("Ancien".into()), ..fiches().remove(0) };
-    let mut autre = fiches().remove(1);
-    autre.id = "eeeeeeee-0000-0000-0000-000000000001".into();
+    let autre = LibraryBook { id: GARDE.into(), file: fiches().remove(1).file, ..Default::default() };
     s.upsert(&[vieux, autre]).unwrap();
+    // Listes à elle : une qui désigne le livre gardé, une de ComicRack corrigée depuis.
+    let mut listes = s.list_rows().unwrap();
+    listes.rows.push(liste("aaaaaaaa-0000-0000-0000-000000000006", None, 9, "ComicIdListItem", &ids(&[GARDE, CR1])));
+    listes.rows.push(liste(CRITERES, None, 10, "ComicIdListItem", "corrigée"));
+    s.save_list_rows(&listes.rows, listes.counter).unwrap();
+}
+
+/// Livre de la base au même fichier que [`CR2`], jamais lu.
+const GARDE: &str = "eeeeeeee-0000-0000-0000-000000000001";
+const CRITERES: &str = "dddddddd-0000-0000-0000-000000000003";
+
+fn ids(l: &[&str]) -> String {
+    format!("<BookIds>{}</BookIds>", l.iter().map(|i| format!("<guid>{i}</guid>")).collect::<String>())
+}
+
+type Lignes = BTreeMap<String, Vec<Ligne>>;
+
+/// Tout ce qui était dans la base y est encore, à l'identique (compteurs et avancement repris à part).
+fn rien_perdu(avant: &Lignes, apres: &Lignes, repris: Option<&str>) {
+    let sans_compteur =
+        |l: &Ligne| l.iter().enumerate().filter(|(i, _)| *i != 1).map(|(_, v)| v.clone()).collect::<Vec<_>>();
+    for l in &avant[BOOKS] {
+        if repris != Some(identifiant(l).as_str()) {
+            assert!(apres[BOOKS].iter().any(|a| sans_compteur(a) == sans_compteur(l)), "{}", identifiant(l));
+        }
+    }
+    assert!(avant[LISTS].iter().all(|l| apres[LISTS].contains(l)), "listes intactes, parent et rang compris");
+    assert!(avant[FOLDERS].iter().all(|l| apres[FOLDERS].contains(l)));
 }
 
 fn verifier_fusion(cfg: &StoreConfig) {
@@ -760,9 +787,16 @@ fn verifier_fusion(cfg: &StoreConfig) {
     let l = s.load(None).unwrap();
     assert_eq!(l.len(), 6 + 3);
     let un = l.get(CR1).unwrap();
-    assert_eq!((un.title.as_deref(), un.last_page_read), (Some("L'ascension"), Some(99)));
-    assert!(l.get("eeeeeeee-0000-0000-0000-000000000001").is_none() && l.get("sans-rien").is_some());
-    assert_eq!(s.list_rows().unwrap().rows.len(), 5 + 3);
+    assert_eq!((un.title.as_deref(), un.last_page_read), (Some("Ancien"), Some(99)), "fiche corrigée gardée");
+    // Même fichier sous un autre identifiant : le livre d'ici reste, jamais lu il prend l'avancement.
+    assert!(l.get(CR2).is_none() && l.get(CR3).is_some());
+    let garde = l.get(GARDE).unwrap();
+    assert_eq!((garde.title.as_deref(), garde.last_page_read), (None, fiches()[1].last_page_read));
+    let rows = s.list_rows().unwrap().rows;
+    assert_eq!(rows.len(), 7 + 2);
+    let xml = |id: &str| rows.iter().find(|r| r.id == id).unwrap().xml.clone();
+    assert!(xml("dddddddd-0000-0000-0000-000000000002").contains(&ids(&[GARDE, CR3, CR1])), "désigne le livre gardé");
+    assert!(xml(CRITERES).contains("corrigée"));
     assert_eq!(s.folders().unwrap().len(), 4 + 2);
 }
 
@@ -791,15 +825,26 @@ fn fusion_dans_une_copie() {
             Store::open_existing(&b).unwrap();
         }
         verifier_fusion(&b);
+        rien_perdu(&avant, &tout(&b), Some(GARDE));
         n += 1;
     }
     assert!(n > 6, "{n} passages");
+    // Fiche changée dans ComicRack avant la bascule : la reprise prend la nouvelle.
+    let mut neuves = fiches();
+    neuves[2].title = Some("Titre récent".into());
+    comicdb(dir.path(), &neuves);
+    conflit(basculer(&d), "source a changé");
+    let r = mener(&d);
+    assert_eq!((r.ajoutes, r.conserves), (1, 2));
+    let p = rapprocher(&d, true).unwrap();
+    assert_eq!((p.ajoutes, p.conserves, p.ids[CR2].as_str(), p.ids[CR3].as_str()), (0, 3, GARDE, CR3));
     // Base personnelle modifiée depuis : bascule refusée, la reprise repart d'elle.
     Store::open(&b).unwrap().upsert(&[simple(50)]).unwrap();
     conflit(basculer(&d), "personnelle a changé");
     mener(&d);
     basculer(&d).unwrap();
     assert_eq!(Store::open(&b).unwrap().count().unwrap(), 10);
+    assert_eq!(Store::open(&b).unwrap().get(&[CR3.into()]).unwrap()[0].title.as_deref(), Some("Titre récent"));
 }
 
 #[test]
@@ -809,6 +854,10 @@ fn fusion_sur_place() {
     deja_remplie(&base.cfg());
     let source = Source::Comicdb(comicdb(dir.path(), &fiches()));
     let d = Demande { si_non_vide: SiNonVide::Fusionner, ..demande(source, Cible::MySql(base.0.clone())) };
+    let avant = tout(&base.cfg());
+    let p = rapprocher(&d, false).unwrap();
+    assert_eq!((p.ajoutes, p.conserves), (1, 2));
+    assert_eq!(tout(&base.cfg()), avant, "rapprochement sans écriture");
     let mut n = 0;
     while couper(n, || copier(&d, &Suivi::default())) {
         assert!(Store::open(&base.cfg()).unwrap().count().unwrap() >= 8, "utilisable pendant la fusion");
@@ -816,8 +865,9 @@ fn fusion_sur_place() {
     }
     verifier_fusion(&base.cfg());
     let r = mener(&d);
-    assert_eq!((r.ajoutes, r.remplaces, r.mis_a_jour, r.a_basculer), (0, 0, 3, false));
+    assert_eq!((r.ajoutes, r.conserves, r.mis_a_jour, r.a_basculer), (0, 3, 0, false));
     verifier_fusion(&base.cfg());
+    rien_perdu(&avant, &tout(&base.cfg()), Some(GARDE));
 }
 
 /// Pic de mémoire du processus, en Mio.

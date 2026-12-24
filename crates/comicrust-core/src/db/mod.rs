@@ -295,6 +295,57 @@ pub fn exiger_cadre() {
     CADRE_EXIGE.store(true, Ordering::SeqCst);
 }
 
+/// Attente d'une réponse de MySQL, par défaut : une analyse ou une copie peut lancer de longues requêtes.
+const DELAI_REPONSE: Duration = Duration::from_secs(120);
+
+thread_local! {
+    static DELAI: std::cell::Cell<Duration> = const { std::cell::Cell::new(DELAI_REPONSE) };
+}
+
+/// Exécute `f` avec un autre délai de réponse pour les connexions MySQL que ce fil y ouvre (elles le gardent
+/// ensuite). Un serveur qui accepte la connexion et se tait ne retient alors l'appelant que ce temps-là.
+pub fn avec_delai<T>(delai: Duration, f: impl FnOnce() -> T) -> T {
+    struct Retablir(Duration);
+    impl Drop for Retablir {
+        fn drop(&mut self) {
+            DELAI.set(self.0);
+        }
+    }
+    let _retablir = Retablir(DELAI.replace(delai));
+    f()
+}
+
+/// Rend au système la mémoire libérée après le chargement d'une base (serveur : une copie par compte est lue puis
+/// en grande partie jetée, et la glibc la garderait). Sans effet ailleurs.
+pub fn rendre_memoire() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: `malloc_trim` n'a pas de précondition et peut être appelée depuis n'importe quel fil.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+/// Pourquoi le serveur refuse d'écrire dans une base.
+pub const BASE_DE_COMICRACK: &str = "Cette base est celle de ComicRack (table « comics » ou « changes ») : ComicRust \
+                                     n'y crée et n'y écrit rien. Choisir une autre base, ou le genre « Celle de \
+                                     ComicRack ».";
+
+/// La base contient-elle une table de ComicRack ? Toujours en lecture seule.
+pub fn est_comicrack(cfg: &DbConfig) -> Result<bool, Error> {
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    tables_de_comicrack(&mut connect(&cfg)?).map_err(|e| nettoyer(&cfg, e))
+}
+
+fn tables_de_comicrack(conn: &mut Conn) -> Result<bool, Error> {
+    let n: Option<u64> = conn
+        .query_first(
+            "SELECT COUNT(*) FROM information_schema.tables \
+             WHERE table_schema = DATABASE() AND LOWER(table_name) IN ('comics', 'changes')",
+        )
+        .map_err(db_err)?;
+    Ok(n.unwrap_or(0) > 0)
+}
+
 /// Seul endroit où une connexion MySQL est ouverte. En lecture seule, l'instruction est exécutée par le
 /// pilote à l'ouverture et à chaque remise à zéro de la session ; si elle échoue, il n'y a pas de connexion.
 pub(crate) fn connect(cfg: &DbConfig) -> Result<Conn, Error> {
@@ -310,12 +361,21 @@ pub(crate) fn connect(cfg: &DbConfig) -> Result<Conn, Error> {
         .pass(Some(cfg.password.clone()))
         .db_name(Some(cfg.database.clone()))
         .tcp_connect_timeout(Some(Duration::from_secs(8)))
-        .read_timeout(Some(Duration::from_secs(120)))
+        .read_timeout(Some(DELAI.get()))
         .prefer_socket(false);
-    Conn::new(opts).map_err(|e| {
+    let mut conn = Conn::new(opts).map_err(|e| {
         let e = cfg.sans_mot_de_passe(e.to_string());
         Error::Database(format!("connexion à {} impossible : {e}", cfg.describe()))
-    })
+    })?;
+    // Serveur : aucune écriture dans la base de ComicRack, quel que soit le chemin suivi (réglage, copie,
+    // reprise, effacement). L'application Windows peut garder ses tables à côté de celles de ComicRack.
+    if CADRE_EXIGE.load(Ordering::SeqCst)
+        && !cfg.cadre.lecture_seule
+        && tables_de_comicrack(&mut conn).map_err(|e| nettoyer(cfg, e))?
+    {
+        return Err(Error::Conflict(BASE_DE_COMICRACK.into()));
+    }
+    Ok(conn)
 }
 
 /// Refus lisible, avant celui du serveur MySQL.

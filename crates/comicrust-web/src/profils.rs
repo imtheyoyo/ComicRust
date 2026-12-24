@@ -25,7 +25,7 @@ use comicrust_tauri::scripts::ConfigScripts;
 use comicrust_tauri::urls::BaseUrlImages;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
@@ -33,6 +33,8 @@ use tokio::sync::broadcast;
 const FILE_EVENEMENTS: usize = 1024;
 /// Attente des travaux en cours d'un profil remplacé. Au-delà, ils finissent sans rien pouvoir lire.
 const DELAI_ARRET: Duration = Duration::from_secs(15);
+/// Idem sur la base commune, où une commande peut attendre un serveur MySQL muet.
+const DELAI_ARRET_COMMUNE: Duration = Duration::from_secs(3);
 
 /// Événement prêt à envoyer : nom et charge JSON en texte.
 #[derive(Clone)]
@@ -62,6 +64,8 @@ pub struct Profil {
     dossier: PathBuf,
     /// Tenue en lecture par chaque commande en cours.
     porte: RwLock<()>,
+    /// Premier chargement de la base commune.
+    preparation: Once,
 }
 
 fn droits_changes() -> Erreur {
@@ -112,12 +116,31 @@ impl Profil {
             commune,
         );
         // Bibliothèque déjà configurée : ouverte tout de suite (les appels MCP n'ont pas d'étape
-        // d'ouverture). Une erreur sera redonnée par `ouvrir_bibliotheque`.
-        if matches!(source, Source::Personnelle | Source::Commune { .. }) {
+        // d'ouverture). Une erreur sera redonnée par `ouvrir_bibliotheque`. Base commune : voir `preparer`.
+        if matches!(source, Source::Personnelle) {
             let _ = services.biblio.reprendre();
         }
         let source = Mutex::new(Arc::new(source));
-        Ok(Profil { services, emetteur, evenements, bac, source, dossier: data, porte: RwLock::new(()) })
+        Ok(Profil {
+            services,
+            emetteur,
+            evenements,
+            bac,
+            source,
+            dossier: data,
+            porte: RwLock::new(()),
+            preparation: Once::new(),
+        })
+    }
+
+    /// Charge la base commune à la première demande. Ni la place du compte ni la porte ne sont tenues : un serveur
+    /// MySQL muet ne retarde pas un changement de droits. Les demandes simultanées attendent la première.
+    pub fn preparer(&self) {
+        self.preparation.call_once(|| {
+            if matches!(&*self.source(), Source::Commune { .. }) {
+                let _ = self.services.biblio.reprendre();
+            }
+        });
     }
 
     /// Bibliothèque choisie par ce compte.
@@ -162,7 +185,8 @@ impl Profil {
     fn terminer(&self) {
         self.bac.perimetre().revoquer();
         self.fermer();
-        let fin = Instant::now() + DELAI_ARRET;
+        let commune = matches!(&*self.source(), Source::Commune { .. });
+        let fin = Instant::now() + if commune { DELAI_ARRET_COMMUNE } else { DELAI_ARRET };
         loop {
             let commandes_finies = !matches!(self.porte.try_write(), Err(TryLockError::WouldBlock));
             if commandes_finies && !self.services.biblio.est_occupee() {
@@ -347,6 +371,7 @@ pub fn avec_profil<T>(
 ) -> Result<T, Erreur> {
     for _ in 0..3 {
         let p = obtenir()?;
+        p.preparer();
         let Some(_garde) = p.entrer() else { continue };
         // Base commune : après une veille, elle est interrogée avant de répondre.
         p.services.surveillance.reveiller();

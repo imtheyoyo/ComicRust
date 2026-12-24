@@ -333,10 +333,6 @@ impl Lecture {
         self.comicrack && self.xml.is_none()
     }
 
-    pub fn xml(&self) -> Option<&str> {
-        self.xml.as_deref()
-    }
-
     pub fn listes_comicrack(&self, avertissements: &mut Vec<String>) -> Result<Vec<ListRow>, ErreurCopie> {
         let Some(xml) = &self.xml else { return Ok(Vec::new()) };
         crate::lists_edit::split_lists(xml, avertissements)

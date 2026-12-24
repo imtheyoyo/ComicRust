@@ -314,8 +314,8 @@ fn pages_from_val(v: Val) -> PageList {
             page_extras!(get);
             pg
         })
-        .collect();
-    PageList { page }
+        .collect::<Vec<_>>();
+    PageList { page: page.into() }
 }
 
 /// Valeurs d'une ligne, dans l'ordre de [`all_columns`].

@@ -16,23 +16,23 @@ fn personnelle(d: &Decor) -> (String, String) {
     (a, prive)
 }
 
-fn demande(source: Value, cible: Value, moi: bool, lignes: Value) -> Value {
+pub fn demande(source: Value, cible: Value, moi: bool, lignes: Value) -> Value {
     json!({ "source": source, "cible": cible, "correspondances": lignes,
             "options": { "listes": true, "dossiers": true, "avancement": if moi { "moi" } else { "aucun" } } })
 }
 
-fn etat(b: &Banc, c: &str) -> Value {
+pub fn etat(b: &Banc, c: &str) -> Value {
     b.ok(c, "migration_etat", json!({}))
 }
 
-fn finie(b: &Banc, c: &str) -> Value {
+pub fn finie(b: &Banc, c: &str) -> Value {
     attendre_que("fin de la copie", || {
         !["lecture", "copie", "verification"].contains(&etat(b, c)["etape"].as_str().unwrap())
     });
     etat(b, c)
 }
 
-fn lancer(b: &Banc, c: &str, demande: Value) -> String {
+pub fn lancer(b: &Banc, c: &str, demande: Value) -> String {
     b.ok(c, "migration_lancer", demande)["id"].as_str().unwrap().to_string()
 }
 
@@ -45,12 +45,12 @@ fn sans_secret(b: &Banc) {
 
 #[test]
 fn personnelle_vers_mysql_et_retour() {
-    let Some(mut d) = decor() else { return };
+    let Some(mut d) = decor_neuf() else { return };
     let comicrack = d.comicrack();
     let (a, prive) = personnelle(&d);
     let bob = d.bob();
     let lea = d.b.compte_partage(&d.admin, "lea", &["bd/Serie"]);
-    let mysql = json!({ "genre": "mysql", "connexion": d.cr.connexion() });
+    let mysql = json!({ "genre": "mysql", "connexion": d.cr.connexion_neuve() });
     let moi = json!({ "genre": "personnelle" });
     {
         let (b, c) = (&d.b, d.admin.as_str());
@@ -139,13 +139,13 @@ fn personnelle_vers_mysql_et_retour() {
 /// Import de la base ComicRack en service : chacun garde l'avancement qu'il voyait, chemins du conteneur.
 #[test]
 fn base_comicrack_vers_base_de_comicrust() {
-    let Some(mut d) = Decor::commun("comicrack") else { return };
+    let Some(mut d) = Decor::commun("comicrack").filter(|d| d.cr.neuve.is_some()) else { return };
     let comicrack = d.comicrack();
     let bob = d.bob();
     d.choisir(&bob, "commune", "aucun");
     let lea = d.lea();
     lire_jusqu_a(&d.b, &lea, A, 2);
-    let mysql = json!({ "genre": "mysql", "connexion": d.cr.connexion() });
+    let mysql = json!({ "genre": "mysql", "connexion": d.cr.connexion_neuve() });
     let vers = demande(json!({ "genre": "commune" }), mysql, true, d.lignes());
     let b = &d.b;
     // Lancée par bob, qui ne suit pas ComicRack.
@@ -195,7 +195,7 @@ fn base_comicrack_vers_base_de_comicrust() {
 /// Import de ComicRack dans une bibliothèque personnelle déjà remplie.
 #[test]
 fn comicrack_vers_personnelle() {
-    let Some(mut d) = decor() else { return };
+    let Some(mut d) = decor_neuf() else { return };
     let comicrack = d.comicrack();
     let (a, _) = personnelle(&d);
     let b = &d.b;
@@ -221,7 +221,7 @@ fn comicrack_vers_personnelle() {
 /// Annulation, panne de MySQL et redémarrage du serveur pendant la copie.
 #[test]
 fn copie_arretee_puis_reprise() {
-    let Some(mut d) = decor() else { return };
+    let Some(mut d) = decor_neuf() else { return };
     let mut lot = Vec::new();
     for i in 0..6000 {
         let id = format!("bbbbbbbb-0000-0000-0000-{i:012}");
@@ -233,7 +233,7 @@ fn copie_arretee_puis_reprise() {
     d.cr.conn.query_drop("COMMIT").unwrap();
     let comicrack = d.comicrack();
     let source = json!({ "genre": "comicrack", "connexion": d.cr.connexion(), "comicdb": null });
-    let cible = json!({ "genre": "mysql", "connexion": d.cr.connexion() });
+    let cible = json!({ "genre": "mysql", "connexion": d.cr.connexion_neuve() });
     let vers = demande(source, cible, false, d.lignes());
     let en_copie = |b: &Banc, c: &str| {
         attendre_que("copie commencée", || {
@@ -251,7 +251,9 @@ fn copie_arretee_puis_reprise() {
     d.b.ok(&d.admin, "migration_annuler", json!({ "id": id, "effacer": false }));
     let e = finie(&d.b, &d.admin);
     assert_eq!((&e["etape"], &e["peut"]), (&json!("annulee"), &json!(["reprendre", "oublier"])), "{e}");
-    let n = |d: &mut Decor| -> u64 { d.cr.conn.query_first("SELECT COUNT(*) FROM comicrust_books").unwrap().unwrap() };
+    let n = |d: &mut Decor| -> u64 {
+        d.cr.conn.query_first(format!("SELECT COUNT(*) FROM {}.comicrust_books", d.cr.neuve())).unwrap().unwrap()
+    };
     assert!(n(&mut d) > 0);
     d.b.ok(&d.admin, "migration_oublier", json!({ "id": id }));
     assert_eq!(n(&mut d), 0);
@@ -297,12 +299,12 @@ fn copie_arretee_puis_reprise() {
 /// Base personnelle pendant sa copie : lisible, pas modifiable. L'analyse en cours empêche la migration.
 #[test]
 fn base_personnelle_pendant_sa_copie() {
-    let Some(d) = decor() else { return };
+    let Some(d) = decor_neuf() else { return };
     let (a, _) = personnelle(&d);
     let (b, c) = (&d.b, d.admin.as_str());
     let vers = demande(
         json!({ "genre": "personnelle" }),
-        json!({ "genre": "mysql", "connexion": d.cr.connexion() }),
+        json!({ "genre": "mysql", "connexion": d.cr.connexion_neuve() }),
         true,
         json!([]),
     );

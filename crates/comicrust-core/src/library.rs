@@ -8,6 +8,8 @@
 //! La même fiche `<Book>` (racine `<ComicBook>`) est stockée telle quelle dans la
 //! colonne `data` de la table `comics` quand ComicRack utilise MySQL (voir `db`).
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::cbl::ReadingList;
@@ -201,7 +203,8 @@ pub struct LibraryBook {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 pub struct PageList {
     #[serde(rename = "Page", default)]
-    pub page: Vec<PageInfo>,
+    /// Partagée entre les copies d'une fiche : les pages en sont, de loin, la partie la plus lourde.
+    pub page: Arc<Vec<PageInfo>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

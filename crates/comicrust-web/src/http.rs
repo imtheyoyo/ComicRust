@@ -67,6 +67,9 @@ pub struct Serveur {
     commandes: Arc<Semaphore>,
     par_compte: Mutex<HashMap<String, Weak<Semaphore>>>,
     administration: Arc<Semaphore>,
+    /// Commandes `base_*` et `migration_*` qui attendent MySQL : un serveur muet ne bloque pas les comptes.
+    essais_base: Arc<Semaphore>,
+    base_commune: Arc<Semaphore>,
     hachages: Arc<Semaphore>,
 }
 
@@ -101,6 +104,8 @@ impl Serveur {
             commandes: Arc::new(Semaphore::new(COMMANDES_SIMULTANEES)),
             par_compte: Mutex::default(),
             administration: Arc::new(Semaphore::new(ADMINISTRATIONS_SIMULTANEES)),
+            essais_base: Arc::new(Semaphore::new(ADMINISTRATIONS_SIMULTANEES)),
+            base_commune: Arc::new(Semaphore::new(ADMINISTRATIONS_SIMULTANEES)),
             hachages: Arc::new(Semaphore::new(HACHAGES_SIMULTANES)),
             config,
         }))
@@ -244,8 +249,13 @@ impl Serveur {
         if !chacun && !u.admin {
             return Err(Erreur::refus("Action réservée aux administrateurs."));
         }
-        // Un compte ordinaire n'occupe pas les places de l'administration.
-        let places = if chacun { self.places_du_compte(&u).to_vec() } else { vec![self.administration.clone()] };
+        // Ni les places de l'administration, ni, pour les commandes qui changent quelque chose, celles des essais.
+        let places = match nom.as_str() {
+            "base_choisir" => self.places_du_compte(&u).to_vec(),
+            "base_retirer" => vec![self.base_commune.clone()],
+            n if n.starts_with("base_") || n == "migration_apercu" => vec![self.essais_base.clone()],
+            _ => vec![self.base_commune.clone()],
+        };
         self.bloquant(&places, move |s| {
             let d = Dependances::de(&s);
             s.base.executer(&d, &u, &nom, &args)
@@ -671,7 +681,7 @@ async fn evenements(State(s): State<Arc<Serveur>>, entetes: HeaderMap) -> Result
         attendre: Some(30),
     })?;
     let places = s.places_du_compte(&u);
-    let profil = s.bloquant(&places, move |s| s.profil(&u)).await?;
+    let profil = s.bloquant(&places, move |s| s.profil(&u).inspect(|p| p.preparer())).await?;
     let rx = profil.evenements.subscribe();
     // L'abonnement ne garde pas le profil : sa suppression ferme le canal.
     drop(profil);

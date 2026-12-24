@@ -29,6 +29,31 @@ impl ListesCommunes {
     }
 }
 
+/// Pages tenues une fois pour tous les comptes, sans que l'un puisse changer ce que voit l'autre.
+#[test]
+fn pages_partagees_entre_comptes_sans_se_meler() {
+    let source = SourceCommune::nouvelle(
+        CibleBase::Autonome,
+        Box::new(|| Err("inutile".into())),
+        Correspondances::enregistrees(&[]).unwrap(),
+        None,
+    );
+    let fiche = |signet: &str| {
+        let page = PageInfo { image: 0, bookmark: Some(signet.into()), ..Default::default() };
+        let mut b = LibraryBook { id: "Livre".into(), ..Default::default() };
+        b.pages.page = vec![page].into();
+        b
+    };
+    let (mut un, mut deux, mut autre) = ([fiche("a")], [fiche("a")], [fiche("b")]);
+    for f in [&mut un, &mut deux, &mut autre] {
+        source.partager_pages(f);
+    }
+    assert!(Arc::ptr_eq(&un[0].pages.page, &deux[0].pages.page), "contenu identique : une seule copie");
+    assert_eq!(autre[0].pages, fiche("b").pages, "contenu différent : gardé");
+    Arc::make_mut(&mut un[0].pages.page)[0].bookmark = Some("changé".into());
+    assert_eq!(deux[0].pages, fiche("a").pages, "l'autre compte ne voit rien");
+}
+
 #[test]
 fn copie_de_comicdb_en_cours_abimee_puis_remplacee() {
     let t = tempfile::tempdir().unwrap();

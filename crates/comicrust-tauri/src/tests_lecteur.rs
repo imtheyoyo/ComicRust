@@ -77,7 +77,7 @@ fn fiche(id: &str, fichier: &Path) -> LibraryBook {
         series: Some("Thalor".into()),
         number: Some("1".into()),
         page_count: Some(4),
-        pages: PageList { page: liste },
+        pages: PageList { page: liste.into() },
         ..Default::default()
     }
 }

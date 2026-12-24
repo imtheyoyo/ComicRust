@@ -596,7 +596,7 @@ mod tests {
         let b = crate::library::LibraryBook {
             id: "x".into(),
             series: Some("S".into()),
-            pages: crate::library::PageList { page: l },
+            pages: crate::library::PageList { page: l.into() },
             ..Default::default()
         };
         let old = r#"<ComicInfo><Pages><Page Image="0" Type="FrontCover"/></Pages></ComicInfo>"#;

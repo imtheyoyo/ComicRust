@@ -17,11 +17,13 @@ use crate::lecture_compte::LectureCompte;
 use comicrust_core::chemins::Correspondances;
 use comicrust_core::comic_lists::{parse_comic_lists, ComicList, ListKind};
 use comicrust_core::confinement;
-use comicrust_core::db::{Cadre, ComicDatabase, DbConfig};
+use comicrust_core::db::{avec_delai, Cadre, ComicDatabase, DbConfig};
+use comicrust_core::library::{LibraryBook, PageInfo};
 use comicrust_core::store::{Store, StoreConfig};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Seul détail donné à un compte non administrateur quand la base ne répond pas.
@@ -36,6 +38,10 @@ pub const SANS_LISTES: &str = "Aucune liste : la copie de ComicDb.xml n'est pas 
 
 /// Taille maximale de la copie de `ComicDb.xml`.
 pub const COMICDB_MAX: u64 = 512 * 1024 * 1024;
+/// Attente d'une réponse de MySQL pour compter, tester ou sonder. Un serveur peut accepter la connexion et se taire.
+pub const DELAI_COURT: Duration = Duration::from_secs(10);
+/// Idem, pour lire toute la base.
+const DELAI_CHARGEMENT: Duration = Duration::from_secs(30);
 /// Délai entre deux essais d'une base jamais chargée ; d'ici là, le refus est immédiat.
 pub const DELAI_ESSAI: Duration = Duration::from_secs(30);
 /// Sans commande ni flux d'événements, un profil ferme sa connexion.
@@ -227,6 +233,9 @@ pub struct SourceCommune {
     relectures: AtomicU64,
     /// Idem, mais les contenus gardés sont périmés : chaque compte doit relire.
     montages: AtomicU64,
+    /// Pages de chaque livre, tenues une seule fois en mémoire pour tous les comptes. Seulement un repère : un livre
+    /// que plus personne n'a chargé n'est pas gardé.
+    pages: Mutex<HashMap<String, Weak<Vec<PageInfo>>>>,
     /// Augmente quand un administrateur a écrit : les autres comptes interrogent la base sans attendre.
     ecritures: AtomicU64,
 }
@@ -250,6 +259,7 @@ impl SourceCommune {
             relectures: AtomicU64::new(0),
             montages: AtomicU64::new(0),
             ecritures: AtomicU64::new(0),
+            pages: Mutex::default(),
         };
         source.suivre_dossiers();
         Arc::new(source)
@@ -274,11 +284,28 @@ impl SourceCommune {
     /// La base répond-elle ? Nombre de livres.
     pub fn compter(&self) -> Result<usize, String> {
         let cfg = self.config(false)?;
-        match self.cible {
+        avec_delai(DELAI_COURT, || match self.cible {
             CibleBase::Comicrack => comicrust_core::db::test_connection(&cfg),
             CibleBase::Autonome => Store::open_existing(&StoreConfig::MySql(cfg.clone())).and_then(|mut s| s.count()),
-        }
+        })
         .map_err(|e| crate::connexion::masquer(&e.to_string(), &cfg))
+    }
+
+    /// Remplace les pages de ces fiches, lues par un compte, par celles **identiques** qu'un autre a déjà en mémoire.
+    /// Le contenu ne change pas, et une fiche modifiée ensuite reçoit sa propre copie : rien ne passe d'un compte à
+    /// l'autre.
+    pub(crate) fn partager_pages(&self, fiches: &mut [LibraryBook]) {
+        let mut g = verrou(&self.pages);
+        for b in fiches.iter_mut().filter(|b| !b.pages.page.is_empty()) {
+            let connues = g.entry(b.id.to_ascii_lowercase()).or_default();
+            match connues.upgrade().filter(|p| **p == *b.pages.page) {
+                Some(p) => b.pages.page = p,
+                None => *connues = Arc::downgrade(&b.pages.page),
+            }
+        }
+        if g.len() > 2 * fiches.len() + 1000 {
+            g.retain(|_, p| p.strong_count() > 0);
+        }
     }
 
     pub fn noter_ecriture(&self) {
@@ -325,13 +352,17 @@ impl SourceCommune {
         if let Some(m) = self.echec_recent().filter(|_| !forcer) {
             return Err(m);
         }
-        let lue = self.config(admin).and_then(|cfg| {
-            let base = match self.cible {
+        // Base pas encore jointe : un serveur muet est reconnu en quelques secondes.
+        let connue = verrou(&self.etat).clone();
+        let jointe = connue.echec.is_none() && connue.nb_livres.is_some();
+        let essai = if jointe { Ok(0) } else { self.compter() };
+        let lue = essai.and_then(|_| self.config(admin)).and_then(|cfg| {
+            let base = avec_delai(DELAI_CHARGEMENT, || match self.cible {
                 CibleBase::Comicrack => ComicDatabase::load(&cfg, None),
                 CibleBase::Autonome => {
                     Store::open_existing(&StoreConfig::MySql(cfg.clone())).and_then(|mut s| s.load(None))
                 }
-            };
+            });
             match base {
                 Ok(base) => Ok((cfg, base)),
                 Err(e) => Err(crate::connexion::masquer(&e.to_string(), &cfg)),

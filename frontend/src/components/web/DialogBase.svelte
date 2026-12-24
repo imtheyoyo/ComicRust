@@ -72,7 +72,9 @@
   const sansLivres = $derived(cible === 'autonome' && (connexionChangee ? !!testAJour && !testAJour.nbLivres : !base?.etat.nbLivres));
   const incompletes = $derived(lignes.some((l) => !l.base.trim() || !l.dossier));
   const aVerifier = $derived((connexionChangee && !testAJour) || (cheminsChanges && !sansLivres && !apercuAJour));
-  const testRefuse = $derived(testAJour?.schema === 'recent');
+  /** Base de ComicRack testée comme base de ComicRust : rien n'y sera créé. */
+  const testComicrack = $derived(cible === 'autonome' && testAJour?.schema === 'comicrack');
+  const testRefuse = $derived(testAJour?.schema === 'recent' || testComicrack);
 
   function charger(b: BaseServeur) {
     base = b;
@@ -287,7 +289,10 @@
             <Icone nom={testRefuse ? 'avertissement' : 'coche'} />
             <div>
               <p><strong>{testRefuse ? 'Base refusée' : 'Connexion réussie'}</strong> : {testAJour.description} ({testAJour.version}){testAJour.nbLivres !== null ? `, ${compter(testAJour.nbLivres, 'livre')}` : ''}.</p>
-              {#if testRefuse}<p>Cette base a été créée par une version plus récente de ComicRust. Mettez d'abord le serveur à jour.</p>
+              {#if testComicrack}
+                <p>C'est la base de ComicRack. ComicRust n'y crée jamais ses tables : choisissez une autre base, vide, ou utilisez celle-ci en lecture seule.</p>
+                <p><button type="button" onclick={() => (cible = 'comicrack')} data-testid="choisir-comicrack">Choisir « Celle de ComicRack »</button></p>
+              {:else if testRefuse}<p>Cette base a été créée par une version plus récente de ComicRust. Mettez d'abord le serveur à jour.</p>
               {:else if cible === 'autonome' && testAJour.schema !== 'present'}<p>{testAJour.schema === 'ancien' ? 'Ses tables seront complétées à l\'enregistrement.' : 'Ses tables seront créées à l\'enregistrement.'}</p>{/if}
             </div>
           </div>

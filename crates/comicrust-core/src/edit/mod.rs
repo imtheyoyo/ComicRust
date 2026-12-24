@@ -204,8 +204,8 @@ pub(crate) fn apply_valid(b: &mut LibraryBook, v: &Valid) -> bool {
         }
         // Comme `ComicInfo.SetPages` : rien si la liste est la même, sinon remplacée et
         // ComicInfo « à écrire » (`FirePageChanged`).
-        Target::Pages(p) => (b.pages.page != *p).then(|| {
-            b.pages.page = p.clone();
+        Target::Pages(p) => (*b.pages.page != *p).then(|| {
+            b.pages.page = p.clone().into();
             true
         }),
     };
@@ -385,7 +385,7 @@ pub(crate) fn diff_edit(
         be = if after.pages.page.is_empty() {
             be.remove(PAGES_FIELD)
         } else {
-            be.set(PAGES_FIELD, Value::Pages(after.pages.page.clone()))
+            be.set(PAGES_FIELD, Value::Pages(after.pages.page.to_vec()))
         };
         dirty = true;
     }

@@ -102,6 +102,7 @@ impl Biblio {
             };
             if self.installer_si(mode_de(c), base, store, comicrack, attendu) {
                 self.connexion.revenir_en_ligne();
+                comicrust_core::db::rendre_memoire();
                 return Ok(etat_commun(mode_de(c), nb_livres));
             }
             essai += 1;
@@ -130,6 +131,9 @@ impl Biblio {
     pub(super) fn habiller(&self, fiches: &mut [LibraryBook], chemins: &HashMap<String, CheminLivre>) {
         let Some(Ok(l)) = self.lectures_communes() else { return };
         l.habiller(fiches.iter_mut());
+        if let Some(source) = self.source_commune() {
+            source.partager_pages(fiches);
+        }
         let autonome = self.commune.as_ref().is_some_and(|c| !c.est_comicrack());
         for b in fiches {
             let marque = b.missing.filter(|m| *m && autonome);
@@ -377,10 +381,11 @@ fn etat_commun(mode: Mode, nb_livres: usize) -> EtatBiblio {
 // ───────────────────────────── Copie de l'avancement ─────────────────────────────
 
 /// Copie l'avancement d'un compte de sa base personnelle vers la base commune, ou l'inverse, pour les livres
-/// qui ont le **même fichier** des deux côtés. `profil` : dossier du compte, bibliothèque fermée. Rend le
-/// nombre de livres mis à jour.
+/// qui ont le **même fichier** des deux côtés. `commune` : base commune, déjà chargée ([`SourceCommune::charger`]),
+/// pour ne pas l'attendre pendant que le profil est fermé. `profil` : dossier du compte, bibliothèque fermée. Rend
+/// le nombre de livres mis à jour.
 pub fn copier_avancement(
-    source: &SourceCommune,
+    mut commune: ComicDatabase,
     profil: &Path,
     suit_comicrack: bool,
     vers_commune: bool,
@@ -389,7 +394,6 @@ pub fn copier_avancement(
     if !profil.join(SQLITE_FILE_NAME).is_file() {
         return Err("aucune bibliothèque personnelle".into());
     }
-    let (_, mut commune) = source.charger(false, false)?;
     let lectures = LectureCompte::ouvrir(profil, suit_comicrack)?;
     lectures.habiller(&mut commune.books);
     let mut store = Store::open_existing(&personnelle).map_err(|e| e.to_string())?;

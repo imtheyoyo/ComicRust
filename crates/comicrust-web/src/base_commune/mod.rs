@@ -50,6 +50,8 @@ pub const COMMANDES: &[&str] = &[
 pub const MIGRATION: &str = "migration_";
 
 const DELAI_APERCU: Duration = Duration::from_secs(10);
+/// Attente d'une réponse de MySQL pour créer un schéma, basculer ou effacer.
+const DELAI_TRAVAIL: Duration = Duration::from_secs(30);
 /// Délai avant de réessayer, annoncé avec un `503`.
 const REESSAYER: u64 = 30;
 
@@ -92,7 +94,7 @@ fn cible_comicrack() -> CibleBase {
     CibleBase::Comicrack
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Reglage {
     #[serde(default = "cible_comicrack")]
     cible: CibleBase,
@@ -150,7 +152,7 @@ fn table_vide() -> Correspondances {
     Correspondances::enregistrees(&[]).expect("table vide")
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Fichier {
     /// Augmente à chaque réglage, retrait compris.
     revision: u64,
@@ -225,6 +227,14 @@ pub enum Source {
     AChoisir,
 }
 
+fn revision_depassee() -> Erreur {
+    Erreur::nouvelle(409, "Le réglage de la base commune a été changé par un autre administrateur : le relire.")
+}
+
+fn deja_suivi() -> Erreur {
+    Erreur::nouvelle(409, "Un autre administrateur suit déjà l'avancement de ComicRack.")
+}
+
 fn booleen(m: &Map<String, Value>, nom: &str) -> Result<bool, Erreur> {
     m.get(nom)
         .and_then(Value::as_bool)
@@ -288,6 +298,9 @@ fn examiner(cible: CibleBase, cfg: &DbConfig) -> Result<Examen, String> {
         }
         CibleBase::Autonome => {
             let version = db::version_serveur(cfg).map_err(|e| e.to_string())?;
+            if db::est_comicrack(cfg).map_err(|e| e.to_string())? {
+                return Ok(Examen { version, schema: "comicrack", chemins: Vec::new() });
+            }
             let c = copie::examiner_cible(&copie::Cible::MySql(cfg.clone())).map_err(|e| e.to_string())?;
             let schema = match c.schema {
                 EtatSchema::Absent => "absent",
@@ -374,11 +387,20 @@ impl BaseCommune {
         SourceCommune::nouvelle(r.cible, Box::new(move || connexion.config(&secrets)), table, comicdb)
     }
 
-    /// Écrit le fichier, puis change l'état.
-    fn enregistrer(&self, fichier: Fichier, source: Option<Arc<SourceCommune>>) -> Result<(), Erreur> {
-        ecrire_prive(&self.chemin, &fichier)
-            .map_err(|e| Erreur::interne(format!("réglage de la base commune non enregistré : {e}")))?;
-        *self.verrou() = Etat { fichier, source };
+    /// Change le réglage d'un seul tenant : `f` part de l'état actuel, le fichier est écrit, puis l'état change.
+    /// Rien ne change si `f` ou l'écriture échoue.
+    fn modifier(
+        &self,
+        f: impl FnOnce(&mut Fichier, &mut Option<Arc<SourceCommune>>) -> Result<(), Erreur>,
+    ) -> Result<(), Erreur> {
+        let mut g = self.verrou();
+        let (mut fichier, mut source) = (g.fichier.clone(), g.source.clone());
+        f(&mut fichier, &mut source)?;
+        if fichier != g.fichier {
+            ecrire_prive(&self.chemin, &fichier)
+                .map_err(|e| Erreur::interne(format!("réglage de la base commune non enregistré : {e}")))?;
+        }
+        *g = Etat { fichier, source };
         Ok(())
     }
 
@@ -448,23 +470,22 @@ impl BaseCommune {
         v
     }
 
-    /// Compte supprimé : il ne suit plus ComicRack.
+    /// Compte supprimé : il ne suit plus ComicRack. N'attend aucun travail en cours sur la base.
     pub fn oublier_compte(&self, cle: &str) -> Result<(), Erreur> {
-        let _travail = self.travailler();
         self.declarer(cle, false)
     }
 
     /// Le compte `cle` suit l'avancement de ComicRack, ou cesse de le suivre.
     fn declarer(&self, cle: &str, suit: bool) -> Result<(), Erreur> {
-        let (mut fichier, source) = {
-            let g = self.verrou();
-            (g.fichier.clone(), g.source.clone())
-        };
-        if (fichier.suit_comicrack.as_deref() == Some(cle)) == suit {
-            return Ok(());
-        }
-        fichier.suit_comicrack = suit.then(|| cle.to_string());
-        self.enregistrer(fichier, source)
+        self.modifier(|fichier, _| {
+            match fichier.suit_comicrack.as_deref() {
+                Some(c) if c == cle && !suit => fichier.suit_comicrack = None,
+                Some(c) if c != cle && suit => return Err(deja_suivi()),
+                None if suit => fichier.suit_comicrack = Some(cle.to_string()),
+                _ => {}
+            }
+            Ok(())
+        })
     }
 
     // ───────────── Commandes ─────────────
@@ -478,6 +499,18 @@ impl BaseCommune {
             Value::Object(m) => m,
             _ => return Err(Erreur::invalide("arguments invalides : objet attendu")),
         };
+        let delai =
+            if nom.starts_with("base_") && nom != "base_definir" { commune::DELAI_COURT } else { DELAI_TRAVAIL };
+        db::avec_delai(delai, || self.executer_commande(d, u, nom, m))
+    }
+
+    fn executer_commande(
+        &self,
+        d: &Dependances,
+        u: &Utilisateur,
+        nom: &str,
+        m: &Map<String, Value>,
+    ) -> Result<Value, Erreur> {
         match nom {
             "base_lire" => Ok(self.lire(d)),
             "base_tester" => self.tester(m),
@@ -672,10 +705,7 @@ impl BaseCommune {
             .ok_or_else(|| Erreur::invalide("arguments invalides : « revision » (nombre) attendu"))?;
         let f = self.verrou().fichier.clone();
         if f.revision != revision {
-            return Err(Erreur::nouvelle(
-                409,
-                "Le réglage de la base commune a été changé par un autre administrateur : le relire.",
-            ));
+            return Err(revision_depassee());
         }
         Ok(f)
     }
@@ -713,10 +743,11 @@ impl BaseCommune {
         let ouverte_aux_comptes = booleen(m, "ouverteAuxComptes")?;
         let saisie = Saisie::lire(m.get("connexion").unwrap_or(&Value::Null))?;
         let lignes = correspondances(m.get("correspondances").unwrap_or(&Value::Null))?;
-        let _travail = self.travailler();
+        // Tout ce qui attend MySQL se fait sans verrou ; la révision, vérifiée de nouveau à la fin, dit si un autre
+        // réglage est passé entre-temps.
         self.migration.refuser_pendant()?;
-        let mut fichier = self.verifier_revision(m)?;
-        let ancien = fichier.reglage.clone();
+        let depart = self.verifier_revision(m)?;
+        let ancien = depart.reglage;
         let deja = ancien.as_ref().map(|r| r.correspondances.as_slice()).unwrap_or_default();
         let table = Correspondances::valider(&lignes, &self.bibliotheques, deja).map_err(erreur_table)?;
         let comicdb = match m.get("comicdb") {
@@ -735,8 +766,12 @@ impl BaseCommune {
         let r = Reglage { cible, connexion, comicdb, ouverte_aux_comptes, correspondances: table.lignes().to_vec() };
         let source = self.source_de(r.clone(), table);
         if cible == CibleBase::Autonome {
-            // Tables créées ou mises à niveau. Une base qui reçoit une migration est refusée.
+            // Tables créées ou mises à niveau. La base de ComicRack et une base qui reçoit une migration sont
+            // refusées, sans rien y créer.
             let cfg = source.config(true).map_err(Erreur::invalide)?;
+            if db::est_comicrack(&cfg).map_err(|e| Erreur::invalide(e.to_string()))? {
+                return Err(Erreur::invalide(db::BASE_DE_COMICRACK));
+            }
             Store::open(&StoreConfig::MySql(cfg)).map_err(|e| match e {
                 comicrust_core::Error::Conflict(m) => Erreur::nouvelle(409, m),
                 e => Erreur::invalide(e.to_string()),
@@ -747,12 +782,20 @@ impl BaseCommune {
         if let Some(e) = source.listes().filter(|_| nouvelle_copie).and_then(|l| l.lire().erreur) {
             return Err(Erreur::invalide(format!("ComicDb.xml illisible : {e}.")));
         }
-        fichier.revision += 1;
-        if cible == CibleBase::Autonome {
-            fichier.suit_comicrack = None;
-        }
-        fichier.reglage = Some(r);
-        self.enregistrer(fichier, Some(source))?;
+        let _travail = self.travailler();
+        self.migration.refuser_pendant()?;
+        self.modifier(|fichier, s| {
+            if fichier.revision != depart.revision {
+                return Err(revision_depassee());
+            }
+            fichier.revision += 1;
+            if cible == CibleBase::Autonome {
+                fichier.suit_comicrack = None;
+            }
+            fichier.reglage = Some(r);
+            *s = Some(source);
+            Ok(())
+        })?;
         self.remplacer_profils(d, |_| Ok(()))?;
         Ok(self.lire(d))
     }
@@ -773,8 +816,12 @@ impl BaseCommune {
     fn retirer(&self, d: &Dependances, m: &Map<String, Value>) -> Result<Value, Erreur> {
         let _travail = self.travailler();
         self.migration.refuser_pendant()?;
-        let f = self.verifier_revision(m)?;
-        self.enregistrer(Fichier { revision: f.revision + 1, ..Default::default() }, None)?;
+        self.verifier_revision(m)?;
+        self.modifier(|fichier, source| {
+            *fichier = Fichier { revision: fichier.revision + 1, ..Default::default() };
+            *source = None;
+            Ok(())
+        })?;
         self.remplacer_profils(d, |dossier| choix::ecrire(dossier, None))?;
         Ok(Value::Null)
     }
@@ -815,7 +862,6 @@ impl BaseCommune {
             _ => return Err(Erreur::invalide("arguments invalides : « avancement » ne convient pas à ce choix")),
         };
         let vers_commune = source == Bibliotheque::Commune;
-        let _travail = self.travailler();
         let (commune, suivi) = {
             let g = self.verrou();
             let ouverte = g.fichier.reglage.as_ref().is_some_and(|r| u.admin || r.ouverte_aux_comptes);
@@ -838,23 +884,36 @@ impl BaseCommune {
             return Err(Erreur::invalide("La bibliothèque commune ne vient pas de ComicRack."));
         }
         if suivre && suivi.as_ref().is_some_and(|s| *s != u.profil) {
-            return Err(Erreur::nouvelle(409, "Un autre administrateur suit déjà l'avancement de ComicRack."));
+            return Err(deja_suivi());
         }
         let montrer = |detail: String| injoignable(if u.admin { detail } else { INJOIGNABLE.into() });
+        // MySQL est interrogé avant de prendre le moindre verrou : muet, il ne retarde que cette demande.
+        let mut chargee = None;
         if let Some(s) = commune.as_ref().filter(|_| vers_commune || copier) {
             s.compter().map_err(montrer)?;
             s.noter_succes();
+            if copier {
+                chargee = Some(s.charger(false, true).map_err(montrer)?.1);
+            }
         }
+        let _travail = self.travailler();
         d.profils.remplacer(&u.profil, || {
-            if let Some(s) = commune.as_ref().filter(|_| copier) {
+            // Vérifié la place du compte tenue : ni suppression ni changement de réglage ne peut plus s'intercaler.
+            let compte = d.magasin.utilisateur(&u.identifiant);
+            if !compte.is_some_and(|c| c.profil == u.profil && c.admin == u.admin) {
+                return Err(Erreur::nouvelle(401, "Session expirée."));
+            }
+            if let Some(s) = &commune {
+                let g = self.verrou();
+                let meme = g.source.as_ref().is_some_and(|a| Arc::ptr_eq(a, s));
+                if !meme && (vers_commune || copier) {
+                    return Err(Erreur::nouvelle(409, "La bibliothèque commune vient de changer : recommencer."));
+                }
+            }
+            if let Some(base) = chargee {
                 let suit = suivi.as_ref() == Some(&u.profil);
-                commune::copier_avancement(s, &dossier, suit, vers_commune).map_err(|e| {
-                    if s.etat().echec.is_some() {
-                        montrer(e)
-                    } else {
-                        Erreur::interne(format!("avancement non repris : {e}"))
-                    }
-                })?;
+                commune::copier_avancement(base, &dossier, suit, vers_commune)
+                    .map_err(|e| Erreur::interne(format!("avancement non repris : {e}")))?;
             }
             self.declarer(&u.profil, suivre)?;
             choix::ecrire(&dossier, Some(source)).map_err(Erreur::interne)

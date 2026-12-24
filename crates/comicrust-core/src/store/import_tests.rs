@@ -555,7 +555,8 @@ fn converted_file_is_kept() {
     b.file_modified_time = Some("2026-10-24T10:00:00Z".into());
     b.file_creation_time = Some("2026-10-24T09:00:00Z".into());
     b.page_count = Some(41);
-    b.pages = PageList { page: vec![PageInfo { image: 0, kind: Some("FrontCover".into()), ..Default::default() }] };
+    b.pages =
+        PageList { page: vec![PageInfo { image: 0, kind: Some("FrontCover".into()), ..Default::default() }].into() };
     s.upsert(&[b]).unwrap();
 
     let r = s.import_comicrack(&src, &ImportOptions::default(), None, None).unwrap();

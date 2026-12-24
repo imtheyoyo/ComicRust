@@ -83,7 +83,8 @@ pub enum SiNonVide {
     Refuser,
     /// Fichier seulement : l'ancienne base est gardée sous `comicrust.avant-<date>.db`.
     Remplacer,
-    /// Import seulement : dans une copie du fichier, ou **sur place** dans MySQL (alors sans bascule).
+    /// Import seulement : dans une copie du fichier, ou **sur place** dans MySQL (alors sans bascule). Les livres
+    /// et les listes déjà là ne changent pas.
     Fusionner,
 }
 
@@ -227,16 +228,26 @@ pub struct Rapport {
     pub listes: Compte,
     pub dossiers: Compte,
     pub ajoutes: usize,
-    pub remplaces: usize,
+    /// Fusion : livres de ComicRack déjà dans la base (même identifiant ou même fichier), laissés tels quels.
+    pub conserves: usize,
     pub mis_a_jour: usize,
     /// Fiches de ComicRack illisibles, sans identifiant ou en double.
     pub ecartes: usize,
     pub sans_correspondance: usize,
-    /// Livres de la source qui ont un avancement.
+    /// Livres de la source qui ont un avancement ; dans une fusion, ceux dont il est repris.
     pub lectures: usize,
     /// Livres dont le fichier est aussi celui d'un autre livre.
     pub doublons: usize,
     pub avertissements: Vec<String>,
+}
+
+/// Livres de ComicRack déjà présents dans la base où ils doivent s'ajouter.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rapprochement {
+    pub ajoutes: usize,
+    pub conserves: usize,
+    /// Identifiant de ComicRack (minuscules) vers celui du livre gardé, le même ou un autre.
+    pub ids: HashMap<String, String>,
 }
 
 /// Source, sans rien écrire.
@@ -353,6 +364,12 @@ pub fn examiner_cible(cible: &Cible) -> Result<ExamenCible, ErreurCopie> {
             migration: repere.map(|r| r.id),
         })
     })
+}
+
+/// Compare la source ComicRack et la base cible d'une fusion, sans rien écrire. `copie` : dans la copie en attente
+/// de bascule, où tous les livres de la source se retrouvent.
+pub fn rapprocher(demande: &Demande, copie: bool) -> Result<Rapprochement, ErreurCopie> {
+    proteger(&[demande.source.connexion(), demande.cible.connexion()], || fusion::rapprocher(demande, copie))
 }
 
 /// Copie puis vérifie. Bloque jusqu'à la fin. Relancée avec la même demande après une annulation, une erreur
@@ -640,7 +657,7 @@ fn copier_brut(d: &Demande, suivi: &Suivi) -> Result<Rapport, ErreurCopie> {
         Cible::Fichier(p) => ouvrir_fichier(d, p, &source)?,
         Cible::MySql(cfg) => match ouvrir_mysql(d, cfg, &mut source)? {
             Ok(c) => c,
-            Err((conn, _verrou)) => return fusion::sur_place(d, conn, &mut source, suivi),
+            Err((conn, paquet, _verrou)) => return fusion::sur_place(d, conn, paquet, &mut source, suivi),
         },
     };
     point()?;
@@ -696,13 +713,13 @@ fn ouvrir_fichier(d: &Demande, p: &std::path::Path, source: &Lecture) -> Result<
             Some(r) => {
                 d.reconnaitre(&r)?;
                 drop(conn);
-                if r.origine == repere.origine {
+                // Fusion : une copie commencée ne distingue plus ce qui était déjà là, on repart de la base.
+                if r.origine.is_none() && repere.origine.is_none() {
                     let mut conn = Conn::open_sqlite(&prov)?;
                     reprendre(&mut conn, &r, &repere)?;
                     preparer_schema(&mut conn)?;
                     return Ok(chantier(conn, true));
                 }
-                // La base à fusionner a changé depuis sa copie : on repart d'elle.
             }
             None if cible::terminee(&mut conn, &d.id)? => {
                 return Err(ErreurCopie::Conflit("Cette migration est prête : termine la bascule.".into()));
@@ -752,7 +769,7 @@ fn ouvrir_mysql(
     d: &Demande,
     cfg: &DbConfig,
     source: &mut Lecture,
-) -> Result<Result<Chantier, (Conn, VerrouLong)>, ErreurCopie> {
+) -> Result<Result<Chantier, (Conn, usize, VerrouLong)>, ErreurCopie> {
     let mut verrou = VerrouLong::prendre(cfg)?
         .ok_or_else(|| ErreurCopie::Conflit("Une analyse ou une migration est déjà en cours sur cette base.".into()))?;
     if let (Source::Comicrust(StoreConfig::MySql(_)), Some(conn)) = (&d.source, &mut source.conn) {
@@ -771,7 +788,7 @@ fn ouvrir_mysql(
             return Err(d.non_vide(&contenu));
         }
         preparer_schema(&mut conn)?;
-        return Ok(Err((conn, verrou)));
+        return Ok(Err((conn, paquet, verrou)));
     }
     point()?;
     preparer_schema(&mut conn)?;
@@ -897,9 +914,11 @@ fn compteurs(conn: &mut Conn) -> Result<[i64; 3], Error> {
     Ok([lire("update_counter")?, lire("delete_counter")?, lire("lists_counter")?])
 }
 
-/// Rangs de la page courante, de la dernière page lue, de la date et du nombre d'ouvertures.
+/// Page courante, dernière page lue, date et nombre d'ouvertures.
+const COLONNES_LECTURE: [&str; 4] = ["current_page", "last_page_read", "opened", "open_count"];
+
 fn rangs_lecture(table: &Table) -> [usize; 4] {
-    ["current_page", "last_page_read", "opened", "open_count"].map(|c| table.rang(c))
+    COLONNES_LECTURE.map(|c| table.rang(c))
 }
 
 fn a_ete_lu(l: &Ligne, rangs: &[usize; 4]) -> bool {
@@ -1033,7 +1052,7 @@ fn copier_lignes(
         listes: Compte { source: attendu.listes.len(), ..Default::default() },
         dossiers: Compte { source: attendu.dossiers.len(), ..Default::default() },
         ajoutes: ecrits.ajoutes,
-        remplaces: 0,
+        conserves: 0,
         mis_a_jour: ecrits.mis_a_jour,
         ecartes: rem.ecartes,
         sans_correspondance: rem.sans_correspondance,

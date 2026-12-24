@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 quick-xml = { version = "0.37", features = ["serialize"] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 zip = { version = "2", default-features = false, features = ["bzip2", "deflate", "deflate64", "lzma", "zstd"] }
 thiserror = "2"
 regex = "1"

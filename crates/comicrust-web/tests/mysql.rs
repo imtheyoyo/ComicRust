@@ -10,6 +10,10 @@ mod autonome;
 mod commun;
 #[path = "mysql/migration.rs"]
 mod migration;
+#[path = "mysql/muet.rs"]
+mod muet;
+#[path = "mysql/protection.rs"]
+mod protection;
 
 use comicrust_core::db::{test_mysql_url, DbConfig};
 use comicrust_web::base_commune::secret::{Destinataire, Secrets};
@@ -53,6 +57,8 @@ fn fiche(id: &str, fichier: &str, reste: &str) -> String {
 struct Relais {
     port: u16,
     ouvert: Arc<AtomicBool>,
+    /// Connexions acceptées et gardées, plus rien ne passe.
+    muet: Arc<AtomicBool>,
 }
 
 impl Relais {
@@ -60,7 +66,8 @@ impl Relais {
         let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = ecoute.local_addr().unwrap().port();
         let ouvert = Arc::new(AtomicBool::new(true));
-        let o = ouvert.clone();
+        let muet = Arc::new(AtomicBool::new(false));
+        let (o, m) = (ouvert.clone(), muet.clone());
         std::thread::spawn(move || {
             for client in ecoute.incoming().flatten() {
                 if !o.load(Ordering::SeqCst) {
@@ -69,11 +76,15 @@ impl Relais {
                 let Ok(serveur) = TcpStream::connect(&vers) else { continue };
                 for (mut de, mut a) in [(client.try_clone().unwrap(), serveur.try_clone().unwrap()), (serveur, client)]
                 {
-                    let o = o.clone();
+                    let (o, m) = (o.clone(), m.clone());
                     std::thread::spawn(move || {
                         de.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
                         let mut t = [0u8; 16384];
                         while o.load(Ordering::SeqCst) {
+                            if m.load(Ordering::SeqCst) {
+                                std::thread::sleep(Duration::from_millis(20));
+                                continue;
+                            }
                             match de.read(&mut t) {
                                 Ok(0) => break,
                                 Ok(n) if a.write_all(&t[..n]).is_err() => break,
@@ -92,7 +103,7 @@ impl Relais {
                 }
             }
         });
-        Relais { port, ouvert }
+        Relais { port, ouvert, muet }
     }
 
     fn couper(&self) {
@@ -107,9 +118,6 @@ impl Relais {
 
 type Contenu = (Vec<(String, Option<i64>, Option<String>)>, Vec<(String, i64, i64)>, Vec<String>, Vec<(String, u64)>);
 
-const TABLES_JETABLES: &str = "DROP TABLE IF EXISTS comics, changes, comicrust_books, comicrust_lists, \
-                               comicrust_folders, comicrust_meta";
-
 /// Base ComicRack jetable. Le compte MySQL de test y a **tous** les droits : la lecture seule doit venir du
 /// serveur ComicRust, pas des droits MySQL.
 struct Comicrack {
@@ -118,6 +126,8 @@ struct Comicrack {
     /// Compte sans droit de créer une base (CI) : tests l'un après l'autre dans la base donnée.
     partagee: Option<MutexGuard<'static, ()>>,
     base: String,
+    /// Base vide, pour les tables de ComicRust : jamais dans celle de ComicRack. Absente sans droit de la créer.
+    neuve: Option<String>,
     relais: Relais,
 }
 
@@ -139,9 +149,13 @@ impl Comicrack {
         let creee = conn.query_drop(format!("CREATE DATABASE {base} CHARACTER SET utf8mb4")).is_ok();
         let partagee = (!creee).then(|| PARTAGEE.lock().unwrap_or_else(PoisonError::into_inner));
         let base = if creee { base } else { cfg.database.clone() };
+        let neuve = creee.then(|| format!("{base}_neuve"));
+        if let Some(n) = &neuve {
+            conn.query_drop(format!("CREATE DATABASE {n} CHARACTER SET utf8mb4")).unwrap();
+        }
         for sql in [
             format!("USE {base}"),
-            TABLES_JETABLES.into(),
+            "DROP TABLE IF EXISTS comics, changes".into(),
             "CREATE TABLE changes (id varchar(40) not null primary key, update_counter bigint default 0, delete_counter bigint default 0)".into(),
             "CREATE TABLE comics (id varchar(40) not null primary key, update_counter bigint default 0, data mediumtext)".into(),
             "INSERT INTO changes VALUES ('00000000-0000-0000-0000-000000000000', 1, 0)".into(),
@@ -153,6 +167,7 @@ impl Comicrack {
             utilisateur: cfg.user,
             partagee,
             base,
+            neuve,
             relais: Relais::nouveau(format!("{}:{}", cfg.host, cfg.port)),
         };
         let lu = "<PageCount>3</PageCount><CurrentPage>1</CurrentPage><LastPageRead>1</LastPageRead>\
@@ -202,13 +217,27 @@ impl Comicrack {
         json!({ "serveur": "127.0.0.1", "port": self.relais.port, "utilisateur": self.utilisateur,
                 "motDePasse": SECRET.as_str(), "base": self.base })
     }
+
+    fn neuve(&self) -> &str {
+        self.neuve.as_deref().expect("base neuve")
+    }
+
+    /// Connexion à la base vide.
+    fn connexion_neuve(&self) -> Value {
+        let mut c = self.connexion();
+        c["base"] = json!(self.neuve());
+        c
+    }
 }
 
 impl Drop for Comicrack {
     fn drop(&mut self) {
+        if let Some(n) = &self.neuve {
+            let _ = self.conn.query_drop(format!("DROP DATABASE IF EXISTS {n}"));
+        }
         let _ = match self.partagee {
             None => self.conn.query_drop(format!("DROP DATABASE IF EXISTS {}", self.base)),
-            Some(_) => self.conn.query_drop(TABLES_JETABLES),
+            Some(_) => self.conn.query_drop("DROP TABLE IF EXISTS comics, changes"),
         };
     }
 }
@@ -265,6 +294,11 @@ fn decor() -> Option<Decor> {
     std::fs::write(b.chemin("bd/comicrack/ComicDb.xml"), listes_de_base()).unwrap();
     let admin = b.admin();
     Some(Decor { b, cr, admin })
+}
+
+/// Comme [`decor`], avec une base vide pour ComicRust (droit de créer une base).
+fn decor_neuf() -> Option<Decor> {
+    decor().filter(|d| d.cr.neuve.is_some())
 }
 
 impl Decor {
@@ -430,6 +464,7 @@ fn droits_et_mcp_des_commandes_de_la_base() {
         "migration_annuler",
         "migration_reprendre",
         "migration_oublier",
+        "migration_avancement",
         "migration_basculer",
     ];
     let liste = mcp(&b, &jeton, "lister_commandes", json!({}));
@@ -529,7 +564,7 @@ fn reglage_test_apercu_et_proposition() {
     assert_eq!((&t["nbLivres"], &t["chemins"], &t["schema"]), (&json!(6), &json!("windows"), &json!("present")));
     assert_eq!(t["prefixes"][0]["livres"], 3, "{t}");
     let t = b.ok(admin, "base_tester", json!({ "cible": "autonome", "connexion": connexion }));
-    assert_eq!((&t["nbLivres"], &t["chemins"], &t["schema"]), (&json!(0), &json!("aucun"), &json!("absent")));
+    assert_eq!((&t["nbLivres"], &t["schema"]), (&json!(0), &json!("comicrack")), "reconnue, et rien n'y est créé");
 
     let p = b.ok(admin, "base_proposer_chemins", json!({ "cible": "comicrack", "connexion": connexion }));
     assert!(p["restes"].as_array().unwrap().iter().any(|r| r["base"] == "Z:\\"), "{p}");

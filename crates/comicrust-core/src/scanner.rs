@@ -412,7 +412,8 @@ fn apply_comic_info(b: &mut LibraryBook, ci: Option<&ComicInfo>) {
                         page_position: p.page_position.clone(),
                         ..Default::default()
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
+                    .into()
             })
             .unwrap_or_default(),
     };
@@ -421,7 +422,10 @@ fn apply_comic_info(b: &mut LibraryBook, ci: Option<&ComicInfo>) {
 /// Enlève les infos de pages au-delà du nombre réel de pages (`TrimExcessPageInfo`).
 fn trim_pages(b: &mut LibraryBook) {
     if let Some(n) = b.page_count.filter(|n| *n > 0) {
-        b.pages.page.retain(|p| p.image >= 0 && (p.image as u32) < n);
+        let garde = |p: &PageInfo| p.image >= 0 && (p.image as u32) < n;
+        if !b.pages.page.iter().all(garde) {
+            std::sync::Arc::make_mut(&mut b.pages.page).retain(garde);
+        }
     }
 }
 

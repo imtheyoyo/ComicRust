@@ -11,9 +11,9 @@
   import { fermerModale, modale } from '../../lib/modale';
   import { baseCompte } from '../../lib/web/baseCompte.svelte';
   import {
-    annulerMigration, apercuMigration, basculerMigration, compter, dateHeure, lancerMigration, lireBase, nombre, oublierMigration,
+    annulerMigration, apercuMigration, basculerMigration, compter, dateHeure, lancerMigration, lireBase, nombre, oublierMigration, reprendreAvancement,
     proposerChemins, relireBaseCompte, reprendreMigration,
-    type ApercuMigration, type BaseServeur, type CibleMigration, type Correspondance, type DemandeMigration, type EtapeMigration,
+    type ActionMigration, type ApercuMigration, type BaseServeur, type CibleMigration, type Correspondance, type DemandeMigration, type EtapeMigration,
     type NatureMigration, type Reste, type SourceMigration,
   } from '../../lib/web/baseCommune';
   import { prendreFocus } from '../../lib/web/focus';
@@ -65,7 +65,7 @@
   const NOMS_CIBLES: Record<GenreCible, { nom: string; aide: string }> = {
     mysql: { nom: 'Une nouvelle base MySQL de ComicRust', aide: 'Elle doit être vide. Après la bascule, elle devient la bibliothèque commune.' },
     personnelle: { nom: 'Ma bibliothèque personnelle', aide: 'Une copie est préparée à côté de l\'actuelle, qui est gardée.' },
-    commune: { nom: 'La bibliothèque commune', aide: 'Les livres sont ajoutés à ceux qui s\'y trouvent déjà.' },
+    commune: { nom: 'La bibliothèque commune', aide: 'Seuls les livres nouveaux sont ajoutés ; ceux qui s\'y trouvent déjà ne changent pas.' },
   };
   $effect(() => {
     if (!sources.some((s) => s.id === genreSource)) genreSource = 'personnelle';
@@ -155,7 +155,7 @@
   let bascule = $state(false);
   let basculee = $state(false);
   let ouvrirComptes = $state(false);
-  const peut = (a: 'annuler' | 'reprendre' | 'basculer' | 'oublier') => !!etat?.peut.includes(a);
+  const peut = (a: ActionMigration) => !!etat?.peut.includes(a);
   const versCommune = $derived(etat?.cibleGenre === 'mysql');
 
   const NATURES: Record<NatureMigration, string> = { copie: 'Copie exacte', import: 'Import depuis ComicRack', fusion: 'Ajout à la bibliothèque commune' };
@@ -270,7 +270,7 @@
         </div>
       {/if}
     {:else}
-      {#if etat.message}<p class="bloc" class:erreur={etat.etape === 'echec'} class:hors={etat.etape === 'interrompue'} data-testid="message-migration">{etat.message}</p>{/if}
+      {#if etat.message}<p class="bloc" class:erreur={etat.etape === 'echec'} class:hors={etat.etape === 'interrompue' || peut('avancement')} data-testid="message-migration">{etat.message}</p>{/if}
       {#if basculee}
         <p>{versCommune ? 'La nouvelle base est maintenant la bibliothèque commune du serveur.' : 'La nouvelle bibliothèque a remplacé l\'ancienne, qui est gardée.'}</p>
         {#if versCommune && !baseCompte.commune}<p>Votre compte utilise encore sa bibliothèque personnelle. Pour en changer : Réglages, puis « Changer de bibliothèque ».</p>{/if}
@@ -292,12 +292,12 @@
           </table>
         </div>
         <p class="discret">{[
-          b.ajoutes && compter(b.ajoutes, 'ajout'), b.remplaces && compter(b.remplaces, 'remplacement'), b.misAJour && `${nombre(b.misAJour)} mis à jour`,
+          b.ajoutes && compter(b.ajoutes, 'ajout'), b.conserves && `${compter(b.conserves, 'livre')} déjà ${b.conserves > 1 ? 'présents, conservés' : 'présent, conservé'}`, b.misAJour && `${nombre(b.misAJour)} mis à jour`,
           b.ecartes && `${nombre(b.ecartes)} écartés`, b.doublons && `${compter(b.doublons, 'doublon')} ${b.doublons > 1 ? 'évités' : 'évité'}`,
           b.lectures && `avancement de lecture repris pour ${compter(b.lectures, 'livre')}`,
           b.sansCorrespondance && `${compter(b.sansCorrespondance, 'livre')} sans correspondance`,
         ].filter(Boolean).join(', ')}</p>
-        {#if differences > 0}<p class="alerte">{compter(differences, 'élément')} {differences > 1 ? 'diffèrent' : 'diffère'} : la bascule n'est pas possible.</p>{/if}
+        {#if differences > 0}<p class="alerte">{compter(differences, 'élément')} {differences > 1 ? 'diffèrent' : 'diffère'} : {etat.nature === 'fusion' && etat.cibleGenre === 'commune' ? 'relancez l\'ajout.' : 'la bascule n\'est pas possible.'}</p>{/if}
         {#if b.avertissements.length}<ul class="avertissements">{#each b.avertissements as a}<li>{a}</li>{/each}</ul>{/if}
       {/if}
       {@render intacte()}
@@ -327,6 +327,7 @@
     </div>
     {#if a.chemins}<ResumeChemins apercu={a.chemins} />
       {#if a.chemins.sansCorrespondance > 0}<p class="discret">Ils sont importés avec leur chemin d'origine. Pour les relier, revenez au choix et complétez les dossiers.</p>{/if}{/if}
+    {#if a.ajout}<p data-testid="ajout-migration"><strong>{nombre(a.ajout.ajoutes)}</strong> à ajouter, <strong>{nombre(a.ajout.conserves)}</strong> déjà {a.ajout.conserves > 1 ? 'présents, conservés' : 'présent, conservé'} : fiche, listes et avancement ne changent pas.</p>{/if}
     {#if a.avertissements.length}<ul class="avertissements">{#each a.avertissements as x}<li>{x}</li>{/each}</ul>{/if}
     {#if a.bloque}<p class="bloc erreur" role="alert" data-testid="migration-bloquee">{a.bloque}</p>
     {:else}
@@ -339,7 +340,7 @@
       </fieldset>
       {#if a.nature === 'fusion'}
         <div class="bloc hors" data-testid="avis-fusion">
-          <p><strong>La bibliothèque commune sera modifiée.</strong> Les livres y sont ajoutés au fur et à mesure, sans étape de bascule ni retour en arrière.</p>
+          <p><strong>La bibliothèque commune sera modifiée.</strong> Les livres nouveaux y sont ajoutés au fur et à mesure, sans étape de bascule ni retour en arrière.</p>
           <label class="case"><input type="checkbox" bind:checked={sauvegardeFaite} data-testid="confirmer-fusion" /> J'ai une sauvegarde de cette base, je confirme</label>
         </div>
       {:else if genreSource === 'personnelle'}
@@ -395,6 +396,7 @@
       {#if peut('annuler') && !annulation}<button type="button" class="danger" onclick={() => (annulation = true)} disabled={!!occupe} data-testid="annuler-migration">Arrêter…</button>{/if}
       {#if peut('oublier')}<button type="button" onclick={() => void oublier()} disabled={!!occupe} data-testid="oublier-migration">{basculee || etat.etape === 'terminee' ? 'Terminer' : 'Oublier cette migration'}</button>{/if}
       {#if peut('reprendre')}<button type="button" class:primaire={!peut('basculer')} onclick={() => void commande('reprise', reprendreMigration)} disabled={!!occupe} data-testid="reprendre-migration">{peut('basculer') ? 'Copier de nouveau' : 'Reprendre'}</button>{/if}
+      {#if peut('avancement')}<button type="button" class="primaire" onclick={() => void commande('avancement', reprendreAvancement)} disabled={!!occupe} data-testid="reprendre-avancement">Reprendre l'avancement de lecture</button>{/if}
       {#if peut('basculer') && !bascule}<button type="button" class="primaire" onclick={() => (bascule = true)} disabled={!!occupe} data-testid="basculer">Basculer…</button>{/if}
     {:else if apercu}
       <button type="button" onclick={() => { apercu = null; void viserTitre(); }} disabled={!!occupe}>Revenir au choix</button>

@@ -265,6 +265,17 @@ impl LectureCompte {
         self.ecrire(&mut g, nouvelles).map(|d| d.len())
     }
 
+    /// Donne un avancement aux seuls livres que ce compte n'a jamais ni lus, ni marqués ici.
+    pub fn completer(&self, lectures: Vec<(String, Lecture)>) -> Result<usize, String> {
+        let mut g = self.verrou();
+        let nouvelles = lectures
+            .into_iter()
+            .map(|(id, l)| (cle(&id), l))
+            .filter(|(id, l)| !l.est_vide() && !g.lignes.contains_key(id))
+            .collect();
+        self.ecrire(&mut g, nouvelles).map(|d| d.len())
+    }
+
     /// Fixe l'avancement de ces livres (migration : ce que le compte voyait dans l'ancienne base).
     pub fn fixer(&self, lectures: Vec<(String, Lecture)>) -> Result<usize, String> {
         let mut g = self.verrou();

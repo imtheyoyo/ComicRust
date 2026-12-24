@@ -1069,7 +1069,7 @@ impl Lecteur {
         image_depart: Option<String>,
     ) -> Result<LivreOuvert, String> {
         let jeton = comicrust_core::store::new_book_id().replace('-', "");
-        let ordre = fiche.as_ref().map(|f| f.pages.page.clone());
+        let ordre = fiche.as_ref().map(|f| f.pages.page.to_vec());
         let ferme = Arc::new(AtomicBool::new(false));
         let (tx, o) = lancer_fil(ContexteFil {
             chemin: chemin.clone(),

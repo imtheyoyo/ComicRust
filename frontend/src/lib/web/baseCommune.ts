@@ -40,7 +40,8 @@ export interface ResultatTest {
   description: string;
   version: string;
   nbLivres: number | null;
-  schema: 'present' | 'absent' | 'ancien' | 'recent';
+  /** `comicrack` : la base est celle de ComicRack, ComicRust n'y crée rien. */
+  schema: 'present' | 'absent' | 'ancien' | 'recent' | 'comicrack';
   chemins: 'windows' | 'conteneur' | 'mixtes' | 'aucun';
   prefixes: Array<{ base: string; livres: number }>;
 }
@@ -141,13 +142,16 @@ export interface ApercuMigration {
   cible: { description: string; livres: number; listes: number; vide: boolean; schema: string };
   nature: NatureMigration;
   chemins: ApercuChemins | null;
+  /** Ajout à une bibliothèque qui a déjà des livres. */
+  ajout: { ajoutes: number; conserves: number } | null;
   /** Présent : la migration ne peut pas partir. */
   bloque: string | null;
   avertissements: string[];
 }
 
 export type EtapeMigration = 'lecture' | 'copie' | 'verification' | 'verifiee' | 'terminee' | 'interrompue' | 'annulee' | 'echec';
-export type ActionMigration = 'annuler' | 'reprendre' | 'basculer' | 'oublier';
+/** `avancement` : bibliothèque en service, avancement de lecture encore à reprendre. */
+export type ActionMigration = 'annuler' | 'reprendre' | 'basculer' | 'oublier' | 'avancement';
 
 export interface EtatMigration {
   id: string;
@@ -167,7 +171,8 @@ export interface EtatMigration {
     listes: { source: number; cible: number; differents: number };
     dossiers: { source: number; cible: number };
     ajoutes: number;
-    remplaces: number;
+    /** Fusion : livres déjà là, laissés tels quels. */
+    conserves: number;
     misAJour: number;
     ecartes: number;
     sansCorrespondance: number;
@@ -195,6 +200,7 @@ export const lancerMigration = (d: DemandeMigration, options: OptionsMigration, 
 export const etatMigration = () => commandeWeb<EtatMigration | null>('migration_etat');
 export const annulerMigration = (id: string, effacer: boolean) => commandeWeb<null>('migration_annuler', { id, effacer });
 export const reprendreMigration = (id: string) => commandeWeb<null>('migration_reprendre', { id });
+export const reprendreAvancement = (id: string) => commandeWeb<null>('migration_avancement', { id });
 export const oublierMigration = (id: string) => commandeWeb<null>('migration_oublier', { id });
 export const basculerMigration = (id: string, ouverteAuxComptes?: boolean) =>
   commandeWeb<null>('migration_basculer', { id, ...(ouverteAuxComptes === undefined ? {} : { ouverteAuxComptes }) });

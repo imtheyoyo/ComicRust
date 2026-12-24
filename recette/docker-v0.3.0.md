@@ -26,7 +26,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Base de ComicRack factice : écriture refusée par le serveur MySQL lui-même, contenu identique avant et après | local | OK |
 | Migration interrompue à chaque étape, puis reprise ; aller-retour SQLite, MySQL, SQLite ; source inchangée | local | OK |
 | Réglage, migration, lecture, panne et retour de MySQL dans un navigateur, au format ordinateur et téléphone | local | OK |
-| Revue de sécurité indépendante | local | (à confirmer) |
+| Revue de sécurité indépendante : aucune fuite ; sept défauts trouvés puis corrigés, chacun avec son test | local | OK |
 | Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | (à confirmer) |
 
 ## 1. Mise à jour depuis la 0.2.0
@@ -55,9 +55,10 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [ ] **C-04 [B]** Copier `ComicDb.xml` dans un dossier de la bibliothèque et le choisir : les listes de ComicRack apparaissent, avec leurs dossiers.
 - [ ] **C-05 [B]** Lire quelques pages dans ComicRust, puis ouvrir ComicRack : aucune fiche ni aucun avancement n'y a changé.
 - [ ] **C-06 [B]** Dans ComicRust, les commandes qui modifient une fiche, une liste ou un fichier sont absentes ou refusées.
-- [ ] **C-07 [M]** Modifier une fiche dans ComicRack : le changement arrive dans ComicRust sans recharger la page.
-- [ ] **C-08 [M]** Remplacer la copie de `ComicDb.xml` par une plus récente : les listes se mettent à jour et la date affichée change.
-- [ ] **C-09 [M]** Avec la bibliothèque réelle, l'ouverture, le défilement et la recherche restent rapides.
+- [ ] **C-07 [B]** Choisir par erreur « Celle de ComicRust » avec le nom de la base de ComicRack : refus, et aucune table ajoutée dans cette base.
+- [ ] **C-08 [M]** Modifier une fiche dans ComicRack : le changement arrive dans ComicRust sans recharger la page.
+- [ ] **C-09 [M]** Remplacer la copie de `ComicDb.xml` par une plus récente : les listes se mettent à jour et la date affichée change.
+- [ ] **C-10 [M]** Avec la bibliothèque réelle, l'ouverture, le défilement et la recherche restent rapides.
 
 ## 5. Comptes et bibliothèque commune
 
@@ -75,8 +76,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - [ ] **G-01 [B]** Migrer une bibliothèque personnelle vers une base MySQL vide : la copie est vérifiée, rien ne change avant « Basculer ».
 - [ ] **G-02 [B]** Après la bascule : livres, listes et avancement sont les mêmes qu'avant.
 - [ ] **G-03 [B]** Migrer de MySQL vers une bibliothèque personnelle : même résultat.
-- [ ] **G-04 [M]** Redémarrer le conteneur pendant une copie : la migration est « interrompue » et peut être reprise ou oubliée ; l'original est intact.
-- [ ] **G-05 [M]** Sur la base de ComicRust, un administrateur modifie une fiche : un autre compte voit le changement ; un compte non administrateur ne peut rien modifier.
+- [ ] **G-04 [M]** Ajouter la bibliothèque de ComicRack à la base commune de ComicRust : les livres déjà présents gardent leur fiche, leur place dans les listes et l'avancement de chacun ; seuls les nouveaux sont ajoutés.
+- [ ] **G-05 [M]** Redémarrer le conteneur pendant une copie : la migration est « interrompue » et peut être reprise ou oubliée ; l'original est intact.
+- [ ] **G-06 [M]** Sur la base de ComicRust, un administrateur modifie une fiche : un autre compte voit le changement ; un compte non administrateur ne peut rien modifier.
 
 ## 8. MCP et non-régression
 
@@ -96,7 +98,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - La liaison avec MySQL n'est pas chiffrée : réseau local seulement.
 - Un nom de serveur, son adresse IP et une lettre de lecteur comptent pour des chemins différents : une ligne de correspondance pour chacun.
 - Un seul fichier secret, donc un seul mot de passe MySQL à la fois ; une migration entre deux bases avec ce fichier exige le même serveur et le même mot de passe.
-- Chaque compte ouvert sur la bibliothèque commune charge sa propre copie en mémoire (environ 225 Mio pour 20 000 livres).
+- Mémoire : environ 320 Mio pour un compte et 660 Mio pour cinq comptes ouverts, avec 20 000 livres.
+- Ajout à une base en service : un livre ajouté sans correspondance de chemin garde son chemin Windows, et refaire l'ajout ne le corrige pas.
+  Vérifier les chemins dans l'aperçu avant de lancer. Une liste déjà présente n'est pas remplacée par une version plus récente.
 - Un retour à la 0.2.0 ignore la bibliothèque commune, sans l'effacer.
 - Pas encore disponibles : scripts, traduction, scan périodique, dispositions B et C.
 
