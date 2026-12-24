@@ -64,7 +64,9 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-*(à remplir pendant la recette)*
+- Aucun échec (rapport : `rapports/docker-v0.2.0-2026-12-24.txt`). E-02 non testé.
+- Mineur, relevé par MCP : après un changement de droits, un sous-dossier reste dans les dossiers surveillés alors que son parent
+  y est aussi. Sans effet sur les livres (aucun doublon) ; à nettoyer dans une prochaine version.
 
 ## Limites connues
 

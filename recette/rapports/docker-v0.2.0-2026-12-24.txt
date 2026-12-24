@@ -1,0 +1,9 @@
+Rapport de recette ComicRust docker-v0.2.0 — 24/12/2026 09:32
+Résultat : 18 OK, 0 échec, 1 non testé sur 19.
+Décision proposée : GO possible (bloquants tous OK).
+
+NON TESTÉ (1) : E-02
+
+DEMANDES POUR LA PROCHAINE VERSION
+- Extraction : ranger les pages extraites dans un sous-dossier au nom du livre.
+- Thème adapté au mobile et à la tablette, appliqué automatiquement hors ordinateur.
