@@ -5,6 +5,23 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [docker-v0.2.0] — 2026-12-24
+
+### Nouveautés
+- **Dossiers partagés par compte** : à la création d'un compte, l'administrateur choisit dans un arbre les dossiers ou
+  sous-dossiers visibles. Le compte ne voit rien d'autre : livres, listes, couvertures, explorateur, MCP.
+- **Droits modifiables à tout moment**, avec effet immédiat. Après un retrait, les données du compte sont conservées : les livres
+  reviennent avec leur avancement et leurs listes si le dossier est de nouveau partagé.
+- **Dossiers partagés déjà surveillés** : le nouveau compte n'a rien à ajouter.
+- **Extraction séparée** : chaque compte non administrateur a son propre sous-dossier.
+
+### À savoir pour la mise à jour
+- Les comptes non administrateurs existants n'ont accès à aucun livre jusqu'à ce que l'administrateur choisisse leurs dossiers.
+- Un retour à la 0.1.1 supprime toutes les restrictions.
+
+### Recette
+- [recette/docker-v0.2.0.md](recette/docker-v0.2.0.md)
+
 ## [docker-v0.1.1] — 2026-12-23
 
 ### Nouveautés
