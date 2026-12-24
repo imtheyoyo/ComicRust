@@ -7,13 +7,12 @@
 #[cfg(feature = "app")]
 use super::emetteur::Emetteur;
 use super::macros::{commande, tranche};
-use super::services::DossierData;
 use crate::biblio::Biblio;
 use crate::edition::Edition;
 use crate::extraction::{self, RapportExtraction};
 use crate::lecteur::{Lecteur, LivreOuvert};
 use crate::lecture_etat::{self, BilanLecture};
-use crate::reglages::{self, Recent};
+use crate::reglages::Recent;
 use crate::scripts::Scripts;
 use comicrust_core::scripting::Hook;
 
@@ -97,37 +96,37 @@ commande! {
 commande! {
     /// Fichiers récents (le plus récent d'abord), chacun vérifié (`existe`). `async` : vérifier
     /// qu'un fichier existe encore peut attendre un disque réseau éteint.
-    lire_recents(data: &DossierData;) -> Result<Vec<Recent>, String>
+    lire_recents(biblio: &Biblio;) -> Result<Vec<Recent>, String>
     { famille: "lecteur", ecrit: false, local: false, mode: async, chemins: [] }
     {
-        reglages::lire_recents(&data.0)
+        biblio.lire_recents()
     }
 }
 
 commande! {
     /// Un fichier vient d'être ouvert : il passe en tête. Renvoie la liste à jour.
-    ajouter_recent(data: &DossierData; chemin: String) -> Result<Vec<Recent>, String>
+    ajouter_recent(biblio: &Biblio; chemin: String) -> Result<Vec<Recent>, String>
     { famille: "lecteur", ecrit: true, local: false, mode: async, chemins: [] }
     {
-        reglages::ajouter_recent(&data.0, &chemin)
+        biblio.ajouter_recent(&chemin)
     }
 }
 
 commande! {
     /// Retire un fichier de la liste (il ne s'ouvre plus). Renvoie la liste à jour.
-    retirer_recent(data: &DossierData; chemin: String) -> Result<Vec<Recent>, String>
+    retirer_recent(biblio: &Biblio; chemin: String) -> Result<Vec<Recent>, String>
     { famille: "lecteur", ecrit: true, local: false, mode: async, chemins: [] }
     {
-        reglages::retirer_recent(&data.0, &chemin)
+        biblio.retirer_recent(&chemin)
     }
 }
 
 commande! {
     /// Vide la liste.
-    vider_recents(data: &DossierData;) -> Result<Vec<Recent>, String>
+    vider_recents(biblio: &Biblio;) -> Result<Vec<Recent>, String>
     { famille: "lecteur", ecrit: true, local: false, mode: async, chemins: [] }
     {
-        reglages::vider_recents(&data.0)
+        biblio.vider_recents()
     }
 }
 
@@ -135,10 +134,10 @@ commande! {
     /// Extrait des pages d'un livre vers un dossier (v1.0.22). `images` : rang des images dans le
     /// fichier (`PageInfo::image`). Les pages sont écrites telles quelles, sans jamais remplacer un
     /// fichier existant. `async` : lire une archive sur un disque réseau peut être long.
-    extraire_pages(; fichier: String, images: Vec<usize>, dossier: String) -> Result<RapportExtraction, String>
+    extraire_pages(biblio: &Biblio; fichier: String, images: Vec<usize>, dossier: String) -> Result<RapportExtraction, String>
     { famille: "lecteur", ecrit: true, local: false, mode: async, chemins: ["fichier" => Lecture, "dossier" => Ecriture] }
     {
-        extraction::extraire_fichier(&fichier, &images, &dossier)
+        extraction::extraire_fichier(biblio.perimetre(), &fichier, &images, &dossier)
     }
 }
 

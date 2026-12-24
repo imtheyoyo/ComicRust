@@ -4,10 +4,10 @@ use crate::bac::Bac;
 use crate::commandes;
 use crate::comptes::limite::{reseau, Limite};
 use crate::comptes::sessions::{Sessions, Titulaire, DUREE};
-use crate::comptes::{aleatoire_hexa, empreinte_jeton, Magasin, Utilisateur};
+use crate::comptes::{aleatoire_hexa, empreinte_jeton, Droits, Magasin, Utilisateur};
 use crate::config::{Config, Delais};
 use crate::flux::{Compteur, EcritureBornee};
-use crate::profils::{Profil, Profils};
+use crate::profils::{avec_profil, Profil, Profils};
 use crate::Erreur;
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{DefaultBodyLimit, Path, RawQuery, Request, State};
@@ -21,6 +21,7 @@ use comicrust_tauri::lecteur;
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::{broadcast, oneshot, Semaphore};
@@ -35,6 +36,8 @@ const CORPS_ANONYME_MAX: usize = 16 * 1024;
 const FLUX_PAR_COMPTE: usize = 20;
 /// Clé de limitation du code d'installation (jamais un identifiant valide).
 const ESSAIS_INSTALLATION: &str = "#installation";
+/// Dossiers partagés avec un compte.
+const DOSSIERS_MAX: usize = 500;
 const COMMANDES_SIMULTANEES: usize = 64;
 const HACHAGES_SIMULTANES: usize = 2;
 const ATTENTE_PLACE: Duration = Duration::from_secs(30);
@@ -44,6 +47,7 @@ const DELAI_IMAGE: Duration = Duration::from_secs(90);
 /// État partagé du serveur.
 pub struct Serveur {
     pub config: Config,
+    /// Racines déclarées ; chaque compte a son propre bac ([`Profil::bac`]).
     pub bac: Bac,
     pub magasin: Magasin,
     pub sessions: Sessions,
@@ -126,19 +130,73 @@ impl Serveur {
 
     /// Profil du compte (bloquant).
     pub fn profil(&self, u: &Utilisateur) -> Result<Arc<Profil>, Erreur> {
-        self.profils.obtenir(&u.profil, || self.magasin.profil_utilise(&u.profil))
+        self.profils.obtenir(&u.profil, || {
+            Some(match self.magasin.droits(&u.profil)? {
+                Droits::Tout => self.bac.administrateur(),
+                Droits::Dossiers(d) => self.bac.pour_compte(&d, self.extraction_du_compte(u, &d)),
+            })
+        })
+    }
+
+    /// Sous-dossier d'extraction d'un compte, créé si besoin. Un échec (volume absent) n'empêche pas
+    /// d'ouvrir le profil : le compte ne peut pas extraire.
+    fn extraction_du_compte(&self, u: &Utilisateur, dossiers: &[String]) -> Option<PathBuf> {
+        if dossiers.is_empty() {
+            return None;
+        }
+        self.magasin
+            .dossier_extraction(&u.profil, &self.config.extraction)
+            .inspect_err(|e| eprintln!("dossier d'extraction de {} indisponible : {e}", u.identifiant))
+            .ok()
+    }
+
+    /// Dossiers partagés demandés, vérifiés : chemins canoniques, sans doublon ni sous-dossier d'un
+    /// autre. `deja` : dossiers déjà partagés, acceptés tels quels (disque absent).
+    fn dossiers_demandes(&self, args: &Value, deja: &[String]) -> Result<Vec<String>, Erreur> {
+        let attendu = || Erreur::invalide("arguments invalides : « dossiers » (liste de chemins) attendu");
+        let liste = args.get("dossiers").and_then(Value::as_array).ok_or_else(attendu)?;
+        if liste.len() > DOSSIERS_MAX {
+            return Err(Erreur::invalide(format!("Trop de dossiers : {DOSSIERS_MAX} au plus.")));
+        }
+        let mut dossiers = Vec::new();
+        for d in liste {
+            let d = d.as_str().ok_or_else(attendu)?;
+            let connu = deja.iter().find(|x| *x == d).cloned();
+            dossiers.push(connu.map_or_else(|| self.bac.verifier_partageable(d), Ok)?);
+        }
+        // Un dossier vient avant ce qu'il contient.
+        dossiers.sort_by(|a, b| std::path::Path::new(a).cmp(std::path::Path::new(b)));
+        let mut gardes: Vec<String> = Vec::new();
+        for d in dossiers {
+            if !gardes.iter().any(|g| std::path::Path::new(&d).starts_with(g)) {
+                gardes.push(d);
+            }
+        }
+        Ok(gardes)
+    }
+
+    /// `compte_definir_dossiers` : prend effet avant de répondre.
+    fn definir_dossiers(&self, identifiant: &str, args: &Value) -> Result<(), Erreur> {
+        let (profil, actuels) = self.magasin.compte_partage(identifiant)?;
+        let dossiers = self.dossiers_demandes(args, &actuels)?;
+        if dossiers == actuels {
+            return Ok(());
+        }
+        self.profils.changer_droits(&profil, || self.magasin.definir_dossiers(&profil, dossiers))
     }
 
     /// Exécute une commande de l'application ou du serveur (hors comptes), pour l'API et MCP.
     pub async fn commande(self: &Arc<Self>, u: Utilisateur, nom: String, args: Value) -> Result<Value, Erreur> {
         let places = self.commandes.clone();
-        self.bloquant(&places, move |s| match nom.as_str() {
-            "capacites" => Ok(commandes::capacites(&s.bac, &u)),
-            "lister_repertoire" => commandes::lister_repertoire(&s.bac, &args),
-            _ => {
-                let profil = s.profil(&u)?;
-                commandes::executer(&s.bac, &profil, &nom, args)
-            }
+        self.bloquant(&places, move |s| {
+            avec_profil(
+                || s.profil(&u),
+                |profil| match nom.as_str() {
+                    "capacites" => Ok(commandes::capacites(&profil.bac, &u)),
+                    "lister_repertoire" => commandes::lister_repertoire(&profil.bac, &args),
+                    _ => commandes::executer(profil, &nom, args),
+                },
+            )
         })
         .await
     }
@@ -152,7 +210,9 @@ impl Serveur {
         nom: String,
         args: Value,
     ) -> Result<Value, Erreur> {
-        let places = self.hachages.clone();
+        // Ces deux-là ne calculent pas d'empreinte, et peuvent attendre un disque ou des travaux.
+        let sans_hachage = ["compte_definir_dossiers", "comptes_lister"].contains(&nom.as_str());
+        let places = if sans_hachage { self.commandes.clone() } else { self.hachages.clone() };
         self.bloquant(&places, move |s| {
             let texte = |n: &str| {
                 args.get(n)
@@ -175,7 +235,24 @@ impl Serveur {
                 "compte_creer" => {
                     admin()?;
                     let est_admin = args.get("admin").and_then(Value::as_bool).unwrap_or(false);
-                    s.magasin.creer(texte("identifiant")?, texte("motDePasse")?, est_admin)?;
+                    let dossiers = if est_admin {
+                        if !args.get("dossiers").is_none_or(Value::is_null) {
+                            return Err(Erreur::invalide("Un administrateur voit déjà tous les dossiers."));
+                        }
+                        None
+                    } else {
+                        let d = s.dossiers_demandes(&args, &[])?;
+                        if d.is_empty() {
+                            return Err(Erreur::invalide("Choisir au moins un dossier à partager avec ce compte."));
+                        }
+                        Some(d)
+                    };
+                    s.magasin.creer(texte("identifiant")?, texte("motDePasse")?, dossiers)?;
+                    Ok(Value::Null)
+                }
+                "compte_definir_dossiers" => {
+                    admin()?;
+                    s.definir_dossiers(&cible()?, &args)?;
                     Ok(Value::Null)
                 }
                 "compte_supprimer" => {
@@ -542,7 +619,9 @@ async fn evenements(State(s): State<Arc<Serveur>>, entetes: HeaderMap) -> Result
         } else {
             loop {
                 match tokio::time::timeout(BATTEMENT, rx.recv()).await {
-                    Ok(Ok((nom, charge))) => break Event::default().event(nom).data(charge),
+                    // Émis avec d'anciens droits : jeté.
+                    Ok(Ok(e)) if !e.est_valable() => continue,
+                    Ok(Ok(e)) => break Event::default().event(e.nom).data(e.charge),
                     Ok(Err(broadcast::error::RecvError::Lagged(_))) => continue,
                     Ok(Err(broadcast::error::RecvError::Closed)) => return None,
                     Err(_) => break Event::default().comment("ping"),
@@ -579,16 +658,15 @@ async fn couverture(
     let livre = id.clone();
     let profil = s
         .bloquant(&places, move |s| {
-            let profil = s.profil(&u)?;
-            commandes::verifier_livre(&s.bac, &profil, &livre)?;
-            Ok(profil)
+            avec_profil(|| s.profil(&u), |profil| commandes::verifier_livre(profil, &livre).map(|()| profil.clone()))
         })
         .await?;
     let (tx, rx) = oneshot::channel();
     profil.services.biblio.servir(&id, move |jpeg| {
         let _ = tx.send(jpeg);
     });
-    Ok(match tokio::time::timeout(DELAI_IMAGE, rx).await {
+    let image = tokio::time::timeout(DELAI_IMAGE, rx).await;
+    Ok(match profil.valider(image)? {
         Ok(Ok(Some(jpeg))) => reponse_image(200, "image/jpeg", jpeg),
         Ok(_) => reponse_image(404, "image/jpeg", Vec::new()),
         Err(_) => reponse_image(504, "image/jpeg", Vec::new()),
@@ -613,7 +691,8 @@ async fn page(
     profil.services.lecteur.servir(&jeton, index, parametres, move |p| {
         let _ = tx.send(p);
     });
-    Ok(match tokio::time::timeout(DELAI_IMAGE, rx).await {
+    let image = tokio::time::timeout(DELAI_IMAGE, rx).await;
+    Ok(match profil.valider(image)? {
         Ok(Ok(p)) => reponse_image(p.statut, p.mime, p.octets),
         _ => reponse_image(504, "text/plain; charset=utf-8", b"page non disponible".to_vec()),
     })

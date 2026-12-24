@@ -26,7 +26,8 @@
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
   import Lecteur from './Lecteur.svelte';
   import MenuPlus from './MenuPlus.svelte';
-  import { disponible, ecritureBibliotheque, scriptsActifs } from '../lib/web/cible';
+  import { disponible, ecritureBibliotheque, MODE_WEB, scriptsActifs } from '../lib/web/cible';
+  import { AUCUN_DOSSIER_PARTAGE, partages } from '../lib/web/partages.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { trouverVoisin } from '../lib/lecteur';
   import PanneauDetails from './PanneauDetails.svelte';
@@ -1475,7 +1476,7 @@
     <MenuPlus
       onouvrirfichier={() => void demanderOuvertureFichier()}
       onouvrirrecent={ouvrirChemin}
-      onscan={mode !== 'comicrack' ? () => void lancerScanDossiers() : undefined}
+      onscan={mode !== 'comicrack' && !(MODE_WEB && partages.aucun) ? () => void lancerScanDossiers() : undefined}
       scanEnCours={scan.enCours}
       onrelire={() => void relireTout()}
     />
@@ -1514,20 +1515,24 @@
         <p class="erreur" role="alert">{bib.erreur}</p>
       {:else if bib.total === 0 && bib.version > 0}
         <div class="vide" data-testid="etat-vide">
-          <p>{restreinte ? (bib.params.recherche ? 'Aucun livre ne correspond à la recherche' + (bib.params.filtre ? ' et au filtre.' : '.') : 'Aucun livre ne correspond au filtre.')
+          <p>{MODE_WEB && partages.aucun ? AUCUN_DOSSIER_PARTAGE
+            : restreinte ? (bib.params.recherche ? 'Aucun livre ne correspond à la recherche' + (bib.params.filtre ? ' et au filtre.' : '.') : 'Aucun livre ne correspond au filtre.')
             : liste?.type === 'lecture' ? 'Liste vide : glisse des livres de la bibliothèque sur son nom, dans le panneau des listes.'
             : liste?.id === ID_MANQUANTS ? 'Aucun livre manquant : tous les fichiers de la bibliothèque sont présents.'
             : liste?.inconnu ? `ComicRust ne connaît pas encore le contenu de cette liste : ${liste.inconnu}.`
             : liste ? 'Aucun livre dans cette liste.'
+            : MODE_WEB && partages.restreint ? (pileOuverte ? 'Cette pile est vide.' : 'La bibliothèque est vide : lancez le scan des dossiers partagés avec vous.')
             : 'La bibliothèque est vide : ajoutez un dossier surveillé, puis lancez un scan.'}</p>
-          {#if restreinte}
+          {#if MODE_WEB && partages.aucun}
+            <!-- Rien à proposer : seul un administrateur peut partager un dossier. -->
+          {:else if restreinte}
             <div class="actions-vide">
               <button onclick={effacerRechercheEtFiltre} data-testid="vide-effacer">Effacer la recherche et le filtre</button>
             </div>
           {:else if !liste && mode !== 'comicrack'}
             <div class="actions-vide">
-              <button class="principal" onclick={() => ondossiers?.()} data-testid="vide-ajouter-dossier">Ajouter un dossier surveillé</button>
-              <button onclick={() => void lancerScanDossiers()} disabled={scan.enCours} data-testid="vide-lancer-scan">Lancer le scan des dossiers</button>
+              {#if !(MODE_WEB && partages.restreint)}<button class="principal" onclick={() => ondossiers?.()} data-testid="vide-ajouter-dossier">Ajouter un dossier surveillé</button>{/if}
+              <button class:principal={MODE_WEB && partages.restreint} onclick={() => void lancerScanDossiers()} disabled={scan.enCours} data-testid="vide-lancer-scan">Lancer le scan des dossiers</button>
             </div>
           {/if}
         </div>

@@ -23,6 +23,8 @@
   import { enregistrerReglagesLecteur, reglagesLecteur } from '../lib/prefs';
   import { definirLivreOuvert, pleinEcranFenetreActif, signalerLecteur } from '../lib/fenetre';
   import { isoler } from '../lib/isolement';
+  import { partages } from '../lib/web/partages.svelte';
+  import { toasts } from '../lib/toast.svelte';
 
   interface Props {
     /** Livre de la bibliothèque (`{id}` = LivreResume.id) ou fichier hors bibliothèque (`{chemin}`). */
@@ -401,6 +403,37 @@
     if (pleinEcranActif) void basculerPleinEcran();
     await terminer();
     onfermer();
+  }
+
+  // ── Version web : dossiers partagés modifiés ──
+  // Le serveur ferme les livres ouverts avant de prévenir, parfois même ceux qui restent partagés : une
+  // page répond alors 404 (ou 403). Le livre est rouvert à la même page ; s'il est refusé, le lecteur se ferme.
+  if (import.meta.env.MODE === 'web') {
+    let vus = partages.changements;
+    $effect(() => {
+      if (partages.changements === vus) return;
+      vus = partages.changements;
+      const l = untrack(() => livre);
+      if (!l) return;
+      const page = untrack(() => visibles[position] ?? 0);
+      void (async () => {
+        try {
+          const r = await fetch(urlPage(l, page, LARGEUR_MINIATURE), { credentials: 'same-origin', cache: 'no-store' });
+          if ((r.status !== 404 && r.status !== 403) || livre !== l) return;
+        } catch {
+          return; // serveur injoignable : rien à conclure
+        }
+        try {
+          const rouvert = await ('id' in source ? ouvrirLivre(source.id) : ouvrirFichier(source.chemin));
+          if (terminaison || livre !== l) void fermerLivre(rouvert.jeton).catch(() => {});
+          else livre = rouvert; // même livre, nouvelle séance côté serveur : la page affichée ne change pas
+        } catch {
+          if (terminaison || livre !== l) return;
+          toasts.info(`« ${l.titre} » a été fermé : ce livre n'est plus accessible.`, { cle: 'livre-ferme', testid: 'info-livre-ferme', duree: 8000 });
+          void fermer();
+        }
+      })();
+    });
   }
 
   // ── Plein écran ──

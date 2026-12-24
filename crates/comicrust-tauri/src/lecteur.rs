@@ -44,6 +44,7 @@
 use crate::avancement::Memoire;
 use crate::biblio::Biblio;
 use crate::liberation;
+use comicrust_core::confinement::Perimetre;
 use comicrust_core::db::{BookEdit, Value};
 use comicrust_core::library::{LibraryBook, PageInfo as PageFiche};
 use comicrust_core::pages::{self, ReadingPage};
@@ -604,7 +605,9 @@ struct Ouverture {
 }
 
 /// Ouvre `chemin` (dossier d'images : [`FolderProvider`]).
-fn ouvrir_fournisseur(chemin: &Path) -> Result<Box<dyn PageProvider>, String> {
+/// `perimetre` : ce que le compte peut lire (revérifié à chaque ouverture, dans le fil du livre).
+fn ouvrir_fournisseur(chemin: &Path, perimetre: &Perimetre) -> Result<Box<dyn PageProvider>, String> {
+    let chemin = &perimetre.canonique(chemin).ok_or("fichier hors des dossiers autorisés ou inaccessible")?;
     if chemin.is_dir() {
         return FolderProvider::open(chemin).map(|f| Box::new(f) as Box<dyn PageProvider>).map_err(|e| e.to_string());
     }
@@ -617,6 +620,7 @@ fn ouvrir_fournisseur(chemin: &Path) -> Result<Box<dyn PageProvider>, String> {
 /// erreur, il faut rouvrir le livre).
 fn rafraichir<'a>(
     chemin: &Path,
+    perimetre: &Perimetre,
     empreinte: &mut Option<(u64, Option<SystemTime>)>,
     livre: &'a mut Option<Box<dyn PageProvider>>,
     noms: &[String],
@@ -627,7 +631,7 @@ fn rafraichir<'a>(
     let maintenant = if chemin.is_dir() { None } else { file_stamp(chemin) };
     if livre.is_none() || (!chemin.is_dir() && maintenant != *empreinte) {
         *livre = None;
-        let neuf = ouvrir_fournisseur(chemin)?;
+        let neuf = ouvrir_fournisseur(chemin, perimetre)?;
         if neuf.pages() != noms {
             return Err("le fichier a changé (pages différentes) : rouvrir le livre".into());
         }
@@ -639,6 +643,8 @@ fn rafraichir<'a>(
 
 struct ContexteFil {
     chemin: PathBuf,
+    /// Ce que le compte peut lire (serveur web).
+    perimetre: Perimetre,
     /// `Some` : liste de pages de la fiche (bibliothèque) ; `None` : celle du ComicInfo.xml.
     ordre: Option<Vec<PageFiche>>,
     jeton: String,
@@ -672,7 +678,7 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
         return;
     }
     let mut empreinte = file_stamp(&ctx.chemin);
-    let mut livre = match ouvrir_fournisseur(&ctx.chemin) {
+    let mut livre = match ouvrir_fournisseur(&ctx.chemin, &ctx.perimetre) {
         Ok(l) => l,
         Err(e) => {
             let _ = tx_ouv.send(Err(e));
@@ -822,7 +828,7 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
                 return;
             }
             // Erreur (fichier renommé, pages différentes…) : rendue à la page suivante.
-            if livre.is_none() && rafraichir(&ctx.chemin, &mut empreinte, &mut livre, &noms).is_err() {
+            if livre.is_none() && rafraichir(&ctx.chemin, &ctx.perimetre, &mut empreinte, &mut livre, &noms).is_err() {
                 livre = None;
             }
         }
@@ -852,7 +858,7 @@ fn corps_du_fil(ctx: ContexteFil, rx: Receiver<Commande>, tx_ouv: Sender<Result<
             None => match images.get(index).copied() {
                 None => Err((404, "page hors du livre".to_string())),
                 // Image servie non tournée : la rotation est appliquée par le front.
-                Some(image) => rafraichir(&ctx.chemin, &mut empreinte, &mut livre, &noms)
+                Some(image) => rafraichir(&ctx.chemin, &ctx.perimetre, &mut empreinte, &mut livre, &noms)
                     .and_then(|l| produire_page(l.as_mut(), image, 0, largeur))
                     .map(|p| {
                         let p = Arc::new(p);
@@ -1067,6 +1073,7 @@ impl Lecteur {
         let ferme = Arc::new(AtomicBool::new(false));
         let (tx, o) = lancer_fil(ContexteFil {
             chemin: chemin.clone(),
+            perimetre: self.biblio.perimetre().clone(),
             ordre,
             jeton: jeton.clone(),
             cache: self.cache.clone(),
@@ -1180,6 +1187,7 @@ impl Lecteur {
         let ferme = Arc::new(AtomicBool::new(false));
         let (tx, o) = lancer_fil(ContexteFil {
             chemin: chemin.to_path_buf(),
+            perimetre: self.biblio.perimetre().clone(),
             ordre: Some(Vec::new()),
             jeton: jeton.clone(),
             cache: self.cache.clone(),

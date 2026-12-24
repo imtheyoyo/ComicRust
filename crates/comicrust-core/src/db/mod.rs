@@ -427,6 +427,24 @@ impl ComicDatabase {
         n
     }
 
+    /// Ne garde en mémoire que les livres retenus par `garder` ; renvoie les identifiants (en
+    /// minuscules) des autres. Leurs lignes restent connues (`rows`) : la surveillance de la base ne
+    /// les prend pas pour des nouveautés.
+    pub fn masquer(&mut self, mut garder: impl FnMut(&LibraryBook) -> bool) -> HashSet<String> {
+        let mut masques = HashSet::new();
+        self.books.retain(|b| {
+            let garde = garder(b);
+            if !garde {
+                masques.insert(b.id.to_ascii_lowercase());
+            }
+            garde
+        });
+        if !masques.is_empty() {
+            self.reindex();
+        }
+        masques
+    }
+
     pub fn get(&self, id: &str) -> Option<&LibraryBook> {
         self.index_of(id).map(|i| &self.books[i])
     }

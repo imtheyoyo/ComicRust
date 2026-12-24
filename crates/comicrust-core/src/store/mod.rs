@@ -52,6 +52,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::confinement::Perimetre;
 use crate::db::{Changes, ComicDatabase, Counters, DbConfig, LoadProgress, FULL_CHECK};
 use crate::library::LibraryBook;
 use crate::scanner::{self, ScanProgress, ScanReport};
@@ -416,6 +417,20 @@ impl Store {
         cancel: &AtomicBool,
         new_id: impl Fn() -> String + Sync,
     ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
+        self.scan_into_dans(&Perimetre::illimite(), folders, known, progress, cancel, new_id)
+    }
+
+    /// [`scan_into`](Self::scan_into) limité aux dossiers d'un compte (serveur) ; `known` : les
+    /// livres qu'il voit. Les autres lignes de la base ne sont ni lues ni modifiées.
+    pub fn scan_into_dans(
+        &mut self,
+        perimetre: &Perimetre,
+        folders: &[PathBuf],
+        known: &[LibraryBook],
+        progress: &ScanProgress,
+        cancel: &AtomicBool,
+        new_id: impl Fn() -> String + Sync,
+    ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
         let mut writes = Vec::new();
         let mut flushed: HashSet<String> = HashSet::new();
         let mut failed = false;
@@ -423,7 +438,7 @@ impl Store {
         // dont le fichier a été déplacé entre-temps (voir `apply_scan_seen`).
         let seen: HashMap<String, String> =
             known.iter().filter_map(|b| Some((b.id.to_ascii_lowercase(), b.file.clone()?))).collect();
-        let mut report = scanner::scan_batched(folders, known, progress, cancel, new_id, |batch| {
+        let mut report = scanner::scan_batched_dans(perimetre, folders, known, progress, cancel, new_id, |batch| {
             if failed {
                 return;
             }

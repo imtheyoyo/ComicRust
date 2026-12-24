@@ -6,10 +6,16 @@
 //! - le format WebComic est refusé partout : il référence des adresses `file://`, relatives ou
 //!   `http(s)`, donc n'importe quel fichier du serveur ou service du réseau ;
 //! - l'analyse des dossiers ne suit pas un lien symbolique dont la cible sort des racines.
+//!
+//! Ce réglage est l'enceinte commune du serveur. Ce que **chaque compte** a le droit de lire est
+//! décidé par son [`Perimetre`], que ses services emportent partout, fils de fond compris.
 
 use crate::Error;
-use std::path::{Path, PathBuf};
-use std::sync::{PoisonError, RwLock};
+use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 
 /// `None` : pas de confinement. Sinon, racines autorisées.
 static RACINES: RwLock<Option<Vec<PathBuf>>> = RwLock::new(None);
@@ -45,4 +51,249 @@ pub(crate) fn verifier_webcomic() -> Result<(), Error> {
         return Err(Error::Unsupported("WebComic (désactivé sur le serveur)".into()));
     }
     Ok(())
+}
+
+/// Canonicalise la plus longue partie existante, puis ajoute le reste (disque absent, fichier à
+/// créer). `None` : lien cassé, accès refusé ou élément qui n'est pas un dossier sur le trajet.
+pub fn resoudre(chemin: &Path) -> Option<PathBuf> {
+    let mut existant = chemin.to_path_buf();
+    let mut reste = Vec::new();
+    loop {
+        match std::fs::symlink_metadata(&existant) {
+            Ok(_) => break,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                reste.push(existant.file_name()?.to_os_string());
+                if !existant.pop() {
+                    return None;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+    let mut c = existant.canonicalize().ok()?;
+    c.extend(reste.into_iter().rev());
+    Some(c)
+}
+
+/// Dossiers qu'un compte peut lire. Tous les chemins sont canoniques.
+#[derive(Debug, Default)]
+struct Limites {
+    /// Dossiers partagés (bibliothèque).
+    dossiers: Vec<PathBuf>,
+    /// Dossier propre au compte (pages extraites), hors bibliothèque.
+    annexe: Option<PathBuf>,
+    /// Interdits même à l'intérieur d'un dossier partagé (sauf `annexe`).
+    exclus: Vec<PathBuf>,
+}
+
+/// Un dossier autorisé remplacé depuis par un lien ne donne accès à rien.
+fn en_place(dossier: &Path) -> bool {
+    resoudre(dossier).is_some_and(|c| c == dossier)
+}
+
+impl Limites {
+    fn racines(&self) -> impl Iterator<Item = &PathBuf> {
+        self.dossiers.iter().chain(&self.annexe)
+    }
+
+    /// `chemin`, tel qu'écrit, est-il sous un dossier autorisé ? Sans accès au disque.
+    fn ecrit_dedans(&self, chemin: &Path) -> bool {
+        chemin.is_absolute()
+            && !chemin.components().any(|c| c == Component::ParentDir)
+            && self.racines().any(|r| chemin.starts_with(r))
+    }
+
+    /// `canonique` est-il sous un dossier de `racines` ?
+    fn contient<'a>(&self, canonique: &Path, mut racines: impl Iterator<Item = &'a PathBuf>) -> bool {
+        let annexe = self.annexe.as_ref().is_some_and(|a| canonique.starts_with(a));
+        (annexe || !self.exclus.iter().any(|e| canonique.starts_with(e))) && racines.any(|r| canonique.starts_with(r))
+    }
+}
+
+/// Ce qu'un compte du serveur a le droit de lire. Point de décision unique : le bac à sable des
+/// commandes, la vue de la bibliothèque, l'analyse, les couvertures, les pages et l'extraction
+/// interrogent le même objet.
+///
+/// [`Perimetre::illimite`] (valeur par défaut : application Windows, ligne de commande, comptes
+/// administrateurs) ne filtre rien et n'accède pas au disque. Les copies partagent la révocation.
+#[derive(Debug, Clone, Default)]
+pub struct Perimetre {
+    limites: Option<Arc<Limites>>,
+    revoque: Arc<AtomicBool>,
+}
+
+impl Perimetre {
+    pub fn illimite() -> Perimetre {
+        Perimetre::default()
+    }
+
+    /// `dossiers` (partagés), `annexe` et `exclus` sont canoniques ; voir [`resoudre`].
+    pub fn restreint(dossiers: Vec<PathBuf>, annexe: Option<PathBuf>, exclus: Vec<PathBuf>) -> Perimetre {
+        Perimetre { limites: Some(Arc::new(Limites { dossiers, annexe, exclus })), revoque: Arc::default() }
+    }
+
+    /// Le compte est-il limité à certains dossiers ?
+    pub fn est_restreint(&self) -> bool {
+        self.limites.is_some()
+    }
+
+    /// Droits remplacés : plus aucun fichier n'est lu avec celui-ci. Sans retour.
+    pub fn revoquer(&self) {
+        self.revoque.store(true, Ordering::SeqCst);
+    }
+
+    pub fn est_revoque(&self) -> bool {
+        self.revoque.load(Ordering::SeqCst)
+    }
+
+    /// Dossiers partagés (vide sans restriction).
+    pub fn dossiers(&self) -> &[PathBuf] {
+        self.limites.as_ref().map_or(&[], |l| &l.dossiers)
+    }
+
+    /// Chemin à lire, liens résolus, si le compte y a droit. Le fichier doit exister, être écrit sous
+    /// un dossier autorisé **et** s'y trouver réellement. Sans restriction : `chemin` tel quel.
+    pub fn canonique(&self, chemin: &Path) -> Option<PathBuf> {
+        if self.est_revoque() {
+            return None;
+        }
+        let Some(l) = &self.limites else { return Some(chemin.to_path_buf()) };
+        let reel = l.ecrit_dedans(chemin).then(|| chemin.canonicalize().ok()).flatten()?;
+        self.admet(chemin, &reel).then_some(reel)
+    }
+
+    /// Voir [`Perimetre::canonique`].
+    pub fn permis(&self, chemin: &Path) -> bool {
+        self.canonique(chemin).is_some()
+    }
+
+    /// `ecrit` (saisie) et `reel` (le même, résolu par [`resoudre`], qui peut ne pas exister)
+    /// sont-ils tous deux dans un dossier autorisé ?
+    pub fn admet(&self, ecrit: &Path, reel: &Path) -> bool {
+        if self.est_revoque() {
+            return false;
+        }
+        let Some(l) = &self.limites else { return true };
+        l.ecrit_dedans(ecrit) && l.contient(reel, l.racines().filter(|r| reel.starts_with(r) && en_place(r)))
+    }
+
+    /// `dossier` est-il dans un dossier **partagé** (pas l'annexe) ? Il peut être absent du disque.
+    pub fn est_partage(&self, dossier: &Path) -> bool {
+        let Some(l) = &self.limites else { return true };
+        l.ecrit_dedans(dossier)
+            && resoudre(dossier).is_some_and(|c| {
+                !l.exclus.iter().any(|e| c.starts_with(e)) && l.dossiers.iter().any(|r| c.starts_with(r) && en_place(r))
+            })
+    }
+
+    /// `dossier` (canonique) existe-t-il en ce moment, sans être devenu un lien ?
+    pub fn est_dossier_en_place(dossier: &Path) -> bool {
+        dossier.is_dir() && en_place(dossier)
+    }
+
+    /// Filtre de la vue de la bibliothèque, à créer pour chaque chargement.
+    pub fn filtre(&self) -> Filtre {
+        let limites = self.limites.clone();
+        let en_place = limites.iter().flat_map(|l| l.racines()).filter(|r| en_place(r)).cloned().collect();
+        Filtre { limites, en_place, parents: HashMap::new() }
+    }
+}
+
+/// Décide quels livres un compte voit (voir [`Perimetre::filtre`]). Un livre dont le fichier est
+/// absent reste visible s'il est à sa place dans un dossier autorisé.
+pub struct Filtre {
+    limites: Option<Arc<Limites>>,
+    en_place: Vec<PathBuf>,
+    /// Dossiers déjà résolus : un seul accès par dossier, puis un seul par livre.
+    parents: HashMap<PathBuf, Option<PathBuf>>,
+}
+
+impl Filtre {
+    pub fn retient(&mut self, fichier: Option<&str>) -> bool {
+        let Some(l) = self.limites.clone() else { return true };
+        let Some(fichier) = fichier.filter(|f| !f.trim().is_empty()) else {
+            // Fiche sans fichier, propre au compte : visible s'il a accès à quelque chose.
+            return !l.dossiers.is_empty();
+        };
+        let chemin = Path::new(fichier);
+        if !l.ecrit_dedans(chemin) {
+            return false;
+        }
+        let reel = match std::fs::symlink_metadata(chemin) {
+            Ok(m) if m.file_type().is_symlink() => chemin.canonicalize().ok(),
+            Err(e) if e.kind() != ErrorKind::NotFound => None,
+            _ => chemin.parent().zip(chemin.file_name()).and_then(|(parent, nom)| {
+                let resolu = self.parents.entry(parent.to_path_buf()).or_insert_with(|| resoudre(parent));
+                resolu.as_ref().map(|p| p.join(nom))
+            }),
+        };
+        reel.is_some_and(|r| l.contient(&r, self.en_place.iter()))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn perimetre_d_un_compte() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path().canonicalize().unwrap();
+        for d in ["bd/A/sous", "bd/AB", "bd/B", "bd/A/ex/autre", "ex-lea"] {
+            std::fs::create_dir_all(r.join(d)).unwrap();
+        }
+        for f in ["bd/A/a.cbz", "bd/A/sous/s.cbz", "bd/AB/ab.cbz", "bd/B/b.cbz", "bd/A/ex/autre/p.png", "ex-lea/p.png"]
+        {
+            std::fs::write(r.join(f), "x").unwrap();
+        }
+        symlink(r.join("bd/B/b.cbz"), r.join("bd/A/lien.cbz")).unwrap();
+        symlink(r.join("bd/B"), r.join("bd/A/vers-b")).unwrap();
+        symlink(r.join("bd/A"), r.join("bd/B/vers-a")).unwrap();
+        let p = Perimetre::restreint(vec![r.join("bd/A")], Some(r.join("ex-lea")), vec![r.join("bd/A/ex")]);
+        let vus = |f: &str| {
+            let c = r.join(f);
+            let (lu, vu) = (p.permis(&c), p.filtre().retient(c.to_str()));
+            assert_eq!(lu, vu, "{f} : lecture et vue doivent s'accorder");
+            lu
+        };
+        for oui in ["bd/A/a.cbz", "bd/A/sous/s.cbz", "ex-lea/p.png"] {
+            assert!(vus(oui), "{oui}");
+        }
+        let non = [
+            "bd/AB/ab.cbz",
+            "bd/B/b.cbz",
+            "bd/A/lien.cbz",
+            "bd/A/vers-b/b.cbz",
+            "bd/B/vers-a/a.cbz",
+            "bd/A/../B/b.cbz",
+            "bd/A/ex/autre/p.png",
+        ];
+        for f in non {
+            assert!(!vus(f), "{f}");
+        }
+        // Fichier absent : visible à sa place, jamais lisible.
+        let absent = r.join("bd/A/parti/x.cbz");
+        assert!(p.filtre().retient(absent.to_str()) && !p.permis(&absent));
+        assert!(!p.filtre().retient(r.join("bd/A/vers-b/parti.cbz").to_str()));
+        assert!(!p.filtre().retient(Some("a.cbz")) && p.filtre().retient(None));
+        assert!(p.est_partage(&r.join("bd/A/sous")) && !p.est_partage(&r.join("ex-lea")));
+        assert!(!p.est_partage(&r.join("bd")) && !p.est_partage(&r.join("bd/A/vers-b")));
+
+        // Dossier partagé remplacé par un lien vers un dossier interdit : plus rien.
+        std::fs::rename(r.join("bd/A"), r.join("bd/ancien")).unwrap();
+        symlink(r.join("bd/B"), r.join("bd/A")).unwrap();
+        assert!(!vus("bd/A/b.cbz"));
+        std::fs::remove_file(r.join("bd/A")).unwrap();
+        std::fs::rename(r.join("bd/ancien"), r.join("bd/A")).unwrap();
+        assert!(vus("bd/A/a.cbz"));
+
+        let copie = p.clone();
+        p.revoquer();
+        assert!(!copie.permis(&r.join("bd/A/a.cbz")));
+        let vide = Perimetre::restreint(Vec::new(), None, Vec::new());
+        assert!(!vide.permis(&r.join("bd/A/a.cbz")) && !vide.filtre().retient(None));
+        let tout = Perimetre::illimite();
+        assert!(tout.permis(Path::new("n'importe où")) && tout.filtre().retient(Some("Z:\\x.cbz")));
+    }
 }

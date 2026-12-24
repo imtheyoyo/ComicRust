@@ -1,17 +1,21 @@
 <script lang="ts">
   // Version web : mon mot de passe, mes jetons d'accès MCP (contrat, section 9) et, pour les
-  // administrateurs, les comptes. Toutes les règles sont vérifiées par le serveur.
-  import { onMount } from 'svelte';
+  // administrateurs, les comptes et leurs dossiers partagés (section 10). Toutes les règles sont vérifiées par le serveur.
+  import { onMount, tick } from 'svelte';
+  import ChoixDossiers from './ChoixDossiers.svelte';
+  import Icone from '../Icone.svelte';
   import { fermerModale, modale } from '../../lib/modale';
   import { capacites } from '../../lib/web/cible';
   import { appelerWeb } from '../../lib/web/http';
+  import { estCouvert } from '../../lib/web/partages.svelte';
 
   interface Props {
     onfermer: () => void;
   }
   let { onfermer }: Props = $props();
 
-  interface Compte { identifiant: string; admin: boolean; cree: string | number }
+  /** `dossiers` : `null` pour un administrateur (il voit tout). */
+  interface Compte { identifiant: string; admin: boolean; cree: string | number; dossiers: string[] | null }
   interface Jeton { id: string | number; libelle: string; cree: string | number }
 
   const moi = capacites()!.utilisateur;
@@ -34,10 +38,26 @@
   let jetonARetirer = $state<Jeton['id'] | null>(null);
 
   let comptes = $state<Compte[]>([]);
-  let compte = $state({ identifiant: '', motDePasse: '', admin: false });
+  const compteVide = () => ({ identifiant: '', motDePasse: '', admin: false, dossiers: [] as string[] });
+  let compte = $state(compteVide());
+  let creation = $state(false);
   let aSupprimer = $state('');
   let aReinitialiser = $state('');
   let motDePasseReinitialise = $state('');
+
+  /** Compte dont les dossiers partagés sont en cours de modification. */
+  let aPartager = $state('');
+  let partage = $state<string[]>([]);
+  let partageInitial = $state.raw<string[]>([]);
+  let retraitAConfirmer = $state(false);
+  let boutonRevenir = $state<HTMLButtonElement>();
+  /** Dossiers que le compte ne verra plus (un dossier désormais inclus dans son parent n'est pas perdu). */
+  const retires = $derived(partageInitial.filter((d) => !estCouvert(d, partage)));
+  const partageModifie = $derived(
+    !!aPartager && (partage.length !== partageInitial.length || partage.some((d) => !partageInitial.includes(d))),
+  );
+  const sansDossier = (c: Compte) => !c.admin && !c.dossiers?.length;
+  const nbSansDossier = $derived(comptes.filter(sansDossier).length);
 
   /** Date du serveur : texte ISO, ou secondes depuis 1970. */
   function date(v: string | number): string {
@@ -101,11 +121,62 @@
   const creerCompte = () =>
     agir(async () => {
       const identifiant = compte.identifiant.trim();
-      await appelerWeb('compte_creer', { identifiant, motDePasse: compte.motDePasse, admin: compte.admin });
-      compte = { identifiant: '', motDePasse: '', admin: false };
+      // `dossiers` est obligatoire pour un compte ordinaire et refusé pour un administrateur.
+      await appelerWeb('compte_creer', {
+        identifiant, motDePasse: compte.motDePasse, admin: compte.admin, ...(compte.admin ? {} : { dossiers: compte.dossiers }),
+      });
+      compte = compteVide();
+      creation = false;
       message = `Compte « ${identifiant} » créé.`;
       await lireComptes();
+      await focaliser('[data-testid="nouveau-compte"]');
     });
+
+  async function focaliser(selecteur: string) {
+    await tick();
+    dialogue?.querySelector<HTMLElement>(selecteur)?.focus();
+  }
+  const boutonDossiers = (identifiant: string) => `[data-partage="${CSS.escape(identifiant)}"]`;
+
+  async function ouvrirPartage(c: Compte) {
+    erreur = message = '';
+    aPartager = c.identifiant;
+    partageInitial = c.dossiers ?? [];
+    partage = [...partageInitial];
+    retraitAConfirmer = false;
+    await focaliser('[data-testid="modifier-partage"] [role="tree"] [tabindex="0"]');
+  }
+
+  async function fermerPartage() {
+    const identifiant = aPartager;
+    aPartager = '';
+    retraitAConfirmer = false;
+    await focaliser(boutonDossiers(identifiant));
+  }
+
+  /** Un retrait d'accès est confirmé d'abord ; toute nouvelle modification redemande la confirmation. */
+  async function enregistrerPartage(confirme = false) {
+    if (retires.length > 0 && !confirme) {
+      retraitAConfirmer = true;
+      await tick();
+      boutonRevenir?.focus();
+      return;
+    }
+    let enregistre = false;
+    await agir(async () => {
+      const identifiant = aPartager;
+      await appelerWeb('compte_definir_dossiers', { identifiant, dossiers: partage });
+      message = `Dossiers partagés avec « ${identifiant} » enregistrés.`;
+      enregistre = true;
+      await lireComptes();
+    });
+    // Après `agir` : tant qu'il est occupé, le bouton qui reprend le focus est désactivé.
+    if (enregistre) await fermerPartage();
+  }
+  $effect(() => {
+    void partage;
+    retraitAConfirmer = false;
+  });
 
   const supprimerCompte = (identifiant: string) =>
     agir(async () => {
@@ -133,10 +204,14 @@
   }
 </script>
 
-<dialog bind:this={dialogue} use:modale={{ ouvrirAuMontage: true, fermer, peutFermer: () => !jetonCree }} aria-labelledby="titre-compte" data-testid="dialogue-compte">
+<dialog bind:this={dialogue} use:modale={{ ouvrirAuMontage: true, fermer, peutFermer: () => !jetonCree && !partageModifie && compte.dossiers.length === 0 }} aria-labelledby="titre-compte" data-testid="dialogue-compte">
   <h2 id="titre-compte">Compte « {moi.identifiant} »</h2>
-  {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-  {#if message}<p role="status">{message}</p>{/if}
+  {#if erreur || message}
+    <div class="annonce">
+      {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+      {#if message}<p role="status">{message}</p>{/if}
+    </div>
+  {/if}
 
   <form onsubmit={(e) => { e.preventDefault(); void changerMotDePasse(); }}>
     <fieldset>
@@ -186,9 +261,13 @@
   {#if moi.admin}
     <fieldset data-testid="comptes">
       <legend>Comptes</legend>
-      <ul>
+      {#if nbSansDossier > 0}
+        <p class="signal" role="status" data-testid="comptes-sans-dossier"><Icone nom="avertissement" />
+          <span>{nbSansDossier > 1 ? `${nbSansDossier} comptes n'ont` : "Un compte n'a"} aucun dossier partagé et ne {nbSansDossier > 1 ? 'voient' : 'voit'} aucun livre.</span></p>
+      {/if}
+      <ul class="comptes">
         {#each comptes as c (c.identifiant)}
-          <li>
+          <li class="compte" data-compte={c.identifiant}>
             <span>{c.identifiant} <small>{c.admin ? 'administrateur, ' : ''}créé le {date(c.cree)}</small></span>
             {#if c.identifiant !== moi.identifiant}
               {#if aSupprimer === c.identifiant}
@@ -198,20 +277,76 @@
                 <input type="password" bind:value={motDePasseReinitialise} placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe de {c.identifiant}" autocomplete="new-password" />
                 <button type="button" disabled={occupe || motDePasseReinitialise.length < MINIMUM} onclick={() => void reinitialiser(c.identifiant)}>Valider</button>
                 <button type="button" onclick={() => (aReinitialiser = '')}>Annuler</button>
-              {:else}
+              {:else if aPartager !== c.identifiant}
+                {#if !c.admin}
+                  <button type="button" class:primaire={sansDossier(c)} disabled={occupe || partageModifie} data-partage={c.identifiant}
+                    aria-label="Dossiers partagés avec {c.identifiant}" onclick={() => void ouvrirPartage(c)}>Dossiers…</button>
+                {/if}
                 <button type="button" onclick={() => { aReinitialiser = c.identifiant; motDePasseReinitialise = ''; }}>Mot de passe…</button>
                 <button type="button" onclick={() => (aSupprimer = c.identifiant)}>Supprimer</button>
               {/if}
             {/if}
+            {#if aPartager === c.identifiant}
+              <div class="partage" role="group" aria-label="Dossiers partagés avec {c.identifiant}" data-testid="modifier-partage">
+                <p class="discret">Cochez les dossiers que « {c.identifiant} » peut voir. Un dossier coché comprend tous ses sous-dossiers.</p>
+                <ChoixDossiers bind:choisis={partage} etiquette="Dossiers du serveur à partager avec {c.identifiant}" desactive={occupe} />
+                {#if retraitAConfirmer}
+                  <div class="signal" role="alertdialog" aria-label="Confirmer le retrait d'accès" aria-describedby="texte-retrait" data-testid="confirmer-retrait">
+                    <Icone nom="avertissement" />
+                    <div class="corps">
+                      <div id="texte-retrait">
+                        <p><strong>{partage.length === 0 ? `« ${c.identifiant} » n'aura plus accès à aucun livre.` : `« ${c.identifiant} » perdra l'accès à :`}</strong></p>
+                        {#if partage.length > 0}<ul>{#each retires as d (d)}<li><code>{d}</code></li>{/each}</ul>{/if}
+                        <p>Les livres concernés disparaîtront tout de suite pour ce compte. Son avancement et ses listes sont gardés : ils
+                          reviennent si le dossier est de nouveau partagé.</p>
+                      </div>
+                      <div class="ligne">
+                        <button type="button" bind:this={boutonRevenir} onclick={() => { retraitAConfirmer = false; void focaliser('[data-testid="enregistrer-partage"]'); }}>Revenir</button>
+                        <button type="button" class="danger" disabled={occupe} onclick={() => void enregistrerPartage(true)}>Retirer l'accès</button>
+                      </div>
+                    </div>
+                  </div>
+                {:else}
+                  <div class="ligne">
+                    <button type="button" class="primaire" disabled={occupe || !partageModifie} onclick={() => void enregistrerPartage()} data-testid="enregistrer-partage">Enregistrer</button>
+                    <button type="button" disabled={occupe} onclick={() => void fermerPartage()}>Annuler</button>
+                  </div>
+                {/if}
+              </div>
+            {:else if c.admin}
+              <small class="dossiers">Voit toute la bibliothèque.</small>
+            {:else if sansDossier(c)}
+              <strong class="dossiers absent"><Icone nom="avertissement" /> Aucun dossier partagé</strong>
+            {:else}
+              <ul class="dossiers" aria-label="Dossiers partagés avec {c.identifiant}">
+                {#each c.dossiers ?? [] as d (d)}<li><Icone nom="dossier" /> <code>{d}</code></li>{/each}
+              </ul>
+            {/if}
           </li>
         {/each}
       </ul>
-      <form class="ligne" onsubmit={(e) => { e.preventDefault(); void creerCompte(); }}>
-        <input type="text" bind:value={compte.identifiant} placeholder="Identifiant" aria-label="Identifiant du nouveau compte" autocomplete="off" spellcheck="false" />
-        <input type="password" bind:value={compte.motDePasse} placeholder="Mot de passe ({MINIMUM} au moins)" aria-label="Mot de passe du nouveau compte" autocomplete="new-password" />
-        <label><input type="checkbox" bind:checked={compte.admin} /> Administrateur</label>
-        <button type="submit" disabled={occupe || !compte.identifiant.trim() || compte.motDePasse.length < MINIMUM}>Créer le compte</button>
-      </form>
+      {#if !creation}
+        <div><button type="button" onclick={() => { creation = true; void focaliser('[data-testid="creer-compte"] input'); }} data-testid="nouveau-compte">Nouveau compte…</button></div>
+      {:else}
+        <form class="partage" onsubmit={(e) => { e.preventDefault(); void creerCompte(); }} data-testid="creer-compte">
+          <strong>Nouveau compte</strong>
+          <div class="ligne">
+            <input type="text" bind:value={compte.identifiant} placeholder="Identifiant" aria-label="Identifiant du nouveau compte" autocomplete="off" spellcheck="false" />
+            <input type="password" bind:value={compte.motDePasse} placeholder="Mot de passe ({MINIMUM} au moins)" aria-label="Mot de passe du nouveau compte" autocomplete="new-password" />
+            <label><input type="checkbox" bind:checked={compte.admin} /> Administrateur</label>
+          </div>
+          {#if compte.admin}
+            <p class="discret" data-testid="admin-voit-tout">Un administrateur voit toute la bibliothèque et gère les comptes : il n'y a pas de dossier à choisir.</p>
+          {:else}
+            <p class="discret">Cochez les dossiers à partager avec ce compte (un au moins). Un dossier coché comprend tous ses sous-dossiers.</p>
+            <ChoixDossiers bind:choisis={compte.dossiers} etiquette="Dossiers du serveur à partager avec le nouveau compte" desactive={occupe} />
+          {/if}
+          <div class="ligne">
+            <button type="submit" class="primaire" disabled={occupe || !compte.identifiant.trim() || compte.motDePasse.length < MINIMUM || (!compte.admin && compte.dossiers.length === 0)}>Créer le compte</button>
+            <button type="button" disabled={occupe} onclick={() => { compte = compteVide(); creation = false; void focaliser('[data-testid="nouveau-compte"]'); }}>Annuler</button>
+          </div>
+        </form>
+      {/if}
     </fieldset>
   {/if}
 
@@ -223,7 +358,18 @@
   fieldset { display: grid; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cr-bordure); border-radius: var(--cr-rayon); }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li > span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+  .comptes { gap: 0; }
+  .compte { padding: 8px 0; border-bottom: 1px solid var(--cr-bordure); }
+  .dossiers { flex-basis: 100%; min-width: 0; }
+  .dossiers li { flex-wrap: nowrap; gap: 6px; color: var(--cr-texte-discret); font-size: 12px; }
+  .absent { display: flex; align-items: center; gap: 6px; }
+  .absent :global(svg), .signal > :global(svg) { flex: none; color: var(--cr-avertissement); }
+  .partage { flex-basis: 100%; min-width: 0; display: grid; gap: 8px; padding: 10px; border: 1px solid var(--cr-bordure); border-radius: var(--cr-rayon); }
+  .signal { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--cr-avertissement); border-left-width: 4px; border-radius: var(--cr-rayon); }
+  .signal .corps { flex: 1; min-width: 0; display: grid; gap: 8px; }
+  /* Reste visible quand la fenêtre défile (les comptes sont en bas). */
+  .annonce { position: sticky; top: -16px; z-index: 1; padding: 4px 10px; margin-bottom: 8px; background: var(--cr-fond-panneau); border: 1px solid var(--cr-bordure); border-radius: var(--cr-rayon); }
   p { margin: 4px 0; }
   .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .alerte { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--cr-accent); border-radius: var(--cr-rayon); }

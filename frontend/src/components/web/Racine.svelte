@@ -8,6 +8,7 @@
   import { definirCapacites, type Capacites, type Utilisateur } from '../../lib/web/cible';
   import { requete, sessionOuverte, type ErreurHttp } from '../../lib/web/http';
   import { etatWeb } from '../../lib/web/etat.svelte';
+  import { partages } from '../../lib/web/partages.svelte';
 
   type Ecran = 'attente' | 'premier' | 'connexion' | 'application' | 'injoignable';
   const MINIMUM = 10;
@@ -25,6 +26,7 @@
   async function ouvrirSession(): Promise<void> {
     const s = await requete<{ utilisateur: Utilisateur; capacites: Capacites }>('/api/session');
     definirCapacites(s.capacites);
+    partages.poser(s.capacites);
     sessionOuverte();
     motDePasse = confirmation = codeInstallation = '';
     ecran = 'application';

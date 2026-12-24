@@ -651,7 +651,10 @@ impl Manquants {
     /// `<WatchFolders>` du `ComicDb.xml` de ComicRack. Vide si illisible.
     fn dossiers_surveilles(&self) -> Vec<PathBuf> {
         match self.biblio.source_listes() {
-            Ok(Source::Store(cfg)) => Store::open_existing(&cfg).and_then(|mut s| s.folders()).unwrap_or_default(),
+            Ok(Source::Store(cfg)) => {
+                let tous = Store::open_existing(&cfg).and_then(|mut s| s.folders()).unwrap_or_default();
+                self.biblio.dossiers_visibles(tous)
+            }
             Ok(Source::ComicDb(p)) => std::fs::read_to_string(p)
                 .ok()
                 .map(|xml| read_watch_folders(xml.trim_start_matches('\u{feff}')))

@@ -13,7 +13,8 @@ fait foi pour la version `docker-v0.2.0` ; toute évolution se fait ici d'abord.
 - Les POST exigent `Content-Type: application/json` et l'en-tête `X-ComicRust: 1` (protection CSRF), en plus du
   contrôle de `Host` et d'`Origin`.
 - Un compte = un profil : un dossier de données propre (`/data/profils/<nom aléatoire>/`, noté dans `comptes.json` et jamais réutilisé, base SQLite, préférences,
-  récents, avancement de lecture, thèmes importés ou modifiés). Les fichiers de la bibliothèque sont partagés, en lecture seule.
+  récents, avancement de lecture, thèmes importés ou modifiés). Les fichiers de la bibliothèque sont en lecture seule ; un
+  compte non administrateur ne voit que les dossiers qui lui sont partagés (section 10).
 
 ## 2. Authentification et session
 
@@ -36,8 +37,9 @@ Changer un mot de passe, le sien ou celui d'un autre, ferme les autres sessions 
 
 Administration des comptes (réservée aux comptes `admin`, commandes ordinaires via `POST /api/cmd/<nom>`) :
 
-- `comptes_lister` → `[{"identifiant","admin","cree"}]`
-- `compte_creer` `{"identifiant","motDePasse","admin"}` → `null`
+- `comptes_lister` → `[{"identifiant","admin","cree","dossiers","dossiersAbsents"}]` (section 10)
+- `compte_creer` `{"identifiant","motDePasse","admin","dossiers"}` → `null` (section 10)
+- `compte_definir_dossiers` `{"identifiant","dossiers"}` → `null` (section 10)
 - `compte_supprimer` `{"identifiant"}` → `null` (le dernier administrateur ne peut pas être supprimé)
 - `compte_changer_mot_de_passe` `{"identifiant","motDePasse"}` → `null` (un compte peut changer le sien avec `ancienMotDePasse`)
 
@@ -52,7 +54,7 @@ Administration des comptes (réservée aux comptes `admin`, commandes ordinaires
 | `401` | pas de session |
 | `403` | chemin refusé par le bac à sable, écriture interdite, ou action réservée aux administrateurs |
 | `404` | commande inconnue |
-| `409` | analyse des dossiers ou autre opération en cours (réessayer après) ; fichier d'export déjà présent |
+| `409` | analyse des dossiers ou autre opération en cours (réessayer après) ; fichier d'export déjà présent ; dossiers partagés du compte modifiés pendant la commande (recharger, puis réessayer) |
 | `429` | trop de requêtes |
 | `500` | erreur interne (texte de l'erreur de la commande) |
 | `501` | commande présente dans `commandes.txt` mais pas disponible dans la version Docker : texte « Cette fonction n'est pas disponible dans la version Docker. » |
@@ -62,7 +64,7 @@ Les commandes de `commandes/tauri_seul.txt` et celles marquées `local` dans le 
 ### Commandes propres au serveur
 
 - `capacites` (sans argument) → `{"cible":"docker","version","utilisateur":{"identifiant","admin"},
-  "ecritureBibliotheque":false,"scriptsActifs":false,"racines":[{"chemin","ecriture":bool,"libelle"}],
+  "ecritureBibliotheque":false,"scriptsActifs":false,"racines":[{"chemin","genre":"bibliotheque"|"extraction","ecriture":bool,"libelle"}],
   "familles":["bibliotheque","lecteur",...],"indisponibles":["nom_commande",...]}`
 - `lister_repertoire` `{"chemin": string|null}` → `{"chemin","parent": string|null,"racines":[...],
   "entrees":[{"nom","dossier":bool,"taille": number|null}]}`. Sans chemin : liste les racines. Refuse (`403`) tout
@@ -140,7 +142,8 @@ Elles exigent le cookie de session.
 
 Tout argument de chemin passe par un composant central, d'après `chemins:` du descripteur de la commande :
 chemin absolu, canonicalisé, sans `..`, liens symboliques résolus, contenu dans une racine déclarée, en mode `Lecture`
-(racines de bibliothèque et d'extraction) ou `Ecriture` (racine d'extraction seulement). Sinon `403`.
+(racines de bibliothèque et d'extraction) ou `Ecriture` (racine d'extraction seulement). Sinon `403`. Les racines sont celles
+du compte (section 10) ; pour un compte non administrateur, le chemin tel qu'écrit doit lui aussi être dans une racine.
 
 ## 9. Pilotage MCP
 
@@ -163,13 +166,15 @@ partagés : une racine de bibliothèque ou n'importe lequel de ses sous-dossiers
 
 ### Administration
 
-- `comptes_lister` → `[{"identifiant","admin","cree","dossiers": [chemin] | null}]` : `null` pour un administrateur (tout).
+- `comptes_lister` → `[{"identifiant","admin","cree","dossiers": [chemin] | null, "dossiersAbsents": [chemin] | null}]` : `null`
+  pour un administrateur (tout). `dossiersAbsents` : ceux de `dossiers` introuvables en ce moment (disque absent, dossier
+  supprimé, renommé, ou remplacé par un lien) ; `[]` si tous sont là. `lister_repertoire` sur un tel dossier répond `403` ou `400`.
 - `compte_creer` `{"identifiant","motDePasse","admin","dossiers": [chemin]}` : `dossiers` obligatoire et non vide si `admin`
-  est faux (`400` sinon), refusé si `admin` est vrai.
+  est faux (`400` sinon), refusé (`400`) si `admin` est vrai, sauf `null` ou absent.
 - `compte_definir_dossiers` `{"identifiant","dossiers": [chemin]}` → `null`, réservée aux administrateurs. Une liste vide
   retire tout accès. `400` pour un administrateur.
 - Chaque chemin est canonicalisé et doit être un dossier existant dans une racine de bibliothèque (`403` sinon ; `/extraction`
-  n'est pas partageable). Un dossier contenu dans un autre de la liste est retiré : le parent suffit.
+  n'est pas partageable). Un dossier contenu dans un autre de la liste est retiré : le parent suffit. 500 dossiers au plus.
 - Pour garder un accès sur un disque momentanément absent, un dossier déjà partagé et inchangé est accepté tel quel.
 
 ### Effets
@@ -178,14 +183,27 @@ partagés : une racine de bibliothèque ou n'importe lequel de ses sous-dossiers
   (sans parent au-dessus d'un dossier partagé), analyse, ouverture, pages, couvertures, extraction, import, MCP. Tout le reste
   répond `403`, sans révéler si le chemin existe.
 - Les dossiers partagés sont surveillés d'office : le compte n'a rien à ajouter et n'a qu'à lancer l'analyse. Un compte peut
-  retirer ou remettre un dossier de sa surveillance, dans la limite de ce qui lui est partagé.
-- Un changement s'applique tout de suite, sessions et jetons MCP compris : l'analyse en cours est arrêtée, les livres ouverts
-  devenus interdits sont fermés, le front est prévenu par l'événement `dossiers-partages-modifies` (`{}`).
+  retirer ou remettre un dossier de sa surveillance, dans la limite de ce qui lui est partagé (son dossier d'extraction ne se surveille pas). Un dossier
+  qu'il a retiré n'est remis d'office que s'il cesse d'être partagé puis l'est de nouveau.
+- Un changement s'applique tout de suite, sessions et jetons MCP compris. Quand `compte_definir_dossiers` répond et que le
+  front du compte reçoit l'événement `dossiers-partages-modifies` (`{}`), les nouveaux droits sont en vigueur partout.
+  - **Tous** les livres ouverts du compte sont fermés, avancement enregistré : leurs pages répondent `404`. `ouvrir_livre` et
+    `ouvrir_fichier` suivent déjà les nouveaux droits : un livre encore permis se rouvre aussitôt, à la même page.
+  - L'analyse, la vérification des fichiers et la recherche en cours sont arrêtées, ce qui est déjà lu est gardé. Aucun
+    événement de fin n'est envoyé pour elles (ni `scan-termine`, ni `scan-bilan`) : à la réception de
+    `dossiers-partages-modifies`, le front considère qu'aucune analyse n'est en cours.
+  - Une commande en cours pendant le changement répond `409` ; ce qu'elle a déjà écrit reste écrit.
+  - « Annuler la dernière action » est vidé.
+  - Redonner la même liste ne change rien et n'interrompt rien.
 - Un livre déjà connu qui sort des dossiers partagés disparaît de toutes les réponses (livres, fiches, listes et leurs totaux,
   piles, propositions de valeurs, récents, manquants, rapports, exports). Ses données restent dans la base du compte : il
-  revient avec son avancement et ses listes si le dossier est de nouveau partagé.
+  revient avec son avancement et ses listes, à la même place, si le dossier est de nouveau partagé. L'envoi de son identifiant
+  à n'importe quelle commande répond `403`. Une liste intelligente convertie en liste de lecture ne garde que les livres visibles.
+- Un lien symbolique placé dans un dossier partagé et menant ailleurs n'est ni montré, ni analysé, ni lu.
 - `/extraction` : un administrateur voit tout le dossier. Tout autre compte n'a que son sous-dossier, `/extraction/<nom>`,
-  créé par le serveur, réservé à ce compte et jamais repris par un homonyme créé plus tard.
+  créé par le serveur, réservé à ce compte et jamais repris par un homonyme créé plus tard : si le nom a déjà servi ou existe
+  sur le disque, un numéro est ajouté (`/extraction/lea-2`). Lire le chemin dans `racines`. Sans aucun dossier partagé, ce
+  sous-dossier n'est pas accessible non plus ; son contenu reste sur le disque.
 
 ### Comptes créés avant la 0.2.0
 

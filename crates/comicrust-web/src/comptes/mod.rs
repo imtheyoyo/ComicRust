@@ -10,7 +10,7 @@ use argon2::Argon2;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 /// Longueur minimale d'un mot de passe (caractères).
@@ -39,12 +39,38 @@ struct Compte {
     empreinte: String,
     profil: String,
     generation: u64,
+    /// Dossiers partagés (chemins canoniques) ; sans objet pour un administrateur. Absent (compte créé
+    /// avant la 0.2.0) : aucun accès.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dossiers: Option<Vec<String>>,
+    /// Nom du sous-dossier d'extraction, attribué au premier besoin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    extraction: Option<String>,
+}
+
+/// Ce qu'un compte peut lire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Droits {
+    Tout,
+    /// Dossiers partagés, peut-être aucun.
+    Dossiers(Vec<String>),
 }
 
 impl Compte {
-    fn nouveau(identifiant: String, admin: bool, empreinte: String) -> Compte {
+    /// `dossiers` : `None` pour un administrateur.
+    fn nouveau(identifiant: String, empreinte: String, dossiers: Option<Vec<String>>) -> Compte {
         let cree = comicrust_core::scanner::now_iso();
-        Compte { identifiant, admin, cree, empreinte, profil: aleatoire_hexa(16), generation: 0 }
+        let admin = dossiers.is_none();
+        let profil = aleatoire_hexa(16);
+        Compte { identifiant, admin, cree, empreinte, profil, generation: 0, dossiers, extraction: None }
+    }
+
+    fn droits(&self) -> Droits {
+        if self.admin {
+            Droits::Tout
+        } else {
+            Droits::Dossiers(self.dossiers.clone().unwrap_or_default())
+        }
     }
 
     fn utilisateur(&self) -> Utilisateur {
@@ -77,6 +103,9 @@ struct Fichier {
     comptes: Vec<Compte>,
     #[serde(default)]
     jetons: Vec<Jeton>,
+    /// Sous-dossiers d'extraction déjà attribués, comptes supprimés compris : jamais redonnés.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extractions: Vec<String>,
 }
 
 /// Octets aléatoires du système, en hexadécimal.
@@ -138,6 +167,8 @@ pub fn normaliser_identifiant(saisie: &str) -> Result<String, Erreur> {
 pub struct Magasin {
     chemin: PathBuf,
     fichier: Mutex<Fichier>,
+    /// Attribution d'un sous-dossier d'extraction en cours (le disque peut être lent).
+    attribution: Mutex<()>,
 }
 
 impl Magasin {
@@ -147,7 +178,7 @@ impl Magasin {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Fichier::default(),
             Err(e) => return Err(format!("{} : {e}", chemin.display())),
         };
-        Ok(Magasin { chemin, fichier: Mutex::new(fichier) })
+        Ok(Magasin { chemin, fichier: Mutex::new(fichier), attribution: Mutex::default() })
     }
 
     fn verrou(&self) -> MutexGuard<'_, Fichier> {
@@ -193,11 +224,6 @@ impl Magasin {
         self.verrou().comptes.iter().find(|c| c.identifiant == identifiant).map(Compte::utilisateur)
     }
 
-    /// Un compte utilise-t-il encore ce dossier de profil ?
-    pub fn profil_utilise(&self, profil: &str) -> bool {
-        self.verrou().comptes.iter().any(|c| c.profil == profil)
-    }
-
     /// Premier compte (administrateur) ; 409 s'il en existe un.
     pub fn premier_compte(&self, identifiant: &str, mot_de_passe: &str) -> Result<Utilisateur, Erreur> {
         let deja = || Erreur::nouvelle(409, "Un compte existe déjà.");
@@ -210,7 +236,7 @@ impl Magasin {
             if !f.comptes.is_empty() {
                 return Err(deja());
             }
-            let compte = Compte::nouveau(id, true, empreinte);
+            let compte = Compte::nouveau(id, empreinte, None);
             let u = compte.utilisateur();
             f.comptes.push(compte);
             Ok(u)
@@ -235,21 +261,118 @@ impl Magasin {
     }
 
     pub fn lister(&self) -> Vec<serde_json::Value> {
-        self.verrou()
-            .comptes
-            .iter()
-            .map(|c| serde_json::json!({ "identifiant": c.identifiant, "admin": c.admin, "cree": c.cree }))
+        let tous = self.verrou().comptes.clone();
+        let comptes: Vec<_> = tous
+            .into_iter()
+            .map(|c| {
+                let dossiers = match c.droits() {
+                    Droits::Tout => None,
+                    Droits::Dossiers(d) => Some(d),
+                };
+                (c, dossiers)
+            })
+            .collect();
+        // Disque interrogé hors du verrou : un partage qui ne répond pas ne bloque pas les connexions.
+        let absent = |d: &&String| !comicrust_core::confinement::Perimetre::est_dossier_en_place(Path::new(d));
+        comptes
+            .into_iter()
+            .map(|(c, dossiers)| {
+                let absents = dossiers.as_ref().map(|d| d.iter().filter(absent).collect::<Vec<_>>());
+                serde_json::json!({
+                    "identifiant": c.identifiant, "admin": c.admin, "cree": c.cree,
+                    "dossiers": dossiers, "dossiersAbsents": absents,
+                })
+            })
             .collect()
     }
 
-    pub fn creer(&self, identifiant: &str, mot_de_passe: &str, admin: bool) -> Result<(), Erreur> {
+    /// Droits du compte qui utilise ce dossier de profil (`None` : aucun compte).
+    pub fn droits(&self, profil: &str) -> Option<Droits> {
+        self.verrou().comptes.iter().find(|c| c.profil == profil).map(Compte::droits)
+    }
+
+    /// Profil et dossiers partagés d'un compte non administrateur.
+    pub fn compte_partage(&self, identifiant: &str) -> Result<(String, Vec<String>), Erreur> {
+        let f = self.verrou();
+        let c = f
+            .comptes
+            .iter()
+            .find(|c| c.identifiant == identifiant)
+            .ok_or_else(|| Erreur::invalide("Compte introuvable."))?;
+        match c.droits() {
+            Droits::Tout => Err(Erreur::invalide("Un administrateur voit déjà tous les dossiers.")),
+            Droits::Dossiers(d) => Ok((c.profil.clone(), d)),
+        }
+    }
+
+    /// Remplace les dossiers partagés du compte qui utilise ce profil.
+    pub fn definir_dossiers(&self, profil: &str, dossiers: Vec<String>) -> Result<(), Erreur> {
+        self.modifier(|f| {
+            let c = f
+                .comptes
+                .iter_mut()
+                .find(|c| c.profil == profil && !c.admin)
+                .ok_or_else(|| Erreur::invalide("Compte introuvable."))?;
+            c.dossiers = Some(dossiers);
+            Ok(())
+        })
+    }
+
+    /// Sous-dossier d'extraction du compte, sous `racine`. Au premier appel, un nom est attribué
+    /// (l'identifiant, sinon l'identifiant suivi d'un numéro) : ni déjà attribué, ni déjà présent sur
+    /// le disque. Le dossier est créé par `mkdir`, qui ne suit aucun lien.
+    pub fn dossier_extraction(&self, profil: &str, racine: &Path) -> Result<PathBuf, String> {
+        let _attribution = self.attribution.lock().unwrap_or_else(|e| e.into_inner());
+        let racine = racine.canonicalize().map_err(|e| e.to_string())?;
+        let (identifiant, attribue, pris) = {
+            let f = self.verrou();
+            let c = f.comptes.iter().find(|c| c.profil == profil).ok_or("compte introuvable")?;
+            (c.identifiant.clone(), c.extraction.clone(), f.extractions.clone())
+        };
+        if let Some(nom) = attribue {
+            let dossier = racine.join(nom);
+            return match std::fs::create_dir(&dossier) {
+                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => Err(e.to_string()),
+                // Déjà là : un lien ou un fichier à sa place est refusé.
+                _ if std::fs::symlink_metadata(&dossier).is_ok_and(|m| m.is_dir()) => Ok(dossier),
+                _ => Err(format!("{} n'est pas un dossier", dossier.display())),
+            };
+        }
+        for n in 1..=1000 {
+            let nom = if n == 1 { identifiant.clone() } else { format!("{identifiant}-{n}") };
+            let dossier = racine.join(&nom);
+            if pris.contains(&nom) {
+                continue;
+            }
+            match std::fs::create_dir(&dossier) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+                Ok(()) => {}
+            }
+            let note = self.modifier(|f| {
+                let c = f.comptes.iter_mut().find(|c| c.profil == profil);
+                c.ok_or_else(|| Erreur::invalide("Compte introuvable."))?.extraction = Some(nom.clone());
+                f.extractions.push(nom.clone());
+                Ok(())
+            });
+            return note.map(|()| dossier.clone()).map_err(|e| {
+                // Ne supprime qu'un dossier vide.
+                let _ = std::fs::remove_dir(&dossier);
+                e.message
+            });
+        }
+        Err("aucun nom libre".into())
+    }
+
+    /// Crée un compte ; `dossiers` : `None` pour un administrateur, sinon ce qui lui est partagé.
+    pub fn creer(&self, identifiant: &str, mot_de_passe: &str, dossiers: Option<Vec<String>>) -> Result<(), Erreur> {
         let id = normaliser_identifiant(identifiant)?;
         let empreinte = hacher(mot_de_passe)?;
         self.modifier(|f| {
             if f.comptes.iter().any(|c| c.identifiant == id) {
                 return Err(Erreur::invalide("Ce compte existe déjà."));
             }
-            f.comptes.push(Compte::nouveau(id, admin, empreinte));
+            f.comptes.push(Compte::nouveau(id, empreinte, dossiers));
             Ok(())
         })
     }

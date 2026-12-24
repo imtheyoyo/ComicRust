@@ -5,6 +5,8 @@
   import { ajouterDossier, lancerScan, listerDossiers, retirerDossier, messageErreur } from '../lib/api';
   import type { SuiviScan } from '../lib/bibliotheque.svelte';
   import { choisirDossier, dialogueDisponible } from '../lib/dialogue';
+  import { MODE_WEB } from '../lib/web/cible';
+  import { AUCUN_DOSSIER_PARTAGE, estCouvert, partages } from '../lib/web/partages.svelte';
 
   interface Props {
     scan: SuiviScan;
@@ -15,6 +17,14 @@
   let dossiers = $state<string[]>([]);
   let nouveau = $state('');
   let erreur = $state('');
+
+  // Version web, compte non administrateur : ses dossiers partagés sont surveillés d'office. Il ne peut
+  // que les retirer de sa surveillance ou les y remettre ; la fenêtre ouverte suit les changements.
+  if (import.meta.env.MODE === 'web') {
+    $effect(() => {
+      if (partages.changements > 0 && dialogue?.open) void actualiser();
+    });
+  }
 
   export async function ouvrir() {
     dialogue?.showModal();
@@ -98,8 +108,13 @@
 <dialog bind:this={dialogue} use:modale={{ peutFermer: () => !nouveau.trim() }} aria-labelledby="titre-dossiers" data-testid="dialogue-dossiers">
   <h2 id="titre-dossiers">Dossiers surveillés</h2>
 
+  {#if MODE_WEB && partages.aucun}
+    <p role="status" data-testid="aucun-partage">{AUCUN_DOSSIER_PARTAGE}</p>
+  {:else if MODE_WEB && partages.restreint}
+    <p class="discret" style="margin-bottom: 12px">Les dossiers partagés avec vous sont surveillés d'office : il n'y a rien à ajouter.</p>
+  {/if}
   {#if dossiers.length === 0}
-    <p class="discret">Aucun dossier surveillé : ajoutez un dossier contenant vos BD.</p>
+    {#if !(MODE_WEB && partages.restreint)}<p class="discret">Aucun dossier surveillé : ajoutez un dossier contenant vos BD.</p>{/if}
   {:else}
     <ul>
       {#each dossiers as d (d)}
@@ -111,11 +126,26 @@
     </ul>
   {/if}
 
+  {#if MODE_WEB && partages.restreint}
+    {@const retires = partages.dossiers.filter((d) => !estCouvert(d, dossiers))}
+    {#if retires.length > 0}
+      <h3 style="margin: 0 0 8px; font-size: 14px">Partagés avec vous, mais retirés de votre surveillance</h3>
+      <ul data-testid="partages-non-surveilles">
+        {#each retires as d (d)}
+          <li>
+            <code title={d}>{d}</code>
+            <button onclick={() => agir(() => ajouterDossier(d))} aria-label="Surveiller {d}">Surveiller</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {:else}
   <form class="ajout" onsubmit={(e) => { e.preventDefault(); void ajouter(); }}>
     <input type="text" bind:value={nouveau} placeholder="Chemin du dossier à ajouter" aria-label="Chemin du dossier à ajouter" spellcheck="false" autocomplete="off" />
     {#if dialogueDisponible()}<button type="button" onclick={() => void parcourir()} data-testid="dossiers-parcourir">Parcourir…</button>{/if}
     <button type="submit" disabled={!nouveau.trim()}>Ajouter</button>
   </form>
+  {/if}
 
   <div class="scan">
     <button onclick={lancer} disabled={scan.enCours || dossiers.length === 0}>

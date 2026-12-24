@@ -32,7 +32,8 @@ export interface Capacites {
 
 let courantes: Capacites | null = null;
 
-/** Posées à la connexion, avant le montage de l'application (elles ne changent pas ensuite). */
+/** Posées à la connexion, avant le montage de l'application (ensuite, seules les racines peuvent changer :
+ *  `suiviPartages.ts`). */
 export function definirCapacites(c: Capacites): void {
   courantes = c;
 }

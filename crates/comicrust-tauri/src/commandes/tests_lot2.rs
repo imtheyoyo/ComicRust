@@ -148,30 +148,30 @@ fn lecteur_ouvrir_livre_inconnu() {
 #[test]
 fn lecteur_recents() {
     let (_tmp, s, _) = services();
-    identique(&s, "lire_recents", Value::Null, lecteur::lire_recents::executer(&s.data));
+    identique(&s, "lire_recents", Value::Null, lecteur::lire_recents::executer(&s.biblio));
     identique(
         &s,
         "ajouter_recent",
         json!({ "chemin": "/BD/a.cbz" }),
-        lecteur::ajouter_recent::executer(&s.data, "/BD/a.cbz".into()),
+        lecteur::ajouter_recent::executer(&s.biblio, "/BD/a.cbz".into()),
     );
     identique(
         &s,
         "ajouter_recent",
         json!({ "chemin": "/BD/b.cbz" }),
-        lecteur::ajouter_recent::executer(&s.data, "/BD/b.cbz".into()),
+        lecteur::ajouter_recent::executer(&s.biblio, "/BD/b.cbz".into()),
     );
     let liste = via(&s, &Emetteur::muet(), "lire_recents", json!({})).unwrap();
     assert_eq!(liste.as_array().unwrap().len(), 2);
     assert_eq!(liste[0]["chemin"], "/BD/b.cbz");
-    identique(&s, "lire_recents", json!({}), lecteur::lire_recents::executer(&s.data));
+    identique(&s, "lire_recents", json!({}), lecteur::lire_recents::executer(&s.biblio));
     identique(
         &s,
         "retirer_recent",
         json!({ "chemin": "/BD/a.cbz" }),
-        lecteur::retirer_recent::executer(&s.data, "/BD/a.cbz".into()),
+        lecteur::retirer_recent::executer(&s.biblio, "/BD/a.cbz".into()),
     );
-    identique(&s, "vider_recents", Value::Null, lecteur::vider_recents::executer(&s.data));
+    identique(&s, "vider_recents", Value::Null, lecteur::vider_recents::executer(&s.biblio));
     assert_eq!(via(&s, &Emetteur::muet(), "lire_recents", Value::Null).unwrap(), json!([]));
 }
 
@@ -184,7 +184,7 @@ fn lecteur_extraire_pages() {
         &s,
         "extraire_pages",
         args,
-        lecteur::extraire_pages::executer("/n/existe/pas.cbz".into(), vec![0, 1], cible.clone()),
+        lecteur::extraire_pages::executer(&s.biblio, "/n/existe/pas.cbz".into(), vec![0, 1], cible.clone()),
     );
     let d = chercher("extraire_pages").unwrap();
     assert!(d.ecrit && d.chemins.len() == 2);

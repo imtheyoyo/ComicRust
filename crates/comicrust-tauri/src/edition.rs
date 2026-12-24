@@ -1430,6 +1430,9 @@ impl Edition {
     fn nombre_images(&self, b: &LibraryBook) -> Result<usize, String> {
         let fichier = b.file.as_deref().map(str::trim).filter(|f| !f.is_empty()).ok_or("livre sans fichier")?;
         let chemin = Path::new(fichier);
+        if !self.biblio.perimetre().permis(chemin) {
+            return Err("fichier hors des dossiers autorisés".into());
+        }
         crate::liberation::attendre_libre(chemin, Duration::from_secs(25));
         match comicrust_core::open_book_patiently(chemin, Duration::from_secs(20)) {
             Ok(l) => Ok(l.pages().len()),

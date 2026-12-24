@@ -16,6 +16,7 @@
 //! dossiers d'images. La commande IPC `extraire_pages` (`commandes/lecteur.rs`) n'est qu'une enveloppe.
 
 use crate::liberation;
+use comicrust_core::confinement::Perimetre;
 use comicrust_core::providers::FolderProvider;
 use comicrust_core::{open_book_patiently, BookFormat, PageProvider};
 use serde::Serialize;
@@ -31,6 +32,7 @@ const DELAI_FICHIER: Duration = Duration::from_secs(25);
 const DELAI_OUVERTURE: Duration = Duration::from_secs(20);
 /// Nombre maximal de variantes d'un nom déjà pris (` (2)` … ` (999)`).
 const VARIANTES_MAX: usize = 999;
+const HORS_PERIMETRE: &str = "fichier hors des dossiers autorisés";
 
 /// Résultat d'une extraction, rendu tel quel au front.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -48,8 +50,14 @@ pub struct RapportExtraction {
 
 /// Ouvre le livre `fichier` en lecture seule et écrit dans `dossier` les images de rang `images`
 /// (rang de l'image dans le fichier, dans l'ordre de lecture brut : `PageInfo::image`).
-/// Le dossier est créé s'il n'existe pas.
-pub fn extraire_fichier(fichier: &str, images: &[usize], dossier: &str) -> Result<RapportExtraction, String> {
+/// Le dossier est créé s'il n'existe pas. `perimetre` : ce que le compte peut lire (serveur web) ;
+/// l'extraction s'arrête s'il est révoqué.
+pub fn extraire_fichier(
+    perimetre: &Perimetre,
+    fichier: &str,
+    images: &[usize],
+    dossier: &str,
+) -> Result<RapportExtraction, String> {
     let chemin = PathBuf::from(fichier.trim().trim_matches('"').trim());
     if chemin.as_os_str().is_empty() {
         return Err("aucun fichier à extraire".into());
@@ -57,6 +65,7 @@ pub fn extraire_fichier(fichier: &str, images: &[usize], dossier: &str) -> Resul
     if !chemin.exists() {
         return Err(format!("fichier introuvable : {}", chemin.display()));
     }
+    let chemin = perimetre.canonique(&chemin).ok_or(HORS_PERIMETRE)?;
     if !liberation::attendre_libre(&chemin, DELAI_FICHIER) {
         return Err("fichier en cours d'écriture : réessayer dans un instant".into());
     }
@@ -65,11 +74,22 @@ pub fn extraire_fichier(fichier: &str, images: &[usize], dossier: &str) -> Resul
     } else {
         open_book_patiently(&chemin, DELAI_OUVERTURE).map_err(|e| e.to_string())?
     };
-    extraire(livre.as_mut(), images, Path::new(dossier.trim().trim_matches('"').trim()))
+    let dossier = Path::new(dossier.trim().trim_matches('"').trim());
+    extraire_tant_que(livre.as_mut(), images, dossier, &|| !perimetre.est_revoque())
 }
 
 /// Extrait les images de rang `images` de `livre` dans `dossier`.
 pub fn extraire(livre: &mut dyn PageProvider, images: &[usize], dossier: &Path) -> Result<RapportExtraction, String> {
+    extraire_tant_que(livre, images, dossier, &|| true)
+}
+
+/// [`extraire`], arrêtée avant la page suivante dès que `permis` répond faux.
+fn extraire_tant_que(
+    livre: &mut dyn PageProvider,
+    images: &[usize],
+    dossier: &Path,
+    permis: &dyn Fn() -> bool,
+) -> Result<RapportExtraction, String> {
     if dossier.as_os_str().is_empty() {
         return Err("aucun dossier de destination".into());
     }
@@ -96,6 +116,9 @@ pub fn extraire(livre: &mut dyn PageProvider, images: &[usize], dossier: &Path) 
         erreurs: Vec::new(),
     };
     for rang in rangs {
+        if !permis() {
+            return Err(HORS_PERIMETRE.into());
+        }
         let numero = rang + 1;
         let nom_entree = livre.pages().get(rang).cloned().unwrap_or_default();
         let octets = match lire_page(livre, rang, document) {
@@ -296,13 +319,23 @@ mod tests {
     fn extrait_d_un_fichier_du_disque() {
         let (src, _livre) = livre_factice(4);
         let dest = tempfile::tempdir().unwrap();
-        let r =
-            extraire_fichier(&src.path().display().to_string(), &[0, 3], &dest.path().display().to_string()).unwrap();
+        let r = extraire_fichier(
+            &Perimetre::illimite(),
+            &src.path().display().to_string(),
+            &[0, 3],
+            &dest.path().display().to_string(),
+        )
+        .unwrap();
         assert_eq!(r.nb_extraites, 2);
-        assert!(extraire_fichier("/chemin/inexistant/livre.cbz", &[0], &dest.path().display().to_string())
-            .unwrap_err()
-            .contains("introuvable"));
-        assert!(extraire_fichier("", &[0], "x").is_err());
+        assert!(extraire_fichier(
+            &Perimetre::illimite(),
+            "/chemin/inexistant/livre.cbz",
+            &[0],
+            &dest.path().display().to_string()
+        )
+        .unwrap_err()
+        .contains("introuvable"));
+        assert!(extraire_fichier(&Perimetre::illimite(), "", &[0], "x").is_err());
     }
 
     #[test]
@@ -317,7 +350,13 @@ mod tests {
         }
         z.finish().unwrap();
         let dest = tempfile::tempdir().unwrap();
-        let r = extraire_fichier(&cbz.display().to_string(), &[0, 2], &dest.path().display().to_string()).unwrap();
+        let r = extraire_fichier(
+            &Perimetre::illimite(),
+            &cbz.display().to_string(),
+            &[0, 2],
+            &dest.path().display().to_string(),
+        )
+        .unwrap();
         assert_eq!(r.fichiers, vec!["001_p1.jpg", "003_p3.jpg"]);
         assert_eq!(std::fs::read(dest.path().join("003_p3.jpg")).unwrap(), b"trois");
         // L'archive n'a pas été touchée.

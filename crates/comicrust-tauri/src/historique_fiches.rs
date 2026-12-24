@@ -121,6 +121,11 @@ impl Biblio {
         *self.lecteur_annulation.lock().unwrap_or_else(|e| e.into_inner()) = Some(lecteur);
     }
 
+    /// Défait [`Biblio::brancher_lecteur`] (services remplacés).
+    pub fn debrancher_lecteur(&self) {
+        *self.lecteur_annulation.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
     fn lecteur_branche(&self) -> Option<Lecteur> {
         self.lecteur_annulation.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }

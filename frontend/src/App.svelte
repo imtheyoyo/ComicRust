@@ -20,6 +20,8 @@
   import { SuiviScan } from './lib/bibliotheque.svelte';
   import { connexion } from './lib/connexion.svelte';
   import { disponible, MODE_WEB, scriptsActifs } from './lib/web/cible';
+  import { partages } from './lib/web/partages.svelte';
+  import { toasts } from './lib/toast.svelte';
   import { EtatListes } from './lib/listes.svelte';
   import { jauges } from './lib/jauges.svelte';
   import { historique } from './lib/historique.svelte';
@@ -169,7 +171,23 @@
     }).then((f) => (desabonnerBase = f));
     // Version web : flux d'événements revenu après une coupure, l'état est relu.
     let oublierReconnexion: (() => void) | undefined;
+    let arreterPartages: (() => void) | undefined;
     if (import.meta.env.MODE === 'web') {
+      // Dossiers partagés modifiés par un administrateur : tout ce qui dépend des livres est relu
+      // (le lecteur ferme de lui-même un livre devenu inaccessible).
+      void import('./lib/web/suiviPartages').then(({ suivrePartages }) => {
+        arreterPartages = suivrePartages(({ ajout }) => {
+          scan.enCours = false; // analyse arrêtée par le serveur ; la prochaine progression le rétablit
+          scan.arretDemande = false;
+          rafraichir++;
+          void listes.charger();
+          void manquants.rafraichir();
+          toasts.info(
+            `Vos dossiers partagés ont changé.${ajout ? ' Lancez le scan pour ajouter les nouveaux livres.' : partages.aucun ? ' Aucun dossier ne vous est plus partagé.' : ''}`,
+            { cle: 'partages', testid: 'info-partages', duree: 8000 },
+          );
+        });
+      });
       void import('./lib/web/http').then(({ surReconnexion }) => {
         oublierReconnexion = surReconnexion(() => {
           scan.enCours = false; // la prochaine progression le rétablit
@@ -186,6 +204,7 @@
       arreterPleinEcran();
       desabonnerBase?.();
       oublierReconnexion?.();
+      arreterPartages?.();
       scan.arreter();
       connexion.arreter();
       miseAJour.arreter();

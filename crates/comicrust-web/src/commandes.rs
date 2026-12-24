@@ -134,6 +134,7 @@ pub const COMMANDES_COMPTES: &[&str] = &[
     "compte_creer",
     "compte_supprimer",
     "compte_changer_mot_de_passe",
+    "compte_definir_dossiers",
     "jetons_lister",
     "jeton_creer",
     "jeton_supprimer",
@@ -233,17 +234,39 @@ fn verifier_chemin(bac: &Bac, m: &mut Map<String, Value>, nom: &str, mode: Mode)
     Ok(())
 }
 
-/// Le fichier du livre `id` (s'il est connu et en a un) doit être dans les racines.
-pub fn verifier_livre(bac: &Bac, profil: &Profil, id: &str) -> Result<(), Erreur> {
+fn livre_refuse() -> Erreur {
+    Erreur::refus("Livre refusé : il n'est pas dans un dossier autorisé.")
+}
+
+/// Le livre `id` ne doit pas être masqué ; son fichier (s'il est connu et en a un) doit être dans les
+/// dossiers du compte.
+pub fn verifier_livre(profil: &Profil, id: &str) -> Result<(), Erreur> {
+    let bac = &profil.bac;
+    if profil.services.biblio.est_masque(id) {
+        return Err(livre_refuse());
+    }
     match profil.services.biblio.livre(id).and_then(|l| l.file) {
         Some(f) if !f.trim().is_empty() => bac.verifier_livre(&f).map(drop),
         _ => Ok(()),
     }
 }
 
+/// Refuse, où qu'il soit dans les arguments, l'identifiant d'un livre masqué. Les commandes partent
+/// déjà d'une vue sans ces livres ; ce contrôle vaut pour toutes, sans rien savoir d'elles.
+fn refuser_masques(profil: &Profil, v: &Value) -> Result<(), Erreur> {
+    match v {
+        Value::String(s) if profil.services.biblio.est_masque(s) => Err(livre_refuse()),
+        Value::Array(l) => l.iter().try_for_each(|x| refuser_masques(profil, x)),
+        Value::Object(m) => m.values().try_for_each(|x| refuser_masques(profil, x)),
+        _ => Ok(()),
+    }
+}
+
 /// Vérifie et réécrit les arguments avant l'appel.
-fn preparer(bac: &Bac, profil: &Profil, d: &Descripteur, args: Value) -> Result<Value, Erreur> {
+fn preparer(profil: &Profil, d: &Descripteur, args: Value) -> Result<Value, Erreur> {
+    let bac = &profil.bac;
     let mut args = registre::normaliser_arguments(args);
+    refuser_masques(profil, &args)?;
     let m = objet(&mut args, "arguments")?;
 
     // `exporter_cbl` ajoute l'extension lui-même : elle est ajoutée ici pour vérifier le vrai nom.
@@ -285,7 +308,12 @@ fn preparer(bac: &Bac, profil: &Profil, d: &Descripteur, args: Value) -> Result<
             }
         }
         "ajouter_recent" => verifier_chemin(bac, m, "chemin", Mode::Lecture)?,
-        "ouvrir_livre" | "lire_pages" => verifier_livre(bac, profil, &texte(m, "id")?)?,
+        "ajouter_dossier" if !bac.perimetre().est_partage(std::path::Path::new(&texte(m, "chemin")?)) => {
+            return Err(Erreur::refus("Dossier refusé : il n'est pas partagé avec ce compte."));
+        }
+        "ouvrir_livre" | "lire_pages" => verifier_livre(profil, &texte(m, "id")?)?,
+        // Dit si le fichier existe : contrôlé pour un compte limité à certains dossiers.
+        "sonder_livre" if bac.perimetre().est_restreint() => verifier_livre(profil, &texte(m, "id")?)?,
         "configurer_premier_demarrage" => {
             let choix = objet(champ(m, "choix")?, "choix")?;
             let autonome = choix.get("mode").and_then(Value::as_str) == Some("autonome");
@@ -306,7 +334,7 @@ fn preparer(bac: &Bac, profil: &Profil, d: &Descripteur, args: Value) -> Result<
                 // Les pages ne se modifient que pour un livre : son fichier est lu.
                 let ids = demande.get("ids").and_then(Value::as_array).into_iter().flatten();
                 for id in ids.filter_map(Value::as_str).take(2) {
-                    verifier_livre(bac, profil, id)?;
+                    verifier_livre(profil, id)?;
                 }
             }
         }
@@ -331,7 +359,7 @@ fn preparer(bac: &Bac, profil: &Profil, d: &Descripteur, args: Value) -> Result<
 }
 
 /// `exporter_cbl` remplace un fichier existant : le nom est réservé d'abord, sans jamais écraser
-/// (l'extraction est commune aux comptes). La réservation est retirée si la commande échoue.
+/// (un administrateur voit l'extraction de tous). La réservation est retirée si la commande échoue.
 fn exporter_sans_ecraser(chemin: &str, exporter: impl FnOnce() -> Result<Value, Erreur>) -> Result<Value, Erreur> {
     match std::fs::OpenOptions::new().write(true).create_new(true).open(chemin) {
         Ok(_) => exporter().inspect_err(|_| {
@@ -345,7 +373,7 @@ fn exporter_sans_ecraser(chemin: &str, exporter: impl FnOnce() -> Result<Value, 
 }
 
 /// Exécute une commande de l'application (bloquant).
-pub fn executer(bac: &Bac, profil: &Profil, nom: &str, args: Value) -> Result<Value, Erreur> {
+pub fn executer(profil: &Profil, nom: &str, args: Value) -> Result<Value, Erreur> {
     if ECRITURE_BIBLIOTHEQUE.contains(&nom) {
         return Err(Erreur::refus("La bibliothèque est en lecture seule : cette action modifie ses fichiers."));
     }
@@ -356,7 +384,7 @@ pub fn executer(bac: &Bac, profil: &Profil, nom: &str, args: Value) -> Result<Va
             Erreur::nouvelle(404, format!("Commande inconnue : {nom}"))
         });
     };
-    let args = preparer(bac, profil, d, args)?;
+    let args = preparer(profil, d, args)?;
     if d.nom == "exporter_cbl" {
         let chemin = args.get("chemin").and_then(Value::as_str).unwrap_or_default().to_string();
         return exporter_sans_ecraser(&chemin, || appeler(d, profil, args));

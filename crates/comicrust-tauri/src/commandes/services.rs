@@ -18,6 +18,7 @@ use crate::transfert::Transfert;
 use crate::urls::BaseUrlImages;
 #[cfg(any(test, feature = "app"))]
 use crate::{maj::Maj, scripts_maj::MajScripts};
+use comicrust_core::confinement::Perimetre;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -62,11 +63,19 @@ impl Services {
     /// pour l'instant son propre câblage (états Tauri), à faire converger ensuite.
     pub fn assembler(data: PathBuf, dossier_app: PathBuf, emetteur: &Emetteur) -> Services {
         let scripts = ConfigScripts::portable(data.clone());
-        Self::assembler_avec(data, dossier_app, emetteur, BaseUrlImages::tauri_plateforme(), scripts, None)
+        Self::assembler_avec(
+            data,
+            dossier_app,
+            emetteur,
+            BaseUrlImages::tauri_plateforme(),
+            scripts,
+            None,
+            Perimetre::illimite(),
+        )
     }
 
     /// Comme [`Services::assembler`], avec la forme des adresses d'images et l'emplacement des
-    /// scripts choisis, et un cache de couvertures partagé (serveur web).
+    /// scripts choisis, un cache de couvertures partagé et ce que le compte peut lire (serveur web).
     #[cfg_attr(not(any(test, feature = "app")), allow(unused_variables))]
     pub fn assembler_avec(
         data: PathBuf,
@@ -75,8 +84,10 @@ impl Services {
         urls: BaseUrlImages,
         config_scripts: ConfigScripts,
         couvertures: Option<Arc<CacheCommun>>,
+        perimetre: Perimetre,
     ) -> Services {
-        let biblio = Biblio::avec_urls(data.clone(), urls).avec_couvertures_communes(couvertures);
+        let biblio =
+            Biblio::avec_urls(data.clone(), urls).avec_couvertures_communes(couvertures).avec_perimetre(perimetre);
         let lecteur = Lecteur::nouveau(data.clone(), biblio.clone());
         biblio.brancher_lecteur(lecteur.clone());
         let edition = Edition::nouvelle(biblio.clone(), lecteur.clone());
@@ -106,6 +117,22 @@ impl Services {
             manquants,
             surveillance,
         }
+    }
+
+    /// Remplace ces services (serveur web : droits du compte changés, compte supprimé) : demande l'arrêt des
+    /// travaux et ferme les livres ouverts, lecture enregistrée. Rappelable.
+    pub fn arreter(&self) {
+        self.biblio.arreter_scan();
+        self.manquants.arreter();
+        self.edition.annuler();
+        self.lecteur.fermer_tout();
+    }
+
+    /// Après [`Services::arreter`], quand plus rien ne s'en sert : arrête la surveillance de la base et rompt
+    /// le lien entre lecteur et bibliothèque, pour que la mémoire et les fils soient rendus.
+    pub fn liberer(&self) {
+        self.surveillance.arreter();
+        self.biblio.debrancher_lecteur();
     }
 }
 

@@ -541,7 +541,14 @@ struct Walk {
     errors: Vec<(PathBuf, String)>,
 }
 
-fn walk(roots: &[PathBuf], progress: &ScanProgress, cancel: &AtomicBool) -> Option<Walk> {
+fn walk(
+    perimetre: &crate::confinement::Perimetre,
+    roots: &[PathBuf],
+    progress: &ScanProgress,
+    cancel: &AtomicBool,
+) -> Option<Walk> {
+    // Racines du serveur (mode confiné) et dossiers du compte qui analyse.
+    let permis = |p: &Path| crate::confinement::permis(p) && perimetre.permis(p);
     let mut w = Walk::default();
     let mut seen = HashSet::new();
     for root in roots {
@@ -551,7 +558,7 @@ fn walk(roots: &[PathBuf], progress: &ScanProgress, cancel: &AtomicBool) -> Opti
                 return None;
             }
             // Mode confiné : dossier surveillé devenu un lien vers l'extérieur des racines.
-            if !crate::confinement::permis(&dir) {
+            if !permis(&dir) {
                 w.unreadable.push(path_key(&dir.to_string_lossy()));
                 w.errors.push((dir, "dossier hors des racines autorisées ou inaccessible".into()));
                 continue;
@@ -604,7 +611,7 @@ fn walk(roots: &[PathBuf], progress: &ScanProgress, cancel: &AtomicBool) -> Opti
                     continue;
                 }
                 // Mode confiné : un lien qui sort des racines n'est pas lu.
-                if ft.is_symlink() && !crate::confinement::permis(&path) {
+                if ft.is_symlink() && !permis(&path) {
                     w.unreadable.push(path_key(&path.to_string_lossy()));
                     w.errors
                         .push((path, "lien ignoré : sa cible est hors des racines autorisées ou inaccessible".into()));
@@ -726,13 +733,28 @@ pub fn scan_batched(
     progress: &ScanProgress,
     cancel: &AtomicBool,
     new_id: impl Fn() -> String + Sync,
+    on_added: impl FnMut(&[LibraryBook]),
+) -> ScanReport {
+    let tout = crate::confinement::Perimetre::illimite();
+    scan_batched_dans(&tout, folders, known, progress, cancel, new_id, on_added)
+}
+
+/// [`scan_batched`] limité à `perimetre` (compte du serveur) : ce qui en sort n'est ni parcouru, ni
+/// lu, ni déclaré manquant.
+pub fn scan_batched_dans(
+    perimetre: &crate::confinement::Perimetre,
+    folders: &[PathBuf],
+    known: &[LibraryBook],
+    progress: &ScanProgress,
+    cancel: &AtomicBool,
+    new_id: impl Fn() -> String + Sync,
     mut on_added: impl FnMut(&[LibraryBook]),
 ) -> ScanReport {
     progress.total.store(0, Ordering::Relaxed);
     progress.done.store(0, Ordering::Relaxed);
     let mut report = ScanReport::default();
 
-    let Some(walk) = walk(folders, progress, cancel) else {
+    let Some(walk) = walk(perimetre, folders, progress, cancel) else {
         report.cancelled = true;
         return report;
     };

@@ -576,6 +576,8 @@ impl Biblio {
     fn arbre_courant(&self) -> Result<ArbreListes, String> {
         let etat = self.etat_courant();
         let (items, _) = self.listes_lues();
+        // Nombre enregistré dans la liste par ComicRack : il compterait des livres que le compte ne voit pas.
+        let restreint = self.perimetre().est_restreint();
         let (membres, base) = match self.membres_toutes() {
             Ok(x) => (Some(x.0), Some(x.1)),
             Err(_) => (None, None),
@@ -619,7 +621,16 @@ impl Biblio {
                 })
                 .collect()
         }
-        let listes = noeuds(&items, membres.as_deref(), base.as_deref(), etat.modifiable);
+        fn sans_nombre_enregistre(l: &mut [NoeudListe]) {
+            for x in l {
+                x.nb_comicrack = 0;
+                sans_nombre_enregistre(x.enfants.as_deref_mut().unwrap_or_default());
+            }
+        }
+        let mut listes = noeuds(&items, membres.as_deref(), base.as_deref(), etat.modifiable);
+        if restreint {
+            sans_nombre_enregistre(&mut listes);
+        }
         Ok(ArbreListes { etat, listes })
     }
 
@@ -1113,8 +1124,17 @@ impl Biblio {
         if livres.is_empty() {
             return self.sans_ecriture();
         }
-        let nom = self.nom_de(&self.items_frais(), id)?;
+        let items = self.items_frais();
+        let nom = self.nom_de(&items, id)?;
         let n = livres.len();
+        // `position` compte les livres affichés : rang dans la liste complète, livres masqués compris.
+        let position = match (position, livres_de_lecture(&items, id)) {
+            (Some(p), Ok(actuels)) if self.perimetre().est_restreint() => {
+                let mut visibles = (0..actuels.len()).filter(|&i| !self.est_masque(&actuels[i]));
+                Some(visibles.nth(p).unwrap_or(actuels.len()))
+            }
+            (p, _) => p,
+        };
         let id = id.to_string();
         self.executer("Ajouter des livres à la liste", format!("Ajout à « {nom} »"), move |ed| {
             let ajoutes = ed.add_books(&id, &livres, position)?;
@@ -1150,8 +1170,19 @@ impl Biblio {
         let items = self.items_frais();
         let nom = self.nom_de(&items, id)?;
         let actuels = livres_de_lecture(&items, id)?;
-        if shift_books(&actuels, &livres, haut).is_none() {
-            return self.sans_ecriture();
+        // Livres masqués : le cran se compte sur ce que le compte voit ; les masqués ne bougent pas entre eux.
+        let visibles: Vec<String> = actuels.iter().filter(|i| !self.est_masque(i)).cloned().collect();
+        let Some(rang) = shift_books(&visibles, &livres, haut) else { return self.sans_ecriture() };
+        if visibles.len() != actuels.len() {
+            let deplaces = ensemble(&livres);
+            let restent: Vec<&String> =
+                visibles.iter().filter(|b| !deplaces.contains(&b.to_ascii_lowercase())).collect();
+            let repere = match (restent.get(rang), restent.last()) {
+                (Some(b), _) => Repere::Avant((*b).clone()),
+                (None, Some(b)) => Repere::Apres((*b).clone()),
+                (None, None) => return self.sans_ecriture(),
+            };
+            return self.reordonner(id, &actuels, livres, repere, "Réordonner les livres de la liste");
         }
         let id = id.to_string();
         self.executer("Réordonner les livres de la liste", format!("Réordonnancement de « {nom} »"), move |ed| {

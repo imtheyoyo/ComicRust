@@ -13,6 +13,7 @@ use crate::couvertures_communes::CacheCommun;
 use crate::reglages::{self, Mode, Reglages};
 use crate::tri::{self, ClefTri, Regroupement};
 use crate::urls::BaseUrlImages;
+use comicrust_core::confinement::Perimetre;
 use comicrust_core::db::{ComicDatabase, DbConfig};
 use comicrust_core::library::LibraryBook;
 use comicrust_core::scanner::{path_key, ScanProgress};
@@ -485,6 +486,8 @@ impl Vue {
 struct Interne {
     mode: Option<Mode>,
     base: Option<Arc<ComicDatabase>>,
+    /// Livres de la base que le compte ne voit pas (identifiants en minuscules) ; `biblio_perimetre`.
+    masques: std::collections::HashSet<String>,
     /// Mode autonome : la base SQLite.
     store: Option<StoreConfig>,
     /// Augmente à chaque remplacement de la base (invalide la vue).
@@ -564,6 +567,8 @@ pub struct Biblio {
     /// Cache des couvertures partagé avec d'autres bibliothèques (serveur web) ; `None` : cache
     /// propre à `data\` (application).
     communes: Option<Arc<CacheCommun>>,
+    /// Ce que le compte peut lire (serveur web) ; illimité dans l'application.
+    perimetre: Perimetre,
     /// Cache négatif : identifiants dont la couverture a échoué, avec l'heure de l'échec.
     negatif: Arc<Mutex<HashMap<String, Instant>>>,
     /// Révision de la couverture des livres modifiés (ajoutée à `urlCouverture` : la WebView
@@ -627,6 +632,7 @@ impl Biblio {
             interne: Arc::default(),
             pool: Arc::new(couvertures::Pool::nouveau(couvertures::FILS)),
             communes: None,
+            perimetre: Perimetre::illimite(),
             negatif: Arc::default(),
             revisions: Arc::default(),
             listes: Arc::default(),
@@ -714,7 +720,8 @@ impl Biblio {
             if let Some(mut f) = self.crochet_chargement.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 f();
             }
-            let (nb, source) = (base.len(), source_de(&store, &cr));
+            let base = self.restreindre(base);
+            let (nb, source) = (base.base.len(), source_de(&store, &cr));
             let force = essai >= ESSAIS_CHARGEMENT;
             if self.installer_si(mode, base, store, cr, (!force).then_some(avant)) {
                 self.verrou().ouverte = Some(CleOuverture::de(&r));
@@ -722,6 +729,7 @@ impl Biblio {
             }
             essai += 1;
         };
+        self.surveiller_partages();
         Ok(EtatBiblio { mode, nb_livres: nb, premier_demarrage: false, source, base_absente: None })
     }
 
@@ -775,7 +783,7 @@ impl Biblio {
     fn installer_si(
         &self,
         mode: Mode,
-        base: ComicDatabase,
+        base: BaseVisible,
         store: Option<StoreConfig>,
         cr: Option<DbConfig>,
         attendu: Option<(u64, u64)>,
@@ -786,7 +794,7 @@ impl Biblio {
                 return false;
             }
             g.mode = Some(mode);
-            g.base = Some(Arc::new(base));
+            poser(&mut g, base);
             g.store = store;
             g.comicrack = cr;
             g.ouverte = None;
@@ -880,14 +888,15 @@ impl Biblio {
             actuels.store_mysql = r.store_mysql.clone();
             actuels.comicrack_mysql = r.comicrack_mysql.clone();
         })?;
-        let nb = base.len();
         let source = source_de(&store, &cr);
         self.installer(mode, base, store);
+        let nb = self.base()?.len();
         {
             let mut g = self.verrou();
             g.comicrack = cr;
             g.ouverte = Some(CleOuverture::de(&r_cle));
         }
+        self.surveiller_partages();
         Ok(EtatBiblio { mode, nb_livres: nb, premier_demarrage: false, source, base_absente: None })
     }
 
@@ -903,9 +912,10 @@ impl Biblio {
     }
 
     pub(crate) fn installer(&self, mode: Mode, base: ComicDatabase, store: Option<StoreConfig>) {
+        let base = self.restreindre(base);
         let mut g = self.verrou();
         g.mode = Some(mode);
-        g.base = Some(Arc::new(base));
+        poser(&mut g, base);
         g.store = store;
         g.comicrack = None;
         g.ouverte = None;
@@ -1109,7 +1119,8 @@ impl Biblio {
         d.url_couverture = self.url_couverture(&d.id);
         // Le disque (souvent un partage réseau) peut ne plus répondre : délai maximal.
         if let Some(f) = d.fichier.clone() {
-            d.fichier_present = fichier_existe(PathBuf::from(f), DELAI_FICHIER);
+            let f = PathBuf::from(f);
+            d.fichier_present = self.perimetre.permis(&f) && fichier_existe(f, DELAI_FICHIER);
         }
         Ok(d)
     }
@@ -1129,14 +1140,16 @@ impl Biblio {
 
     /// Couverture déjà en cache (lecture rapide).
     fn couverture_en_cache(&self, id: &str, fichier: Option<&Path>, image: usize) -> Option<Vec<u8>> {
+        let fichier = self.fichier_lisible(fichier.map(Path::to_path_buf)).ok()?;
         match &self.communes {
-            Some(c) => c.depuis_le_cache(fichier?, image),
+            Some(c) => c.depuis_le_cache(&fichier?, image),
             None => couvertures::depuis_le_cache(&self.dossier_couvertures(), id, image),
         }
     }
 
     /// Couverture du cache, sinon lue dans le livre, avec délai maximal ; bloquant.
     fn produire_couverture(&self, id: String, fichier: Option<PathBuf>, image: usize) -> Result<Vec<u8>, String> {
+        let fichier = self.fichier_lisible(fichier)?;
         let delai = couvertures::DELAI_PRODUCTION;
         match &self.communes {
             Some(c) => c.obtenir(&fichier.ok_or("livre sans fichier")?, image, delai),
@@ -1220,7 +1233,7 @@ impl Biblio {
             Err(_) if self.verrou().mode == Some(Mode::Comicrack) => return Ok(Vec::new()),
             Err(e) => return Err(e),
         };
-        lire_dossiers(&cfg)
+        self.lire_dossiers(&cfg)
     }
 
     /// Ajoute un dossier surveillé (doublon ignoré) ; renvoie la liste à jour.
@@ -1233,6 +1246,9 @@ impl Biblio {
         if !Path::new(&chemin).is_dir() {
             return Err(format!("dossier introuvable : {chemin}"));
         }
+        if !self.perimetre.est_partage(Path::new(&chemin)) {
+            return Err("dossier non partagé avec ce compte".into());
+        }
         let mut store = Store::open_existing(&cfg).map_err(|e| e.to_string())?;
         let mut liste = store.folders().map_err(|e| e.to_string())?;
         let cle = path_key(&chemin);
@@ -1240,7 +1256,7 @@ impl Biblio {
             liste.push(PathBuf::from(&chemin));
             store.set_folders(&liste).map_err(|e| e.to_string())?;
         }
-        lire_dossiers(&cfg)
+        self.lire_dossiers(&cfg)
     }
 
     /// Retire un dossier surveillé ; renvoie la liste à jour.
@@ -1252,10 +1268,16 @@ impl Biblio {
             .folders()
             .map_err(|e| e.to_string())?
             .into_iter()
-            .filter(|d| path_key(&d.to_string_lossy()) != cle)
+            .filter(|d| path_key(&d.to_string_lossy()) != cle || !self.perimetre.est_partage(d))
             .collect();
         store.set_folders(&liste).map_err(|e| e.to_string())?;
-        lire_dossiers(&cfg)
+        self.lire_dossiers(&cfg)
+    }
+
+    fn lire_dossiers(&self, cfg: &StoreConfig) -> Result<Vec<String>, String> {
+        let mut store = Store::open_existing(cfg).map_err(|e| e.to_string())?;
+        let dossiers = self.dossiers_visibles(store.folders().map_err(|e| e.to_string())?);
+        Ok(dossiers.iter().map(|d| d.to_string_lossy().into_owned()).collect())
     }
 
     // ───────────── Analyse ─────────────
@@ -1298,7 +1320,8 @@ impl Biblio {
         // À partir d'ici, toute sortie (erreur, panique du fil) remet l'indicateur à faux.
         let garde = GardeScan(self.interne.clone());
         // Dossiers lus avant de rendre la main : « aucun dossier » est une erreur de la commande.
-        let dossiers = match Store::open_existing(&cfg).and_then(|mut s| s.folders()) {
+        let dossiers = match Store::open_existing(&cfg).and_then(|mut s| s.folders()).map(|d| self.dossiers_visibles(d))
+        {
             Ok(d) if !d.is_empty() => d,
             Ok(_) => {
                 return Err("aucun dossier à analyser : ajoute d'abord un dossier de BD".into());
@@ -1380,7 +1403,7 @@ impl Biblio {
                 // Enregistré au fil de l'eau (lots de 200) ; seules les colonnes venant des
                 // fichiers sont écrites (voir `Store::scan_into`).
                 let (rapport, _) = store
-                    .scan_into(dossiers, &base.books, &progression, annule, new_book_id)
+                    .scan_into_dans(&self.perimetre, dossiers, &base.books, &progression, annule, new_book_id)
                     .map_err(|e| e.to_string())?;
                 Ok(rapport)
             });
@@ -1395,6 +1418,7 @@ impl Biblio {
         sortie(EvenementScan::Progression { fait, total });
         // Rechargement complet : plus sûr que d'appliquer les changements un par un.
         let neuve = Store::open_existing(cfg).and_then(|mut s| s.load(None)).map_err(|e| e.to_string())?;
+        let neuve = self.restreindre(neuve);
         // Fichiers modifiés (même chemin, autre contenu) : leurs couvertures sont à refaire (le
         // cache disque ne connaît que l'identifiant ; la révision change aussi l'URL).
         for b in &rapport.updated {
@@ -1405,7 +1429,7 @@ impl Biblio {
             // Remplacée seulement si la bibliothèque affichée est toujours celle qui a été
             // analysée (jamais d'écrasement après un changement de mode).
             if g.generation == generation && g.base.as_ref().is_some_and(|b| Arc::ptr_eq(b, base)) {
-                g.base = Some(Arc::new(neuve));
+                poser(&mut g, neuve);
                 g.generation += 1;
                 g.contenu += 1;
                 g.vue.clear();
@@ -1517,19 +1541,21 @@ impl Biblio {
     /// négatif, révision de l'URL). Renvoie les identifiants mis à jour.
     pub fn remplacer_fiches(&self, fiches: &[LibraryBook], couvertures: bool) -> Vec<String> {
         let mut faits = Vec::new();
+        let (fiches, hors) = self.trier_fiches(fiches.to_vec());
         self.degager_base();
         {
             let mut g = self.verrou();
+            let sortis = Self::noter_masques(&mut g, &fiches, hors);
             if let Some(base) = g.base.as_mut() {
                 let base = Arc::make_mut(base);
-                for f in fiches {
+                for f in &fiches {
                     if let Some(b) = base.get_mut(&f.id) {
                         *b = f.clone();
                         faits.push(f.id.clone());
                     }
                 }
             }
-            if !faits.is_empty() {
+            if !faits.is_empty() || sortis > 0 {
                 g.contenu += 1;
                 g.vue.clear();
             }
@@ -1605,6 +1631,9 @@ impl Biblio {
 
 #[path = "biblio_manquants.rs"]
 mod manquants_biblio;
+#[path = "biblio_perimetre.rs"]
+mod perimetre_biblio;
+use perimetre_biblio::{poser, BaseVisible};
 #[path = "biblio_surveillance.rs"]
 mod surveillance_biblio;
 pub(crate) use surveillance_biblio::Ecartees;
@@ -1671,11 +1700,6 @@ fn source_de(store: &Option<StoreConfig>, cr: &Option<DbConfig>) -> SourceBase {
 /// `is_file` avec délai maximal (thread détaché si le disque ne répond pas).
 pub(crate) fn fichier_existe(chemin: PathBuf, delai: Duration) -> bool {
     crate::fichier::fichier_existe(chemin, delai)
-}
-
-fn lire_dossiers(cfg: &StoreConfig) -> Result<Vec<String>, String> {
-    let mut store = Store::open_existing(cfg).map_err(|e| e.to_string())?;
-    Ok(store.folders().map_err(|e| e.to_string())?.iter().map(|d| d.to_string_lossy().into_owned()).collect())
 }
 
 /// Chemin tapé ou collé : espaces et guillemets autour retirés.

@@ -84,8 +84,10 @@ impl Biblio {
     pub(crate) fn appliquer_changements(
         &self,
         generation: u64,
-        ch: Changes,
+        mut ch: Changes,
     ) -> Result<(Applied, Vec<String>), Ecartees> {
+        let (visibles, hors) = self.trier_fiches(std::mem::take(&mut ch.updated));
+        ch.updated = visibles;
         let ids: Vec<String> = ch.updated.iter().map(|b| b.id.clone()).collect();
         self.degager_base();
         let (bilan, anciens) = {
@@ -96,6 +98,7 @@ impl Biblio {
             if g.scan_en_cours || g.edition_en_cours {
                 return Err(Ecartees::Occupee);
             }
+            let sortis = Self::noter_masques(&mut g, &ch.updated, hors);
             let Some(base) = g.base.as_mut() else { return Err(Ecartees::Rechargee) };
             let base = Arc::make_mut(base);
             // Livres déjà présents : leur couverture a pu changer (fichier remplacé dans ComicRack).
@@ -105,7 +108,9 @@ impl Biblio {
                 .filter(|b| base.get(&b.id).is_some())
                 .map(|b| (b.id.clone(), b.front_cover_image()))
                 .collect();
-            let bilan = base.apply(ch);
+            let mut bilan = base.apply(ch);
+            // Fichier déplacé hors des dossiers du compte : pour lui, le livre a disparu.
+            bilan.removed += sortis;
             if bilan.added + bilan.modified + bilan.removed > 0 {
                 g.contenu += 1;
                 g.vue.clear();

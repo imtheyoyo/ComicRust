@@ -15,6 +15,7 @@
   } from '../lib/api';
   import { choisirFichier, dialogueDisponible, dossierDe, FILTRE_INI, FILTRE_TOUS } from '../lib/dialogue';
   import { MODE_WEB, mysqlDisponible } from '../lib/web/cible';
+  import { AUCUN_DOSSIER_PARTAGE, partages } from '../lib/web/partages.svelte';
   import FormulaireMysql, { mysqlVide, versParametres } from './FormulaireMysql.svelte';
 
   interface Props {
@@ -158,7 +159,8 @@
       </div>
     {:else}
       <h1>Bienvenue dans ComicRust</h1>
-      <p class="discret">{MODE_WEB ? 'Ce compte n\'a pas encore de bibliothèque. Elle est créée sur le serveur, séparée de celle des autres comptes ; vous ajouterez ensuite vos dossiers de BD.' : 'Choisissez comment ComicRust doit gérer votre bibliothèque. Ce choix est modifiable plus tard.'}</p>
+      <p class="discret">{MODE_WEB ? 'Ce compte n\'a pas encore de bibliothèque. Elle est créée sur le serveur, séparée de celle des autres comptes ; ' + (partages.aucun ? 'elle restera vide pour le moment.' : partages.restreint ? 'les dossiers partagés avec vous y sont déjà, il n\'y a rien à ajouter.' : 'vous ajouterez ensuite vos dossiers de BD.') : 'Choisissez comment ComicRust doit gérer votre bibliothèque. Ce choix est modifiable plus tard.'}</p>
+      {#if MODE_WEB && partages.aucun}<p class="alerte" role="status" data-testid="aucun-partage">{AUCUN_DOSSIER_PARTAGE}</p>{/if}
     {/if}
 
     <fieldset>

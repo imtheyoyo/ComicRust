@@ -1,10 +1,13 @@
 //! Bac à sable de chemins (`docs/docker/API.md`, section 8) : **tout** chemin reçu du réseau passe
 //! par [`Bac::verifier`], qui rend le chemin canonique (liens symboliques résolus) à utiliser à la
 //! place de la saisie.
+//!
+//! Chaque compte a le sien ([`Bac::administrateur`], [`Bac::pour_compte`]). Ce qu'un compte peut lire
+//! est décidé par le [`Perimetre`] du bac, le même objet que celui donné à ses services.
 
 use crate::Erreur;
+use comicrust_core::confinement::{resoudre, Perimetre};
 use serde::Serialize;
-use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 /// Usage voulu du chemin.
@@ -16,10 +19,19 @@ pub enum Mode {
     Ecriture,
 }
 
-/// Racine déclarée par l'administrateur.
+/// Nature d'une racine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Genre {
+    Bibliotheque,
+    Extraction,
+}
+
+/// Racine d'un compte : dossier déclaré par l'administrateur, ou partagé avec ce compte.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Racine {
     pub chemin: String,
+    pub genre: Genre,
     pub ecriture: bool,
     pub libelle: String,
 }
@@ -29,6 +41,7 @@ pub struct Racine {
 pub struct Bac {
     /// (chemin configuré, écriture permise).
     racines: Vec<(PathBuf, bool)>,
+    perimetre: Perimetre,
 }
 
 /// Texte d'une saisie, nettoyé comme le font les commandes (espaces et guillemets).
@@ -64,12 +77,54 @@ impl Bac {
                 ));
             }
         }
-        Ok(Bac { racines })
+        Ok(Bac { racines, perimetre: Perimetre::illimite() })
+    }
+
+    /// Bac d'un administrateur : toutes les racines (révocable séparément).
+    pub fn administrateur(&self) -> Bac {
+        Bac { racines: self.racines.clone(), perimetre: Perimetre::illimite() }
+    }
+
+    /// Bac d'un compte limité à `dossiers` (chemins canoniques enregistrés) et à son dossier
+    /// d'extraction. Un dossier qui n'est plus dans une racine de bibliothèque est ignoré ; sans
+    /// aucun dossier, le compte n'a accès à rien, extraction comprise.
+    pub fn pour_compte(&self, dossiers: &[String], extraction: Option<PathBuf>) -> Bac {
+        let resolues: Vec<(PathBuf, bool)> =
+            self.racines.iter().filter_map(|(p, e)| Some((resoudre(p)?, *e))).collect();
+        let dossiers: Vec<PathBuf> = dossiers
+            .iter()
+            .map(PathBuf::from)
+            .filter(|d| !d.components().any(|c| c == Component::ParentDir))
+            .filter(|d| racine_de(&resolues, d) == Some(false))
+            .collect();
+        let extraction = extraction.filter(|_| !dossiers.is_empty());
+        let exclus = resolues.into_iter().filter(|r| r.1).map(|r| r.0).collect();
+        let racines =
+            dossiers.iter().map(|d| (d.clone(), false)).chain(extraction.iter().map(|e| (e.clone(), true))).collect();
+        Bac { racines, perimetre: Perimetre::restreint(dossiers, extraction, exclus) }
+    }
+
+    pub fn perimetre(&self) -> &Perimetre {
+        &self.perimetre
+    }
+
+    /// Dossier qu'un administrateur veut partager : existant, dans une racine de bibliothèque.
+    pub fn verifier_partageable(&self, saisie: &str) -> Result<String, Erreur> {
+        let c = self.verifier(saisie, Mode::Lecture)?;
+        if racine_de(&self.canoniques(), &c) != Some(false) || !c.is_dir() {
+            return Err(refus());
+        }
+        c.into_os_string().into_string().map_err(|_| refus())
     }
 
     /// Racines canoniques présentes sur le disque.
     fn canoniques(&self) -> Vec<(PathBuf, bool)> {
-        self.racines.iter().filter_map(|(p, e)| p.canonicalize().ok().map(|c| (c, *e))).collect()
+        self.racines
+            .iter()
+            .filter_map(|(p, e)| p.canonicalize().ok().map(|c| (p, c, *e)))
+            .filter(|(p, c, _)| self.perimetre.admet(p, c))
+            .map(|(_, c, e)| (c, e))
+            .collect()
     }
 
     /// Racines annoncées au front.
@@ -79,19 +134,16 @@ impl Bac {
             .filter_map(|(c, ecriture)| {
                 let chemin = c.to_str()?.to_string();
                 let libelle = c.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| chemin.clone());
-                Some(Racine { chemin, ecriture, libelle })
+                let genre = if ecriture { Genre::Extraction } else { Genre::Bibliotheque };
+                Some(Racine { chemin, genre, ecriture, libelle })
             })
             .collect()
     }
 
-    /// La racine la plus précise contenant `canonique` autorise-t-elle `mode` ?
-    fn autorise(&self, canonique: &Path, mode: Mode) -> bool {
-        self.canoniques()
-            .into_iter()
-            .filter(|(r, _)| canonique.starts_with(r))
-            // À profondeur égale (même dossier déclaré deux fois), la lecture seule l'emporte.
-            .max_by_key(|(r, e)| (r.components().count(), !*e))
-            .is_some_and(|(_, ecriture)| mode == Mode::Lecture || ecriture)
+    /// `ecrit`, dont `canonique` est la forme résolue, est-il permis en `mode` ?
+    fn autorise(&self, ecrit: &Path, canonique: &Path, mode: Mode) -> bool {
+        self.perimetre.admet(ecrit, canonique)
+            && racine_de(&self.canoniques(), canonique).is_some_and(|ecriture| mode == Mode::Lecture || ecriture)
     }
 
     /// Vérifie une saisie et rend le chemin canonique. La cible peut ne pas exister (écriture, ou
@@ -107,7 +159,7 @@ impl Bac {
         if canonique.to_str().is_none_or(|s| nettoyer(s) != s) {
             return Err(refus());
         }
-        if self.autorise(&canonique, mode) {
+        if self.autorise(chemin, &canonique, mode) {
             Ok(canonique)
         } else {
             Err(refus())
@@ -135,7 +187,7 @@ impl Bac {
         for e in entrees.flatten() {
             if e.file_type().is_ok_and(|t| t.is_symlink()) {
                 let cible = e.path().canonicalize().map_err(|_| refus())?;
-                if !self.autorise(&cible, Mode::Lecture) {
+                if !self.autorise(&cible, &cible, Mode::Lecture) {
                     return Err(refus());
                 }
             }
@@ -144,26 +196,14 @@ impl Bac {
     }
 }
 
-/// Canonicalise la plus longue partie existante, puis ajoute le reste. `None` : lien cassé, accès
-/// refusé ou élément qui n'est pas un dossier sur le trajet.
-fn resoudre(chemin: &Path) -> Option<PathBuf> {
-    let mut existant = chemin.to_path_buf();
-    let mut reste = Vec::new();
-    loop {
-        match std::fs::symlink_metadata(&existant) {
-            Ok(_) => break,
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                reste.push(existant.file_name()?.to_os_string());
-                if !existant.pop() {
-                    return None;
-                }
-            }
-            Err(_) => return None,
-        }
-    }
-    let mut c = existant.canonicalize().ok()?;
-    c.extend(reste.into_iter().rev());
-    Some(c)
+/// Écriture permise dans la racine la plus précise contenant `canonique` (`None` : aucune).
+fn racine_de(racines: &[(PathBuf, bool)], canonique: &Path) -> Option<bool> {
+    racines
+        .iter()
+        .filter(|(r, _)| canonique.starts_with(r))
+        // À profondeur égale (même dossier déclaré deux fois), la lecture seule l'emporte.
+        .max_by_key(|(r, e)| (r.components().count(), !*e))
+        .map(|(_, e)| *e)
 }
 
 #[cfg(test)]
@@ -217,5 +257,44 @@ mod tests {
     fn racines_qui_recoupent_les_donnees() {
         let t = tempfile::tempdir().unwrap();
         assert!(Bac::nouveau(&[t.path().into()], &t.path().join("e"), &t.path().join("data")).is_err());
+    }
+
+    #[test]
+    fn bac_d_un_compte() {
+        let t = tempfile::tempdir().unwrap();
+        let p = |s: &str| t.path().canonicalize().unwrap().join(s).to_str().unwrap().to_string();
+        for d in ["bd/A/sous", "bd/AB", "bd/B", "bd/ex/lea", "bd/ex/tom", "data"] {
+            std::fs::create_dir_all(t.path().join(d)).unwrap();
+        }
+        symlink(t.path().join("bd/B"), t.path().join("bd/A/lien")).unwrap();
+        // Cas le plus défavorable : l'extraction est à l'intérieur de la bibliothèque.
+        let general = Bac::nouveau(&[t.path().join("bd")], &t.path().join("bd/ex"), &t.path().join("data")).unwrap();
+        assert_eq!(general.verifier_partageable(&p("bd/A/lien")).unwrap(), p("bd/B"));
+        assert!(general.verifier_partageable(&p("bd")).is_ok());
+        for non in ["bd/ex", "bd/ex/tom", "data", "bd/absent", "bd/../data", "bd/B/../../data"] {
+            assert_eq!(general.verifier_partageable(&p(non)).unwrap_err().statut, 403, "{non}");
+        }
+
+        let bac = general.pour_compte(&[p("bd/A"), p("data"), p("bd/ex/tom")], Some(p("bd/ex/lea").into()));
+        assert_eq!(bac.racines().iter().map(|r| r.chemin.clone()).collect::<Vec<_>>(), [p("bd/A"), p("bd/ex/lea")]);
+        for oui in ["bd/A", "bd/A/sous", "bd/A/absent", "bd/ex/lea"] {
+            assert!(bac.verifier(&p(oui), Mode::Lecture).is_ok(), "{oui}");
+        }
+        for non in ["bd", "bd/AB", "bd/B", "bd/A/lien", "bd/A/lien/x", "bd/A/../B", "bd/ex", "bd/ex/tom", "data"] {
+            assert_eq!(bac.verifier(&p(non), Mode::Lecture), Err(refus()), "{non}");
+        }
+        assert!(bac.verifier(&p("bd/A/x"), Mode::Ecriture).is_err());
+        assert!(bac.verifier(&p("bd/ex/lea/x"), Mode::Ecriture).is_ok());
+        bac.perimetre().revoquer();
+        assert!(bac.verifier(&p("bd/A"), Mode::Lecture).is_err() && bac.racines().is_empty());
+
+        // Toute la bibliothèque : l'extraction des autres reste fermée.
+        let bac = general.pour_compte(&[p("bd")], Some(p("bd/ex/lea").into()));
+        assert!(
+            bac.verifier(&p("bd/B"), Mode::Lecture).is_ok() && bac.verifier(&p("bd/ex/tom"), Mode::Lecture).is_err()
+        );
+        assert!(bac.verifier(&p("bd/ex/lea"), Mode::Ecriture).is_ok());
+        // Sans dossier : rien, pas même l'extraction.
+        assert!(general.pour_compte(&[], Some(p("bd/ex/lea").into())).racines().is_empty());
     }
 }

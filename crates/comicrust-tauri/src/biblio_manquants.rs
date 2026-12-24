@@ -74,12 +74,13 @@ impl Biblio {
     /// absentes sont ajoutées, celles qui y sont déjà sont remplacées. Renvoie le nombre de fiches
     /// ajoutées. Le contenu calculé des listes est invalidé (les livres reviennent dans leurs listes).
     pub(crate) fn ajouter_fiches_memoire(&self, fiches: &[LibraryBook]) -> usize {
+        let (fiches, hors) = self.trier_fiches(fiches.to_vec());
         self.degager_base();
         let mut g = self.verrou();
+        Self::noter_masques(&mut g, &fiches, hors);
         let Some(base) = g.base.as_mut() else { return 0 };
         let base = Arc::make_mut(base);
-        let ch =
-            comicrust_core::db::Changes { updated: fiches.to_vec(), counters: base.counters, ..Default::default() };
+        let ch = comicrust_core::db::Changes { updated: fiches, counters: base.counters, ..Default::default() };
         let bilan = base.apply(ch);
         if bilan.added + bilan.modified > 0 {
             g.contenu += 1;

@@ -52,6 +52,8 @@ docker compose logs comicrust | grep "Code d'installation"
 6. Ouvrir `http://<serveur>:8080` et créer le premier compte (administrateur) avec ce code. Mot de passe de
    10 caractères au minimum.
 
+7. Créer les autres comptes : voir la section 4.
+
 Dans Portainer (*Stacks*), coller `compose.yaml` et saisir les variables de `.env.example` dans *Environment variables*.
 
 ### Volumes
@@ -60,12 +62,29 @@ Dans Portainer (*Stacks*), coller `compose.yaml` et saisir les variables de `.en
 |---|---|---|
 | `/data` | comptes, profils, bases | lecture et écriture, **à sauvegarder** |
 | `/bd` | bibliothèque de BD | lecture seule |
-| `/extraction` | pages extraites | lecture et écriture |
+| `/extraction` | pages extraites, un sous-dossier par compte non administrateur | lecture et écriture |
 
 Pour plusieurs bibliothèques : ajouter un volume `:ro` par dossier et lister les chemins du conteneur dans
 `COMICRUST_BIBLIOTHEQUES`, séparés par `:`. Toutes les variables sont décrites dans [API.md](API.md), section 7.
 
-## 4. Mise à jour et retour arrière
+## 4. Comptes et dossiers partagés
+
+Un administrateur voit toute la bibliothèque. Tout autre compte ne voit que les dossiers qu'un administrateur lui partage.
+
+**Créer un compte** : fenêtre « Compte », *Nouveau compte…*, identifiant et mot de passe (10 caractères au minimum), puis
+cocher un ou plusieurs dossiers ou sous-dossiers. Un dossier coché comprend tout ce qu'il contient. La personne se connecte,
+crée sa bibliothèque et n'a rien à ajouter : ses dossiers sont déjà surveillés et le premier scan part de lui-même (sinon, le
+lancer).
+
+**Changer les dossiers** : même fenêtre, *Dossiers…* en face du compte. L'effet est immédiat, même si la personne est en train
+de lire. Ce qui sort de ses dossiers disparaît pour elle, sans être effacé : si le dossier est partagé de nouveau, elle retrouve
+son avancement et ses listes. Après un ajout, elle lance le scan pour voir les nouveaux livres.
+
+**Pages extraites** : un compte non administrateur écrit dans son propre sous-dossier de `/extraction`, qui porte son nom (suivi
+d'un numéro si ce nom a déjà servi). Un administrateur voit tout `/extraction`. Ces règles valent dans ComicRust : quiconque a
+accès au partage réseau du NAS y voit ce que les droits du NAS lui permettent.
+
+## 5. Mise à jour et retour arrière
 
 Les étiquettes sont figées : rien ne change tant que `compose.yaml` n'est pas modifié. Il n'y a pas d'étiquette
 `latest`.
@@ -80,6 +99,26 @@ docker compose up -d
 
 Ne mettre à jour qu'après validation de la recette de la version. Retour arrière : remettre l'ancienne étiquette
 et, si la version plus récente a modifié les données, restaurer la copie de `/data`.
+
+### De la 0.1.1 à la 0.2.0
+
+Suivre les commandes ci-dessus avec l'étiquette `0.2.0` et une sauvegarde nommée `data.sauvegarde-0.1.1`. Ensuite :
+
+1. Se connecter avec un compte administrateur. Rien ne change pour ces comptes.
+2. Ouvrir la fenêtre « Compte ». **Les autres comptes n'ont plus accès à aucun livre** tant que vous ne leur avez pas partagé de
+   dossiers (*Dossiers…*). Leurs livres, listes et avancement sont conservés et reviennent avec les dossiers.
+3. Les pages qu'ils avaient extraites directement dans `/extraction` ne leur sont plus visibles ; un administrateur ou le partage
+   réseau y donnent accès. Chacun a maintenant son sous-dossier.
+
+Retour à la 0.1.1 : remettre l'étiquette `0.1.1` et relancer. La 0.1.1 relit les données de la 0.2.0 sans erreur.
+
+> **Attention.** La 0.1.1 ne connaît pas les restrictions : dès le retour, **chaque compte voit de nouveau toute la
+> bibliothèque et tout `/extraction`**, y compris les livres qui lui étaient masqués. Si ce n'est pas acceptable, supprimer
+> ces comptes ou changer leur mot de passe avant le retour.
+
+De plus, dès qu'elle modifie un compte, un mot de passe ou un jeton, la 0.1.1 réécrit `comptes.json` sans les dossiers partagés.
+En revenant ensuite à la 0.2.0, les comptes concernés repartent sans accès (à partager de nouveau) et reçoivent un nouveau
+sous-dossier d'extraction.
 
 ### De la 0.1.0 à la 0.1.1
 
@@ -107,7 +146,7 @@ sudo mv /opt/comicrust/data /opt/comicrust/data.0.1.1
 sudo cp -a /opt/comicrust/data.sauvegarde-0.1.0 /opt/comicrust/data
 ```
 
-## 5. Pilotage par une IA (MCP)
+## 6. Pilotage par une IA (MCP)
 
 Le serveur expose `POST /mcp` sur le même port ([API.md](API.md), section 9). Chaque jeton reprend les droits et le
 profil de son compte. Sans jeton, le point d'accès répond `401`.
@@ -136,13 +175,15 @@ Outils disponibles : `lister_commandes` et `executer_commande`. Les comptes et l
 MCP ; il n'y a ni capture d'écran ni clic. Révocation : `jetons_lister`, puis `jeton_supprimer` avec l'`id`.
 Changer le mot de passe du compte révoque aussi tous ses jetons.
 
-## 6. Dépannage
+## 7. Dépannage
 
 | Symptôme | Piste |
 |---|---|
 | `denied` ou `unauthorized` au tirage | vérifier l'étiquette ; sinon `docker logout ghcr.io` (ancien jeton expiré enregistré) |
 | Erreur de droits sur `/data` au démarrage | le propriétaire du dossier ne correspond pas à `PUID:PGID` |
 | Bibliothèque vide | lancer un scan depuis l'interface ; vérifier que `PUID` peut lire `DOSSIER_BD` |
+| « Aucun dossier partagé : demandez à l'administrateur. » | un administrateur doit partager des dossiers avec ce compte (section 4) |
+| Extraction impossible pour un compte non administrateur | `docker compose logs comicrust` : son sous-dossier de `/extraction` n'a pas pu être créé (droits, ou lien à sa place) ; corriger puis redémarrer |
 | Accès refusé avec un nom DNS local (ex. `bd.maison.fr`) | saisir `COMICRUST_URL_PUBLIQUE` dans `.env` ([API.md](API.md), précisions de la section 3) |
 | Pages extraites absentes de l'explorateur Windows alors qu'elles sont sur le serveur | Windows affiche une ancienne liste du partage réseau ; appuyer sur F5 ou rouvrir le dossier |
 | Code d'installation refusé | reprendre le dernier affiché : `docker compose logs comicrust` (il change à chaque démarrage) |
