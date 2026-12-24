@@ -80,4 +80,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | *(à décider par Yoyo)* |
+| **GO / NO-GO** | GO prononcé par Yoyo le 24/12/2026 (18 OK, E-02 non testé, tests MCP complémentaires) |
