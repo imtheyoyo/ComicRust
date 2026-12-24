@@ -9,6 +9,10 @@
   import { requete, sessionOuverte, type ErreurHttp } from '../../lib/web/http';
   import { etatWeb } from '../../lib/web/etat.svelte';
   import { partages } from '../../lib/web/partages.svelte';
+  import { ecran as disposition } from '../../lib/web/ecran.svelte';
+  import '../../lib/web/mobile.css';
+
+  disposition.demarrer();
 
   type Ecran = 'attente' | 'premier' | 'connexion' | 'application' | 'injoignable';
   const MINIMUM = 10;

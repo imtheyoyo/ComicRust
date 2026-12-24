@@ -10,7 +10,8 @@
     | 'chevron-gauche' | 'chevron-droit' | 'chevron-haut' | 'chevron-bas'
     | 'triangle-haut' | 'triangle-bas' | 'cadenas' | 'arret' | 'annuler'
     | 'debut' | 'fin' | 'fleche-gauche' | 'page' | 'double-page' | 'defilement'
-    | 'oeil' | 'oeil-barre' | 'horloge' | 'interdit';
+    | 'oeil' | 'oeil-barre' | 'horloge' | 'interdit'
+    | 'points' | 'reglettes'; // version web seulement
 
   interface Dessin {
     /** Tracés (attribut `d`), dans un repère 24 × 24. */
@@ -19,7 +20,7 @@
     plein?: boolean;
   }
 
-  const DESSINS: Record<NomIcone, Dessin> = {
+  const DESSINS = {
     bibliotheque: { d: ['M4 4h3.5v16H4z', 'M9.5 4H13v16H9.5z', 'M15 5.6l3.3-.9 3.3 14.7-3.3.9z'] },
     dossier: { d: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'] },
     'dossier-ouvert': { d: [
@@ -70,7 +71,11 @@
     oeil: { d: ['M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z', 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z'] },
     'oeil-barre': { d: ['M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z', 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z', 'M4 4l16 16'] },
     horloge: { d: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M12 7v5l3 2'] },
-    interdit: { d: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M5.6 5.6l12.8 12.8'] }
+    interdit: { d: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M5.6 5.6l12.8 12.8'] },
+    // web:debut
+    points: { d: ['M12 5v.01', 'M12 12v.01', 'M12 19v.01'] },
+    reglettes: { d: ['M4 7h9', 'M19 7h1', 'M16 4.5v5', 'M4 17h1', 'M11 17h9', 'M8 14.5v5'] },
+    // web:fin
   };
 </script>
 
@@ -84,7 +89,7 @@
   }
   let { nom, taille = '1em', titre }: Props = $props();
 
-  const dessin = $derived(DESSINS[nom]);
+  const dessin = $derived((DESSINS as Record<NomIcone, Dessin>)[nom]);
   const cote = $derived(typeof taille === 'number' ? `${taille}px` : taille);
 </script>
 

@@ -6,6 +6,8 @@
 //   est triée dans l'ordre de la liste (y compris une série entière sélectionnée par son en-tête).
 // Un badge suit le pointeur (« 3 livres — Ajouter à « … » », ou le refus), un trait montre la place.
 
+import { ecran } from './web/ecran.svelte';
+
 /** Ce que ferait le dépôt à l'endroit survolé. */
 export type Indication =
   | { type: 'deplacer'; avant: number }
@@ -89,6 +91,7 @@ export class GlisserLivres {
   /** Appui sur le livre `i` (bouton gauche) : le glisser commence après quelques pixels.
    *  `groupes` : appui sur l'en-tête d'un groupe (déplacement de séries entières). */
   appui(e: PointerEvent, i: number, groupes = false): void {
+    if (import.meta.env.MODE === 'web' && ecran.mobile && e.pointerType !== 'mouse') return; // le doigt fait défiler
     if (e.button !== 0 || ((e.ctrlKey || e.metaKey || e.shiftKey) && !groupes)) return;
     this.depart = { x0: e.clientX, y0: e.clientY, index: i, groupes };
     window.addEventListener('pointermove', this.bouger);

@@ -21,6 +21,10 @@
   import { connexion } from './lib/connexion.svelte';
   import { disponible, MODE_WEB, scriptsActifs } from './lib/web/cible';
   import { partages } from './lib/web/partages.svelte';
+  import { ecran } from './lib/web/ecran.svelte';
+  // web:debut
+  import BarreNavigation from './components/web/BarreNavigation.svelte';
+  // web:fin
   import { toasts } from './lib/toast.svelte';
   import { EtatListes } from './lib/listes.svelte';
   import { jauges } from './lib/jauges.svelte';
@@ -277,8 +281,20 @@
   }
 
   function basculerListes() {
+    if (import.meta.env.MODE === 'web' && ecran.mobile) {
+      ecran.listes = !ecran.listes; // cet appareil seulement : la préférence du compte ne change pas
+      return;
+    }
     listesVisibles = !listesVisibles;
     enregistrerPreference({ listesVisibles });
+  }
+
+  if (import.meta.env.MODE === 'web') {
+    // Téléphone et tablette : affichage propre à l'appareil ; l'ordinateur retrouve la préférence du compte.
+    // `etat` : les préférences viennent d'être lues.
+    $effect.pre(() => {
+      if (etat) listesVisibles = ecran.mobile ? ecran.telephone || ecran.listes : (preferences().listesVisibles ?? true);
+    });
   }
 
   /** Ctrl+Maj+L (comme le bouton « 📂 Listes » d'egui) : pas dans une saisie ni sous une fenêtre ouverte. */
@@ -449,6 +465,12 @@
       </main>
     {/if}
   </div>
+  <!-- web:debut -->
+  {#if ecran.mobile}
+    <BarreNavigation surListe={!!listeAffichee} onbibliotheque={() => choisirSection('bibliotheque')} ondossiers={() => dossiers?.ouvrir()}
+      onreglages={() => void reglages?.ouvrir()} onaide={() => void apropos?.ouvrir()} />
+  {/if}
+  <!-- web:fin -->
   </div>
   {#if modifierBiblio}
     <!-- L'application reste en place dessous (annuler ne change rien) ; `inert` la rend inaccessible au clavier. -->

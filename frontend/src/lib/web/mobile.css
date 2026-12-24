@@ -1,0 +1,265 @@
+/* Disposition téléphone et tablette de la version web. Tout est sous `:root[data-ecran]` (posé par
+   ecran.svelte.ts) : l'affichage sur ordinateur n'en voit rien. Feuille chargée par Racine.svelte seulement,
+   donc absente du paquet Windows. Couleurs : variables --cr-* du thème, comme partout.
+   Les composants communs sont visés par leurs classes ou leur `data-testid` ; ce préfixe l'emporte sur
+   leurs styles sans `!important`, sauf face à un style posé dans l'attribut `style`. */
+
+:root[data-ecran] {
+  --app-doigt: 44px;
+  --app-haut-sur: env(safe-area-inset-top, 0px);
+  --app-bas-sur: env(safe-area-inset-bottom, 0px);
+  --app-gauche-sur: env(safe-area-inset-left, 0px);
+  --app-droite-sur: env(safe-area-inset-right, 0px);
+  --app-voile: rgb(0 0 0 / 45%);
+  /* Pas d'actualisation ni de retour en tirant la page. */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+:root[data-ecran] body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+:root[data-ecran] :is(button, select, a, label, input) { touch-action: manipulation; }
+
+/* ───── Cibles et champs ───── */
+
+:root[data-ecran] :is(button, select, summary) { min-height: var(--app-doigt); min-width: var(--app-doigt); }
+:root[data-ecran] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea) {
+  min-height: var(--app-doigt); font-size: 16px; /* moins de 16 px : iOS agrandit la page à la saisie */
+}
+:root[data-ecran] :is(input[type='checkbox'], input[type='radio']) { width: 22px; height: 22px; margin: 0; flex: none; }
+:root[data-ecran] label:has(> :is(input[type='checkbox'], input[type='radio'])) { display: flex; min-height: var(--app-doigt); align-items: center; gap: 10px; }
+:root[data-ecran] input[type='range'] { min-height: var(--app-doigt); }
+:root[data-ecran] .cache { min-height: 0; }
+
+/* ───── Cadre ───── */
+
+:root[data-ecran] .cadre { height: 100dvh; padding: var(--app-haut-sur) var(--app-droite-sur) 0 var(--app-gauche-sur); }
+:root[data-ecran='telephone'][data-paysage] .cadre { padding-left: calc(84px + var(--app-gauche-sur)); }
+:root[data-ecran] .superposition { height: 100dvh; padding: var(--app-haut-sur) var(--app-droite-sur) var(--app-bas-sur) var(--app-gauche-sur); }
+:root[data-ecran] :is(.poignee-listes, .poignee) { display: none; }
+:root[data-ecran] .notifications {
+  left: calc(12px + var(--app-gauche-sur)); right: calc(12px + var(--app-droite-sur));
+  bottom: calc(12px + var(--app-bas-sur) + var(--app-clavier, 0px)); pointer-events: none;
+}
+:root[data-ecran] .notifications > * { pointer-events: auto; }
+:root[data-ecran='telephone']:not([data-paysage]) .notifications { bottom: calc(68px + var(--app-bas-sur) + var(--app-clavier, 0px)); }
+
+:root[data-ecran] .navigation button { min-height: 56px; }
+:root[data-ecran] [data-testid='feuille-compte'] button { min-height: 52px; }
+
+/* ───── Bibliothèque ───── */
+
+:root[data-ecran] .vue > :is(.outils, .filtres) { display: none; }
+:root[data-ecran] .vue .cellule .groupe { pointer-events: none; } /* tout le groupe : menu « Sélectionner toute la série » */
+:root[data-ecran] .vue :is(.cellule, .ligne, .zone) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+:root[data-ecran] .vue .zone { overscroll-behavior: contain; }
+:root[data-ecran] .vue .titre { font-size: 13px; }
+:root[data-ecran] .vue .entete .titre { font-size: 17px; }
+/* Choisi : voile et coche, plus nets que le contour sur une petite couverture. */
+:root[data-ecran] .vue .cellule.selectionne :is(.couverture:not(:has(.devant)), .devant)::after {
+  content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; font-weight: 700; color: var(--cr-accent-texte);
+  background: radial-gradient(circle, var(--cr-accent) 24px, color-mix(in srgb, var(--cr-accent) 38%, transparent) 25px);
+}
+:root[data-ecran] .vue:not(:has([data-testid='barre-selection'])) .cellule.selectionne :is(.couverture, .devant)::after { content: none; }
+/* Barre d'état : le compte est dans l'en-tête, elle ne reste que pour une analyse. */
+:root[data-ecran] .vue > .etat { flex-wrap: wrap; }
+:root[data-ecran] .vue > .etat > :is([data-testid='compteur'], .espace) { display: none; }
+:root[data-ecran] .vue > .etat:not(:has(.scan, .alerte, [data-testid='etat-scan'])) { display: none; }
+/* Bilan d'analyse : quelques secondes suffisent, la place est comptée. */
+@keyframes bilan-lu { to { max-height: 0; min-height: 0; padding-block: 0; border-width: 0; overflow: hidden; visibility: hidden; } }
+:root[data-ecran] .vue > .etat:has([data-testid='etat-scan']) { max-height: 80px; animation: bilan-lu 0.2s 8s forwards; }
+:root[data-ecran] .vue .vide { padding: 0 16px; }
+:root[data-ecran='tablette'] .vue > .etat { padding-bottom: calc(4px + var(--app-bas-sur)); }
+:root[data-ecran] .vue .nom-pile { flex: 1; }
+
+/* ───── Listes ───── */
+
+:root[data-ecran='tablette'] .laterale:not(.rail) { width: min(340px, 86vw) !important; }
+:root[data-ecran] .laterale:not(.rail) {
+  overflow-y: auto; overscroll-behavior: contain; background: var(--cr-fond-panneau);
+}
+:root[data-ecran] .laterale :is(.entree, .entree-manquants) { min-height: 48px; }
+:root[data-ecran] .laterale .arbre { overscroll-behavior: contain; }
+:root[data-ecran] .laterale .arbre .ligne { height: 48px; padding-right: 0; gap: 6px; -webkit-touch-callout: none; }
+:root[data-ecran] .laterale .triangle { width: var(--app-doigt); height: var(--app-doigt); }
+:root[data-ecran] .laterale span.triangle { width: 10px; }
+:root[data-ecran] .laterale .menu-ligne { flex: none; width: var(--app-doigt); padding: 0; border: 0; background: none; color: inherit; }
+:root[data-ecran] .laterale .plus { width: var(--app-doigt); padding: 0; font-size: 18px; }
+:root[data-ecran] .laterale :is(.titre, .compte, .mode, .discret, .lecture-seule, .info) { font-size: 13px; }
+:root[data-ecran] .laterale .marque { padding-top: 4px; }
+
+/* Téléphone : écran entier au-dessus de la barre de navigation. */
+:root[data-ecran='telephone'] .laterale {
+  position: fixed; z-index: 10; inset: 0 0 calc(57px + var(--app-bas-sur)) 0; width: auto !important; border: 0;
+  padding: calc(10px + var(--app-haut-sur)) 10px 0;
+}
+:root[data-ecran='telephone'][data-clavier] .laterale { bottom: 0; }
+:root[data-ecran='telephone'][data-paysage] .laterale { inset: 0 0 0 calc(84px + var(--app-gauche-sur)); padding-right: calc(10px + var(--app-droite-sur)); padding-bottom: var(--app-bas-sur); }
+:root[data-ecran='telephone']:not([data-listes]) .laterale { display: none; }
+:root[data-ecran='telephone'] .laterale > .bas { display: none; } /* onglet « Réglages » */
+
+/* Tablette : colonne de boutons nommés, et panneau à côté (paysage) ou par-dessus la grille. */
+:root[data-ecran='tablette'] .laterale { padding-bottom: calc(8px + var(--app-bas-sur)); }
+:root[data-ecran='tablette'] .laterale.rail { width: 84px; overflow-y: auto; }
+:root[data-ecran='tablette'] .rail .entree { flex-direction: column; gap: 4px; min-height: 58px; padding: 6px 2px; }
+:root[data-ecran='tablette'] .rail .entree::after { content: attr(aria-label); font-size: 11px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+:root[data-ecran='tablette'] .rail .glyphe { width: auto; }
+:root[data-ecran='tablette'][data-listes='dessus'] .appli { padding-left: 84px; }
+:root[data-ecran='tablette'][data-listes='dessus'] .laterale {
+  position: fixed; z-index: 30; left: var(--app-gauche-sur); top: 0; bottom: 0; padding-top: calc(12px + var(--app-haut-sur));
+  box-shadow: 0 0 0 100vmax var(--app-voile);
+}
+
+/* ───── Menus ───── */
+
+:root[data-ecran] .menu { min-width: 280px; max-height: calc(100dvh - 16px); overscroll-behavior: contain; }
+:root[data-ecran] .menu button { min-height: 48px; align-items: center; padding: 8px 14px; }
+:root[data-ecran] .menu .lib { align-items: center; gap: 12px; }
+:root[data-ecran] .menu kbd { display: none; }
+/* Pas de survol, donc pas d'infobulle : la raison d'une entrée grisée est écrite. */
+:root[data-ecran] .menu button { flex-wrap: wrap; row-gap: 2px; }
+:root[data-ecran] .menu button[title]:disabled:not(:has(.raison))::after { content: attr(title); flex-basis: 100%; font-size: 12px; white-space: normal; }
+:root[data-ecran='telephone'] .menu {
+  left: 0 !important; right: 0; top: auto !important; bottom: 0; z-index: 60; min-width: 0; max-width: none; max-height: 78dvh;
+  padding: 8px calc(8px + var(--app-droite-sur)) calc(8px + var(--app-bas-sur)) calc(8px + var(--app-gauche-sur));
+  border-width: 1px 0 0; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 100vmax var(--app-voile);
+}
+:root[data-ecran='telephone'] .menu.sous { z-index: 61; }
+
+/* ───── Fenêtres ───── */
+
+:root[data-ecran] dialog { max-width: none; overflow-y: auto; overscroll-behavior: contain; }
+:root[data-ecran] dialog::backdrop { background: var(--app-voile); }
+:root[data-ecran='tablette'] dialog:not(.fiche) { max-height: calc(100dvh - 32px - var(--app-clavier, 0px)); max-width: calc(100vw - 32px); }
+
+/* Téléphone : plein écran. Les boutons de fin restent en bas, sous le pouce. */
+:root[data-ecran='telephone'] dialog[open] {
+  position: fixed; inset: 0; margin: 0; width: 100% !important; height: calc(100dvh - var(--app-clavier, 0px)); max-height: none;
+  border: 0; border-radius: 0; box-shadow: none;
+  padding: calc(16px + var(--app-haut-sur)) calc(16px + var(--app-droite-sur)) calc(16px + var(--app-bas-sur)) calc(16px + var(--app-gauche-sur));
+}
+/* Feuilles du bas (filtres, menu du compte) et simples confirmations : inutile de tout couvrir. */
+:root[data-ecran] dialog.feuille[open],
+:root[data-ecran='telephone'] dialog:is([data-testid='dialogue-retrait-liste'], [data-testid='dialogue-suppression-liste'], [data-testid='dialogue-conversion'], [data-testid='dialogue-info-manquants'], [data-testid='infos-fichier'])[open] {
+  inset: auto 0 0; height: auto; max-height: calc(92dvh - var(--app-clavier, 0px)); border-top: 1px solid var(--cr-bordure); border-radius: 16px 16px 0 0;
+}
+:root[data-ecran='tablette'] dialog.feuille[open] {
+  position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); height: fit-content; border: 1px solid var(--cr-bordure); border-radius: 12px;
+}
+:root[data-ecran] dialog .pied { flex-wrap: wrap; }
+:root[data-ecran] dialog fieldset { min-width: 0; }
+:root[data-ecran] dialog fieldset label > input[type='text'] { flex: 1; min-width: 0; }
+:root[data-ecran='telephone'] dialog .boutons { flex-wrap: wrap; }
+:root[data-ecran='telephone'] dialog .pied button { flex: 1 1 auto; }
+:root[data-ecran] dialog :is(.formulaire, .ouvrir-fichier) { min-width: 0; }
+:root[data-ecran='telephone'] dialog :is(.saisie-chemin, .ajout) { flex-wrap: wrap; }
+:root[data-ecran='telephone'] dialog :is(.saisie-chemin, .ajout) > input { flex: 1 1 100%; }
+
+/* Réglages : pied collé au bas de la fenêtre. */
+:root[data-ecran='telephone'] dialog[aria-labelledby='titre-reglages'] { padding-bottom: 0; }
+:root[data-ecran='telephone'] dialog[aria-labelledby='titre-reglages'] > .pied { margin: 12px -16px 0; bottom: 0; padding-bottom: calc(10px + var(--app-bas-sur)); }
+:root[data-ecran] dialog .petit { margin-left: 0; }
+:root[data-ecran] dialog .ligne-reprise { flex-wrap: wrap; }
+:root[data-ecran='telephone'] .liste-themes { grid-template-columns: 1fr; max-height: none; }
+
+/* Pas de clavier : les gestes à la place de ses raccourcis. */
+:root[data-ecran='telephone'] [data-testid='dialogue-apropos'] :is(.raccourcis, h3:has(+ .raccourcis)) { display: none; }
+:root[data-ecran] dialog:focus { outline: none; }
+:root[data-ecran] dialog .pied button[type='submit'] { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
+
+/* Infos du livre. */
+:root[data-ecran='telephone'] .infos.large > .entete { display: none; }
+:root[data-ecran='telephone'] .infos > .pied .separateur { display: none; }
+:root[data-ecran='telephone'] .onglet-pages > .pied button { flex: none; }
+:root[data-ecran='telephone'] .onglet-pages > .pied .etat { flex: 1 1 100%; }
+:root[data-ecran] dialog.infos { overflow-y: hidden; }
+:root[data-ecran='tablette'] dialog.infos.large { height: calc(100dvh - 32px); }
+:root[data-ecran='telephone'] dialog.infos { gap: 8px; }
+:root[data-ecran='telephone'] .infos > .entete .couvertures { width: 48px; height: 70px; }
+:root[data-ecran='telephone'] .infos > .entete .couvertures img { width: 48px; height: 70px; }
+:root[data-ecran='telephone'] .infos > .entete :is(.chemin, .petit) { display: none; }
+:root[data-ecran='telephone'] .infos > .onglets { flex-wrap: nowrap; overflow-x: auto; flex: none; scrollbar-width: none; }
+:root[data-ecran='telephone'] .infos > .onglets button { flex: none; }
+:root[data-ecran='telephone'] .infos .grille-champs { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+:root[data-ecran='telephone'] .infos .controle { margin-bottom: 8px; }
+:root[data-ecran] .infos .ligne-controle select { min-width: 0; flex: 1; }
+:root[data-ecran='telephone'] .infos .nouvelle { flex-wrap: wrap; }
+:root[data-ecran] .infos .nouvelle input { flex: 1; min-width: 0; width: auto; }
+:root[data-ecran] .infos .pied .case:has(:disabled) { display: none; } /* fichiers en lecture seule */
+/* Écran bas (paysage, clavier) : la fenêtre entière défile. */
+@media (max-height: 520px) {
+  :root[data-ecran] dialog.infos { overflow-y: auto; }
+  :root[data-ecran] dialog.infos > * { flex: none; }
+  :root[data-ecran] .infos > .panneau-champs { flex: none; overflow: visible; }
+  :root[data-ecran] .infos > .panneau-pages { flex: none; height: 360px; }
+}
+
+/* Onglet Pages : le doigt fait défiler ; ordre et type passent par les boutons et l'appui long. */
+:root[data-ecran] .onglet-pages .liste { touch-action: pan-y; -webkit-touch-callout: none; }
+:root[data-ecran='telephone'] .onglet-pages .outils { flex-wrap: nowrap; overflow-x: auto; flex: none; }
+:root[data-ecran='telephone'] .onglet-pages .outils > * { flex: none; }
+:root[data-ecran='telephone'] .onglet-pages > .entete > .discret { display: none; }
+:root[data-ecran] .onglet-pages .liste.details { overflow-x: auto; }
+:root[data-ecran] .onglet-pages .boite { min-width: 0; }
+
+/* Éditeur de liste intelligente. */
+:root[data-ecran='telephone'] .editeur .criteres { max-height: none; }
+:root[data-ecran='telephone'] .editeur select { max-width: 100%; }
+:root[data-ecran='telephone'] .editeur .noeuds { grid-template-columns: minmax(0, 1fr); }
+:root[data-ecran='telephone'] .editeur .critere { padding: 8px 0; border-bottom: 1px solid var(--cr-bordure); }
+:root[data-ecran='telephone'] .editeur .critere > select { flex: 1 1 40%; min-width: 0; }
+
+/* Compte. */
+:root[data-ecran='telephone'] [data-testid='dialogue-compte'] .ligne > input { flex: 1 1 100%; }
+:root[data-ecran='telephone'] [data-testid='navigateur-serveur'] ul { height: auto; min-height: 160px; max-height: calc(100dvh - 330px); }
+
+/* ───── Fiche ───── */
+
+:root[data-ecran] dialog.fiche[open] {
+  position: fixed; inset: 0; margin: 0; display: flex; flex-direction: column; width: 100% !important; height: 100dvh; max-height: none; overflow: hidden;
+  border: 0; border-radius: 0; padding: var(--app-haut-sur) var(--app-droite-sur) 0 var(--app-gauche-sur);
+}
+:root[data-ecran='tablette'] dialog.fiche[open] { left: auto; right: 0; width: min(400px, 60vw) !important; border-left: 1px solid var(--cr-bordure); }
+:root[data-ecran] .fiche > .panneau {
+  flex: 1; min-height: 0; width: auto !important; max-width: none; border: 0; overscroll-behavior: contain; padding-bottom: calc(24px + var(--app-bas-sur));
+}
+:root[data-ecran] .fiche > .panneau h2 { font-size: 19px; }
+:root[data-ecran] .fiche .actions { gap: 12px; }
+:root[data-ecran] .fiche .ouvrir { padding: 6px 44px; }
+:root[data-ecran] .fiche dl { font-size: 15px; gap: 8px 16px; }
+:root[data-ecran] .fiche .resume { font-size: 15px; }
+:root[data-ecran='telephone']:not([data-paysage]) .fiche .couv { max-width: min(52vw, 32dvh); }
+/* Téléphone couché : couverture à gauche, texte à droite. */
+:root[data-ecran='telephone'][data-paysage] .fiche > .panneau { padding-left: 190px; position: relative; }
+:root[data-ecran='telephone'][data-paysage] .fiche .couv { position: absolute; left: 20px; top: 16px; width: 150px; }
+
+/* ───── Lecteur ───── */
+
+:root[data-ecran] .lecteur { height: 100dvh; bottom: auto; overscroll-behavior: contain; -webkit-touch-callout: none; }
+:root[data-ecran] .lecteur .scene { scrollbar-width: none; overscroll-behavior: none; -webkit-user-select: none; }
+:root[data-ecran] .lecteur .scene::-webkit-scrollbar { display: none; }
+:root[data-ecran] .lecteur[data-mode='defilement'] .scene { touch-action: pan-x pan-y; }
+:root[data-ecran] .lecteur .barre {
+  background: var(--cr-fond-panneau); padding-left: calc(8px + var(--app-gauche-sur)); padding-right: calc(8px + var(--app-droite-sur));
+}
+:root[data-ecran] .lecteur .barre.haut { padding-top: calc(6px + var(--app-haut-sur)); max-height: 100dvh; overflow-y: auto; }
+:root[data-ecran] .lecteur .barre.bas { padding-bottom: calc(6px + var(--app-bas-sur)); gap: 0; }
+:root[data-ecran] .lecteur .barre.haut .titre { flex: 1 1 0; }
+:root[data-ecran] .lecteur .barre.haut .espace { display: none; }
+:root[data-ecran] .lecteur .barre.haut button { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+/* Commandes rares : repliées derrière « Réglages de lecture », nommées une fois dépliées. */
+:root[data-ecran] .lecteur .barre.haut:not(:has(.plus-options[aria-expanded='true'])) > :not(.titre, .numero, .plus-options, [data-testid='fermer-lecteur']) { display: none; }
+:root[data-ecran] .lecteur .barre.haut:has(.plus-options[aria-expanded='true']) > :not(.titre, .numero, .plus-options, [data-testid='fermer-lecteur'], .espace) { flex: 1 1 30%; }
+:root[data-ecran] .lecteur .barre.haut:has(.plus-options[aria-expanded='true']) > .plus-options::after { content: none; }
+:root[data-ecran] .lecteur .barre.haut:has(.plus-options[aria-expanded='true']) > [aria-label="Mode d'affichage"]:is([role='group']) { flex-basis: 100%; }
+:root[data-ecran] .lecteur .barre.haut > .groupe-boutons button { flex: 1; }
+:root[data-ecran] .lecteur .barre.haut > button[aria-label]:not(.plus-options, [data-testid='fermer-lecteur']) { white-space: normal; }
+:root[data-ecran] .lecteur .barre.haut > button[aria-label]:not(.plus-options, [data-testid='fermer-lecteur'])::after { content: attr(aria-label); font-size: 13px; }
+:root[data-ecran] .lecteur [data-testid='bouton-aide'] { font-size: 0; }
+:root[data-ecran='tablette'] .lecteur .barre.haut:has(.plus-options[aria-expanded='true']) > :not(.titre, .numero, .plus-options, [data-testid='fermer-lecteur'], .espace) { flex-basis: 17%; }
+:root[data-ecran='tablette'] .lecteur .barre.haut:has(.plus-options[aria-expanded='true']) > [aria-label="Mode d'affichage"]:is([role='group']) { flex-basis: 40%; }
+:root[data-ecran] .lecteur .barre.bas .etat { justify-content: center; }
+:root[data-ecran] .lecteur .aide { max-height: calc(100dvh - 32px); }
+:root[data-ecran] .lecteur .aide > dl:not(.gestes) { display: none; }
+:root[data-ecran] .lecteur .loupe { transform: translateY(-58%); } /* au-dessus du doigt */
+:root[data-ecran] .lecteur .avis { width: max-content; max-width: calc(100vw - 32px); }
+:root[data-ecran] .lecteur .reprise { max-height: calc(100dvh - 24px); overflow-y: auto; }

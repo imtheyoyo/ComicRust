@@ -20,6 +20,7 @@
   import { jauges } from '../lib/jauges.svelte';
   import EditeurListeIntelligente from './EditeurListeIntelligente.svelte';
   import Jauges from './Jauges.svelte';
+  import { ecran } from '../lib/web/ecran.svelte';
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
 
   interface Props {
@@ -398,6 +399,7 @@
   let places = $state<Record<string, boolean>>({});
 
   function appuiListe(e: PointerEvent, n: NoeudListe) {
+    if (import.meta.env.MODE === 'web' && ecran.mobile && e.pointerType !== 'mouse') return; // le doigt fait défiler
     if (e.button !== 0 || raison || listes.renommage) return;
     glisseListe = { id: n.id, x0: e.clientX, y0: e.clientY, actif: false, cible: null, place: 'avant' };
     places = {};
@@ -551,6 +553,12 @@
             {:else}
               <span class="compte" class:inconnu={n.nbLivres === undefined}>{nombre(n)}</span>
             {/if}
+            <!-- web:debut -->
+            {#if ecran.mobile}
+              <button type="button" class="menu-ligne" tabindex="-1" aria-label="Actions sur la liste {n.nom}" aria-haspopup="menu"
+                onclick={(e) => menuSur(e, n.id)}><Icone nom="points" taille={18} /></button>
+            {/if}
+            <!-- web:fin -->
           {/if}
         </div>
       {/each}

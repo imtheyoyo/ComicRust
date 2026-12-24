@@ -2,6 +2,10 @@
   // « À propos / Aide » (lot L7, écart 10) : version, état de PDFium, dossier data, lien du dépôt,
   // raccourcis clavier et « Copier les informations de diagnostic » (sans secret : le texte est fait
   // par le backend, docs/tauri/ipc-reglages-aide.md). F1 ou l'entrée de la barre latérale l'ouvre.
+  // web:debut
+  import AideGestes from './web/AideGestes.svelte';
+  import { ecran } from '../lib/web/ecran.svelte';
+  // web:fin
   import Icone from './Icone.svelte';
   import { infosDiagnostic, majOuvrirPage, messageErreur, texteDiagnostic, type InfosDiagnostic } from '../lib/api';
   import { lecteurAffiche } from '../lib/fenetre';
@@ -99,6 +103,12 @@
       </section>
     {/each}
   </div>
+  <!-- web:debut -->
+  {#if ecran.mobile}
+    <h3>Gestes du lecteur</h3>
+    <AideGestes />
+  {/if}
+  <!-- web:fin -->
   <div class="pied">
     <button type="button" class="principal" onclick={() => fermerModale(dialogue)} data-testid="apropos-fermer">Fermer</button>
   </div>

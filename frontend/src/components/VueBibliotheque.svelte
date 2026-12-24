@@ -2,7 +2,8 @@
   // Vue Bibliothèque : barre d'outils (recherche, tri, groupement, vue), grille ou tableau
   // virtualisés, panneau de détails et barre d'état. Les données viennent de lister_livres.
   import Icone, { type NomIcone } from './Icone.svelte';
-  import { cibleDans } from '../lib/cible';
+  import { cibleDans, elementCible } from '../lib/cible';
+  import { retenirRetour } from '../lib/web/retour';
   import { onMount, tick, untrack } from 'svelte';
   import {
     ajouterLivresListe, creerListe, lancerScan, relireBibliotheque, decalerGroupeListe, decalerLivresListe, decalerPileListe, deplacerGroupesListe, deplacerLivresListe, deplacerPilesListe, ecouter,
@@ -39,6 +40,11 @@
   import { ID_MANQUANTS, manquants } from '../lib/manquants.svelte';
   import BandeauManquants from './BandeauManquants.svelte';
   import BoutonsRapport from './BoutonsRapport.svelte';
+  import { ecran } from '../lib/web/ecran.svelte';
+  // web:debut
+  import EnteteBibliotheque from './web/EnteteBibliotheque.svelte';
+  import FicheMobile from './web/FicheMobile.svelte';
+  // web:fin
 
   interface Props {
     scan: SuiviScan;
@@ -181,6 +187,10 @@
     lancerCommande(id, ids);
   }
   function choixMenu(id: string) {
+    if (import.meta.env.MODE === 'web' && ecran.mobile && (id === 'selection-multiple' || id === 'groupe')) {
+      modeSelection = true; // tout un groupe choisi : la suite est dans « Actions »
+      if (id === 'selection-multiple') return;
+    }
     const pm = pilesMenu;
     void (pm ? actionPiles(id, pm) : action(id));
   }
@@ -266,7 +276,8 @@
   // groupe et grille / tableau d'une liste vont dans sa propre vue (seulement si elle a été réglée :
   // une liste jamais touchée suit les valeurs par défaut) ; ceux de la bibliothèque, dans les siens.
   $effect(() => {
-    enregistrerPreference({ zoom, details, largeurDetails });
+    // Téléphone ou tablette : taille et panneaux sont propres à l'appareil, pas au compte.
+    if (!(import.meta.env.MODE === 'web' && ecran.mobile)) enregistrerPreference({ zoom, details, largeurDetails });
     const v: VueListeComplete = { tri: bib.params.tri, sensTri: bib.params.sensTri, groupe: bib.params.groupe ?? 'aucun', vue, empiler };
     const id = bib.params.liste;
     untrack(() => {
@@ -1395,6 +1406,61 @@
     }
   }
 
+  // ───── Téléphone et tablette (version web) ─────
+
+  // web:debut
+  /** Fiche du livre courant ouverte (plein écran, ou panneau de la tablette). */
+  let ficheOuverte = $state(false);
+  /** Sélection multiple au doigt : chaque toucher ajoute ou retire. */
+  let modeSelection = $state(false);
+  const compteMobile = $derived(
+    bib.listeChargee !== (liste?.id ?? undefined) ? 'Chargement…'
+      : `${pilesAffichees ? `${bib.piles.length.toLocaleString('fr-FR')} pile${bib.piles.length > 1 ? 's' : ''}, ` : ''}${bib.total.toLocaleString('fr-FR')} livre${bib.total > 1 ? 's' : ''}${restreinte ? ' (filtré)' : ''}`,
+  );
+
+  function basculerSelection(active: boolean) {
+    modeSelection = active;
+    sel.vider();
+    selPiles.vider();
+  }
+
+  /** Un doigt posé sur un livre ouvre sa fiche, sur une pile l'ouvre ; en sélection, il choisit. */
+  function toucher(e: MouseEvent) {
+    const cellule = cibleDans(e, '[data-index], [data-pile]', false) ? elementCible(e, false)!.closest<HTMLElement>('[data-index], [data-pile]')! : null;
+    if (!cellule) return;
+    e.stopPropagation(); // le clic de l'ordinateur ne ferait que sélectionner
+    const pile = cellule.dataset.pile !== undefined;
+    const i = Number(cellule.dataset.pile ?? cellule.dataset.index);
+    if (modeSelection) (pile ? selPiles : sel).cliquer(i, { ctrl: true, maj: false });
+    else if (pile) void ouvrirPile(bib.piles[i].serie);
+    else {
+      sel.unique(i);
+      ficheOuverte = true;
+    }
+  }
+
+  /** Menu de l'appui long : celui du clic droit, avec l'entrée dans la sélection multiple. */
+  const avecSelection = (entrees: EntreeMenu[]): EntreeMenu[] =>
+    modeSelection ? entrees : [{ id: 'selection-multiple', icone: 'coche', libelle: 'Sélectionner plusieurs livres' }, ...entrees];
+  // web:fin
+  if (import.meta.env.MODE === 'web') {
+    $effect(() => {
+      const zone = ecran.mobile ? document.querySelector<HTMLElement>('.vue > .corps') : null;
+      zone?.addEventListener('click', toucher, true);
+      return () => zone?.removeEventListener('click', toucher, true);
+    });
+    // Autre liste, pile ouverte ou refermée : les rangs choisis n'existent plus.
+    $effect(() => {
+      void bib.params.liste;
+      void bib.params.serie;
+      void enPiles;
+      untrack(() => (modeSelection = false));
+    });
+    $effect(() => {
+      if (ecran.mobile && modeSelection) return untrack(() => retenirRetour(() => basculerSelection(false)));
+    });
+  }
+
   const iconeTitre = $derived<NomIcone | null>(liste ? (liste.id === ID_MANQUANTS ? 'avertissement' : iconeListe(liste)) : null);
 
   async function fenetreFermee() {
@@ -1410,6 +1476,32 @@
 <svelte:window onkeydown={clavierGlobal} onresize={rebornerDetails} />
 
 <div class="vue">
+  <!-- web:debut -->
+  {#if ecran.mobile}
+    <EnteteBibliotheque titre={liste?.nom ?? 'Bibliothèque'} compte={compteMobile} {saisie} onrecherche={recherche}
+      onvalider={() => { clearTimeout(minuterie); if (saisie.trim() !== bib.params.recherche) void changer({ recherche: saisie.trim() }); }}
+      selection={modeSelection} nombre={pilesAffichees ? nbPilesSel : nbSel} onselection={basculerSelection}
+      ontout={() => (pilesAffichees ? selPiles.tout(bib.piles.length) : sel.tout(bib.total))} onactions={(x, y) => ouvrirMenu(x, y, pilesAffichees)}
+      reglages={{
+        filtre: bib.params.filtre, filtres, onfiltre: choisirFiltre,
+        tri: bib.params.tri, tris: liste?.type === 'lecture' ? [{ id: 'ordre', titre: 'Ordre de la liste' }, ...tris] : tris,
+        croissant: bib.params.sensTri === 'asc', ontri: (tri) => void changer({ tri }),
+        onsens: () => void changer({ sensTri: bib.params.sensTri === 'asc' ? 'desc' : 'asc' }),
+        groupe: bib.params.groupe ?? 'aucun', groupes, ongroupe: (groupe) => void changer({ groupe }),
+        empiler: enPiles, onempiler: (v) => { if (v) vue = 'grille'; empiler = v; }, vue, onvue: choisirVue,
+      }}>
+      {#snippet plus()}
+        <MenuPlus
+          onouvrirfichier={() => void demanderOuvertureFichier()}
+          onouvrirrecent={ouvrirChemin}
+          onscan={mode !== 'comicrack' && !(MODE_WEB && partages.aucun) ? () => void lancerScanDossiers() : undefined}
+          scanEnCours={scan.enCours}
+          onrelire={() => void relireTout()}
+        />
+      {/snippet}
+    </EnteteBibliotheque>
+  {/if}
+  <!-- web:fin -->
   <header class="outils" role="toolbar" aria-label="Outils de la bibliothèque">
     {#if liste}<h1 class="titre-liste" title={liste.description || liste.nom} data-testid="titre-liste">{#if iconeTitre}<Icone nom={iconeTitre} /> {/if}{liste.nom}</h1>
       <BoutonsRapport type="copier" requete={{ ...bib.params, debut: 0, nombre: 0 }} titre={liste.nom} />{/if}
@@ -1517,6 +1609,7 @@
         <div class="vide" data-testid="etat-vide">
           <p>{MODE_WEB && partages.aucun ? AUCUN_DOSSIER_PARTAGE
             : restreinte ? (bib.params.recherche ? 'Aucun livre ne correspond à la recherche' + (bib.params.filtre ? ' et au filtre.' : '.') : 'Aucun livre ne correspond au filtre.')
+            : import.meta.env.MODE === 'web' && ecran.mobile && liste?.type === 'lecture' ? 'Liste vide : dans la bibliothèque, laissez le doigt sur un livre, puis « Ajouter à une liste ».'
             : liste?.type === 'lecture' ? 'Liste vide : glisse des livres de la bibliothèque sur son nom, dans le panneau des listes.'
             : liste?.id === ID_MANQUANTS ? 'Aucun livre manquant : tous les fichiers de la bibliothèque sont présents.'
             : liste?.inconnu ? `ComicRust ne connaît pas encore le contenu de cette liste : ${liste.inconnu}.`
@@ -1540,7 +1633,7 @@
         <GrillePiles piles={bib.piles} sel={selPiles} version={bib.version} {zoom} onouvrir={ouvrirPile}
           onmenu={(x, y) => ouvrirMenu(x, y, true)}
           onappui={(e, i) => glisserPile.appui(e, i)} ondecaler={decalerPileClavier} />
-      {:else if vue === 'grille'}
+      {:else if (import.meta.env.MODE === 'web' && ecran.telephone) || vue === 'grille'}
         <GrilleCouvertures {bib} {sel} {zoom} onzoom={(pas) => (zoom = Math.min(260, Math.max(100, zoom + pas)))} onmenu={(_, x, y) => ouvrirMenu(x, y)} onouvrir={ouvrir}
           onappui={(e, i, g) => glisser.appui(e, i, g)} ongroupe={cliquerGroupe} />
       {:else}
@@ -1548,7 +1641,7 @@
           onappui={(e, i, g) => glisser.appui(e, i, g)} ongroupe={cliquerGroupe} />
       {/if}
     </div>
-    {#if details}
+    {#if import.meta.env.MODE === 'web' && ecran.mobile ? false : details}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
         class="poignee"
@@ -1657,13 +1750,22 @@
 {/if}
 
 {#if menu}
-  <MenuContextuel x={menu.x} y={menu.y} entrees={menu.piles ? entreesPiles : entreesMenu}
+  <MenuContextuel x={menu.x} y={menu.y} entrees={import.meta.env.MODE === 'web' && ecran.mobile ? avecSelection(menu.piles ? entreesPiles : entreesMenu) : menu.piles ? entreesPiles : entreesMenu}
     onchoix={choixMenu} onfermer={() => (menu = null)} />
 {/if}
 {#if menuScripts}
   <MenuContextuel x={menuScripts.x} y={menuScripts.y} entrees={menuScripts.entrees} onchoix={(id) => void choixScript(id)}
     onfermer={() => { const m = menuScripts; queueMicrotask(() => { if (menuScripts === m) menuScripts = null; }); }} />
 {/if}
+<!-- web:debut -->
+{#if ecran.mobile && ficheOuverte && livreSelectionne && !livreLu}
+  <FicheMobile entrees={entreesMenu} onmenu={() => { pilesMenu = undefined; void manquants.rafraichir(); }} onchoix={choixMenu} onfermer={() => (ficheOuverte = false)}
+    details={{
+      livre: livreSelectionne, nbSelection: nbSel, rafraichir: fichesModifiees, onmodifier: () => void action('infos'),
+      onouvrir: () => { ficheOuverte = false; void ouvrir(sel.curseur); },
+    }} />
+{/if}
+<!-- web:fin -->
 {#if infosDe}
   <DialogInfos ids={infosDe} onvoisin={voisin} {avoisin} onfermer={fenetreFermee} />
 {/if}

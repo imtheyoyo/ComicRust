@@ -20,6 +20,9 @@
   } from '../lib/theme';
   import { lecteurAffiche } from '../lib/fenetre';
   import { disponible, MODE_WEB, scriptsActifs } from '../lib/web/cible';
+  // web:debut
+  import ReglageEcran from './web/ReglageEcran.svelte';
+  // web:fin
 
   interface Props {
     themeActif: string;
@@ -432,6 +435,9 @@
     {#if messageInfo}<p class="ok" role="status">{messageInfo}</p>{/if}
     <p class="discret petit">Survolez ou parcourez la liste aux flèches pour voir le thème ; « OK » l'enregistre, « Annuler » rétablit l'ancien.</p>
   </fieldset>
+  <!-- web:debut -->
+  <ReglageEcran />
+  <!-- web:fin -->
   {#if mode === 'comicrack'}
     <fieldset class="comicrack" data-testid="reglage-ecriture">
       <legend>Bibliothèque ComicRack</legend>

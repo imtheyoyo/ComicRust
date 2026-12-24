@@ -24,6 +24,12 @@
   import { definirLivreOuvert, pleinEcranFenetreActif, signalerLecteur } from '../lib/fenetre';
   import { isoler } from '../lib/isolement';
   import { partages } from '../lib/web/partages.svelte';
+  import { ecran } from '../lib/web/ecran.svelte';
+  import { installerGestes } from '../lib/web/gestesLecteur';
+  import { retenirRetour } from '../lib/web/retour';
+  // web:debut
+  import AideGestes from './web/AideGestes.svelte';
+  // web:fin
   import { toasts } from '../lib/toast.svelte';
 
   interface Props {
@@ -56,7 +62,7 @@
   const TAILLE_LOUPE = 260;
 
   // ── Réglages mémorisés (data\comicrust-tauri.json, section vue.lecteur) ──
-  const memo = reglagesLecteur();
+  const memo = import.meta.env.MODE === 'web' && ecran.mobile ? ecran.reglagesLecteur() : reglagesLecteur();
   let mode = $state<ModeLecture>(memo.mode ?? 'simple');
   let ajustement = $state<Ajustement>(memo.ajustement ?? 'meilleur');
   let couvertureSeule = $state(memo.couvertureSeule ?? true);
@@ -64,6 +70,10 @@
   let grossissement = $state(memo.grossissementLoupe ?? 2.5);
 
   $effect(() => {
+    if (import.meta.env.MODE === 'web' && ecran.mobile) {
+      ecran.noterLecteur({ ajustement, couvertureSeule, miniatures, grossissementLoupe: grossissement });
+      return;
+    }
     enregistrerReglagesLecteur({ mode, ajustement, couvertureSeule, miniatures, grossissementLoupe: grossissement });
   });
 
@@ -283,8 +293,13 @@
   }
   const allerA = (k: number) => void aller(mode === 'defilement' ? k : debutPlanche(ctx, k));
 
+  // web:debut
+  /** Mode changé par la rotation du téléphone, pas par l'utilisateur : il n'est pas retenu. */
+  let parRotation = false;
+  // web:fin
   function changerMode(m: ModeLecture) {
     if (m === mode) return;
+    if (import.meta.env.MODE === 'web' && ecran.mobile && !parRotation) ecran.noterLecteur({ mode: m }); // propre à cet appareil
     const p = position;
     mode = m;
     void tick().then(() => aller(m === 'defilement' ? p : debutPlanche(ctx, p)));
@@ -297,6 +312,22 @@
   function basculerManga() {
     manga = !manga;
     if (!livre?.manga) enregistrerReglagesLecteur({ manga });
+  }
+
+  if (import.meta.env.MODE === 'web') {
+    // Téléphone tourné : page simple en portrait, retour à la double page choisie en paysage.
+    let portrait = ecran.portrait;
+    $effect(() => {
+      if (ecran.portrait === portrait) return;
+      portrait = ecran.portrait;
+      if (!ecran.telephone) return;
+      untrack(() => {
+        parRotation = true;
+        if (portrait && mode === 'double') changerMode('simple');
+        else if (!portrait && mode === 'simple' && ecran.modeVoulu() === 'double') changerMode('double');
+        parRotation = false;
+      });
+    });
   }
 
   // ── Zoom ──
@@ -452,13 +483,21 @@
   // ── Barres auto-masquées ──
   let barres = $state(true);
   let surBarre = false;
+  // web:debut
+  /** Disposition tactile : barres affichées en touchant le centre, elles y restent jusqu'au toucher suivant. */
+  let barresTenues = false;
+  /** Disposition tactile : commandes rares dépliées sous la barre du haut. */
+  let options = $state(false);
+  // web:fin
   let minuterieBarres: ReturnType<typeof setTimeout> | undefined;
   function montrerBarres() {
     barres = true;
     clearTimeout(minuterieBarres);
+    if (import.meta.env.MODE === 'web' && ecran.mobile && barresTenues) return;
     minuterieBarres = setTimeout(() => {
       const focus = document.activeElement;
-      if (!surBarre && !(focus instanceof HTMLSelectElement)) barres = false;
+      // Au doigt, « survol » veut seulement dire que le dernier toucher était là.
+      if (((import.meta.env.MODE === 'web' && ecran.mobile) || !surBarre) && !(focus instanceof HTMLSelectElement)) barres = false;
     }, DELAI_BARRES);
   }
 
@@ -498,11 +537,12 @@
   let appui: { x: number; y: number; gauche: number; haut: number; deplace: boolean; id: number } | null = null;
   let glisse = $state(false);
   function pointeurBas(e: PointerEvent) {
+    if (import.meta.env.MODE === 'web' && ecran.mobile && e.pointerType !== 'mouse') return; // lib/web/gestesLecteur.ts
     if (e.button !== 0 || !scene) return;
     appui = { x: e.clientX, y: e.clientY, gauche: scene.scrollLeft, haut: scene.scrollTop, deplace: false, id: e.pointerId };
   }
   function pointeurBouge(e: PointerEvent) {
-    montrerBarres();
+    if (!(import.meta.env.MODE === 'web' && ecran.mobile && e.pointerType !== 'mouse')) montrerBarres();
     suivreLoupe(e);
     if (!appui || !scene || e.pointerId !== appui.id) return;
     const dx = e.clientX - appui.x;
@@ -533,6 +573,7 @@
   }
   function menuContextuel(e: MouseEvent) {
     e.preventDefault();
+    if (import.meta.env.MODE === 'web' && ecran.mobile && (e as PointerEvent).pointerType !== 'mouse') return; // appui long
     reculer();
   }
 
@@ -555,6 +596,33 @@
   function ecouterMolette(el: HTMLElement) {
     el.addEventListener('wheel', molette, { passive: false });
     return () => el.removeEventListener('wheel', molette);
+  }
+  if (import.meta.env.MODE === 'web') {
+    const masquer = () => {
+      barresTenues = barres = options = false;
+      clearTimeout(minuterieBarres);
+    };
+    $effect(() => {
+      if (!ecran.mobile || !scene) return;
+      return installerGestes(scene, {
+        continu: () => mode === 'defilement',
+        manga: () => manga,
+        zoom: () => zoom,
+        definirZoom: (z) => zoomer(z),
+        avancer,
+        reculer,
+        basculerBarres: () => {
+          if (barres) return masquer();
+          barresTenues = true;
+          montrerBarres();
+        },
+        masquerBarres: masquer,
+        loupe: () => loupe,
+      });
+    });
+    $effect(() => {
+      if (ecran.mobile) return untrack(() => retenirRetour(() => void fermer()));
+    });
   }
 
   // ── Clavier (input.rs) ──
@@ -991,6 +1059,9 @@
           <dt>{r.touches}</dt><dd>{r.effet}</dd>
         {/each}
       </dl>
+      <!-- web:debut -->
+      {#if ecran.mobile}<AideGestes />{/if}
+      <!-- web:fin -->
       <button onclick={() => { aide = false; racine?.focus(); }}>Fermer (Échap)</button>
     </div>
   {/if}
@@ -1027,6 +1098,12 @@
     <span class="titre" title={livre?.titre}>{livre?.titre ?? ''}</span>
     <span class="numero" data-testid="numero-page">{libellePage}</span>
     <span class="espace"></span>
+    <!-- web:debut -->
+    {#if ecran.mobile}
+      <button type="button" class="plus-options" class:actif={options} aria-expanded={options} aria-label="Réglages de lecture"
+        onclick={() => { options = !options; barresTenues = true; montrerBarres(); }} data-testid="options-lecteur"><Icone nom="reglages" taille={20} /></button>
+    {/if}
+    <!-- web:fin -->
     <div class="groupe-boutons" role="group" aria-label="Mode d'affichage">
       <button aria-pressed={mode === 'simple'} class:actif={mode === 'simple'} onclick={() => changerMode('simple')} title="Page simple"><Icone nom="page" /> Page</button>
       <button aria-pressed={mode === 'double'} class:actif={mode === 'double'} onclick={() => changerMode('double')} title="Double page (D)"><Icone nom="double-page" /> Double</button>

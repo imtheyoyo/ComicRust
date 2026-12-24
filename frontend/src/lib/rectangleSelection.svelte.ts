@@ -1,4 +1,5 @@
 import { elementCible } from './cible';
+import { ecran } from './web/ecran.svelte';
 // Rectangle de sélection (« lasso ») de la bibliothèque, comme ComicRack et la version egui
 // (Gesture::Marquee de library_view.rs) : appui du bouton gauche dans le vide de la vue (ni sur un
 // livre, ni sur un en-tête, ni sur la barre de défilement) puis glisser ; les livres touchés sont
@@ -53,6 +54,7 @@ export class RectangleSelection {
 
   /** Appui sur la zone : démarre le geste si c'est dans le vide. */
   appui = (e: PointerEvent): void => {
+    if (import.meta.env.MODE === 'web' && ecran.mobile && e.pointerType !== 'mouse') return; // le doigt fait défiler
     if (e.button !== 0 || this.depart) return;
     const z = this.ctx.zone();
     const p = this.ctx.piste();

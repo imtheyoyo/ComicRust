@@ -9,6 +9,7 @@
   import { untrack } from 'svelte';
   import type { Pile } from '../lib/api';
   import { cibleClavier } from '../lib/navigation';
+  import { ecran } from '../lib/web/ecran.svelte';
   import { modificateurs, type Selection } from '../lib/selection.svelte';
   import { RectangleSelection } from '../lib/rectangleSelection.svelte';
   import type { Boite } from '../lib/rectangleSelection.svelte';
@@ -32,8 +33,8 @@
   }
   let { piles, sel, version, zoom, onouvrir, onmenu, onappui, ondecaler }: Props = $props();
 
-  const MARGE = 16;
-  const ESPACE = 16;
+  const MARGE = import.meta.env.MODE === 'web' && ecran.telephone ? 12 : 16;
+  const ESPACE = import.meta.env.MODE === 'web' && ecran.telephone ? 12 : 16;
   const LEGENDE = 46;
   const SURPLUS = 2; // lignes rendues hors écran
   /** Hauteur d'un en-tête de groupe (regroupement autre que série : `Row::Header` d'egui). */
@@ -47,7 +48,9 @@
   let hauteur = $state(600);
   let haut = $state(0);
 
-  const colonnes = $derived(Math.max(1, Math.floor((largeur - 2 * MARGE + ESPACE) / (zoom + ESPACE))));
+  const colonnes = $derived(import.meta.env.MODE === 'web' && ecran.mobile
+    ? ecran.colonnesPour(largeur, MARGE, ESPACE)
+    : Math.max(1, Math.floor((largeur - 2 * MARGE + ESPACE) / (zoom + ESPACE))));
   const largeurCellule = $derived((largeur - 2 * MARGE - (colonnes - 1) * ESPACE) / colonnes);
   const hautCouverture = $derived(largeurCellule * 1.5);
   const hautLigne = $derived(hautCouverture + LEGENDE + ESPACE);
