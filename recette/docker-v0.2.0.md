@@ -24,7 +24,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local | OK |
 | Chaque commande prenant un chemin ou un livre essayée hors des dossiers partagés : refusée | local (`tests/dossiers.rs`) | OK |
 | Revue de sécurité indépendante : aucune fuite ni élévation ; sept défauts trouvés puis corrigés | local | OK |
-| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | *(à confirmer)* |
+| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | OK |
 
 ## 1. Mise à jour depuis la 0.1.1
 
