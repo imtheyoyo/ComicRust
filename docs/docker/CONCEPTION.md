@@ -511,3 +511,28 @@ comptes non administrateurs existants repartent sans accès jusqu'au choix de l'
 son propre sous-dossier d'extraction, pour qu'une page extraite d'un dossier réservé ne soit pas lisible par les autres.
 
 Cette version passe avant MySQL : avec une base commune, le filtrage par dossier doit déjà exister.
+
+### `docker-v0.3.0` : extraction par livre, mobile et tablette, MySQL (Yoyo, 24/12/2026)
+
+**Extraction.** Les pages vont dans un sous-dossier au nom du livre (nom du fichier sans extension, nettoyé), sous le dossier
+choisi. Une nouvelle extraction du même livre va dans le même dossier, sans rien écraser. L'application Windows ne change pas.
+
+**Mobile et tablette.** Une disposition adaptée s'applique d'elle-même sur téléphone et tablette, avec un choix manuel retenu par
+appareil (automatique, ordinateur, tablette, téléphone). Les couleurs restent celles du thème CSS. Téléphone : navigation en bas,
+grille de 2 ou 3 colonnes, fiche en plein écran. Tablette : listes dans un panneau repliable, grille plus large. Lecteur :
+glisser pour changer de page, pincer pour zoomer, toucher le centre pour afficher les commandes.
+
+**MySQL.** Comme sous Windows : base SQLite ou MySQL au choix à la première configuration, passage de l'une à l'autre, migration
+définitive. Principes retenus :
+
+- La connexion MySQL est un réglage du serveur, réservé aux administrateurs. Le mot de passe n'est jamais renvoyé au navigateur,
+  ni écrit dans un journal, une erreur, un rapport ou une réponse MCP.
+- En mode MySQL, les comptes partagent les livres, les fiches et les listes ; l'avancement de lecture, les préférences et les
+  fichiers récents restent propres à chaque compte.
+- Les dossiers partagés (0.2.0) s'appliquent à la base commune : un compte ne voit que les livres et les contenus de listes de ses
+  dossiers. Un compte non administrateur consulte les données communes sans les modifier : une modification faite sans voir les
+  livres masqués pourrait abîmer les listes des autres. Il peut garder une base SQLite personnelle s'il veut ses propres listes.
+- Une base écrite par ComicRack contient des chemins Windows (`Z:\...`, `\\serveur\partage\...`) : une table de correspondance,
+  réglée par l'administrateur, les relie aux dossiers du conteneur, sans modifier la base.
+- Aucune écriture dans une base ComicRack sans choix explicite « Lecture et écriture », comme sous Windows.
+- Une migration copie, vérifie, puis bascule ; la base d'origine n'est jamais modifiée ni supprimée.
