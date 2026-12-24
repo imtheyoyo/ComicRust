@@ -213,16 +213,19 @@ passer le serveur Docker sur le port 3306.
 
 ### Mémoire
 
-Chaque compte connecté sur la bibliothèque commune en garde une copie en mémoire, réduite à ce qu'il peut voir. Mesuré avec 20 000 livres de
-30 pages (55 Mio de fiches) :
+Chaque compte connecté sur la bibliothèque commune en garde une copie en mémoire, réduite à ce qu'il peut voir. Mesuré sur le
+programme seul, avec 20 000 livres de 30 pages, tous partagés avec chacun des comptes :
 
-| Comptes connectés | Mémoire du serveur |
-|---|---|
-| 1 | environ 320 Mio |
-| 5, tous les livres partagés avec chacun | environ 660 Mio |
+| Situation | Fiches courantes (55 Mio) | Fiches à long résumé (109 Mio) |
+|---|---|---|
+| 1 compte | 255 Mio, pic 280 | 310 Mio, pic 345 |
+| 5 comptes ouverts l'un après l'autre | 565 Mio, pic 630 | 850 Mio, pic 925 |
+| 5 comptes ouverts ensemble après un redémarrage | 600 à 635 Mio, pic 725 | 930 Mio, pic 990 |
+| les 20 000 fiches modifiées d'un coup dans ComicRack, 5 comptes ouverts | 735 à 870 Mio, pic 1 085 | 1 090 Mio, pic 1 370 |
 
-Compter environ 60 Mio par compte de plus, davantage si les fiches sont plus longues. Prévoir **1 Gio** pour 20 000 livres et 5 comptes, avec de
-la marge pour une migration. Un profil ouvert reste en mémoire jusqu'au redémarrage du conteneur.
+Pour 20 000 livres et 5 comptes, prévoir **1,5 Gio**, ou **2 Gio** avec des fiches très longues. Ne pas fixer de limite Docker (`mem_limit`) plus
+basse : le conteneur serait arrêté pendant une modification en masse. Une migration n'est pas comprise dans ces mesures. Les comptes chargent la base l'un après
+l'autre : ouverts ensemble, le dernier attend quelques secondes. Un profil ouvert reste en mémoire jusqu'au redémarrage du conteneur.
 
 ### Mot de passe
 

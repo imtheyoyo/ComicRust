@@ -140,6 +140,7 @@ pub(super) enum Convertisseur {
     TelsQuels,
     VersConteneur(Box<Conversion>),
     VersBase(Correspondances),
+    VersCommune { table: Correspondances, base: Box<Conversion>, source: Box<Conversion> },
 }
 
 impl Convertisseur {
@@ -148,6 +149,11 @@ impl Convertisseur {
             Chemins::TelsQuels => Self::TelsQuels,
             Chemins::VersConteneur(t) => Self::VersConteneur(Box::new(t.conversion_fraiche())),
             Chemins::VersBase(t) => Self::VersBase(t.clone()),
+            Chemins::VersCommune { base, source } => Self::VersCommune {
+                table: base.clone(),
+                base: Box::new(base.conversion_fraiche()),
+                source: Box::new(source.conversion_fraiche()),
+            },
         }
     }
 
@@ -157,6 +163,13 @@ impl Convertisseur {
             Self::TelsQuels => Some(chemin.to_string()),
             Self::VersConteneur(c) => c.convertir(chemin).fichier,
             Self::VersBase(t) => t.vers_base(Path::new(chemin)).ok(),
+            Self::VersCommune { table, base, source } => {
+                if base.convertir(chemin).fichier.is_some() {
+                    return Some(chemin.to_string());
+                }
+                let ici = source.convertir(chemin).fichier?;
+                Some(table.vers_base(Path::new(&ici)).unwrap_or(ici))
+            }
         }
     }
 
@@ -186,6 +199,16 @@ impl Convertisseur {
     pub fn livre(&mut self, livre: &mut LibraryBook) -> bool {
         match self {
             Self::VersConteneur(c) => c.convertir_livre(livre).is_none_or(|c| c.etat != EtatChemin::SansCorrespondance),
+            Self::VersCommune { .. } => {
+                // L'état du fichier est constaté à la lecture de la base, avec sa table.
+                livre.missing = None;
+                let Some(f) = livre.file.clone().filter(|f| !f.trim().is_empty()) else { return true };
+                match self.fichier(&f) {
+                    Some(n) => livre.file = Some(n),
+                    None => return false,
+                }
+                true
+            }
             _ => true,
         }
     }

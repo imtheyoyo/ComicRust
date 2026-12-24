@@ -469,9 +469,10 @@ impl BaseCommune {
                 if r.cible != CibleBase::Autonome {
                     return Err(impossible());
                 }
-                // Base partagée avec l'application Windows : ses chemins sont déjà ceux de ComicRack.
-                let table = if r.correspondances.is_empty() { table()? } else { None };
-                (Cote::Comicrust(r.connexion), GenreCible::Commune, Nature::Fusion, table)
+                // La table du réglage sert d'abord (voir `demande`), celle de la demande la complète.
+                let table = Correspondances::valider(&lignes, &self.bibliotheques, &r.correspondances);
+                let table = table.map_err(erreur_table)?.lignes().to_vec();
+                (Cote::Comicrust(r.connexion), GenreCible::Commune, Nature::Fusion, Some(table))
             }
             _ => return Err(impossible()),
         };
@@ -503,6 +504,16 @@ impl BaseCommune {
         })
     }
 
+    /// Réglage de la commune qui reçoit un ajout. Une reprise ne vaut que si c'est toujours la même base.
+    fn commune_visee(&self, t: &Travail) -> Result<Reglage, Erreur> {
+        let r = self.reglage_commun()?;
+        let base = |c: &ConnexionEnregistree| (c.serveur.clone(), c.port, c.base.clone());
+        match &t.cible {
+            Cote::Comicrust(c) if r.cible == CibleBase::Autonome && base(c) == base(&r.connexion) => Ok(r),
+            _ => Err(Erreur::nouvelle(409, "La bibliothèque commune n'est plus la même : oublier cette migration.")),
+        }
+    }
+
     /// Demande au cœur. Le mot de passe est relu à chaque fois.
     fn demande(&self, d: &Dependances, t: &Travail) -> Result<Demande, Erreur> {
         let fichier = || d.profils.dossier(&t.compte).join(SQLITE_FILE_NAME);
@@ -515,6 +526,7 @@ impl BaseCommune {
             }
             Cote::Comicdb(f) => copie::Source::Comicdb(f.clone()),
         };
+        let commune = if t.genre_cible == GenreCible::Commune { Some(self.commune_visee(t)?) } else { None };
         let cible = match &t.cible {
             Cote::Comicrust(c) => copie::Cible::MySql(en_ecriture(config(c)?, table_vide())),
             _ => copie::Cible::Fichier(fichier()),
@@ -527,9 +539,14 @@ impl BaseCommune {
         // Avancement propre au compte : écrit par le cœur seulement s'il vient de la base de ComicRack et va dans
         // la base personnelle. Dans les autres cas, voir la bascule.
         let avec = t.options.moi && matches!(t.cible, Cote::Personnelle) && !t.source_commune;
-        let chemins = match &t.correspondances {
-            None => Chemins::TelsQuels,
-            Some(l) => Chemins::VersConteneur(Correspondances::enregistrees(l).map_err(erreur_table)?),
+        let table = |l: &[Correspondance]| Correspondances::enregistrees(l).map_err(erreur_table);
+        let chemins = match (&t.correspondances, commune) {
+            (l, Some(r)) if !r.correspondances.is_empty() => Chemins::VersCommune {
+                base: table(&r.correspondances)?,
+                source: table(l.as_deref().unwrap_or_default())?,
+            },
+            (None, _) => Chemins::TelsQuels,
+            (Some(l), _) => Chemins::VersConteneur(table(l)?),
         };
         Ok(Demande {
             id: t.id.clone(),
@@ -611,7 +628,16 @@ impl BaseCommune {
         };
         let chemins = match (&t.source, &t.correspondances) {
             (Cote::Comicrack { .. } | Cote::Comicdb(_), Some(lignes)) => {
-                let table = Correspondances::enregistrees(lignes).map_err(erreur_table)?;
+                // Ajout : la table de la commune, complétée par celle de la demande.
+                let mut lignes = lignes.clone();
+                if t.genre_cible == GenreCible::Commune {
+                    let siennes = self.commune_visee(&t)?.correspondances;
+                    let connue =
+                        |l: &Correspondance| siennes.iter().any(|s| s.base.to_lowercase() == l.base.to_lowercase());
+                    lignes.retain(|l| !connue(l));
+                    lignes.extend(siennes);
+                }
+                let table = Correspondances::enregistrees(&lignes).map_err(erreur_table)?;
                 let chemins = copie::chemins_source(&demande.source).map_err(erreur_copie)?;
                 Some(chemins::apercu(&table, &chemins, DELAI_APERCU))
             }
@@ -887,16 +913,21 @@ impl BaseCommune {
         let suiveur = t.suiveur.clone();
         self.migration.changer(&t.id, |x| x.suiveur = suiveur);
         copie::basculer(&demande).map_err(erreur_copie)?;
+        let vers_la_commune = t.genre_cible == GenreCible::Commune;
         self.modifier(|fichier, source| {
             let precedente = fichier.reglage.as_ref().is_some_and(|r| r.ouverte_aux_comptes);
+            // La commune elle-même : sa table sert toujours à lire ses chemins.
+            let siennes = fichier.reglage.as_ref().filter(|_| vers_la_commune).map(|r| r.correspondances.clone());
+            let correspondances = siennes.unwrap_or_default();
+            let table = Correspondances::enregistrees(&correspondances).map_err(erreur_table)?;
             let r = Reglage {
                 cible: CibleBase::Autonome,
                 connexion,
                 comicdb: None,
                 ouverte_aux_comptes: ouverte.unwrap_or(precedente),
-                correspondances: Vec::new(),
+                correspondances,
             };
-            *source = Some(self.source_de(r.clone(), table_vide()));
+            *source = Some(self.source_de(r.clone(), table));
             fichier.revision += 1;
             fichier.reglage = Some(r);
             fichier.suit_comicrack = None;

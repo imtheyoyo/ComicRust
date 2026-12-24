@@ -6,7 +6,7 @@
 //! [`Biblio::restreindre`](super::Biblio) au chargement, `appliquer_changements` ensuite.
 
 use super::*;
-use crate::commune::{CibleBase, SourceCommune};
+use crate::commune::{CibleBase, SourceCommune, ATTENTE_TOUR, CHARGEMENTS_EN_COURS};
 use crate::historique::ErreurAnnulation;
 use crate::lecture_compte::{DeltaLigne, Lecture, LectureCompte};
 use comicrust_core::chemins::{CheminLivre, Conversion, EtatChemin};
@@ -81,6 +81,17 @@ impl Biblio {
     /// Charge la base commune. `forcer` : sans attendre après un échec récent.
     pub(super) fn ouvrir_commune(&self, c: &CompteCommun, forcer: bool) -> Result<EtatBiblio, String> {
         c.lectures()?;
+        let Some(_tour) = c.source().tour(ATTENTE_TOUR) else {
+            self.connexion.passer_hors_ligne(CHARGEMENTS_EN_COURS.into());
+            return Err(CHARGEMENTS_EN_COURS.into());
+        };
+        if self.perimetre.est_revoque() {
+            return Err("droits du compte modifiés avant le chargement".into());
+        }
+        // Chargée pendant l'attente (sondage et première commande du même compte).
+        if let Some(n) = self.verrou().base.as_ref().map(|b| b.len()).filter(|_| !forcer) {
+            return Ok(etat_commun(mode_de(c), n));
+        }
         let mut essai = 1;
         loop {
             let avant = self.etat_contenu();

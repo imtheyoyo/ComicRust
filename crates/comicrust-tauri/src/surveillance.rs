@@ -217,6 +217,9 @@ fn secret_de(source: &SourceBiblio) -> String {
 
 // ───────────────────────────── Sondage ─────────────────────────────
 
+/// Fiches relues d'un coup à partir desquelles la mémoire libérée est rendue au système.
+const BEAUCOUP: usize = 500;
+
 /// Surveillant de la base, d'après la source de la bibliothèque.
 enum Veilleur {
     Mysql(Box<Watcher>),
@@ -236,6 +239,8 @@ pub struct Sondeur {
     dernier: Option<EtatBase>,
     /// Base commune : le dernier sondage a échoué, le prochain compare tout (suppressions comprises).
     rattraper: bool,
+    /// Base commune : le dernier sondage a relu beaucoup de fiches, leur mémoire est à rendre.
+    beaucoup: bool,
     /// Base commune : relectures des dossiers déjà suivies, et version des listes annoncée.
     chemins: (u64, u64),
     listes: u64,
@@ -256,6 +261,7 @@ impl Sondeur {
             veilleur: None,
             dernier: None,
             rattraper: false,
+            beaucoup: false,
             chemins,
             listes: 1, // la première lecture n'est pas un remplacement
             store_listes: None,
@@ -270,7 +276,11 @@ impl Sondeur {
         if self.biblio.commune().is_none() {
             return self.sonder_base();
         }
-        comicrust_core::db::avec_delai(crate::commune::DELAI_COURT, || self.sonder_base())
+        let evenements = comicrust_core::db::avec_delai(crate::commune::DELAI_COURT, || self.sonder_base());
+        if std::mem::take(&mut self.beaucoup) {
+            comicrust_core::db::rendre_memoire();
+        }
+        evenements
     }
 
     fn sonder_base(&mut self) -> Vec<EvenementBase> {
@@ -294,6 +304,23 @@ impl Sondeur {
                 return evenements;
             }
         }
+        // Une modification en masse fait relire toutes les fiches à tous les comptes : un à la fois.
+        let source = self.biblio.source_commune().cloned();
+        let tour = match &source {
+            None => None,
+            Some(s) => match s.tour(crate::commune::DELAI_COURT) {
+                Some(t) => Some(t),
+                None => {
+                    // Un autre compte interroge la base ; si elle ne répond pas, ce qu'il a constaté vaut ici aussi.
+                    if let (Some((_, m)), Some(c)) = (s.etat().echec, self.biblio.commune()) {
+                        self.rattraper = true;
+                        self.biblio.connexion().passer_hors_ligne(c.message(&m));
+                    }
+                    self.noter_etat(&mut evenements);
+                    return evenements;
+                }
+            },
+        };
         let Some(inst) = self.biblio.instantane_surveillance() else {
             self.cle = None;
             self.veilleur = None;
@@ -362,6 +389,7 @@ impl Sondeur {
                     if let Some(f) = self.crochet_avant_application.as_mut() {
                         f();
                     }
+                    self.beaucoup = ch.updated.len() >= BEAUCOUP;
                     match self.biblio.appliquer_changements(inst.generation, ch) {
                         Ok((ap, ids)) => {
                             if ap.added + ap.modified + ap.removed > 0 {
@@ -383,6 +411,7 @@ impl Sondeur {
                 Err(e) => connexion.passer_hors_ligne(masquer_secret(&e, &secret)),
             }
         }
+        drop((inst, tour));
         self.suivre_commune(&mut evenements);
         self.noter_etat(&mut evenements);
         evenements

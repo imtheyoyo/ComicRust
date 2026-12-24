@@ -98,7 +98,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 - La liaison avec MySQL n'est pas chiffrée : réseau local seulement.
 - Un nom de serveur, son adresse IP et une lettre de lecteur comptent pour des chemins différents : une ligne de correspondance pour chacun.
 - Un seul fichier secret, donc un seul mot de passe MySQL à la fois ; une migration entre deux bases avec ce fichier exige le même serveur et le même mot de passe.
-- Mémoire : environ 320 Mio pour un compte et 660 Mio pour cinq comptes ouverts, avec 20 000 livres.
+- Mémoire avec 20 000 livres et cinq comptes : environ 600 Mio, avec des pointes de 1,1 Gio après une modification en masse dans
+  ComicRack. Prévoir 1,5 Gio, ou 2 Gio si les fiches sont très longues.
 - Ajout à une base en service : un livre ajouté sans correspondance de chemin garde son chemin Windows, et refaire l'ajout ne le corrige pas.
   Vérifier les chemins dans l'aperçu avant de lancer. Une liste déjà présente n'est pas remplacée par une version plus récente.
 - Un retour à la 0.2.0 ignore la bibliothèque commune, sans l'effacer.

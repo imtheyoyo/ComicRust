@@ -105,6 +105,13 @@ pub enum Chemins {
     VersConteneur(Correspondances),
     /// `/bd/...` devient `\\SERVEUR\partage\...` (base partagée avec l'application Windows).
     VersBase(Correspondances),
+    /// Ajout à une base qui a sa propre table `base` : un chemin qu'elle couvre reste tel quel. Un autre est
+    /// converti par `source`, puis mis en forme de la base si une ligne de `base` le permet ; sinon il garde la
+    /// forme du conteneur, lisible elle aussi.
+    VersCommune {
+        base: Correspondances,
+        source: Correspondances,
+    },
 }
 
 /// Copie demandée. Une reprise donne la même demande, `id` compris.
@@ -584,6 +591,7 @@ impl Demande {
             Chemins::TelsQuels => String::new(),
             Chemins::VersConteneur(t) => format!("conteneur {:?}", t.lignes()),
             Chemins::VersBase(t) => format!("base {:?}", t.lignes()),
+            Chemins::VersCommune { base, source } => format!("commune {:?} {:?}", base.lignes(), source.lignes()),
         };
         let options = (self.si_non_vide, self.avancement, self.listes, self.dossiers);
         hexa(&Sha256::digest(format!("{source}\0{chemins}\0{options:?}")))
@@ -783,7 +791,8 @@ fn ouvrir_mysql(
     let ancien = Repere::lire(&mut conn)?;
     if let Some(r) = &ancien {
         d.reconnaitre(r)?;
-    } else if !contenu.vide() {
+    } else if !contenu.vide() || d.si_non_vide == SiNonVide::Fusionner {
+        // Même vide : une base commune en service reste ouverte et garde son réglage, sans bascule.
         if d.si_non_vide != SiNonVide::Fusionner {
             return Err(d.non_vide(&contenu));
         }

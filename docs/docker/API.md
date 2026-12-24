@@ -521,6 +521,8 @@ répond comme pour une liste inconnue. `etat_listes.chemin` est absent pour un c
 - **Propagation.** Chaque profil actif sonde la base toutes les 5 s. Après une écriture, le serveur réveille aussi le sondage des autres. Le
   front reçoit `bibliotheque-modifiee` (`origine: "externe"`), que la modification vienne d'un compte ou de ComicRack.
 - **Listes.** Le sondage suit aussi la date et la taille de `ComicDb.xml`, ou `lists_counter` (étape 2), et émet `listes-modifiees`.
+- **Un compte à la fois** lit la base, au chargement comme au sondage, pour ne pas en tenir plusieurs copies entières. Attente bornée : 60 s pour
+  charger (`503` ensuite), 10 s pour sonder (au tour suivant sinon). Elle n'est faite sous aucun verrou de compte.
 - **Veille.** Sans flux d'événements ni commande depuis 10 min, un profil ferme sa connexion. La requête suivante sonde avant de répondre.
 - **Même fiche modifiée par deux administrateurs** : champs différents, tout est gardé ; même champ, le dernier l'emporte. « Annuler » refuse une fiche
   modifiée depuis.
@@ -600,13 +602,16 @@ migration dont la cible est devenue celle de ComicRack n'y efface rien. L'applic
    base personnelle si elle est la cible ; `lectures` le compte. Celui des autres comptes suit tout seul, par identifiant.
 5. **Bascule** sur ordre seulement ; `409` si la source a changé depuis la copie (reprendre d'abord). Vers `mysql` : la connexion devient la base
    commune, le repère est retiré ; l'ancienne base commune n'est ni modifiée ni supprimée. Vers la base personnelle : l'ancien fichier
-   devient `comicrust.avant-<date>.db`. Une fusion n'a pas de bascule. Si l'avancement ne peut pas être écrit, la
+   devient `comicrust.avant-<date>.db`. L'ajout à la
+   commune n'a jamais de bascule, même si elle est encore vide : il se fait sur place, son réglage et ses correspondances ne changent pas. Si l'avancement ne peut pas être écrit, la
    bibliothèque change quand même : `terminee`, `message` le dit et `peut` contient `avancement` ; `migration_avancement` le reprend.
 
 **Fusion** (ajout à la commune en service, ou à une base personnelle remplie). Un livre de ComicRack déjà présent, par identifiant ou sinon par fichier, est
 **conservé tel quel** : identifiant, fiche, listes, avancement de tous les comptes. Seuls les livres nouveaux sont ajoutés. Une liste de même
 identifiant est conservée ; une liste nouvelle est ajoutée après les autres et désigne le livre conservé. Avec `avancement: "moi"`, un livre que le
 compte n'a jamais lu ni marqué prend l'avancement de ComicRack. `ajout` (aperçu) et `ajoutes`, `conserves` (bilan) comptent les livres. Relancer n'ajoute rien de plus.
+Chemins, dans une commune qui a sa table : un chemin qu'elle couvre est gardé tel quel. Un autre est converti par les `correspondances` de la demande, puis mis en forme
+de la base si une ligne de la commune le permet ; sinon il est écrit en forme du conteneur, lisible aussi. Reprise : `409` si la commune n'est plus la même base.
 L'import de l'application Windows garde sa règle : la fiche de ComicRack y remplace celle de la base.
 
 **Annulation** entre deux lots. `effacer: true` ne retire que ce que la migration a écrit, dans une cible trouvée vide qui porte son repère ou dans son

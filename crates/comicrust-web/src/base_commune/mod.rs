@@ -893,6 +893,7 @@ impl BaseCommune {
             s.compter().map_err(montrer)?;
             s.noter_succes();
             if copier {
+                let _tour = s.tour(DELAI_TRAVAIL).ok_or_else(|| injoignable(commune::CHARGEMENTS_EN_COURS))?;
                 chargee = Some(s.charger(false, true).map_err(montrer)?.1);
             }
         }

@@ -136,7 +136,8 @@ impl Profil {
     /// Charge la base commune à la première demande. Ni la place du compte ni la porte ne sont tenues : un serveur
     /// MySQL muet ne retarde pas un changement de droits. Les demandes simultanées attendent la première.
     pub fn preparer(&self) {
-        self.preparation.call_once(|| {
+        // `force` : une panique pendant un premier essai ne condamne pas le profil.
+        self.preparation.call_once_force(|_| {
             if matches!(&*self.source(), Source::Commune { .. }) {
                 let _ = self.services.biblio.reprendre();
             }

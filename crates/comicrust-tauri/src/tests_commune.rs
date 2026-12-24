@@ -54,6 +54,35 @@ fn pages_partagees_entre_comptes_sans_se_meler() {
     assert_eq!(deux[0].pages, fiche("a").pages, "l'autre compte ne voit rien");
 }
 
+/// Un compte à la fois lit la base ; les autres attendent, mais pas sans fin, et la place se libère toujours.
+#[test]
+fn un_chargement_a_la_fois_et_attente_bornee() {
+    let source = SourceCommune::nouvelle(
+        CibleBase::Autonome,
+        Box::new(|| Err("inutile".into())),
+        Correspondances::enregistrees(&[]).unwrap(),
+        None,
+    );
+    let court = Duration::from_millis(100);
+    let tour = source.tour(court).unwrap();
+    let t = Instant::now();
+    assert!(source.tour(court).is_none());
+    assert!(t.elapsed() >= court && t.elapsed() < Duration::from_secs(5));
+    std::thread::scope(|s| {
+        let suivant = s.spawn(|| source.tour(Duration::from_secs(20)).is_some());
+        std::thread::sleep(court);
+        drop(tour);
+        assert!(suivant.join().unwrap(), "réveillé dès que la place est libre");
+    });
+    let s = source.clone();
+    let _ = std::thread::spawn(move || {
+        let _tour = s.tour(court);
+        panic!("chargement interrompu");
+    })
+    .join();
+    assert!(source.tour(court).is_some(), "rendue même après une panique");
+}
+
 #[test]
 fn copie_de_comicdb_en_cours_abimee_puis_remplacee() {
     let t = tempfile::tempdir().unwrap();

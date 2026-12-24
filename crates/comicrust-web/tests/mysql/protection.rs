@@ -205,3 +205,52 @@ fn import_personnel_sans_rien_perdre() {
         assert_eq!(mixte, attendus, "la liste importée désigne les livres d'ici");
     }
 }
+
+/// Commune neuve, déjà réglée avec sa table : l'ajout s'y fait sur place, et ses livres s'ouvrent. La demande y
+/// ajoute un partage que la table ne connaît pas.
+#[test]
+fn ajout_a_une_commune_vide_avec_table() {
+    let Some(mut d) = decor_neuf() else { return };
+    cbz(Path::new(&d.b.chemin("bd/demonte/f.cbz")));
+    let mut reglage = d.demande_autonome(0);
+    reglage["correspondances"] = json!([d.lignes()[0]]);
+    d.b.ok(&d.admin, "base_definir", reglage);
+    d.choisir(&d.admin, "commune", "aucun");
+    let lea = d.lea();
+    let source = json!({ "genre": "comicrack", "connexion": d.cr.connexion(), "comicdb": null });
+    let mut m = demande(source, json!({ "genre": "commune" }), false, d.lignes());
+    m["confirmerFusion"] = json!(true);
+    let v = d.b.ok(&d.admin, "migration_apercu", m.clone());
+    assert_eq!((&v["ajout"]["ajoutes"], &v["chemins"]["sansCorrespondance"]), (&json!(6), &json!(1)), "{v}");
+    // Interrompue, reprise après un redémarrage.
+    let verrou = d.verrou_long().unwrap();
+    let id = lancer(&d.b, &d.admin, m.clone());
+    assert_ne!(finie(&d.b, &d.admin)["etape"], "terminee");
+    drop(verrou);
+    let Decor { b, cr, .. } = d;
+    let b = b.relancer();
+    drop(lea);
+    let (admin, lea) = (Banc::cookie(&b.connexion("alice", MDP)), Banc::cookie(&b.connexion("lea", MDP)));
+    d = Decor { b, cr, admin };
+    let b = &d.b;
+    b.ok(&d.admin, "migration_reprendre", json!({ "id": id }));
+    let e = finie(b, &d.admin);
+    assert_eq!((&e["etape"], &e["bilan"]["ajoutes"]), (&json!("terminee"), &json!(6)), "sans bascule : {e}");
+    assert_eq!(e["bilan"]["sansCorrespondance"], json!(1), "{e}");
+    let l = b.ok(&d.admin, "base_lire", json!({}));
+    assert_eq!(l["correspondances"].as_array().unwrap().len(), 1, "table gardée : {l}");
+    attendre_que("livres ajoutés", || ids(b, &d.admin, None).len() == 6 && ids(b, &lea, None).contains(&A.into()));
+    for (c, livre) in [(&d.admin, A), (&d.admin, B), (&d.admin, DEMONTE), (&lea, A)] {
+        let r = b.cmd(c, "ouvrir_livre", json!({ "id": livre }));
+        assert_eq!(r.statut, 200, "{livre} : {}", r.texte());
+    }
+    // Forme de la base là où sa table le permet : l'application Windows lit aussi ces livres.
+    let sql = format!("SELECT file FROM {}.comicrust_books WHERE id = ?", d.cr.neuve());
+    let fichier: Option<String> = d.cr.conn.exec_first(sql, (A,)).unwrap();
+    assert_eq!(fichier.unwrap(), r"\\serveur\Partage\serie\A.cbz");
+    let b = &d.b;
+    b.ok(&d.admin, "migration_oublier", json!({ "id": id }));
+    lancer(b, &d.admin, m);
+    let e = finie(b, &d.admin);
+    assert_eq!((&e["bilan"]["ajoutes"], &e["bilan"]["conserves"]), (&json!(0), &json!(6)), "{e}");
+}

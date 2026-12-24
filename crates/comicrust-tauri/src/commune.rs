@@ -23,7 +23,7 @@ use comicrust_core::store::{Store, StoreConfig};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Seul détail donné à un compte non administrateur quand la base ne répond pas.
@@ -42,6 +42,11 @@ pub const COMICDB_MAX: u64 = 512 * 1024 * 1024;
 pub const DELAI_COURT: Duration = Duration::from_secs(10);
 /// Idem, pour lire toute la base.
 const DELAI_CHARGEMENT: Duration = Duration::from_secs(30);
+/// Attente du chargement d'autres comptes avant de renoncer. Un serveur muet la libère bien plus tôt.
+pub(crate) const ATTENTE_TOUR: Duration = Duration::from_secs(60);
+/// Trop de comptes chargent la base en même temps.
+pub const CHARGEMENTS_EN_COURS: &str =
+    "La bibliothèque commune s'ouvre pour d'autres comptes : réessayer dans un instant.";
 /// Délai entre deux essais d'une base jamais chargée ; d'ici là, le refus est immédiat.
 pub const DELAI_ESSAI: Duration = Duration::from_secs(30);
 /// Sans commande ni flux d'événements, un profil ferme sa connexion.
@@ -221,6 +226,16 @@ struct SuiviDossiers {
     vus: Vec<bool>,
 }
 
+/// Tour de lecture de la base commune, rendu quand il est libéré.
+pub struct Tour<'a>(&'a SourceCommune);
+
+impl Drop for Tour<'_> {
+    fn drop(&mut self) {
+        *verrou(&self.0.occupee) = false;
+        self.0.liberee.notify_one();
+    }
+}
+
 /// Base commune, partagée par les comptes.
 pub struct SourceCommune {
     cible: CibleBase,
@@ -236,6 +251,9 @@ pub struct SourceCommune {
     /// Pages de chaque livre, tenues une seule fois en mémoire pour tous les comptes. Seulement un repère : un livre
     /// que plus personne n'a chargé n'est pas gardé.
     pages: Mutex<HashMap<String, Weak<Vec<PageInfo>>>>,
+    /// Un compte lit beaucoup de fiches : voir [`SourceCommune::tour`].
+    occupee: Mutex<bool>,
+    liberee: Condvar,
     /// Augmente quand un administrateur a écrit : les autres comptes interrogent la base sans attendre.
     ecritures: AtomicU64,
 }
@@ -260,6 +278,8 @@ impl SourceCommune {
             montages: AtomicU64::new(0),
             ecritures: AtomicU64::new(0),
             pages: Mutex::default(),
+            occupee: Mutex::new(false),
+            liberee: Condvar::new(),
         };
         source.suivre_dossiers();
         Arc::new(source)
@@ -279,6 +299,18 @@ impl SourceCommune {
     pub fn config(&self, admin: bool) -> Result<DbConfig, String> {
         let cadre = Cadre { lecture_seule: !self.modifiable(admin), correspondances: Some(self.table.clone()) };
         (self.connexion)().map(|c| c.avec_cadre(cadre))
+    }
+
+    /// Un compte à la fois lit la base : chacun en tient un instant une copie entière, avant de n'en garder que sa
+    /// part. `None` : la place n'est pas libre au bout de `attente`. N'appeler sous aucun verrou de compte.
+    pub fn tour(&self, attente: Duration) -> Option<Tour<'_>> {
+        let g = verrou(&self.occupee);
+        let (mut g, _) = self.liberee.wait_timeout_while(g, attente, |o| *o).unwrap_or_else(PoisonError::into_inner);
+        if *g {
+            return None;
+        }
+        *g = true;
+        Some(Tour(self))
     }
 
     /// La base répond-elle ? Nombre de livres.

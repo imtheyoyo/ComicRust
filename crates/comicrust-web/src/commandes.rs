@@ -16,7 +16,7 @@ use comicrust_core::db::LECTURE_SEULE;
 use comicrust_tauri::biblio::EtatBiblio;
 use comicrust_tauri::commandes::occupation;
 use comicrust_tauri::commandes::registre::{self, Descripteur, ModeChemin};
-use comicrust_tauri::commune::INJOIGNABLE;
+use comicrust_tauri::commune::{CHARGEMENTS_EN_COURS, INJOIGNABLE};
 use comicrust_tauri::connexion::SourceBase;
 use comicrust_tauri::extraction;
 use comicrust_tauri::reglages;
@@ -593,7 +593,9 @@ fn selon_la_bibliotheque(profil: &Profil, serveur: &Serveur, d: &Descripteur) ->
             if ouvre && !biblio.est_chargee() {
                 return match biblio.reprendre() {
                     Ok(_) => Ok(None),
-                    Err(m) if source.etat().echec.is_some() => Err(base_commune::injoignable(m)),
+                    Err(m) if source.etat().echec.is_some() || m == CHARGEMENTS_EN_COURS => {
+                        Err(base_commune::injoignable(m))
+                    }
                     Err(m) => Err(Erreur::interne(m)),
                 };
             }

@@ -1143,6 +1143,45 @@ fn memoire() -> u64 {
     l.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap() / 1024
 }
 
+/// Le programme lui-même, à la place du serveur d'un banc : sa mémoire est mesurée à part.
+struct Programme(std::process::Child);
+
+impl Programme {
+    fn demarrer(b: &mut Banc) -> Programme {
+        let adresse = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let p = std::process::Command::new(env!("CARGO_BIN_EXE_comicrust-web"))
+            .env("COMICRUST_DATA", b.chemin("data"))
+            .env("COMICRUST_BIBLIOTHEQUES", b.chemin("bd"))
+            .env("COMICRUST_EXTRACTION", b.chemin("extraction"))
+            .env("COMICRUST_STATIQUE", b.chemin("web"))
+            .env("COMICRUST_ECOUTE", adresse.to_string())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        b.adresse = adresse;
+        attendre_que("programme démarré", || TcpStream::connect(adresse).is_ok());
+        Programme(p)
+    }
+
+    /// Mémoire actuelle, et pic depuis l'appel précédent.
+    fn memoire(&self) -> String {
+        let t = std::fs::read_to_string(format!("/proc/{}/status", self.0.id())).unwrap();
+        let mio = |nom: &str| {
+            let l = t.lines().find(|l| l.starts_with(nom)).unwrap();
+            l.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap() / 1024
+        };
+        std::fs::write(format!("/proc/{}/clear_refs", self.0.id()), "5").unwrap();
+        format!("{} Mio, pic {} Mio", mio("VmRSS:"), mio("VmHWM:"))
+    }
+}
+
+impl Drop for Programme {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// `cargo test --release -p comicrust-web --test mysql mesure -- --ignored --nocapture`
 #[test]
 #[ignore = "mesure"]
@@ -1156,6 +1195,8 @@ fn mesure_20_000_livres_et_5_comptes() {
     let pages: String = (0..30)
         .map(|i| format!(r#"<Page Image="{i}" ImageSize="512000" ImageWidth="1600" ImageHeight="2400" />"#))
         .collect();
+    // Fiches plus lourdes : `MESURE_RESUME=150`.
+    let resume = std::env::var("MESURE_RESUME").ok().and_then(|r| r.parse().ok()).unwrap_or(15);
     let mut octets = 0;
     for lot in (0..n).collect::<Vec<usize>>().chunks(500) {
         let lignes: Vec<(String, String)> = lot
@@ -1168,7 +1209,7 @@ fn mesure_20_000_livres_et_5_comptes() {
                     "<Volume>1</Volume><Year>{}</Year><Writer>Auteur {}</Writer><Summary>{}</Summary><PageCount>30</PageCount><Pages>{pages}</Pages>",
                     1950 + i % 70,
                     i % 300,
-                    "Résumé de l'album. ".repeat(15)
+                    "Résumé de l'album. ".repeat(resume)
                 );
                 let x = fiche(&id, &f, &reste);
                 octets += x.len();
@@ -1197,4 +1238,46 @@ fn mesure_20_000_livres_et_5_comptes() {
     chrono("vérification des fichiers", &mut || drop(d.b.ok(&d.admin, "verifier_manquants", json!({}))));
     std::thread::sleep(Duration::from_secs(12));
     println!("au repos, 5 comptes : {} Mio", memoire());
+
+    // La suite dans le vrai programme, seul dans son processus.
+    d.b.serveur.fermer();
+    let comptes = ["alice", "un", "deux", "trois", "quatre"];
+    let cookies = |b: &Banc| comptes.map(|c| Banc::cookie(&b.connexion(c, MDP)));
+    let ouvrir = |b: &Banc, c: &str| assert_eq!(b.ok(c, "ouvrir_bibliotheque", json!({}))["nbLivres"], n);
+
+    let p = Programme::demarrer(&mut d.b);
+    let ouverts = cookies(&d.b);
+    for c in &ouverts {
+        ouvrir(&d.b, c);
+        println!("l'un après l'autre : {}", p.memoire());
+    }
+    // Trois fois : la mémoire ne doit pas grandir d'une fois à l'autre.
+    for v in 2..5 {
+        let mut flux: Vec<_> = ouverts.iter().map(|c| d.b.flux(c)).collect();
+        p.memoire();
+        let mut tx = d.cr.conn.start_transaction(mysql::TxOpts::default()).unwrap();
+        tx.query_drop("UPDATE changes SET update_counter = update_counter + 1").unwrap();
+        let sql = format!(
+            "UPDATE comics SET data = REPLACE(data, '<Volume>{}<', '<Volume>{v}<'), \
+             update_counter = (SELECT MAX(update_counter) FROM changes)",
+            v - 1
+        );
+        tx.query_drop(sql).unwrap();
+        tx.commit().unwrap();
+        let t = Instant::now();
+        for (c, f) in ouverts.iter().zip(&mut flux) {
+            attendre(f, "event: bibliotheque-modifiee");
+            assert_eq!(livre(&d.b, c, "bbbbbbbb-0000-0000-0000-000000019999")["volume"], json!(v));
+        }
+        println!("modification en masse vue par tous : {:?}, {}", t.elapsed(), p.memoire());
+    }
+    std::thread::sleep(Duration::from_secs(12));
+    println!("au repos ensuite : {}", p.memoire());
+    drop(p);
+
+    let p = Programme::demarrer(&mut d.b);
+    let ouverts = cookies(&d.b);
+    let t = Instant::now();
+    std::thread::scope(|s| ouverts.iter().for_each(|c| drop(s.spawn(|| ouvrir(&d.b, c)))));
+    println!("tous ensemble au redémarrage : {:?}, {}", t.elapsed(), p.memoire());
 }
