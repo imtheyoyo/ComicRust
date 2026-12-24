@@ -707,8 +707,8 @@ fn ouvrir_fichier(d: &Demande, p: &std::path::Path, source: &Lecture) -> Result<
             None if cible::terminee(&mut conn, &d.id)? => {
                 return Err(ErreurCopie::Conflit("Cette migration est prête : termine la bascule.".into()));
             }
-            // Arrêt avant la pose du repère.
-            None if Contenu::lire(&mut conn)?.vide() => {}
+            // Arrêt avant la pose du repère. Fichier refermé : Windows n'efface pas un fichier ouvert.
+            None if Contenu::lire(&mut conn)?.vide() => drop(conn),
             None => {
                 return Err(ErreurCopie::Conflit(format!(
                     "Le fichier {} contient des livres et n'appartient à aucune migration : déplace-le.",

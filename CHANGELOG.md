@@ -5,6 +5,30 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [docker-v0.3.0] — 2026-12-24
+
+### Nouveautés
+- **Extraction rangée par livre** : les pages extraites vont dans un sous-dossier au nom du livre.
+- **Téléphone et tablette** : une disposition adaptée au doigt s'affiche d'elle-même. Rien ne change sur ordinateur.
+- **Bibliothèque de ComicRack (MySQL)** : les comptes peuvent consulter et lire la bibliothèque de ComicRack, toujours en lecture
+  seule. Les chemins réseau sont reliés aux dossiers du serveur et les listes viennent d'une copie de `ComicDb.xml`.
+- **Bibliothèque commune de ComicRust (MySQL)** : modifiée par les administrateurs, consultée par les autres comptes.
+- **Avancement propre à chaque compte**, jamais écrit dans la base commune. Les dossiers partagés s'appliquent aussi à elle.
+- **Migration** entre une bibliothèque personnelle et MySQL, dans les deux sens : copie, vérification, puis bascule sur demande.
+  L'original n'est jamais modifié.
+- **Mot de passe MySQL dans un fichier secret Docker**, ou saisi dans l'interface et chiffré.
+
+### Corrections
+- Un sous-dossier n'est plus surveillé deux fois quand son parent l'est aussi.
+- Un livre absent n'est plus affiché comme présent quand son dossier est vide.
+
+### À savoir pour la mise à jour
+- Rien ne change d'office : MySQL est facultatif et chaque compte garde sa bibliothèque personnelle.
+- Un retour à la 0.2.0 ignore la bibliothèque commune, sans l'effacer.
+
+### Recette
+- [recette/docker-v0.3.0.md](recette/docker-v0.3.0.md)
+
 ## [docker-v0.2.0] — 2026-12-24
 
 ### Nouveautés
