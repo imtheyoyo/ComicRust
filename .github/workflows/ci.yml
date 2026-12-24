@@ -171,7 +171,12 @@ jobs:
         run: |
           # MySQL 8 est préinstallé sur les runners Ubuntu (root/root).
           sudo systemctl start mysql.service
-          mysql -uroot -proot -e "CREATE DATABASE comicrust_test; CREATE USER 'testeur'@'localhost' IDENTIFIED BY 'T3st;pw'; GRANT ALL ON comicrust_test.* TO 'testeur'@'localhost';"
+          # Droits sur toutes les bases comicrust_test* : certains tests créent leurs propres bases jetables.
+          mysql -uroot -proot <<'SQL'
+          CREATE DATABASE comicrust_test;
+          CREATE USER 'testeur'@'localhost' IDENTIFIED BY 'T3st;pw';
+          GRANT ALL ON `comicrust\_test%`.* TO 'testeur'@'localhost';
+          SQL
           echo "COMICRUST_TEST_MYSQL=Server=127.0.0.1; Port=3306; Uid=testeur; Pwd='T3st;pw'; Database=comicrust_test" >> "$GITHUB_ENV"
 
       - run: cargo fmt --all --check
