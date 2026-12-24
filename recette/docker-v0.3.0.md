@@ -21,13 +21,13 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local et CI | (à confirmer) |
-| Tests MySQL : MariaDB 10.11 en local, MySQL 8 en CI | local et CI | (à confirmer) |
+| rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local et CI | OK |
+| Tests MySQL : MariaDB 10.11 en local, MySQL 8 en CI | local et CI | OK |
 | Base de ComicRack factice : écriture refusée par le serveur MySQL lui-même, contenu identique avant et après | local | OK |
 | Migration interrompue à chaque étape, puis reprise ; aller-retour SQLite, MySQL, SQLite ; source inchangée | local | OK |
 | Réglage, migration, lecture, panne et retour de MySQL dans un navigateur, au format ordinateur et téléphone | local | OK |
-| Revue de sécurité indépendante : aucune fuite ; sept défauts trouvés puis corrigés, chacun avec son test | local | OK |
-| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | (à confirmer) |
+| Revue de sécurité indépendante : aucune fuite ; sept défauts trouvés puis corrigés. Contre-vérification : deux de plus, corrigés | local | OK |
+| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | OK |
 
 ## 1. Mise à jour depuis la 0.2.0
 
