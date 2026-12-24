@@ -4,7 +4,7 @@
 |---|---|
 | Version | docker-v0.2.0 (dossiers partagés par compte) |
 | Image | `ghcr.io/imtheyoyo/comicrust:0.2.0` (publique, `linux/amd64`) |
-| Empreinte | *(à renseigner après la publication)* |
+| Empreinte | `sha256:0f112925d52ae307e9e75eab4f3ef9cf7ac0d01b83f970967e82afff0787090e` |
 | Contenu | Choix des dossiers ou sous-dossiers visibles par chaque compte, modifiable à tout moment ; extraction séparée par compte |
 | Origine | Demande de Yoyo du 24/12/2026 : seul le compte principal a accès à tous les dossiers |
 
