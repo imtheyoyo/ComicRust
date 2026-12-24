@@ -7,6 +7,7 @@ import {
   type BibliothequeModifiee, type EtatManquants, type NoeudListe, type PreparationRetrait, type PropositionManquant,
   type SondeLivre,
 } from './api';
+import { baseCompte } from './web/baseCompte.svelte';
 
 /** Identifiant de la liste virtuelle « Livres manquants » (même valeur que le backend). */
 export const ID_MANQUANTS = '@manquants';
@@ -122,6 +123,7 @@ class Manquants {
   }
   /** Raison pour laquelle les fiches ne sont pas modifiables (undefined : possibles). */
   get raison(): string | undefined {
+    if (import.meta.env.MODE === 'web' && baseCompte.refus) return baseCompte.refus;
     return this.etat?.raisonLectureSeule;
   }
   /** Raison pour laquelle les fichiers des livres ne sont pas modifiables (D1) : texte du backend

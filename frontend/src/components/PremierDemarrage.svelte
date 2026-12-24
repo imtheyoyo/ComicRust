@@ -16,6 +16,10 @@
   import { choisirFichier, dialogueDisponible, dossierDe, FILTRE_INI, FILTRE_TOUS } from '../lib/dialogue';
   import { MODE_WEB, mysqlDisponible } from '../lib/web/cible';
   import { AUCUN_DOSSIER_PARTAGE, partages } from '../lib/web/partages.svelte';
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
+  // web:debut
+  import ChoixSource, { type ValeurSource } from './web/ChoixSource.svelte';
+  // web:fin
   import FormulaireMysql, { mysqlVide, versParametres } from './FormulaireMysql.svelte';
 
   interface Props {
@@ -38,6 +42,10 @@
     if (import.meta.env.MODE === 'web') void import('../lib/web/http').then((h) => h.deconnecter());
   };
 
+  // web:debut
+  /** Version web : bibliothèque personnelle ou commune (serveur 0.3.0). */
+  let choixSource = $state<ValeurSource>({ source: baseCompte.commune && baseCompte.infos!.choix.includes('commune') ? 'commune' : 'personnelle', avancement: 'aucun' });
+  // web:fin
   let mode = $state<ModeBiblio>('autonome');
   let cheminIni = $state('');
   /** Mode autonome : où vit la base de ComicRust. */
@@ -113,6 +121,13 @@
     occupe = true;
     erreur = '';
     try {
+      // web:debut
+      if (baseCompte.infos) {
+        const { choisirSource } = await import('../lib/web/baseCommune');
+        onpret(await choisirSource(choixSource.source, choixSource.avancement));
+        return;
+      }
+      // web:fin
       const mysql = mode === 'autonome' ? (store === 'mysql' ? mysqlStore : null) : sourceCr === 'mysql' ? mysqlCr : null;
       if (mysql) {
         const p = versParametres(mysql, mode === 'autonome' ? mdpStore : mdpCr);
@@ -154,15 +169,24 @@
       <div class="alerte" role="status" data-testid="probleme-ouverture">
         <p>La bibliothèque enregistrée ne s'ouvre pas :</p>
         <p class="detail">{probleme}</p>
+        <!-- web:debut -->{#if MODE_WEB}<p class="discret">Choisissez la bibliothèque à utiliser. Rien n'est supprimé.</p>{:else}<!-- web:fin -->
         <p class="discret">Choisissez la bibliothèque à utiliser. Rien n'est supprimé ni écrasé : une base SQLite existante est
           ouverte telle quelle, une nouvelle n'est créée que si elle n'existe pas.</p>
+        <!-- web:debut -->{/if}<!-- web:fin -->
       </div>
     {:else}
       <h1>Bienvenue dans ComicRust</h1>
+      <!-- web:debut -->{#if baseCompte.infos && (baseCompte.admin || baseCompte.infos.choix.includes('commune'))}<p class="discret">Choisissez la bibliothèque de ce compte. Vous pourrez en changer dans les réglages.</p>{:else}<!-- web:fin -->
       <p class="discret">{MODE_WEB ? 'Ce compte n\'a pas encore de bibliothèque. Elle est créée sur le serveur, séparée de celle des autres comptes ; ' + (partages.aucun ? 'elle restera vide pour le moment.' : partages.restreint ? 'les dossiers partagés avec vous y sont déjà, il n\'y a rien à ajouter.' : 'vous ajouterez ensuite vos dossiers de BD.') : 'Choisissez comment ComicRust doit gérer votre bibliothèque. Ce choix est modifiable plus tard.'}</p>
+      <!-- web:debut -->{/if}<!-- web:fin -->
       {#if MODE_WEB && partages.aucun}<p class="alerte" role="status" data-testid="aucun-partage">{AUCUN_DOSSIER_PARTAGE}</p>{/if}
     {/if}
 
+    <!-- web:debut -->
+    {#if baseCompte.infos}
+      <ChoixSource bind:valeur={choixSource} desactive={occupe} />
+    {:else}
+    <!-- web:fin -->
     <fieldset>
       <legend class="sr">Mode de bibliothèque</legend>
       <label class="choix" class:actif={mode === 'autonome'}>
@@ -211,6 +235,7 @@
       {/if}
     {/if}
 
+    <!-- web:debut -->{/if}<!-- web:fin -->
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
     <div class="actions">
       {#if MODE_WEB && !modification}<button type="button" onclick={deconnecter}>Se déconnecter</button>{/if}

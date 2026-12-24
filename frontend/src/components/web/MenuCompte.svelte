@@ -2,8 +2,10 @@
   // Onglet « Réglages » du téléphone : ce qui est en bas de la barre latérale sur ordinateur.
   import Icone, { type NomIcone } from '../Icone.svelte';
   import { modale } from '../../lib/modale';
+  import { baseCompte } from '../../lib/web/baseCompte.svelte';
   import { capacites } from '../../lib/web/cible';
   import { etatWeb } from '../../lib/web/etat.svelte';
+  import { fenetres } from '../../lib/web/fenetres.svelte';
   import { deconnecter } from '../../lib/web/http';
 
   interface Props {
@@ -18,7 +20,8 @@
   const entrees: Array<{ nom: string; icone: NomIcone; agir: () => void; test: string }> = [
     { nom: 'Réglages', icone: 'reglages', agir: () => onreglages(), test: 'menu-reglages' },
     { nom: `Compte « ${identifiant} »`, icone: 'modifier', agir: () => (etatWeb.compte = true), test: 'menu-compte' },
-    { nom: 'Dossiers surveillés', icone: 'dossier', agir: () => ondossiers(), test: 'menu-dossiers' },
+    ...(baseCompte.admin && baseCompte.infos ? [{ nom: 'Bibliothèque commune', icone: 'bibliotheque' as const, agir: () => (fenetres.base = 'tout'), test: 'menu-base' }] : []),
+    ...(baseCompte.analyse ? [{ nom: 'Dossiers surveillés', icone: 'dossier' as const, agir: () => ondossiers(), test: 'menu-dossiers' }] : []),
     { nom: 'Aide et à propos', icone: 'info', agir: () => onaide(), test: 'menu-aide' },
     { nom: 'Se déconnecter', icone: 'fleche-gauche', agir: () => void deconnecter(), test: 'menu-deconnexion' },
   ];

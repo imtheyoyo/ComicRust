@@ -186,6 +186,8 @@ export interface LivreResume {
   rang?: number;
   /** Fichier introuvable (livres manquants) : badge sur la couverture, indicateur du tableau. */
   manquant?: boolean;
+  /** Version web, administrateur : base commune, chemin relié à aucun dossier du serveur. */
+  sansCorrespondance?: boolean;
 }
 
 export interface ReponseLivres {

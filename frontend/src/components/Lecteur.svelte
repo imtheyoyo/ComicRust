@@ -24,6 +24,7 @@
   import { definirLivreOuvert, pleinEcranFenetreActif, signalerLecteur } from '../lib/fenetre';
   import { isoler } from '../lib/isolement';
   import { partages } from '../lib/web/partages.svelte';
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
   import { ecran } from '../lib/web/ecran.svelte';
   import { installerGestes } from '../lib/web/gestesLecteur';
   import { retenirRetour } from '../lib/web/retour';
@@ -436,14 +437,15 @@
     onfermer();
   }
 
-  // ── Version web : dossiers partagés modifiés ──
+  // ── Version web : dossiers partagés modifiés, ou bibliothèque remplacée ──
   // Le serveur ferme les livres ouverts avant de prévenir, parfois même ceux qui restent partagés : une
   // page répond alors 404 (ou 403). Le livre est rouvert à la même page ; s'il est refusé, le lecteur se ferme.
   if (import.meta.env.MODE === 'web') {
-    let vus = partages.changements;
+    let vus = partages.changements + baseCompte.changements;
     $effect(() => {
-      if (partages.changements === vus) return;
-      vus = partages.changements;
+      const n = partages.changements + baseCompte.changements;
+      if (n === vus) return;
+      vus = n;
       const l = untrack(() => livre);
       if (!l) return;
       const page = untrack(() => visibles[position] ?? 0);

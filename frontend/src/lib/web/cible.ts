@@ -19,6 +19,21 @@ export interface Utilisateur {
   admin: boolean;
 }
 
+/** Bibliothèque du compte connecté (docs/docker/API.md, section 11.3). `source: null` : rien de choisi. */
+export interface BaseCompte {
+  source: 'personnelle' | 'commune' | null;
+  /** Sources que ce compte peut choisir. */
+  choix: Array<'personnelle' | 'commune'>;
+  /** Genre de la base commune ; `null` en bibliothèque personnelle. */
+  cible: 'comicrack' | 'autonome' | null;
+  modifiable: boolean;
+  listesModifiables: boolean;
+  analyse: boolean;
+  suitComicrack: boolean;
+  /** Raison à montrer quand `modifiable` est faux. */
+  motif?: string;
+}
+
 /** Réponse de `capacites` (aussi jointe à `GET /api/session`). */
 export interface Capacites {
   cible: string;
@@ -29,12 +44,14 @@ export interface Capacites {
   racines: Racine[];
   familles: string[];
   indisponibles: string[];
+  /** Absent d'un serveur antérieur à la 0.3.0. */
+  base?: BaseCompte;
 }
 
 let courantes: Capacites | null = null;
 
-/** Posées à la connexion, avant le montage de l'application (ensuite, seules les racines peuvent changer :
- *  `suiviPartages.ts`). */
+/** Posées à la connexion, avant le montage de l'application (ensuite, les racines et la bibliothèque peuvent changer :
+ *  `suiviPartages.ts`, `suiviBase.ts`). */
 export function definirCapacites(c: Capacites): void {
   courantes = c;
 }

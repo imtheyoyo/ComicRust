@@ -21,6 +21,7 @@
   import { connexion } from './lib/connexion.svelte';
   import { disponible, MODE_WEB, scriptsActifs } from './lib/web/cible';
   import { partages } from './lib/web/partages.svelte';
+  import { baseCompte } from './lib/web/baseCompte.svelte';
   import { ecran } from './lib/web/ecran.svelte';
   // web:debut
   import BarreNavigation from './components/web/BarreNavigation.svelte';
@@ -176,6 +177,7 @@
     // Version web : flux d'événements revenu après une coupure, l'état est relu.
     let oublierReconnexion: (() => void) | undefined;
     let arreterPartages: (() => void) | undefined;
+    let arreterBase: (() => void) | undefined;
     if (import.meta.env.MODE === 'web') {
       // Dossiers partagés modifiés par un administrateur : tout ce qui dépend des livres est relu
       // (le lecteur ferme de lui-même un livre devenu inaccessible).
@@ -187,10 +189,15 @@
           void listes.charger();
           void manquants.rafraichir();
           toasts.info(
-            `Vos dossiers partagés ont changé.${ajout ? ' Lancez le scan pour ajouter les nouveaux livres.' : partages.aucun ? ' Aucun dossier ne vous est plus partagé.' : ''}`,
+            `Vos dossiers partagés ont changé.${ajout && baseCompte.analyse ? ' Lancez le scan pour ajouter les nouveaux livres.' : partages.aucun ? ' Aucun dossier ne vous est plus partagé.' : ''}`,
             { cle: 'partages', testid: 'info-partages', duree: 8000 },
           );
         });
+      });
+      // Bibliothèque du compte remplacée par le serveur (base commune réglée ou retirée), listes relues.
+      baseCompte.surRemplacement = bibliothequeRemplacee;
+      void import('./lib/web/suiviBase').then(({ suivreBase }) => {
+        arreterBase = suivreBase(() => void listes.charger());
       });
       void import('./lib/web/http').then(({ surReconnexion }) => {
         oublierReconnexion = surReconnexion(() => {
@@ -209,6 +216,7 @@
       desabonnerBase?.();
       oublierReconnexion?.();
       arreterPartages?.();
+      arreterBase?.();
       scan.arreter();
       connexion.arreter();
       miseAJour.arreter();
@@ -338,6 +346,9 @@
       void manquants.rafraichir();
     };
     void historique.demarrer();
+    // web:debut
+    if (baseCompte.commune) return manquants.demarrer(false); // le serveur calcule lui-même les livres manquants
+    // web:fin
     await manquants.demarrer(mode === 'comicrack');
   }
 
@@ -354,6 +365,42 @@
     void scan.lancerAuto();
     void demarrerManquants(e.mode);
   }
+
+  // web:debut
+  /** Version web : autre bibliothèque (choix du compte, base commune réglée ou retirée par un administrateur).
+   *  La liste affichée est gardée si elle existe encore. `ouverte` : déjà rouverte par le choix du compte. */
+  async function bibliothequeRemplacee(ouverte?: EtatBiblio) {
+    scan.enCours = scan.arretDemande = false; // travaux arrêtés par le serveur
+    scan.resultat = scan.bilan = null;
+    try {
+      const e = ouverte ?? await ouvrirBibliotheque();
+      void connexion.demarrer();
+      if (e.premierDemarrage) {
+        choisirAutre = false;
+        erreur = '';
+        etat = e;
+      } else if (!etat || etat.premierDemarrage || erreur) pret(e);
+      else {
+        etat = e;
+        nbLivres = e.nbLivres;
+        manquants.masquer();
+        await listes.charger();
+        rafraichir++;
+        void scan.lancerAuto();
+        void demarrerManquants(e.mode);
+      }
+      if (!ouverte && !e.premierDemarrage) toasts.info('La bibliothèque commune a changé : l\'affichage est à jour.', { cle: 'bibliotheque', testid: 'info-bibliotheque' });
+    } catch (x) {
+      erreur = messageErreur(x);
+    }
+  }
+  // Base commune jamais chargée et injoignable : nouvel essai toutes les 30 s, comme le serveur.
+  $effect(() => {
+    if (!erreur || choisirAutre || !baseCompte.commune) return;
+    const m = setInterval(() => void ouvrirBibliotheque().then((e) => bibliothequeRemplacee(e)).catch((x) => (erreur = messageErreur(x))), 30_000);
+    return () => clearInterval(m);
+  });
+  // web:fin
 
   /** « Rechercher une mise à jour… » (Réglages) : fenêtre « Mise à jour » et recherche manuelle. */
   function rechercherMaj() {
@@ -406,6 +453,11 @@
 {:else if erreur}
   <div class="message" data-testid="erreur-ouverture">
     <p class="erreur" role="alert">{erreur}</p>
+    <!-- web:debut -->
+    {#if baseCompte.commune}
+      <p role="status">{baseCompte.infos?.choix.includes('commune') ? 'Nouvel essai toutes les 30 secondes. Votre avancement de lecture est gardé.' : 'Vous pouvez utiliser votre bibliothèque personnelle.'}</p>
+    {/if}
+    <!-- web:fin -->
     <p class="boutons-erreur">
       <button type="button" onclick={() => void ouvrir()}>Réessayer</button>
       <button type="button" class="principal" onclick={() => (choisirAutre = true)} data-testid="choisir-bibliotheque">Choisir une autre bibliothèque…</button>

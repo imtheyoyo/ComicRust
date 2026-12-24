@@ -59,17 +59,28 @@ export async function requete<T>(chemin: string, corps?: unknown): Promise<T> {
   return (texte ? JSON.parse(texte) : null) as T;
 }
 
-/** Équivalent d'`invoke` : rejette avec le texte de l'erreur. */
-export async function appelerWeb<T>(commande: string, args?: Record<string, unknown>): Promise<T> {
-  if (!disponible(commande)) throw NON_DISPONIBLE;
+/** Commande dont l'appelant veut connaître le statut : rejette avec une `ErreurHttp`. */
+export async function commandeWeb<T>(commande: string, args?: object): Promise<T> {
+  if (!disponible(commande)) throw { statut: 501, message: NON_DISPONIBLE } satisfies ErreurHttp;
   try {
     return await requete<T>(`/api/cmd/${encodeURIComponent(commande)}`, args ?? {});
   } catch (e) {
-    const erreur = e as ErreurHttp;
-    if (erreur.statut === 401 && connecte) quitter();
-    throw erreur.message ?? String(e);
+    if ((e as ErreurHttp).statut === 401 && connecte) quitter();
+    throw e;
   }
 }
+
+/** Équivalent d'`invoke` : rejette avec le texte de l'erreur. */
+export async function appelerWeb<T>(commande: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await commandeWeb<T>(commande, args);
+  } catch (e) {
+    throw texteErreur(e);
+  }
+}
+
+/** Texte d'une erreur, quelle que soit sa forme. */
+export const texteErreur = (e: unknown): string => (e as ErreurHttp | null)?.message ?? String(e);
 
 // ───────────────────────────── Événements (SSE) ─────────────────────────────
 

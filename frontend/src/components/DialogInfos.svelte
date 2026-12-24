@@ -15,6 +15,9 @@
     type BilanOperation, type ChampFiche, type ChampModifie, type FicheEdition, type PageLivre, type ProgressionEdition,
   } from '../lib/api';
   import { connexion } from '../lib/connexion.svelte';
+  // web:debut
+  import { ecritureBibliotheque } from '../lib/web/cible';
+  // web:fin
   import { modale } from '../lib/modale';
   import ChampSuggestions from './ChampSuggestions.svelte';
   import OngletPages from './OngletPages.svelte';
@@ -92,6 +95,9 @@
       vides = {};
       erreurs = {};
       ecrireFichier = f.ecrireDansFichier && f.ecrireDansFichierPossible;
+      // web:debut
+      if (!ecritureBibliotheque()) ecrireFichier = false; // case absente : jamais demandé au serveur
+      // web:fin
       const pagesPossibles = !f.multiple && !!f.livres[0]?.fichier;
       if (!garderOnglet || onglet > f.onglets.length || (onglet === f.onglets.length && !pagesPossibles)) onglet = 0;
     } catch (e) {
@@ -491,12 +497,14 @@
         <button disabled={!peutOk || !avoisin?.(1)} onclick={() => void enregistrer(1)} title="Livre suivant de la vue{indice}">Suivant <Icone nom="chevron-droit" /></button>
         <span class="separateur"></span>
       {/if}
+      <!-- web:debut -->{#if ecritureBibliotheque() && !lectureSeule}<!-- web:fin -->
       <label class="case" title={fiche?.ecrireDansFichierPossible
         ? "À l'enregistrement, écrire aussi le ComicInfo.xml dans le fichier (CBZ seulement), comme « Écrire les infos dans le fichier »"
         : 'Seuls les CBZ reçoivent les infos (convertir d\'abord en CBZ)'}>
         <input type="checkbox" bind:checked={ecrireFichier} disabled={!modifiable || !fiche?.ecrireDansFichierPossible} data-testid="ecrire-fichier" />
         Écrire aussi les infos dans le fichier (ComicInfo.xml)
       </label>
+      <!-- web:debut -->{/if}<!-- web:fin -->
     </div>
     <div class="rang">
       <span class="etat" aria-live="polite">

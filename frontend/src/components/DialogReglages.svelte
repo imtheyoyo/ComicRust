@@ -21,7 +21,9 @@
   import { lecteurAffiche } from '../lib/fenetre';
   import { disponible, MODE_WEB, scriptsActifs } from '../lib/web/cible';
   // web:debut
+  import ReglageBase from './web/ReglageBase.svelte';
   import ReglageEcran from './web/ReglageEcran.svelte';
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
   // web:fin
 
   interface Props {
@@ -437,7 +439,9 @@
   </fieldset>
   <!-- web:debut -->
   <ReglageEcran />
+  <ReglageBase {lecteurOuvert} onchange={() => fermerModale(dialogue)} />
   <!-- web:fin -->
+  <!-- web:debut -->{#if !baseCompte.commune}<!-- web:fin -->
   {#if mode === 'comicrack'}
     <fieldset class="comicrack" data-testid="reglage-ecriture">
       <legend>Bibliothèque ComicRack</legend>
@@ -466,6 +470,7 @@
       {#if enregistre}<p class="ok" role="status">{enregistre}</p>{/if}
     </fieldset>
   {/if}
+  <!-- web:debut -->{/if}<!-- web:fin -->
   <fieldset class="comicrack" data-testid="reglage-demarrage">
     <legend>Démarrage</legend>
     <label class="case">
@@ -485,16 +490,19 @@
   </fieldset>
   <fieldset class="comicrack" data-testid="reglage-analyse">
     <legend>Analyse et suivi</legend>
+    <!-- web:debut -->{#if baseCompte.analyse}<!-- web:fin -->
     <label class="case">
       <input type="checkbox" checked={analyse.auDemarrage} onchange={(e) => void changerAnalyse({ auDemarrage: e.currentTarget.checked })} data-testid="analyse-au-demarrage" />
       Analyser les dossiers au démarrage
     </label>
     <p class="discret petit">Recherche les livres ajoutés, modifiés ou déplacés dès que la bibliothèque est chargée. Jamais en lecture seule (bibliothèque liée à ComicRack) ni hors ligne ; « Dossiers » reste disponible pour lancer l'analyse à la main.</p>
+    <!-- web:debut -->{/if}{#if !baseCompte.commune}<!-- web:fin -->
     <label class="case">
       <input type="checkbox" checked={analyse.suivreComicrack} onchange={(e) => void changerAnalyse({ suivreComicrack: e.currentTarget.checked })} data-testid="suivre-comicrack" />
       Suivre les modifications faites dans ComicRack
     </label>
     <p class="discret petit">Bibliothèque liée à la base MySQL de ComicRack : les modifications faites dans ComicRack apparaissent en quelques secondes. Désactivé, la bibliothèque n'est plus sondée (et l'état « hors ligne » n'est plus surveillé). La base de ComicRust est toujours suivie.</p>
+    <!-- web:debut -->{/if}<!-- web:fin -->
     <label class="ligne-reprise">
       Reprise de lecture
       <select value={reprise} onchange={(e) => changerReprise(e.currentTarget.value as ChoixReprise)} data-testid="reprise-lecture">
@@ -545,6 +553,7 @@
     {#if erreurTraduction}<p class="erreur" role="alert">{erreurTraduction}</p>{/if}
   </fieldset>
   {/if}
+  <!-- web:debut -->{#if !MODE_WEB}<!-- web:fin -->
   {#if onassistant}
     <fieldset class="comicrack" data-testid="reglage-assistant">
       <legend>Bibliothèque et connexion</legend>
@@ -554,6 +563,7 @@
       {#if lecteurOuvert}<p class="discret petit transfert" data-testid="assistant-lecteur">Fermez d'abord le livre ouvert dans le lecteur.</p>{/if}
     </fieldset>
   {/if}
+  <!-- web:debut -->{/if}<!-- web:fin -->
   {#if ontransfert}
     <fieldset class="comicrack" data-testid="reglage-transfert">
       <legend>Passer de ComicRack à ComicRust</legend>

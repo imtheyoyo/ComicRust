@@ -4,11 +4,15 @@
   import { onMount } from 'svelte';
   import App from '../../App.svelte';
   import NavigateurServeur from '../NavigateurServeur.svelte';
+  import DialogBase from './DialogBase.svelte';
   import DialogCompte from './DialogCompte.svelte';
+  import DialogMigration from './DialogMigration.svelte';
   import { definirCapacites, type Capacites, type Utilisateur } from '../../lib/web/cible';
   import { requete, sessionOuverte, type ErreurHttp } from '../../lib/web/http';
   import { etatWeb } from '../../lib/web/etat.svelte';
+  import { fenetres } from '../../lib/web/fenetres.svelte';
   import { partages } from '../../lib/web/partages.svelte';
+  import { baseCompte } from '../../lib/web/baseCompte.svelte';
   import { ecran as disposition } from '../../lib/web/ecran.svelte';
   import '../../lib/web/mobile.css';
 
@@ -31,6 +35,7 @@
     const s = await requete<{ utilisateur: Utilisateur; capacites: Capacites }>('/api/session');
     definirCapacites(s.capacites);
     partages.poser(s.capacites);
+    baseCompte.poser(s.capacites);
     sessionOuverte();
     motDePasse = confirmation = codeInstallation = '';
     ecran = 'application';
@@ -96,6 +101,12 @@
   <App />
   {#if etatWeb.compte}
     <DialogCompte onfermer={() => (etatWeb.compte = false)} />
+  {/if}
+  {#if fenetres.base}
+    <DialogBase onfermer={() => (fenetres.base = false)} />
+  {/if}
+  {#if fenetres.migration}
+    <DialogMigration onfermer={() => (fenetres.migration = false)} />
   {/if}
   {#if etatWeb.navigateur}
     {#key etatWeb.navigateur}

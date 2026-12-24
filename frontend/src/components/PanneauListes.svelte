@@ -21,6 +21,7 @@
   import EditeurListeIntelligente from './EditeurListeIntelligente.svelte';
   import Jauges from './Jauges.svelte';
   import { ecran } from '../lib/web/ecran.svelte';
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
   import MenuContextuel, { type EntreeMenu } from './MenuContextuel.svelte';
 
   interface Props {
@@ -253,6 +254,9 @@
   const entreesMenu = $derived.by<EntreeMenu[]>(() => {
     if (!menu) return [];
     const n = listes.noeud(menu.id);
+    // web:debut
+    if (baseCompte.refusListes) return entreesConsultation(n);
+    // web:fin
     const aide = raison;
     const ro = !!raison;
     const nouvelles: EntreeMenu[] = [
@@ -281,6 +285,14 @@
     ];
   });
 
+  // web:debut
+  /** Bibliothèque commune en lecture seule : seules les entrées qui ne modifient pas les listes. */
+  function entreesConsultation(n: NoeudListe | undefined): EntreeMenu[] {
+    if (!n) return [{ id: 'bilan', icone: 'copier', libelle: 'Copier le bilan des listes', aide: 'Comptes ComicRust / ComicRack de chaque liste' }];
+    if (n.type !== 'dossier') return [{ id: 'exporter', libelle: 'Exporter en .cbl…', aide: 'Liste de lecture ComicRack (.cbl)' }];
+    return [{ id: 'aucune', icone: 'cadenas', libelle: 'Listes en lecture seule', desactive: true, aide: baseCompte.refusListes }];
+  }
+  // web:fin
   /** Liste visée par le dernier menu ouvert (le menu se ferme avant d'appeler `action`). */
   let cibleMenu: string | null = null;
   $effect(() => {
@@ -482,9 +494,11 @@
   <div class="tete">
     <span class="titre">Listes</span>
     {#if lectureSeule}<span class="cadenas" title={lectureSeule} aria-hidden="true"><Icone nom="cadenas" /></span>{/if}
+    <!-- web:debut -->{#if !baseCompte.refusListes}<!-- web:fin -->
     <button class="plus" title="Nouvelle liste, nouveau dossier, import .cbl" aria-label="Nouvelle liste"
       onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 2, id: null }; }}
       data-testid="listes-plus">＋</button>
+    <!-- web:debut -->{/if}<!-- web:fin -->
   </div>
   {#if lectureSeule}
     <p class="lecture-seule" class:comicrack={etat?.comicrackLance} role="status" data-testid="listes-lecture-seule"><Icone nom="cadenas" /> {lectureSeule}</p>
@@ -502,7 +516,9 @@
       aria-activedescendant={listes.courante && listes.noeud(listes.courante) ? `liste-${listes.courante}` : undefined}
       onkeydown={clavier} oncontextmenu={(e) => menuSur(e, null)} data-testid="arbre-listes">
       {#if lignes.length === 0}
+        <!-- web:debut -->{#if baseCompte.refusListes}<p class="discret">{baseCompte.admin ? 'Aucune liste. Celles de ComicRack viennent d\'une copie de ComicDb.xml, à choisir dans « Bibliothèque commune ».' : 'Aucune liste à afficher.'}</p>{:else}<!-- web:fin -->
         <p class="discret">Aucune liste : « ＋ » pour en créer une.</p>
+        <!-- web:debut -->{/if}<!-- web:fin -->
       {/if}
       {#each lignes as l (l.noeud.id)}
         {@const n = l.noeud}
@@ -531,7 +547,7 @@
           data-liste-id={n.id}
           data-type={n.type}
           onclick={() => choisir(n.id, true)}
-          ondblclick={() => { if (n.type === 'dossier') basculer(n); else if (n.type === 'intelligente') editeur = { id: n.id }; }}
+          ondblclick={() => { if (n.type === 'dossier') basculer(n); else if (n.type === 'intelligente' && !(import.meta.env.MODE === 'web' && baseCompte.refusListes)) editeur = { id: n.id }; }}
           oncontextmenu={(e) => menuSur(e, n.id)}
           onpointerdown={(e) => appuiListe(e, n)}
         >

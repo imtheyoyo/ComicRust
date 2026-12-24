@@ -9,6 +9,9 @@
   import PanneauListes from './PanneauListes.svelte';
   import { capacites, MODE_WEB } from '../lib/web/cible';
   import { etatWeb } from '../lib/web/etat.svelte';
+  // web:debut
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
+  // web:fin
 
   /** Version web : ferme la session puis revient à l'écran de connexion. */
   const deconnecter = () => {
@@ -55,7 +58,9 @@
       title="Bibliothèque ({nbLivres.toLocaleString('fr-FR')} livres)" aria-label="Bibliothèque"><span class="glyphe"><Icone nom="bibliotheque" taille={18} /></span></button>
     <button class="entree" onclick={() => onbasculerlistes?.()} title="Afficher les listes (Ctrl+Maj+L)" aria-label="Afficher les listes" data-testid="afficher-listes"><span class="glyphe"><Icone nom="dossier-ouvert" taille={18} /></span></button>
     <div class="bas">
+      <!-- web:debut -->{#if baseCompte.analyse}<!-- web:fin -->
       <button class="entree" onclick={ondossiers} title="Dossiers surveillés" aria-label="Dossiers surveillés"><span class="glyphe"><Icone nom="dossier" taille={18} /></span></button>
+      <!-- web:debut -->{/if}<!-- web:fin -->
       <button class="entree" onclick={onreglages} title="Réglages" aria-label="Réglages"><span class="glyphe"><Icone nom="reglages" taille={18} /></span></button>
       <button class="entree" onclick={() => onaide?.()} title="Aide et à propos (F1)" aria-label="Aide et à propos"><span class="glyphe"><Icone nom="info" taille={18} /></span></button>
       {#if MODE_WEB}
@@ -83,14 +88,22 @@
   <PanneauListes {listes} onafficher={onliste} />
   <div class="bas">
     <button class="entree" onclick={() => onbasculerlistes?.()} title="Masquer le panneau des listes (Ctrl+Maj+L)" data-testid="masquer-listes"><span class="glyphe"><Icone nom="dossier-ouvert" taille={18} /></span><span class="nom">Masquer les listes</span></button>
+    <!-- web:debut -->{#if baseCompte.analyse}<!-- web:fin -->
     <button class="entree" onclick={ondossiers}><span class="glyphe"><Icone nom="dossier" taille={18} /></span><span class="nom">Dossiers surveillés</span></button>
+    <!-- web:debut -->{/if}<!-- web:fin -->
     <button class="entree" onclick={onreglages}><span class="glyphe"><Icone nom="reglages" taille={18} /></span><span class="nom">Réglages</span></button>
     <button class="entree" onclick={() => onaide?.()} title="Version, PDFium, raccourcis, diagnostic (F1)" data-testid="ouvrir-apropos"><span class="glyphe"><Icone nom="info" taille={18} /></span><span class="nom">Aide et à propos</span></button>
     {#if MODE_WEB}
       <button class="entree" onclick={() => (etatWeb.compte = true)} title="Mot de passe, jetons MCP, comptes" data-testid="ouvrir-compte"><span class="glyphe"><Icone nom="modifier" taille={18} /></span><span class="nom">Compte « {capacites()?.utilisateur.identifiant} »</span></button>
       <button class="entree" onclick={deconnecter} data-testid="deconnexion"><span class="glyphe"><Icone nom="fleche-gauche" taille={18} /></span><span class="nom">Se déconnecter</span></button>
     {/if}
+    <!-- web:debut -->
+    {#if baseCompte.commune}
+      <div class="mode" title={baseCompte.refus ?? baseCompte.refusListes} data-testid="mode-commune">{#if baseCompte.refus}<Icone nom="cadenas" />{/if} Bibliothèque commune{baseCompte.refus ? ', lecture seule' : ''}</div>
+    {:else}
+    <!-- web:fin -->
     <div class="mode" title="Mode de la bibliothèque">{mode === 'comicrack' ? 'Lié à ComicRack' : 'Autonome'}</div>
+    <!-- web:debut -->{/if}<!-- web:fin -->
   </div>
 </nav>
 {/if}

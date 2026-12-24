@@ -3,6 +3,7 @@
 // décide de ce qui est refusé hors ligne ; ici on affiche l'état et on désactive les boutons
 // d'écriture avec la raison.
 import { ecouter, etatBase, messageErreur, reessayerBase, type EtatBase } from './api';
+import { baseCompte } from './web/baseCompte.svelte';
 
 /** Raison affichée quand une écriture est impossible parce que la base est injoignable. */
 export const MOTIF_HORS_LIGNE =
@@ -25,6 +26,7 @@ export class EtatConnexion {
 
   /** Raison de l'impossibilité d'écrire (`undefined` : en ligne). */
   get motifEcriture(): string | undefined {
+    if (import.meta.env.MODE === 'web' && baseCompte.refus) return baseCompte.refus;
     return this.enLigne ? undefined : MOTIF_HORS_LIGNE;
   }
 

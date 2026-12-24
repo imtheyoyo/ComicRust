@@ -313,7 +313,7 @@
           {/if}
           {#each colonnes as c (c.id)}
             {#if c.id === 'titre'}
-              <span class="cellule" role="gridcell" class:manquant={l.manquant} title={l.manquant ? `${l.titre} — fichier introuvable` : l.titre}>{#if l.manquant}<span class="alerte-manquant" data-testid="indicateur-manquant" aria-label="Fichier introuvable"><Icone nom="avertissement" /> </span>{/if}{l.titre}</span>
+              <span class="cellule" role="gridcell" class:manquant={l.manquant} title={l.manquant ? `${l.titre} — fichier introuvable` : l.titre}>{#if l.manquant}<span class="alerte-manquant" data-testid="indicateur-manquant" aria-label="Fichier introuvable"><Icone nom="avertissement" /> </span>{/if}<!-- web:debut -->{#if l.sansCorrespondance}<span class="alerte-manquant" role="img" title="Aucun dossier du serveur n'est relié à ce chemin" aria-label="Sans correspondance"><Icone nom="avertissement" /> </span>{/if}<!-- web:fin -->{l.titre}</span>
             {:else if c.id === 'serie' && debut && bib.params.groupe === 'serie'}
               <!-- En-tête de la série (vue groupée) : clic = toute la série ; on peut la glisser aussitôt. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->

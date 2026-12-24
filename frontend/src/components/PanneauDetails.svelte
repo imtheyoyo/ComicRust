@@ -4,6 +4,10 @@
   import { couverture } from '../lib/couverture';
   import { detailLivre, type LivreDetail, type LivreResume, messageErreur } from '../lib/api';
   import { manquants } from '../lib/manquants.svelte';
+  // web:debut
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
+  import { fenetres } from '../lib/web/fenetres.svelte';
+  // web:fin
 
   interface Props {
     livre: LivreResume | undefined;
@@ -117,8 +121,10 @@
       <div class="actions">
         <button class="ouvrir" onclick={onouvrir} data-testid="details-ouvrir-pile">Ouvrir la pile</button>
         {#if onmodifier}
+          <!-- web:debut -->{#if baseCompte.refus}<button onclick={onmodifier} title={baseCompte.refus} data-testid="details-voir-infos"><Icone nom="info" /> Voir les infos</button>{:else}<!-- web:fin -->
           <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
             ><Icone nom="modifier" /> Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
+          <!-- web:debut -->{/if}<!-- web:fin -->
         {/if}
       </div>
     {:else}
@@ -126,8 +132,10 @@
       <p class="discret multi">{pluriel(nbSelection, 'livre')} au total</p>
       <div class="actions">
         {#if onmodifier}
+          <!-- web:debut -->{#if baseCompte.refus}<button onclick={onmodifier} title={baseCompte.refus} data-testid="details-voir-infos"><Icone nom="info" /> Voir les infos</button>{:else}<!-- web:fin -->
           <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
             ><Icone nom="modifier" /> Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
+          <!-- web:debut -->{/if}<!-- web:fin -->
         {/if}
       </div>
     {/if}
@@ -144,8 +152,10 @@
       {:else}
         <span class="lecture" class:lu={livre.lu}>{livre.lu ? 'Lu' : 'Non lu'}</span>
       {/if}
+      <!-- web:debut -->{#if detail?.sansCorrespondance}<span class="manquant" data-testid="details-sans-correspondance"><Icone nom="avertissement" /> Sans correspondance</span>{:else}<!-- web:fin -->
       {#if detail?.manquant}<span class="manquant" data-testid="details-manquant"><Icone nom="avertissement" /> Fichier manquant</span>
       {:else if detail && !detail.fichierPresent}<span class="discret" title="Le fichier ne répond pas pour l'instant (disque ou partage débranché ?) : le livre n'est pas marqué manquant" data-testid="details-inaccessible">Fichier inaccessible</span>{/if}
+      <!-- web:debut -->{/if}<!-- web:fin -->
       {#if note > 0}
         <span class="etoiles" role="img" aria-label={texteNote} title={texteNote} data-testid="details-note">
           {#each [1, 2, 3, 4, 5] as rang (rang)}
@@ -158,8 +168,10 @@
       <button class="ouvrir" onclick={onouvrir} disabled={!livre.fichier}
         title={livre.fichier ? undefined : 'Fiche sans fichier : rien à lire'}>Lire</button>
       {#if onmodifier}
+        <!-- web:debut -->{#if baseCompte.refus}<button onclick={onmodifier} title={baseCompte.refus} data-testid="details-voir-infos"><Icone nom="info" /> Voir les infos</button>{:else}<!-- web:fin -->
         <button onclick={onmodifier} title="Modifier les infos (Ctrl+I)" data-testid="details-modifier"
           ><Icone nom="modifier" /> Modifier{nbSelection > 1 ? ` (${nbSelection})` : ''}</button>
+        <!-- web:debut -->{/if}<!-- web:fin -->
       {/if}
     </div>
     {#if nbSelection > 1}<p class="discret multi">{nbSelection.toLocaleString('fr-FR')} livres sélectionnés (détails du livre courant)</p>{/if}
@@ -175,6 +187,14 @@
       </dl>
       {#if detail.resume}<p class="resume">{detail.resume}</p>{/if}
       {#if detail.fichier}<p class="chemin" title={detail.fichier}>{detail.fichier}</p>{/if}
+      <!-- web:debut -->
+      {#if detail.sansCorrespondance}
+        <div class="bloc-manquant" role="status" data-testid="details-bloc-correspondance">
+          <p>Aucun dossier du serveur n'est relié à ce chemin : le livre ne peut pas s'ouvrir. Seuls les administrateurs le voient.</p>
+          <div class="actions"><button onclick={() => (fenetres.base = 'chemins')} data-testid="details-regler-chemins">Régler les dossiers…</button></div>
+        </div>
+      {/if}
+      <!-- web:fin -->
       {#if detail.manquant}
         <div class="bloc-manquant" role="status" data-testid="details-bloc-manquant">
           <p>Ce fichier est introuvable : déplacé, renommé ou supprimé.</p>

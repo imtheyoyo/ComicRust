@@ -110,7 +110,7 @@
   /** Nom accessible de la cellule : titre, série, puis les états « lu » et « fichier introuvable ». */
   function nomAccessible(l: LivreResume): string {
     const serie = l.serie ? `, ${l.serie}${l.numero ? ` n° ${l.numero}` : ''}` : '';
-    return `${l.titre}${serie}${l.lu ? ', lu' : ''}${l.manquant ? ', fichier introuvable' : ''}`;
+    return `${l.titre}${serie}${l.lu ? ', lu' : ''}${l.manquant ? ', fichier introuvable' : ''}${import.meta.env.MODE === 'web' && l.sansCorrespondance ? ', sans correspondance' : ''}`;
   }
 
   // Nouvelle requête : retour en haut.
@@ -219,6 +219,7 @@
             <img src={l.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} />
             {#if l.lu}<span class="lu" title="Lu" aria-hidden="true"><Icone nom="coche" /></span>{/if}
             {#if l.manquant}<span class="manquant" title="Fichier introuvable" data-testid="badge-manquant" aria-hidden="true"><Icone nom="avertissement" /> manquant</span>{/if}
+            <!-- web:debut -->{#if l.sansCorrespondance}<span class="manquant" title="Aucun dossier du serveur n'est relié à ce chemin" data-testid="badge-sans-correspondance" aria-hidden="true"><Icone nom="avertissement" /> non relié</span>{/if}<!-- web:fin -->
             {#if debut}
               <!-- En-tête du groupe : clic = toute la série (ou tout l'éditeur) ; on peut la glisser aussitôt. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->

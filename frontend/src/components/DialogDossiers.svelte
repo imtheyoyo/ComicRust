@@ -7,6 +7,9 @@
   import { choisirDossier, dialogueDisponible } from '../lib/dialogue';
   import { MODE_WEB } from '../lib/web/cible';
   import { AUCUN_DOSSIER_PARTAGE, estCouvert, partages } from '../lib/web/partages.svelte';
+  // web:debut
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
+  // web:fin
 
   interface Props {
     scan: SuiviScan;
@@ -108,6 +111,11 @@
 <dialog bind:this={dialogue} use:modale={{ peutFermer: () => !nouveau.trim() }} aria-labelledby="titre-dossiers" data-testid="dialogue-dossiers">
   <h2 id="titre-dossiers">Dossiers surveillés</h2>
 
+  <!-- web:debut -->
+  {#if !baseCompte.analyse}
+    <p role="status" data-testid="sans-analyse">{baseCompte.infos?.cible === 'comicrack' ? 'Les livres viennent de la base de ComicRack, qui gère sa bibliothèque : il n\'y a pas de dossier à surveiller ici.' : 'Les dossiers de la bibliothèque commune sont gérés par un administrateur.'}</p>
+  {:else}
+  <!-- web:fin -->
   {#if MODE_WEB && partages.aucun}
     <p role="status" data-testid="aucun-partage">{AUCUN_DOSSIER_PARTAGE}</p>
   {:else if MODE_WEB && partages.restreint}
@@ -189,6 +197,7 @@
     </section>
   {/if}
 
+  <!-- web:debut -->{/if}<!-- web:fin -->
   {#if scan.erreur}<p class="erreur" role="alert">Échec du scan : {scan.erreur}</p>{/if}
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 

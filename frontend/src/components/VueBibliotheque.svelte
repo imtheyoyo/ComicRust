@@ -28,6 +28,7 @@
   import Lecteur from './Lecteur.svelte';
   import MenuPlus from './MenuPlus.svelte';
   import { disponible, ecritureBibliotheque, MODE_WEB, scriptsActifs } from '../lib/web/cible';
+  import { baseCompte } from '../lib/web/baseCompte.svelte';
   import { AUCUN_DOSSIER_PARTAGE, partages } from '../lib/web/partages.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { trouverVoisin } from '../lib/lecteur';
@@ -728,7 +729,8 @@
       if (touche === 'r' || touche === 'u') {
         e.preventDefault();
         const id = touche === 'r' ? 'marquerLu' : 'marquerNonLu';
-        if (manquants.raison) { signalerErreur(manquants.raison); return; } // fiches non modifiables (lecture seule)
+        // Base commune : l'avancement est propre au compte, il se note même en lecture seule.
+        if (manquants.raison && !(MODE_WEB && baseCompte.commune)) { signalerErreur(manquants.raison); return; } // fiches non modifiables (lecture seule)
         if (pilesAffichees) {
           if (nbPilesSel > 0) void agirSurIds(id, idsPiles());
         } else if (sel.curseur >= 0) void action(id);
@@ -793,6 +795,11 @@
 
   /** Version web : actions sans objet masquées (fichiers en lecture seule, explorateur du poste). */
   function entreePermise(e: EntreeMenu): boolean {
+    // web:debut
+    // Bibliothèque commune en lecture seule : ce qui la modifie est retiré (la raison est dans « Voir les infos »).
+    if (baseCompte.refus && ['retrouver', 'chercherDossier', 'retirerBib'].includes(e.id)) return false;
+    if (baseCompte.refusListes && /^(ajouter|retirer|(monter|descendre)(-serie|-pile)?)$/.test(e.id)) return false;
+    // web:fin
     if (e.id === 'ecritureInfos' || e.id === 'conversion' || e.id === 'renommer') return ecritureBibliotheque();
     return e.id !== 'dossier' || disponible('ouvrir_dossier_fichier');
   }
@@ -826,7 +833,7 @@
       { id: 'lire', libelle: 'Lire', raccourci: 'Entrée', desactive: plusieurs || sansFichier,
         aide: plusieurs ? 'Un seul livre à la fois' : sansFichier ? 'Fiche sans fichier : rien à lire' : undefined },
       ...entreesLecture(),
-      { id: 'infos', icone: 'modifier' as const, libelle: plusieurs ? `Modifier les infos des ${nbSel.toLocaleString('fr-FR')} livres…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: true },
+      { id: 'infos', icone: 'modifier' as const, libelle: MODE_WEB && baseCompte.refus ? 'Voir les infos…' : plusieurs ? `Modifier les infos des ${nbSel.toLocaleString('fr-FR')} livres…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: true },
       { id: 'ecritureInfos', libelle: plusieurs ? 'Écrire les infos dans les fichiers…' : 'Écrire les infos dans le fichier', separe: true,
         desactive: !!raisonFichiers(), aide: raisonFichiers() ?? 'Seuls les CBZ reçoivent les infos (convertir d\'abord en CBZ)' },
       { id: 'conversion', libelle: plusieurs ? 'Convertir les CBR / CB7 / CBT en CBZ…' : 'Convertir en CBZ',
@@ -866,7 +873,7 @@
   /** « Marquer comme lu » / « Marquer comme non lu » (comme ComicRack : deux entrées, sans bascule).
    *  Désactivées quand les fiches ne sont pas modifiables (ComicRack en lecture seule, hors ligne). */
   function entreesLecture(): EntreeMenu[] {
-    const raison = manquants.raison;
+    const raison = MODE_WEB && baseCompte.commune ? undefined : manquants.raison;
     return [
       { id: 'marquerLu', icone: 'coche' as const, libelle: 'Marquer comme lu', desactive: !!raison, aideVisible: true, aide: raison ?? 'Progression à 100 %' },
       { id: 'marquerNonLu', icone: 'annuler' as const, libelle: 'Marquer comme non lu', desactive: !!raison, aideVisible: true, aide: raison ?? 'Remet la progression à zéro' },
@@ -905,7 +912,7 @@
     return [
       ...(np === 1 ? [{ id: 'ouvrir', icone: 'dossier-ouvert' as const, libelle: 'Ouvrir la pile', raccourci: 'Entrée' }] : []),
       ...entreesLecture(),
-      { id: 'infos', icone: 'modifier' as const, libelle: n > 1 ? `Modifier les infos ${quoi.replace(/^les /, 'des ')}…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: np === 1 },
+      { id: 'infos', icone: 'modifier' as const, libelle: MODE_WEB && baseCompte.refus ? 'Voir les infos…' : n > 1 ? `Modifier les infos ${quoi.replace(/^les /, 'des ')}…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: np === 1 },
       { id: 'ecritureInfos', libelle: n > 1 ? 'Écrire les infos dans les fichiers…' : 'Écrire les infos dans le fichier', separe: true,
         desactive: !!raisonFichiers(), aide: raisonFichiers() ?? 'Seuls les CBZ reçoivent les infos (convertir d\'abord en CBZ)' },
       { id: 'conversion', libelle: n > 1 ? 'Convertir les CBR / CB7 / CBT en CBZ…' : 'Convertir en CBZ',
@@ -1066,7 +1073,7 @@
 
   function demanderRetraitListe(ids: string[]) {
     if (!liste || ids.length === 0) return;
-    const raison = manquants.raison;
+    const raison = MODE_WEB && baseCompte.refusListes ? baseCompte.refusListes : manquants.raison;
     if (raison) { signalerErreur(raison); return; } // fiches non modifiables : même refus que le menu
     retraitListe = { ids: [...ids], idListe: liste.id, nom: liste.nom };
   }
@@ -1121,6 +1128,7 @@
       return;
     }
     if (id === 'retirerBib') {
+      if (MODE_WEB && baseCompte.refus) { signalerErreur(baseCompte.refus); return; }
       void manquants.demanderRetrait(ids);
       return;
     }
@@ -1494,7 +1502,7 @@
         <MenuPlus
           onouvrirfichier={() => void demanderOuvertureFichier()}
           onouvrirrecent={ouvrirChemin}
-          onscan={mode !== 'comicrack' && !(MODE_WEB && partages.aucun) ? () => void lancerScanDossiers() : undefined}
+          onscan={mode !== 'comicrack' && !(MODE_WEB && (partages.aucun || !baseCompte.analyse)) ? () => void lancerScanDossiers() : undefined}
           scanEnCours={scan.enCours}
           onrelire={() => void relireTout()}
         />
@@ -1568,7 +1576,7 @@
     <MenuPlus
       onouvrirfichier={() => void demanderOuvertureFichier()}
       onouvrirrecent={ouvrirChemin}
-      onscan={mode !== 'comicrack' && !(MODE_WEB && partages.aucun) ? () => void lancerScanDossiers() : undefined}
+      onscan={mode !== 'comicrack' && !(MODE_WEB && (partages.aucun || !baseCompte.analyse)) ? () => void lancerScanDossiers() : undefined}
       scanEnCours={scan.enCours}
       onrelire={() => void relireTout()}
     />
@@ -1614,6 +1622,7 @@
             : liste?.id === ID_MANQUANTS ? 'Aucun livre manquant : tous les fichiers de la bibliothèque sont présents.'
             : liste?.inconnu ? `ComicRust ne connaît pas encore le contenu de cette liste : ${liste.inconnu}.`
             : liste ? 'Aucun livre dans cette liste.'
+            : MODE_WEB && !baseCompte.analyse ? (baseCompte.admin ? 'La bibliothèque commune ne contient aucun livre.' : 'Aucun livre de la bibliothèque commune ne se trouve dans vos dossiers partagés.')
             : MODE_WEB && partages.restreint ? (pileOuverte ? 'Cette pile est vide.' : 'La bibliothèque est vide : lancez le scan des dossiers partagés avec vous.')
             : 'La bibliothèque est vide : ajoutez un dossier surveillé, puis lancez un scan.'}</p>
           {#if MODE_WEB && partages.aucun}
@@ -1622,7 +1631,7 @@
             <div class="actions-vide">
               <button onclick={effacerRechercheEtFiltre} data-testid="vide-effacer">Effacer la recherche et le filtre</button>
             </div>
-          {:else if !liste && mode !== 'comicrack'}
+          {:else if !liste && mode !== 'comicrack' && !(MODE_WEB && !baseCompte.analyse)}
             <div class="actions-vide">
               {#if !(MODE_WEB && partages.restreint)}<button class="principal" onclick={() => ondossiers?.()} data-testid="vide-ajouter-dossier">Ajouter un dossier surveillé</button>{/if}
               <button class:principal={MODE_WEB && partages.restreint} onclick={() => void lancerScanDossiers()} disabled={scan.enCours} data-testid="vide-lancer-scan">Lancer le scan des dossiers</button>
