@@ -500,3 +500,14 @@ dans les sections précédentes (dispositions B et C, notamment) sont reportées
 - **Compatibilité** : bases et réglages gardent leur format ; la 0.1.0 relit les données de la 0.1.1.
 - **Nom et version** des rapports fournis par le programme hôte (`comicrust_tauri::hote`) ; sans hôte déclaré, les textes de
   l'application Windows sont inchangés.
+
+### `docker-v0.2.0` : dossiers partagés par compte (Yoyo, 24/12/2026)
+
+Demande : seul le compte principal a accès à tous les dossiers ; à la création d'un autre compte, on choisit les dossiers ou
+sous-dossiers qui lui sont partagés. Contrat : `docs/docker/API.md`, section 10.
+
+Choix faits pour appliquer cette règle : tout compte administrateur voit tout (il peut de toute façon changer les droits) ; les
+comptes non administrateurs existants repartent sans accès jusqu'au choix de l'administrateur, sans perte de données ; chacun a
+son propre sous-dossier d'extraction, pour qu'une page extraite d'un dossier réservé ne soit pas lisible par les autres.
+
+Cette version passe avant MySQL : avec une base commune, le filtrage par dossier doit déjà exister.

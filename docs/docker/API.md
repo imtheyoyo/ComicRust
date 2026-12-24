@@ -2,7 +2,7 @@
 
 Ce document fixe le contrat entre le serveur (`crates/comicrust-web`) et le front (`frontend`, mode « web »).
 Il découle de `docs/docker/CONCEPTION.md` (sections 2.2, 2.3, 2.6 et 8). En cas de désaccord, ce fichier
-fait foi pour la version `docker-v0.1.1` ; toute évolution se fait ici d'abord.
+fait foi pour la version `docker-v0.2.0` ; toute évolution se fait ici d'abord.
 
 ## 1. Principes
 
@@ -155,3 +155,40 @@ chemin absolu, canonicalisé, sans `..`, liens symboliques résolus, contenu dan
   (`{"nom","arguments"}`), avec les mêmes commandes, statuts et refus que `POST /api/cmd/<nom>`. Les commandes de
   comptes et de jetons ne sont pas accessibles par MCP. Il n'y a pas de capture d'écran ni de clic : le serveur
   n'a pas d'interface à piloter.
+
+## 10. Dossiers partagés par compte (`docker-v0.2.0`)
+
+Un compte administrateur voit toutes les racines. Tout autre compte ne voit que les dossiers qu'un administrateur lui a
+partagés : une racine de bibliothèque ou n'importe lequel de ses sous-dossiers.
+
+### Administration
+
+- `comptes_lister` → `[{"identifiant","admin","cree","dossiers": [chemin] | null}]` : `null` pour un administrateur (tout).
+- `compte_creer` `{"identifiant","motDePasse","admin","dossiers": [chemin]}` : `dossiers` obligatoire et non vide si `admin`
+  est faux (`400` sinon), refusé si `admin` est vrai.
+- `compte_definir_dossiers` `{"identifiant","dossiers": [chemin]}` → `null`, réservée aux administrateurs. Une liste vide
+  retire tout accès. `400` pour un administrateur.
+- Chaque chemin est canonicalisé et doit être un dossier existant dans une racine de bibliothèque (`403` sinon ; `/extraction`
+  n'est pas partageable). Un dossier contenu dans un autre de la liste est retiré : le parent suffit.
+- Pour garder un accès sur un disque momentanément absent, un dossier déjà partagé et inchangé est accepté tel quel.
+
+### Effets
+
+- Les dossiers partagés remplacent les racines de bibliothèque du compte partout : `capacites.racines`, `lister_repertoire`
+  (sans parent au-dessus d'un dossier partagé), analyse, ouverture, pages, couvertures, extraction, import, MCP. Tout le reste
+  répond `403`, sans révéler si le chemin existe.
+- Les dossiers partagés sont surveillés d'office : le compte n'a rien à ajouter et n'a qu'à lancer l'analyse. Un compte peut
+  retirer ou remettre un dossier de sa surveillance, dans la limite de ce qui lui est partagé.
+- Un changement s'applique tout de suite, sessions et jetons MCP compris : l'analyse en cours est arrêtée, les livres ouverts
+  devenus interdits sont fermés, le front est prévenu par l'événement `dossiers-partages-modifies` (`{}`).
+- Un livre déjà connu qui sort des dossiers partagés disparaît de toutes les réponses (livres, fiches, listes et leurs totaux,
+  piles, propositions de valeurs, récents, manquants, rapports, exports). Ses données restent dans la base du compte : il
+  revient avec son avancement et ses listes si le dossier est de nouveau partagé.
+- `/extraction` : un administrateur voit tout le dossier. Tout autre compte n'a que son sous-dossier, `/extraction/<nom>`,
+  créé par le serveur, réservé à ce compte et jamais repris par un homonyme créé plus tard.
+
+### Comptes créés avant la 0.2.0
+
+Un compte non administrateur sans liste de dossiers n'a accès à aucun livre jusqu'à ce qu'un administrateur lui en partage.
+Ses données sont conservées. `comptes_lister` rend alors `dossiers: []` ; l'interface de l'administrateur le signale, et celle du
+compte affiche « Aucun dossier partagé : demandez à l'administrateur. »
