@@ -560,7 +560,7 @@ impl<R> FileDemandes<R> {
     }
 
     fn releguer_prechargements(&mut self) {
-        self.depasses.extend(self.prechargements.drain(..));
+        self.depasses.append(&mut self.prechargements);
     }
 
     /// Demande à traiter maintenant, avec son rang.
