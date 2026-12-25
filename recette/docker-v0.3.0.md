@@ -109,4 +109,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | |
+| **GO / NO-GO** | **GO** (Yoyo, 25/12/2026) |

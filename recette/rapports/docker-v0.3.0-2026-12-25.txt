@@ -22,3 +22,7 @@ COMPLÉMENT DU 25/12/2026 09:04
 
 COMPLÉMENT DU 25/12/2026 09:10
 - C-01 : OK, avec la notice réécrite. Tous les bloquants sont validés ; décision GO / NO-GO en attente.
+
+COMPLÉMENT DU 25/12/2026 09:11
+- C-10 : OK. 33 tests validés sur 33, aucun échec.
+- Décision de Yoyo : GO pour la docker-v0.3.0.
