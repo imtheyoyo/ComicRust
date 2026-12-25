@@ -148,7 +148,8 @@ pub fn comparer_versions_lot(a: &str, b: &str) -> Ordering {
     x.cmp(&y)
 }
 
-fn hex(octets: &[u8]) -> String {
+/// SHA-256 en hexadécimal minuscule.
+pub fn hex(octets: &[u8]) -> String {
     Sha256::digest(octets).iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -519,11 +520,11 @@ pub struct BilanScripts {
     pub dossier_sauvegarde: Option<String>,
 }
 
-// Remplacement tout ou rien (installation : fonction `app` et tests).
-#[cfg(any(test, feature = "app"))]
+// Remplacement tout ou rien (installation : fonction `reseau` et tests).
+#[cfg(any(test, feature = "reseau"))]
 use remplacement::*;
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 mod remplacement {
     use std::path::{Path, PathBuf};
 
@@ -683,10 +684,10 @@ pub fn horodatage() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string()
 }
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 pub use reseau::*;
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 mod reseau {
     use super::*;
     use std::path::PathBuf;
@@ -760,6 +761,23 @@ mod reseau {
         Ok((Manifeste::analyser(&octets)?, octets))
     }
 
+    /// Télécharge un fichier du lot publié à `base` et vérifie sa taille et son empreinte. `delai` : réception du corps.
+    pub fn telecharger_fichier(
+        base: &str,
+        f: &FichierManifeste,
+        delai: std::time::Duration,
+    ) -> Result<Vec<u8>, String> {
+        let octets = maj::telecharger_octets(&url_fichier(base, &f.chemin), f.taille, Some(delai))
+            .map_err(|e| message_erreur_fichier(&f.chemin, &e))?;
+        if octets.len() as u64 != f.taille {
+            return Err(message_non_conforme(&f.chemin, "taille différente"));
+        }
+        if hex(&octets) != f.sha256 {
+            return Err(message_non_conforme(&f.chemin, "empreinte SHA-256 différente"));
+        }
+        Ok(octets)
+    }
+
     /// Télécharge, vérifie et installe les fichiers `chemins` du lot publié à `base`.
     pub fn installer_depuis(
         app_dir: &Path,
@@ -822,15 +840,7 @@ mod reseau {
         let telecharger = || -> Result<(), String> {
             for l in &retenues {
                 let f = l.fichier.as_ref().ok_or("fichier sans description")?;
-                let url = url_fichier(base, &f.chemin);
-                let octets = maj::telecharger_octets(&url, f.taille, Some(maj::delai_corps(f.taille)))
-                    .map_err(|e| message_erreur_fichier(&f.chemin, &e))?;
-                if octets.len() as u64 != f.taille {
-                    return Err(message_non_conforme(&f.chemin, "taille différente"));
-                }
-                if hex(&octets) != f.sha256 {
-                    return Err(message_non_conforme(&f.chemin, "empreinte SHA-256 différente"));
-                }
+                let octets = telecharger_fichier(base, f, maj::delai_corps(f.taille))?;
                 let dest = prep.join(&f.chemin);
                 if let Some(p) = dest.parent() {
                     std::fs::create_dir_all(p).map_err(|e| format!("{} : {e}", p.display()))?;

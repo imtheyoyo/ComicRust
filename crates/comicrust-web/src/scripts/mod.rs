@@ -3,10 +3,12 @@
 //!
 //! - [`ServiceScripts`] : ce qui est commun au serveur (activation, Python, dossiers, limites) ;
 //! - [`regles`] : règles d'un compte, données au service de scripts de `comicrust-tauri` ;
+//! - [`maj`] : scripts fournis, ceux de l'image ou un lot mis à jour ;
 //! - [`lanceur`] et [`noyau`] : processus qui enferme le script ;
 //! - [`suivi`] : état rejouable d'une exécution.
 
 pub mod lanceur;
+pub mod maj;
 pub mod noyau;
 pub mod regles;
 pub mod suivi;
@@ -21,7 +23,8 @@ use crate::http::Serveur;
 use crate::profils::Profil;
 use crate::Erreur;
 use comicrust_tauri::commandes::registre;
-use comicrust_tauri::scripts::{ConfigScripts, REFUS_FICHIERS};
+use comicrust_tauri::scripts::{ConfigScripts, CLE_INVALIDE, REFUS_FICHIERS};
+use maj::ScriptsFournis;
 use regles::{travail, ReglesCompte};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -33,6 +36,8 @@ use std::time::Duration;
 pub const SCRIPTS_SIMULTANES: usize = 3;
 pub const SERVEUR_OCCUPE: &str =
     "Trois scripts tournent déjà sur le serveur, pour d'autres comptes : réessayer quand l'un d'eux aura fini.";
+/// La liste du compte cite un lot qui n'est plus en service.
+pub const SCRIPTS_CHANGES: &str = "Les scripts fournis viennent de changer : relancer le script.";
 const DESACTIVES: &str = "Les scripts ne sont pas activés dans cette version Docker (COMICRUST_SCRIPTS_ACTIFS).";
 
 /// Commandes ouvertes, session web d'un administrateur seulement.
@@ -50,8 +55,22 @@ pub const COMMANDES: &[&str] = &[
     "script_hook_editeur",
     "script_reglages_lire",
     "script_reglages_ecrire",
+    "lire_reglages_traduction",
+    "enregistrer_reglages_traduction",
+    TEST_TRADUCTION,
     ETAT,
+    MAJ_ETAT,
+    MAJ_VERIFIER,
+    MAJ_INSTALLER,
+    MAJ_IMAGE,
 ];
+const TRADUCTION: &[&str] = &["lire_reglages_traduction", "enregistrer_reglages_traduction", TEST_TRADUCTION];
+const TEST_TRADUCTION: &str = "tester_traduction";
+/// Mise à jour des scripts fournis (section 12.9) : pas dans le registre, le serveur a la sienne.
+const MAJ_ETAT: &str = "scripts_maj_etat";
+const MAJ_VERIFIER: &str = "scripts_maj_verifier";
+const MAJ_INSTALLER: &str = "scripts_maj_installer";
+const MAJ_IMAGE: &str = "scripts_maj_image";
 /// Propre au serveur.
 const ETAT: &str = "script_etat";
 /// Modifient la bibliothèque : prennent une place ordinaire du compte.
@@ -59,7 +78,7 @@ const MODIFIENT: &[&str] = &["script_appliquer", "script_dossiers_vides"];
 
 /// Commande de scripts, ouverte ou non ?
 pub fn est_commande(nom: &str) -> bool {
-    nom.starts_with("script_") || nom.starts_with("scripts_")
+    nom.starts_with("script_") || nom.starts_with("scripts_") || TRADUCTION.contains(&nom)
 }
 
 /// `lister_repertoire` demandé par le formulaire d'un script ?
@@ -70,6 +89,11 @@ pub fn est_choix_de_chemin(nom: &str, args: &Value) -> bool {
 /// Longue écriture ?
 pub fn modifie(nom: &str) -> bool {
     MODIFIENT.contains(&nom)
+}
+
+/// Prend une place ordinaire du compte : longue écriture, ou attente d'un service sur Internet.
+pub fn longue(nom: &str) -> bool {
+    modifie(nom) || [TEST_TRADUCTION, MAJ_VERIFIER, MAJ_INSTALLER].contains(&nom)
 }
 
 /// Réglages communs à tous les comptes, fixés au démarrage.
@@ -83,7 +107,7 @@ pub struct ServiceScripts {
     /// Dossier qui ne contient que `comicrust.py`, écrit par le serveur et seulement lu par les scripts : il passe avant la
     /// bibliothèque standard de Python.
     pub module: PathBuf,
-    pub fournis: PathBuf,
+    pub fournis: ScriptsFournis,
     pub personnels: PathBuf,
     /// Racines de bibliothèque, telles que déclarées.
     pub bibliotheques: Vec<PathBuf>,
@@ -93,6 +117,8 @@ pub struct ServiceScripts {
     pub programme: PathBuf,
     pub secrets: Secrets,
     pub en_cours: AtomicUsize,
+    /// Faux service de traduction (essais).
+    pub traduction: Option<String>,
 }
 
 impl ServiceScripts {
@@ -106,7 +132,11 @@ impl ServiceScripts {
             ecriture: c.ecriture,
             python: PathBuf::from("python3"),
             module: data.join("serveur").join("scripts-python"),
-            fournis: c.fournis.clone(),
+            fournis: if c.actifs {
+                ScriptsFournis::ouvrir(&c.fournis, &data.join("serveur"), c.depot.as_deref())
+            } else {
+                ScriptsFournis::de_l_image(&c.fournis, &data.join("serveur"), c.depot.as_deref())
+            },
             personnels: c.personnels.clone(),
             bibliotheques: bibliotheques.to_vec(),
             delai: c.delai,
@@ -118,6 +148,7 @@ impl ServiceScripts {
                 ..Default::default()
             },
             en_cours: AtomicUsize::new(0),
+            traduction: c.traduction.clone(),
         };
         if !s.actifs {
             if s.ecriture {
@@ -171,7 +202,8 @@ impl ServiceScripts {
         std::fs::create_dir_all(travail).map_err(|e| format!("{} : {e}", travail.display()))?;
         let p = lanceur::Politique {
             enfermer: !self.sans_protection,
-            lecture: vec![self.fournis.clone(), self.personnels.clone()],
+            lecture: vec![self.personnels.clone()],
+            lot: None,
             livres: Vec::new(),
             ecrire_livres: false,
             travail: travail.to_path_buf(),
@@ -280,6 +312,21 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
         let run = voulu.or_else(|| scripts.lister().execution_en_cours);
         return Ok(run.map_or(Value::Null, |r| profil.suivi.etat(&r)));
     }
+    match nom {
+        MAJ_ETAT => return Ok(serveur.scripts.fournis.etat()),
+        MAJ_VERIFIER => return serveur.scripts.fournis.verifier(),
+        MAJ_INSTALLER => {
+            let voulue = args.get("versionLot").and_then(Value::as_str);
+            let voulue = voulue.ok_or_else(|| Erreur::invalide("arguments invalides : « versionLot » manquant"))?;
+            let bilan = serveur.scripts.fournis.installer(voulue)?;
+            return apres_maj(profil, serveur, Some(bilan));
+        }
+        MAJ_IMAGE => {
+            serveur.scripts.fournis.revenir_a_l_image()?;
+            return apres_maj(profil, serveur, None);
+        }
+        _ => {}
+    }
     let d = registre::chercher(nom).ok_or_else(Erreur::indisponible)?;
     commandes::refuser_masques(profil, &args)?;
     if modifie(nom) {
@@ -295,7 +342,13 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
     }
     let question = args.get("runId").and_then(Value::as_str).zip(args.get("reqId").and_then(Value::as_u64));
     let question = question.map(|(run, req)| (run.to_string(), req));
-    let r = commandes::appeler(d, profil, args).map_err(statut);
+    let r = commandes::appeler(d, profil, args).map_err(|e| {
+        if nom == TEST_TRADUCTION {
+            Erreur::nouvelle(502, e.message)
+        } else {
+            statut(e)
+        }
+    });
     if let (Ok(_), "script_repondre", Some((run, req))) = (&r, nom, question) {
         profil.suivi.repondue(&run, req);
     }
@@ -307,12 +360,30 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
     r
 }
 
+/// Réponse d'une commande qui a changé les scripts fournis.
+fn apres_maj(profil: &Profil, serveur: &Serveur, bilan: Option<Value>) -> Result<Value, Erreur> {
+    let etat = serde_json::to_value(profil.services.scripts.recharger()).map_err(|e| Erreur::interne(e.to_string()))?;
+    let mut r = json!({ "etat": etat, "maj": serveur.scripts.fournis.etat() });
+    if let Some(b) = bilan {
+        r["bilan"] = b;
+    }
+    Ok(r)
+}
+
 /// Statut d'un refus du service de scripts, d'après son texte.
 fn statut(e: Erreur) -> Erreur {
     let m = &e.message;
-    let occupe = [SERVEUR_OCCUPE, "Un script est déjà en cours", "Un autre script est en cours", "application déjà"];
+    let occupe = [
+        SERVEUR_OCCUPE,
+        SCRIPTS_CHANGES,
+        "Un script est déjà en cours",
+        "Un autre script est en cours",
+        "application déjà",
+    ];
     let statut = if occupe.iter().any(|o| m.starts_with(o)) {
         409
+    } else if m.starts_with(CLE_INVALIDE) {
+        400
     } else if m.starts_with(REFUS_FICHIERS) {
         403
     } else if m.starts_with("script inconnu") || m.starts_with("exécution inconnue") {
@@ -329,12 +400,14 @@ mod tests {
 
     #[test]
     fn commandes_classees() {
-        for d in registre::registre().iter().filter(|d| d.famille == "scripts") {
+        for d in registre::registre().iter().filter(|d| ["scripts", "traduction"].contains(&d.famille)) {
             assert!(COMMANDES.contains(&d.nom) || d.nom == "scripts_auto", "{} : à classer", d.nom);
             assert!(est_commande(d.nom));
         }
-        for n in COMMANDES.iter().filter(|n| **n != ETAT) {
-            assert!(registre::chercher(n).is_some(), "{n} : inconnue");
+        for n in COMMANDES {
+            let au_serveur = *n == ETAT || n.starts_with("scripts_maj_");
+            assert_ne!(registre::chercher(n).is_some(), au_serveur, "{n} : inconnue, ou en double");
+            assert!(est_commande(n), "{n} : non reconnue, donc ouverte à MCP");
             assert!(!commandes::AUTORISEES.contains(n), "{n} : ouverte à MCP");
         }
     }

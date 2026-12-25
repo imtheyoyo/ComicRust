@@ -502,7 +502,7 @@ impl Store {
         cancel: &AtomicBool,
         new_id: impl Fn() -> String + Sync,
     ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
-        let portee = Portee { perimetre: &Perimetre::illimite(), masques: &[] };
+        let portee = Portee { perimetre: &Perimetre::illimite(), masques: &[], automatique: false };
         self.scan_into_dans(portee, folders, known, progress, cancel, new_id)
     }
 

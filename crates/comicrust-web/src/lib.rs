@@ -2,6 +2,7 @@
 //! `comicrust-tauri`. Contrat : `docs/docker/API.md`.
 //!
 //! - [`config`] : variables d'environnement ;
+//! - [`analyses`] : analyse périodique des dossiers, sans page ouverte ;
 //! - [`bac`] : bac à sable de chemins (tout chemin reçu du réseau y passe) ;
 //! - [`base_commune`] : base MySQL de ComicRack partagée par les comptes, son mot de passe, le choix de chacun ;
 //! - [`comptes`] : comptes, jetons MCP, sessions, limitation des essais ;
@@ -18,6 +19,7 @@
 
 #![cfg(unix)]
 
+pub mod analyses;
 pub mod bac;
 pub mod base_commune;
 pub mod commandes;

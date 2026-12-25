@@ -8,13 +8,16 @@
 //   `&droits=non` : l'utilisateur MySQL ne peut pas écrire ; `?base=autonome` : base commune de ComicRust ;
 // - `?scripts=0` : scripts non activés ; `?scripts=motif` : activés mais indisponibles ;
 //   `&fichiers` : fichiers des livres modifiables par les scripts ; `&sansProtection` ;
-// - `?migration` : migration en cours (encadré des tâches).
+// - `?migration` : migration en cours (encadré des tâches) ; `?traduction=0` : traduction non proposée ;
+// - analyse automatique et mise à jour des scripts : voir `simuleAnalyse.ts` et `simuleMajScripts.ts`.
 // `window.__comicrustCouper()` simule une coupure du flux d'événements, puis son retour.
 
 import type { BibliothequeModifiee, EtatScripts, InfoScript } from '../api';
 import type { BaseServeur, EtatMigration } from './baseCommune';
-import { disponible, type Capacites } from './cible';
+import { disponible, type BaseCompte, type Capacites } from './cible';
 import type { ErreurHttp } from './http';
+import { creerAnalyseSimulee } from './simuleAnalyse';
+import { creerMajScriptsSimulee } from './simuleMajScripts';
 
 const q = new URLSearchParams(location.search);
 const admin = q.get('compte') !== 'lecteur';
@@ -37,7 +40,7 @@ if (q.get('n') !== '0') {
   }
 }
 
-const refuser = (statut: number, message: string): never => { throw { statut, message } satisfies ErreurHttp; };
+const refuser: (statut: number, message: string) => never = (statut, message) => { throw { statut, message } satisfies ErreurHttp; };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const emettre = (nom: string, charge: unknown) =>
   (globalThis as unknown as { __comicrustSimule: { emettre: (n: string, c: unknown) => void } }).__comicrustSimule.emettre(nom, charge);
@@ -51,7 +54,7 @@ function capacites(): Capacites {
   const modifiable = !commune || (admin && (genreBase === 'autonome' || ecriture));
   const fichesSeulement = genreBase === 'comicrack' && modifiable;
   return {
-    cible: 'docker', version: '0.4.0-simule', utilisateur: { identifiant: admin ? 'lea' : 'tom', admin },
+    cible: 'docker', version: '0.5.0-simule', utilisateur: { identifiant: admin ? 'lea' : 'tom', admin },
     ecritureBibliotheque: false,
     scriptsActifs: admin && scriptsVoulus && q.get('scripts') !== 'motif',
     scripts: !admin || !scriptsVoulus ? null : {
@@ -64,7 +67,7 @@ function capacites(): Capacites {
       { chemin: admin ? '/extraction' : '/extraction/tom', genre: 'extraction', ecriture: true, libelle: 'Pages extraites' },
     ],
     familles: ['bibliotheque', 'lecteur', 'listes', 'edition'],
-    indisponibles: ['lancer_transfert', 'configurer_mysql', 'ouvrir_dossier_fichier', 'reveler_dossier_themes', 'lire_reglages_traduction', 'scripts_auto', 'scripts_lister', 'script_lancer', 'script_repondre', 'script_etat'],
+    indisponibles: ['lancer_transfert', 'configurer_mysql', 'ouvrir_dossier_fichier', 'reveler_dossier_themes', ...(q.get('traduction') === '0' || !admin || !scriptsVoulus ? ['lire_reglages_traduction', 'enregistrer_reglages_traduction', 'tester_traduction'] : []), 'scripts_auto', 'scripts_lister', 'script_lancer', 'script_repondre', 'script_etat'],
     base: {
       source: commune ? 'commune' : 'personnelle', choix: commune ? ['personnelle', 'commune'] : ['personnelle'], cible: genreBase,
       modifiable, listesModifiables: !commune || (genreBase === 'autonome' && admin), analyse: !commune || (genreBase === 'autonome' && admin),
@@ -167,6 +170,9 @@ async function commandeScript(nom: string, a: Record<string, unknown>): Promise<
   };
 }
 
+const majScripts = creerMajScriptsSimulee({ pause, refuser, etatScripts: () => commandeScript('scripts_lister', {}) });
+const analyse = creerAnalyseSimulee({ base: () => capacites().base as BaseCompte, admin, emettre, refuser });
+
 // ───── Migration ─────
 
 let fait = 1200;
@@ -185,8 +191,11 @@ if (q.has('migration')) {
 
 async function commande(nom: string, a: Record<string, unknown>): Promise<unknown> {
   if (!disponible(nom)) refuser(501, 'Cette fonction n\'est pas disponible dans la version Docker.');
+  if (nom.startsWith('scripts_maj_')) return majScripts(nom, a);
   if (nom.startsWith('script')) return commandeScript(nom, a);
   switch (nom) {
+    case 'analyse_auto_lire': return analyse.lire();
+    case 'analyse_auto_definir': return analyse.definir(a as unknown as Parameters<typeof analyse.definir>[0]);
     case 'capacites': return capacites();
     case 'lister_repertoire': return repertoire((a.chemin as string | null) ?? null, a.pourScript === true);
     case 'jetons_lister': return [];
@@ -227,7 +236,7 @@ async function commande(nom: string, a: Record<string, unknown>): Promise<unknow
 /** Remplace `requete` : mêmes chemins, mêmes rejets que le serveur. */
 export async function requeteSimulee(chemin: string, corps?: unknown): Promise<unknown> {
   if (genreBase === 'comicrack' && ecriture) await ouvrirEcriture;
-  if (chemin === '/api/etat-initial') return { configure: true, version: '0.4.0-simule' };
+  if (chemin === '/api/etat-initial') return { configure: true, version: '0.5.0-simule' };
   if (chemin === '/api/session') return connecte ? { utilisateur: capacites().utilisateur, capacites: capacites() } : refuser(401, 'Session fermée.');
   if (chemin === '/api/connexion') { connecte = true; return { utilisateur: capacites().utilisateur }; }
   if (chemin === '/api/deconnexion') return null;
@@ -239,6 +248,7 @@ export const ecouterWebSimule = (nom: string, rappel: (c: unknown) => void): (()
 
 (globalThis as { __comicrustWeb?: unknown }).__comicrustWeb = {
   emettre,
+  passer: () => analyse.passer(),
   /** Modification venue de ComicRack ou d'un autre compte. */
   modifier: () => emettre('bibliotheque-modifiee', { ids: [], origine: 'externe' } as unknown as BibliothequeModifiee),
 };

@@ -69,7 +69,7 @@ RUN apt-get update \
 COPY --from=serveur /sortie/comicrust-web /app/comicrust-web
 COPY --from=front /src/frontend/dist-web /app/web
 COPY --from=pdfium /pdfium/lib/libpdfium.so /app/lib/libpdfium.so
-# Scripts fournis : ils suivent la version de l'image.
+# Scripts fournis, jamais modifiés ici : une mise à jour demandée dans l'interface va dans /data.
 COPY scripts-exemples /app/scripts
 COPY licences /app/licences
 COPY --from=pdfium /pdfium/LICENSE /app/licences/PDFium-LICENSE.txt

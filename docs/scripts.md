@@ -12,7 +12,7 @@ automatiser des tâches (scripts déclenchés tout seuls).
 > d'interface sont indiquées dans « Dans ComicRust ».
 
 > **Version Docker.** Mêmes scripts et même module, pour les administrateurs : installation, dossiers et droits dans
-> [INSTALLATION.md](docker/INSTALLATION.md), section 7. Pas d'automatisme ni de mise à jour des exemples depuis GitHub ; un script y est
+> [INSTALLATION.md](docker/INSTALLATION.md), section 7. Pas d'automatisme ; les scripts fournis s'y mettent à jour en un seul lot, sans choix fichier par fichier ; un script y est
 > enfermé (lecture de la bibliothèque, écriture dans son dossier de travail) et `os.environ["COMICRUST_SCRIPTS_LIB"]` y est défini.
 
 > Ce ne sont **pas** les scripts IronPython de ComicRack : leur API (`ComicRack.App`,

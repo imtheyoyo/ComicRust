@@ -49,19 +49,26 @@ curl -fsS http://127.0.0.1:18080/api/etat-initial; echo
 # Le serveur a essayé Python dans son enceinte au démarrage. Même essai à la main : /data est fermé au script.
 docker logs "$nom" 2>&1 | grep -q "Scripts Python activés pour les administrateurs" \
   || { echo "::error::scripts Python indisponibles dans l'image"; exit 1; }
-politique='{"enfermer":true,"lecture":["/app/scripts"],"livres":["/bd"],"ecrire_livres":false,
+# Un lot de scripts mis à jour (/data/serveur/scripts-maj/<lot>) est ouvert, lui seul et en lecture.
+politique='{"enfermer":true,"lecture":["/app/scripts"],"lot":"/data/serveur/scripts-maj/1-a","livres":["/bd"],"ecrire_livres":false,
   "travail":"/data/essai","module":"/data/essai/python","memoire":2147483648}'
-docker exec "$nom" mkdir /data/essai
+docker exec "$nom" mkdir -p /data/essai /data/serveur/scripts-maj/1-a
 docker exec "$nom" /app/comicrust-web --lancer-script "$politique" /usr/bin/python3 -I -c '
 import os
 from PIL import Image
-for c in ("/data/serveur", "/proc", "/run"):
+for c in ("/data/serveur", "/data/serveur/scripts-maj", "/proc", "/run"):
     try:
         os.listdir(c)
     except PermissionError:
         continue
     raise SystemExit("permis : " + c)
 os.listdir("/bd"), os.listdir("/app/scripts/exemples")
+os.listdir("/data/serveur/scripts-maj/1-a")
+try:
+    open("/data/serveur/scripts-maj/1-a/a", "w")
+    raise SystemExit("écriture permise dans le lot de scripts")
+except PermissionError:
+    pass
 open("/data/essai/a", "w").write("x")
 print("enceinte vérifiée")' | grep -q "enceinte vérifiée" || { echo "::error::enceinte des scripts en défaut"; exit 1; }
 

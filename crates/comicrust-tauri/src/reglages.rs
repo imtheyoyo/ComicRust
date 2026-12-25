@@ -449,7 +449,9 @@ impl From<&ReglagesAnalyse> for ReglagesAnalyseComplets {
 /// - `service` : DeepL (défaut) ou Google ;
 /// - `cleDeepl`, `cleGoogle` : clés d'API de l'utilisateur, **chiffrées** dans le fichier
 ///   (`comicrust_core::secret`) ; illisibles sur un autre PC (à ressaisir) ; jamais renvoyées au front
-///   ni affichées par `Debug`.
+///   ni affichées par `Debug` ;
+/// - `clesChiffrees` : serveur web seulement, clés par service (`deepl`, `google`) chiffrées par lui
+///   ([`crate::scripts::encadrement`]), gardées telles quelles.
 ///
 /// Lecture tolérante (champ invalide ignoré).
 #[derive(Clone, Default, PartialEq)]
@@ -458,6 +460,7 @@ pub struct ReglagesTraduction {
     pub service: Option<crate::traduction::Service>,
     pub cle_deepl: Option<String>,
     pub cle_google: Option<String>,
+    pub cles_chiffrees: std::collections::BTreeMap<String, String>,
 }
 
 impl std::fmt::Debug for ReglagesTraduction {
@@ -468,6 +471,7 @@ impl std::fmt::Debug for ReglagesTraduction {
             .field("service", &self.service)
             .field("cle_deepl", &masque(&self.cle_deepl))
             .field("cle_google", &masque(&self.cle_google))
+            .field("cles_chiffrees", &self.cles_chiffrees.keys())
             .finish()
     }
 }
@@ -487,6 +491,9 @@ impl Serialize for ReglagesTraduction {
             if let Some(c) = cle.as_deref().map(comicrust_core::secret::protect).filter(|c| !c.is_empty()) {
                 m.serialize_entry(nom, &c)?;
             }
+        }
+        if !self.cles_chiffrees.is_empty() {
+            m.serialize_entry("clesChiffrees", &self.cles_chiffrees)?;
         }
         m.end()
     }
@@ -508,6 +515,10 @@ impl ReglagesTraduction {
             service: o.get("service").and_then(|s| serde_json::from_value(s.clone()).ok()),
             cle_deepl: cle("cleDeepl"),
             cle_google: cle("cleGoogle"),
+            cles_chiffrees: o
+                .get("clesChiffrees")
+                .and_then(|c| serde_json::from_value(c.clone()).ok())
+                .unwrap_or_default(),
         }
     }
 

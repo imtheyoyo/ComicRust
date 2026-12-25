@@ -1,6 +1,7 @@
 // Suivi de la bibliothèque du compte pendant la session (docs/docker/API.md, section 11.6) : bibliothèque
 // remplacée par le serveur, listes relues, et rattrapage après une coupure du flux. Paquet web seulement.
 
+import { analyseAuto } from './analyseAuto.svelte';
 import { baseCompte } from './baseCompte.svelte';
 import { relireBaseCompte } from './baseCommune';
 import { ecouterWeb, surReconnexion } from './http';
@@ -32,6 +33,7 @@ export function suivreBase(surListes: () => void): () => void {
   abonner('bibliotheque-remplacee', () => void relire(true));
   abonner('listes-modifiees', surListes);
   arrets.push(surReconnexion(() => void relire(false)));
+  arrets.push(analyseAuto.demarrer());
   if (baseCompte.admin && baseCompte.infos) arrets.push(migration.demarrer());
   return () => {
     arrete = true;

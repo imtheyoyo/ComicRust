@@ -36,6 +36,13 @@ pub fn is_mass_disappearance(known: usize, gone: usize) -> bool {
     gone >= MASS_MISSING_ABS || (gone >= MASS_MISSING_MIN && gone * 2 > known)
 }
 
+/// Analyse automatique du serveur, que personne ne regarde : au moins ce nombre de livres disparus…
+pub const AUTO_MISSING_MIN: usize = 5;
+/// … et au moins un livre sur ce nombre dans le groupe,
+pub const AUTO_MISSING_SHARE: usize = 10;
+/// … ou au moins ce nombre de livres, quelle que soit la proportion.
+pub const AUTO_MISSING_ABS: usize = 50;
+
 /// Éléments d'un chemin (séparateurs `\` et `/`, éléments vides ignorés).
 fn components(path: &str) -> Vec<&str> {
     path.split(['\\', '/']).filter(|c| !c.is_empty()).collect()
@@ -75,11 +82,28 @@ struct Group {
 #[derive(Debug, Default)]
 pub struct MassGuard {
     groups: HashMap<String, Group>,
+    /// Seuils de l'analyse automatique ([`MassGuard::strict`]).
+    strict: bool,
 }
 
 impl MassGuard {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Seuils bien plus bas, pour une analyse automatique ([`AUTO_MISSING_MIN`]…) ; un dossier surveillé qui perd
+    /// tous ses livres est toujours bloqué. Une vraie suppression attend alors une analyse lancée à la main.
+    pub fn strict() -> Self {
+        MassGuard { strict: true, ..Self::default() }
+    }
+
+    fn is_bad(&self, key: &str, g: &Group) -> bool {
+        if !self.strict {
+            return is_mass_disappearance(g.known, g.gone);
+        }
+        g.gone >= AUTO_MISSING_ABS
+            || (g.gone >= AUTO_MISSING_MIN && g.gone * AUTO_MISSING_SHARE >= g.known)
+            || (key == g.root && g.gone > 0 && g.gone >= g.known)
     }
 
     /// Clés (et libellés) des groupes d'un fichier : la racine, puis son sous-dossier de
@@ -119,21 +143,18 @@ impl MassGuard {
 
     /// Le livre `file` (sous `root`) est-il dans un groupe bloqué ?
     pub fn is_blocked(&self, root: &str, file: &str) -> bool {
-        Self::keys(root, file)
-            .iter()
-            .any(|(k, _)| self.groups.get(k).is_some_and(|g| is_mass_disappearance(g.known, g.gone)))
+        Self::keys(root, file).iter().any(|(k, _)| self.groups.get(k).is_some_and(|g| self.is_bad(k, g)))
     }
 
     /// Groupes bloqués, triés ; les sous-dossiers d'une racine elle-même bloquée ne sont pas
     /// répétés.
     pub fn blocked(&self) -> Vec<MassBlock> {
-        let bad = |g: &Group| is_mass_disappearance(g.known, g.gone);
         let blocked_roots: Vec<&str> =
-            self.groups.iter().filter(|(k, g)| **k == g.root && bad(g)).map(|(k, _)| k.as_str()).collect();
+            self.groups.iter().filter(|(k, g)| **k == g.root && self.is_bad(k, g)).map(|(k, _)| k.as_str()).collect();
         let mut out: Vec<(&String, MassBlock)> = self
             .groups
             .iter()
-            .filter(|(k, g)| bad(g) && (**k == g.root || !blocked_roots.contains(&g.root.as_str())))
+            .filter(|(k, g)| self.is_bad(k, g) && (**k == g.root || !blocked_roots.contains(&g.root.as_str())))
             .map(|(k, g)| (k, MassBlock { label: g.label.clone(), known: g.known, gone: g.gone }))
             .collect();
         out.sort_by(|a, b| a.0.cmp(b.0));
@@ -153,6 +174,39 @@ mod tests {
         assert!(!is_mass_disappearance(5000, 199));
         assert!(is_mass_disappearance(5000, 200), "seuil absolu");
         assert!(is_mass_disappearance(5000, 2000));
+    }
+
+    /// Seuils de l'analyse automatique, sur les mêmes disparitions que ceux de l'analyse manuelle.
+    #[test]
+    fn seuils_automatiques() {
+        // (connus et disparus du sous-dossier S, connus ailleurs, bloqué en automatique)
+        for (connus, partis, ailleurs, attendu) in [
+            (4, 4, 100, false),
+            (5, 5, 100, true),
+            (50, 5, 500, true),
+            (51, 5, 500, false),
+            (5000, 49, 0, false),
+            (5000, 50, 0, true),
+            (2, 2, 0, true),
+            (2, 1, 0, false),
+        ] {
+            for strict in [false, true] {
+                let mut g = if strict { MassGuard::strict() } else { MassGuard::new() };
+                for i in 0..connus {
+                    let f = format!("/bd/S/{i}.cbz");
+                    g.add_known("/bd", &f);
+                    if i < partis {
+                        g.add_gone("/bd", &f);
+                    }
+                }
+                for i in 0..ailleurs {
+                    g.add_known("/bd", &format!("/bd/T/{i}.cbz"));
+                }
+                let bloque = g.is_blocked("/bd", "/bd/S/0.cbz");
+                assert_eq!(bloque, strict && attendu, "{partis} sur {connus}, strict {strict}");
+                assert_eq!(!g.blocked().is_empty(), bloque);
+            }
+        }
     }
 
     #[test]

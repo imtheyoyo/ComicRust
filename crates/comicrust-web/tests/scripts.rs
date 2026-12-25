@@ -4,6 +4,10 @@
 #![cfg(target_os = "linux")]
 
 mod commun;
+#[path = "scripts/maj.rs"]
+mod maj;
+#[path = "scripts/traduction.rs"]
+mod traduction;
 
 use comicrust_web::config::{Config, Delais};
 use commun::*;
@@ -159,13 +163,32 @@ fn processus(texte: &str) -> usize {
 
 // ───────────────────────────── Droits ─────────────────────────────
 
+/// Commandes de la 0.5.0, avec les mêmes droits que les scripts.
+const NEUVES: &[&str] = &[
+    "scripts_maj_etat",
+    "scripts_maj_verifier",
+    "scripts_maj_installer",
+    "scripts_maj_image",
+    "lire_reglages_traduction",
+    "enregistrer_reglages_traduction",
+    "tester_traduction",
+];
+/// Celles que l'application a aussi : citées dans `indisponibles` quand elles le sont.
+const COMMUNES: &[&str] = &[
+    "scripts_maj_verifier",
+    "scripts_maj_installer",
+    "lire_reglages_traduction",
+    "enregistrer_reglages_traduction",
+    "tester_traduction",
+];
+
 #[test]
 fn desactives_par_defaut() {
     let b = Banc::nouveau();
     let c = b.admin();
     let cap = b.ok(&c, "capacites", json!({}));
     assert_eq!((&cap["scriptsActifs"], &cap["scripts"]), (&json!(false), &Value::Null));
-    for nom in ["scripts_lister", "script_lancer", "script_etat", "scripts_maj_chercher"] {
+    for nom in ["scripts_lister", "script_lancer", "script_etat"].iter().chain(NEUVES) {
         let r = b.cmd(&c, nom, json!({}));
         assert_eq!(r.statut, 501, "{nom} : {}", r.texte());
     }
@@ -180,7 +203,10 @@ fn administrateurs_seulement_et_jamais_par_mcp() {
     assert_eq!(cap["scriptsActifs"], true, "{}", cap["scripts"]);
     assert_eq!((&cap["scripts"]["ecritureFichiers"], &cap["ecritureBibliotheque"]), (&json!(false), &json!(false)));
     let fermees = cap["indisponibles"].as_array().unwrap();
-    for (nom, fermee) in [("script_lancer", false), ("scripts_lister", false), ("scripts_auto", true)] {
+    for (nom, fermee) in [("script_lancer", false), ("scripts_lister", false), ("scripts_auto", true)]
+        .into_iter()
+        .chain(COMMUNES.iter().map(|n| (*n, false)))
+    {
         assert_eq!(fermees.contains(&json!(nom)), fermee, "{nom}");
     }
     assert!(cap["scripts"]["motifFichiers"].as_str().unwrap().contains("Sur ce serveur, les scripts"));
@@ -189,14 +215,14 @@ fn administrateurs_seulement_et_jamais_par_mcp() {
     let cap = b.ok(&lea, "capacites", json!({}));
     assert_eq!((&cap["scriptsActifs"], &cap["scripts"]), (&json!(false), &Value::Null));
     assert!(cap["indisponibles"].as_array().unwrap().contains(&json!("script_lancer")));
-    for nom in ["scripts_lister", "script_lancer", "script_repondre", "script_reglages_lire", "script_etat"] {
+    let refusees = ["scripts_lister", "script_lancer", "script_repondre", "script_reglages_lire", "script_etat"];
+    for nom in refusees.iter().chain(NEUVES) {
+        assert!(cap["indisponibles"].as_array().unwrap().contains(&json!(nom)) || !COMMUNES.contains(nom), "{nom}");
         assert_eq!(b.statut(&lea, nom, json!({ "id": "essai" })), 403, "{nom}");
     }
     assert_eq!(b.statut(&lea, "lister_repertoire", json!({ "pourScript": true })), 403);
-    // Automatismes et mise à jour depuis GitHub : absents, même pour un administrateur.
-    for nom in ["scripts_auto", "scripts_maj_chercher", "scripts_maj_installer"] {
-        assert_eq!(b.statut(admin, nom, json!({ "actif": true })), 501, "{nom}");
-    }
+    // Automatismes : absents, même pour un administrateur.
+    assert_eq!(b.statut(admin, "scripts_auto", json!({ "actif": true })), 501);
 
     // MCP, avec le jeton d'un administrateur.
     let jeton = b.ok(admin, "jeton_creer", json!({ "libelle": "essai" }))["jeton"].as_str().unwrap().to_string();
@@ -208,7 +234,8 @@ fn administrateurs_seulement_et_jamais_par_mcp() {
         let r = b.requete("POST", "/mcp", &e, corps.to_string().as_bytes()).json();
         (r["result"]["isError"].as_bool().unwrap(), r["result"]["content"][0]["text"].as_str().unwrap().to_string())
     };
-    for nom in ["scripts_lister", "script_lancer", "script_reglages_lire", "script_etat", "scripts_activer"] {
+    let fermees = ["scripts_lister", "script_lancer", "script_reglages_lire", "script_etat", "scripts_activer"];
+    for nom in fermees.iter().chain(NEUVES) {
         let (erreur, texte) = mcp(nom, json!({}));
         assert!(erreur && texte.starts_with("403"), "{nom} : {texte}");
     }
@@ -220,7 +247,8 @@ fn administrateurs_seulement_et_jamais_par_mcp() {
     let corps = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "lister_commandes" } });
     let auth = format!("Bearer {jeton}");
     let e = [("Authorization", auth.as_str()), ("Content-Type", "application/json")];
-    assert!(!b.requete("POST", "/mcp", &e, corps.to_string().as_bytes()).texte().contains("script_"));
+    let liste = b.requete("POST", "/mcp", &e, corps.to_string().as_bytes()).texte();
+    assert!(!liste.contains("script_") && !liste.contains("scripts_") && !liste.contains("traduction"));
 }
 
 #[test]
@@ -423,6 +451,7 @@ fn anciennes_versions_de_landlock() {
         let p = Politique {
             enfermer: true,
             lecture: vec![],
+            lot: None,
             livres: vec![r.join("bd")],
             ecrire_livres: false,
             travail: r.join("travail"),

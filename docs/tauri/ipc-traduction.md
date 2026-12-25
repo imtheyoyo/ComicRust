@@ -69,6 +69,9 @@ Les réglages sont relus à chaque exécution de script : l'option agit sans red
 | `enregistrer_reglages_traduction` | `reglages: { actif?, service? }`, `cleDeepl?: string`, `cleGoogle?: string` (absente = inchangée, `""` = effacée) | même forme que la lecture |
 | `tester_traduction` | — | phrase d'essai traduite, ou message d'erreur (bouton « Tester la connexion ») |
 
+Sur le serveur Docker (`docker-v0.5.0`) : mêmes commandes, clés chiffrées par le serveur (`clesChiffrees`), arrêt immédiat d'une traduction en cours ;
+voir [API.md](../docker/API.md), section 12.10.
+
 ## Confidentialité et coûts
 
 Les résumés, notes et critiques sont envoyés au service choisi. Les quotas et tarifs sont ceux du compte de l'utilisateur

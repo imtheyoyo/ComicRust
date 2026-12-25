@@ -7,6 +7,17 @@
 :root[data-disposition] .listes-ancrees { flex: none; min-height: 0; display: flex; flex-direction: column; padding: 4px 8px 10px; background: var(--cr-fond-panneau); border-right: 1px solid var(--cr-bordure); }
 :root[data-disposition] .listes-ancrees > .panneau { margin-top: 0; border-top: 0; }
 
+/* ───── Poignées de redimensionnement (toutes les dispositions) ───── */
+
+/* Le trait reste fin ; la prise déborde du côté des marges, plus large encore au doigt. */
+:root:not([data-ecran]) :is(.poignee, .poignee-listes)::after { content: ''; position: absolute; inset: 0 -7px 0 -2px; touch-action: none; }
+:root:not([data-ecran]) .appli > .poignee-listes { z-index: 7; } /* au-dessus de l'accueil des étagères */
+:root:not([data-ecran]) .vue .poignee-col { touch-action: none; }
+@media (any-pointer: coarse) {
+  :root:not([data-ecran]) :is(.poignee, .poignee-listes)::after { inset: 0 -12px; }
+  :root:not([data-ecran]) .vue .poignee-col { width: 22px; right: -13px; }
+}
+
 /* ───── Étagères ───── */
 
 /* La barre d'état reste visible sous l'accueil (compte de livres, scan en cours). */

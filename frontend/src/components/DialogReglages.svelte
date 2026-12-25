@@ -25,6 +25,8 @@
   import ReglageEcran from './web/ReglageEcran.svelte';
   import ReglageDisposition from './web/ReglageDisposition.svelte';
   import ReglageScripts from './web/ReglageScripts.svelte';
+  import ReglageAnalyseAuto from './web/ReglageAnalyseAuto.svelte';
+  import { analyseAuto } from '../lib/web/analyseAuto.svelte';
   import { baseCompte } from '../lib/web/baseCompte.svelte';
   // web:fin
 
@@ -181,6 +183,9 @@
     dialogue?.showModal();
     void chargerAnalyse();
     void chargerTraduction();
+    // web:debut
+    void analyseAuto.charger();
+    // web:fin
     await actualiser();
   }
 
@@ -521,6 +526,7 @@
     {#if erreurAnalyse}<p class="erreur" role="alert">{erreurAnalyse}</p>{/if}
   </fieldset>
   <!-- web:debut -->
+  <ReglageAnalyseAuto />
   <ReglageScripts onouvrir={() => fermerModale(dialogue)} />
   {#if disponible('lire_reglages_traduction')}
   <!-- web:fin -->
@@ -543,7 +549,7 @@
     {#if sansCle}
       <p class="avertissement petit" data-testid="reglage-traduction-avertissement-gratuit"><strong>Service non officiel :</strong> il passe par le site translate.google.com, sans clé. Les conditions d'utilisation de Google n'autorisent pas cet usage automatisé, le service peut être bloqué ou modifié sans préavis, et le débit est limité (une phrase à la fois, 30 000 caractères au plus par exécution d'un script). Pour une grosse bibliothèque, préférez DeepL ou Google avec clé.</p>
       <div class="ligne-reprise">
-        <button onclick={() => void tester()} disabled={testEnCours} data-testid="reglage-traduction-tester">Tester la connexion</button>
+        <button onclick={() => void tester()} disabled={testEnCours} data-testid="reglage-traduction-tester"><!-- web:debut -->{#if testEnCours}Test en cours…{:else}<!-- web:fin -->Tester la connexion<!-- web:debut -->{/if}<!-- web:fin --></button>
       </div>
     {:else}
     <label class="ligne-reprise">
@@ -555,11 +561,13 @@
     <div class="ligne-reprise">
       <button onclick={() => void changerCle(saisieCle.trim())} disabled={saisieCle.trim() === ''} data-testid="reglage-traduction-enregistrer">Enregistrer la clé</button>
       <button onclick={() => void changerCle('')} disabled={!cleDefinie} data-testid="reglage-traduction-effacer">Effacer la clé</button>
-      <button onclick={() => void tester()} disabled={testEnCours || !cleDefinie} data-testid="reglage-traduction-tester">Tester la connexion</button>
+      <button onclick={() => void tester()} disabled={testEnCours || !cleDefinie} data-testid="reglage-traduction-tester"><!-- web:debut -->{#if testEnCours}Test en cours…{:else}<!-- web:fin -->Tester la connexion<!-- web:debut -->{/if}<!-- web:fin --></button>
     </div>
     {/if}
     {#if resultatTest}<p class="petit" role="status" data-testid="reglage-traduction-resultat">Connexion réussie : « {resultatTest} »</p>{/if}
+    <!-- web:debut -->{#if MODE_WEB}<p class="petit" data-testid="reglage-traduction-confidentialite"><strong>Les textes partent vers le service choisi</strong> ({nomService}) : résumés, notes et critiques quittent votre serveur. Vérifiez ses quotas et ses tarifs. {#if !sansCle}La clé est chiffrée sur le serveur et n'est jamais réaffichée.{/if}{' '}Ce réglage ne vaut que pour votre compte.</p>{:else}<!-- web:fin -->
     <p class="discret petit"><strong>Confidentialité :</strong> les résumés et notes sont envoyés au service choisi ({nomService}), tiers à ComicRust. Vérifiez ses quotas et ses tarifs avant de l'activer. Une clé est conservée dans le coffre Windows ; sans coffre disponible, elle n'est pas conservée et devra être ressaisie à chaque lancement.</p>
+    <!-- web:debut -->{/if}<!-- web:fin -->
     {#if erreurTraduction}<p class="erreur" role="alert">{erreurTraduction}</p>{/if}
   </fieldset>
   {/if}

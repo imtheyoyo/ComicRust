@@ -2,6 +2,7 @@
 //! et leurs réglages secrets.
 
 use super::lanceur::Politique;
+use super::maj::Lot;
 use super::ServiceScripts;
 use crate::bac::{Bac, Genre, Mode};
 use crate::base_commune::secret::Destinataire;
@@ -116,20 +117,40 @@ pub fn travail(profil: &Path) -> PathBuf {
 }
 
 /// Place parmi les scripts en cours du serveur.
-struct Place(Arc<ServiceScripts>);
+struct Place {
+    service: Arc<ServiceScripts>,
+    /// Une mise à jour des scripts n'efface pas ceux qui tournent.
+    _lot: Arc<Lot>,
+}
 
 impl Drop for Place {
     fn drop(&mut self) {
-        self.0.en_cours.fetch_sub(1, Ordering::SeqCst);
+        self.service.en_cours.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
 impl Encadrement for ReglesCompte {
     fn dossiers(&self) -> Vec<DossierScripts> {
         vec![
-            DossierScripts { chemin: self.service.fournis.clone(), prefixe: "", origine: "fourni" },
+            DossierScripts { chemin: self.service.fournis.actif().dossier.clone(), prefixe: "", origine: "fourni" },
             DossierScripts { chemin: self.service.personnels.clone(), prefixe: "perso/", origine: "personnel" },
         ]
+    }
+
+    fn generation(&self) -> u64 {
+        self.service.fournis.generation()
+    }
+
+    fn controler(&self) {
+        self.service.fournis.controler();
+    }
+
+    fn avis(&self) -> Option<String> {
+        self.service.fournis.avis()
+    }
+
+    fn service_traduction(&self) -> Option<String> {
+        self.service.traduction.clone()
     }
 
     fn lancer(&self, entree: &ScriptEntry, ecriture: bool) -> Result<Lancement, String> {
@@ -137,17 +158,25 @@ impl Encadrement for ReglesCompte {
         if let Some(m) = &s.motif {
             return Err(m.clone());
         }
+        // Tout vient de ce lot : le script, ses voisins et `lib/`.
+        let lot = s.fournis.controler();
+        if !entree.file.starts_with(&lot.dossier) && !entree.file.starts_with(&s.personnels) {
+            let avis = s.fournis.avis().map(|a| format!(" {a}")).unwrap_or_default();
+            return Err(format!("{}{avis}", super::SCRIPTS_CHANGES));
+        }
         if s.en_cours.fetch_add(1, Ordering::SeqCst) >= super::SCRIPTS_SIMULTANES {
             s.en_cours.fetch_sub(1, Ordering::SeqCst);
             return Err(super::SERVEUR_OCCUPE.into());
         }
-        let place = Box::new(Place(s.clone()));
+        let place = Box::new(Place { service: s.clone(), _lot: lot.clone() });
         let provisoires = format!("{PROVISOIRE}{}-", crate::comptes::aleatoire_hexa(16));
         let travail = self.travail();
         std::fs::create_dir_all(&travail).map_err(|e| format!("dossier de travail des scripts : {e}"))?;
+        let maj = lot.est_une_mise_a_jour();
         let politique = Politique {
             enfermer: !s.sans_protection,
-            lecture: vec![s.fournis.clone(), s.personnels.clone()],
+            lecture: if maj { vec![s.personnels.clone()] } else { vec![lot.dossier.clone(), s.personnels.clone()] },
+            lot: maj.then(|| lot.dossier.clone()),
             livres: self.racines(),
             ecrire_livres: ecriture,
             module: s.module.clone(),
@@ -171,6 +200,7 @@ impl Encadrement for ReglesCompte {
                     .collect(),
             },
             module_dir: politique.module,
+            lib_dirs: vec![s.personnels.join("lib"), lot.dossier.join("lib")],
             delai: s.delai,
             place,
             provisoires,
@@ -433,6 +463,7 @@ mod tests {
         let p = Politique {
             enfermer: true,
             lecture: vec![],
+            lot: None,
             livres: vec![],
             ecrire_livres: false,
             travail: d.regles.travail(),

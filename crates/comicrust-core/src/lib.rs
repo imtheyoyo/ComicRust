@@ -33,6 +33,7 @@ pub mod matcher_catalog;
 pub mod missing;
 pub mod name_info;
 pub mod pages;
+pub mod planification;
 pub mod providers;
 pub mod scanner;
 pub mod scripting;

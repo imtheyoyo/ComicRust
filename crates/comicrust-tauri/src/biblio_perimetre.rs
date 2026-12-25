@@ -60,6 +60,31 @@ fn dossiers_a_surveiller(
     liste
 }
 
+/// Met sous surveillance les dossiers partagés avec un compte qui ne l'ont jamais été. `data` : son dossier de données ;
+/// `cfg` : sa base. Sans effet pour un compte sans restriction.
+pub fn surveiller_partages(data: &Path, perimetre: &Perimetre, cfg: &StoreConfig) -> Result<(), String> {
+    if !perimetre.est_restreint() {
+        return Ok(());
+    }
+    let chemin = data.join(FICHIER_PARTAGES);
+    // Illisible ou absent : tout est remis sous surveillance, sans autre conséquence.
+    let connus: Vec<PathBuf> =
+        std::fs::read(&chemin).ok().and_then(|o| serde_json::from_slice(&o).ok()).unwrap_or_default();
+    let partages = perimetre.dossiers();
+    if connus == partages {
+        return Ok(());
+    }
+    let mut store = Store::open_existing(cfg).map_err(|e| e.to_string())?;
+    let avant = store.folders().map_err(|e| e.to_string())?;
+    let liste = dossiers_a_surveiller(&avant, &connus, partages, |d| perimetre.est_partage(d));
+    if liste != avant {
+        store.set_folders(&liste).map_err(|e| e.to_string())?;
+    }
+    // Un dossier qui n'est plus partagé est oublié : partagé de nouveau, il sera remis d'office.
+    let texte = serde_json::to_vec(partages).map_err(|e| e.to_string())?;
+    reglages::ecrire_atomique(&chemin, &texte, None)
+}
+
 impl Biblio {
     /// Limite cette bibliothèque au périmètre d'un compte (serveur web).
     pub fn avec_perimetre(self, perimetre: Perimetre) -> Self {
@@ -188,29 +213,9 @@ impl Biblio {
         if !self.perimetre.est_restreint() {
             return;
         }
-        if let Err(e) = self.essayer_surveiller_partages() {
+        if let Err(e) = self.config_store().and_then(|cfg| surveiller_partages(&self.data, &self.perimetre, &cfg)) {
             eprintln!("dossiers partagés non mis sous surveillance : {e}");
         }
-    }
-
-    fn essayer_surveiller_partages(&self) -> Result<(), String> {
-        let chemin = self.data.join(FICHIER_PARTAGES);
-        // Illisible ou absent : tout est remis sous surveillance, sans autre conséquence.
-        let connus: Vec<PathBuf> =
-            std::fs::read(&chemin).ok().and_then(|o| serde_json::from_slice(&o).ok()).unwrap_or_default();
-        let partages = self.perimetre.dossiers();
-        if connus == partages {
-            return Ok(());
-        }
-        let mut store = Store::open_existing(&self.config_store()?).map_err(|e| e.to_string())?;
-        let avant = store.folders().map_err(|e| e.to_string())?;
-        let liste = dossiers_a_surveiller(&avant, &connus, partages, |d| self.perimetre.est_partage(d));
-        if liste != avant {
-            store.set_folders(&liste).map_err(|e| e.to_string())?;
-        }
-        // Un dossier qui n'est plus partagé est oublié : partagé de nouveau, il sera remis d'office.
-        let texte = serde_json::to_vec(partages).map_err(|e| e.to_string())?;
-        reglages::ecrire_atomique(&chemin, &texte, None)
     }
 
     // ───────────── Fichiers récents ─────────────

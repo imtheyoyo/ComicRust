@@ -33,7 +33,8 @@ pub mod hote;
 use crate::biblio::Biblio;
 use crate::edition::Edition;
 use crate::lecteur::Lecteur;
-use crate::reglages::{self, ReglagesScripts};
+use crate::reglages::{self, ReglagesScripts, ReglagesTraduction, ReglagesTraductionComplets};
+use crate::traduction::Service;
 use apercu::{Apercu, ApercuCalcule, Applicateur, Bilan, ResultatDossiersVides};
 use comicrust_core::db::ComicDatabase;
 use comicrust_core::library::LibraryBook;
@@ -67,6 +68,10 @@ pub const SECRET_MASQUE: &str = "••••";
 pub const CLE_SECRETS: &str = "$secrets";
 /// Début du refus d'un script qui ne sert qu'à modifier des fichiers (serveur web).
 pub const REFUS_FICHIERS: &str = "Ce script modifie les fichiers des livres. ";
+/// Début du refus d'une clé de traduction impossible (serveur web).
+pub const CLE_INVALIDE: &str = "Ce n'est pas une clé d'API : ";
+/// « Script » auquel les clés de traduction sont liées par le chiffrement du serveur web. Un vrai script est un chemin en `.py`.
+const SCRIPT_TRADUCTION: &str = "#traduction";
 /// Exécutions terminées gardées (aperçu, application).
 const EXECUTIONS_GARDEES: usize = 8;
 /// Taille maximale d'une image de menu (`#@Image`) renvoyée en URL `data:`.
@@ -462,6 +467,9 @@ impl Execution {
 struct Etat {
     entrees: Vec<ScriptEntry>,
     avertissements: Vec<DiscoveryWarning>,
+    /// Serveur web : dossiers d'où viennent `entrees`, et leur génération.
+    dossiers: Vec<encadrement::DossierScripts>,
+    generation: u64,
     erreur_dossier: Option<String>,
     execs: Vec<Arc<Execution>>,
     interactif: Option<Arc<Execution>>,
@@ -613,20 +621,83 @@ impl Scripts {
     /// `Some(Err)` : option activée mais service inutilisable (pas de clé) : chaque texte le signale.
     fn traduction_pour(&self, arret: &Arc<AtomicBool>) -> Option<Result<Arc<crate::traduction::Traduction>, String>> {
         use crate::traduction::Traduction;
-        let r = reglages::lire(&self.0.config.data).ok()?.traduction;
+        let r = self.reglages_traduction().ok()?;
         if !r.actif.unwrap_or(false) {
             return None;
         }
         if let Some(f) = &self.0.fabrique_traduction {
             return Some(Ok(Arc::new(Traduction::new(f(), arret.clone()))));
         }
-        #[cfg(any(test, feature = "app"))]
+        #[cfg(any(test, feature = "reseau"))]
         {
-            let c = crate::traduction::client(r.service.unwrap_or_default(), r.cle());
-            Some(c.map(|c| Arc::new(Traduction::new(c, arret.clone()))))
+            let essai = self.encadrement().and_then(|e| e.service_traduction());
+            let c = crate::traduction::client_a(r.service.unwrap_or_default(), r.cle(), essai.as_deref());
+            Some(c.map(|c| {
+                let t = Traduction::new(c, arret.clone());
+                Arc::new(if self.encadrement().is_some() { t.a_arret_immediat() } else { t })
+            }))
         }
-        #[cfg(not(any(test, feature = "app")))]
+        #[cfg(not(any(test, feature = "reseau")))]
         None
+    }
+
+    // ───────────── Réglages de la traduction ─────────────
+
+    /// Réglages de la traduction, clés en clair (serveur web : déchiffrées ; illisibles, donc absentes, si sa clé a changé).
+    fn reglages_traduction(&self) -> Result<ReglagesTraduction, String> {
+        let mut r = reglages::lire(&self.0.config.data)?.traduction;
+        if let Some(e) = self.encadrement() {
+            let cle = |nom: &str| {
+                let clair = e.dechiffrer(SCRIPT_TRADUCTION, nom, r.cles_chiffrees.get(nom)?);
+                Some(clair).filter(|c| !c.is_empty())
+            };
+            (r.cle_deepl, r.cle_google) = (cle("deepl"), cle("google"));
+        }
+        Ok(r)
+    }
+
+    /// `lire_reglages_traduction` : jamais de clé.
+    pub fn traduction_lire(&self) -> Result<ReglagesTraductionComplets, String> {
+        Ok((&self.reglages_traduction()?).into())
+    }
+
+    /// `enregistrer_reglages_traduction`. Clé : `None` inchangée, vide effacée.
+    pub fn traduction_enregistrer(&self, mut m: ReglagesTraduction) -> Result<ReglagesTraductionComplets, String> {
+        let data = &self.0.config.data;
+        let Some(e) = self.encadrement() else { return reglages::enregistrer_reglages_traduction(data, m) };
+        let mut neuves = Vec::new();
+        for (nom, cle) in [("deepl", m.cle_deepl.take()), ("google", m.cle_google.take())] {
+            let Some(cle) = cle else { continue };
+            let cle = cle.trim();
+            // Elle part dans un en-tête HTTP ; un copier-coller raté se voit tout de suite.
+            if cle.len() > 200 || !cle.chars().all(|c| c.is_ascii_graphic()) {
+                return Err(format!("{CLE_INVALIDE}copier la clé seule, sans espace ni retour à la ligne."));
+            }
+            let chiffree = if cle.is_empty() {
+                None
+            } else {
+                Some(e.chiffrer(SCRIPT_TRADUCTION, nom, cle).map_err(|m| format!("clé non enregistrée : {m}"))?)
+            };
+            neuves.push((nom, chiffree));
+        }
+        reglages::modifier(data, |r| {
+            r.traduction.fusionner(m);
+            for (nom, chiffree) in neuves {
+                match chiffree {
+                    Some(c) => r.traduction.cles_chiffrees.insert(nom.into(), c),
+                    None => r.traduction.cles_chiffrees.remove(nom),
+                };
+            }
+        })?;
+        self.traduction_lire()
+    }
+
+    /// `tester_traduction` : une phrase d'essai, avec le service et la clé enregistrés.
+    pub fn traduction_tester(&self) -> Result<String, String> {
+        let r = self.reglages_traduction()?;
+        let essai = self.encadrement().and_then(|e| e.service_traduction());
+        let service: Service = r.service.unwrap_or_default();
+        crate::traduction::tester(crate::traduction::client_a(service, r.cle(), essai.as_deref())?)
     }
 
     fn etat(&self) -> MutexGuard<'_, Etat> {
@@ -703,8 +774,11 @@ impl Scripts {
 
     /// Serveur web : plusieurs dossiers, aucun n'est créé (montés en lecture seule, facultatifs).
     fn recharger_encadres(&self, e: &dyn Encadrement) {
+        // Lue d'abord : un changement pendant la lecture la fera recommencer.
+        let generation = e.generation();
+        let dossiers = e.dossiers();
         let (mut entrees, mut avertissements) = (Vec::<ScriptEntry>::new(), Vec::new());
-        for d in e.dossiers() {
+        for d in &dossiers {
             let (trouvees, a) = discover_with_warnings(&d.chemin);
             avertissements.extend(a);
             for mut x in trouvees {
@@ -732,6 +806,17 @@ impl Scripts {
         let mut g = self.etat();
         g.entrees = entrees;
         g.avertissements = avertissements;
+        g.dossiers = dossiers;
+        g.generation = generation;
+    }
+
+    /// Serveur web : relit la liste si les scripts fournis ont changé depuis (mise à jour par un autre compte).
+    fn synchroniser(&self) {
+        if let Some(e) = self.encadrement() {
+            if e.generation() != self.etat().generation {
+                self.recharger_encadres(e);
+            }
+        }
     }
 
     fn recharger_dossier(&self) {
@@ -754,6 +839,10 @@ impl Scripts {
 
     /// État des scripts (`scripts_lister`).
     pub fn lister(&self) -> EtatScripts {
+        if let Some(e) = self.encadrement() {
+            e.controler();
+            self.synchroniser();
+        }
         let python = match self.python() {
             Ok(p) => InfoPython { chemin: Some(p.display().to_string()), erreur: None },
             Err(e) => InfoPython { chemin: None, erreur: Some(e) },
@@ -762,10 +851,11 @@ impl Scripts {
         let motif = self.motif_lecture_seule();
         // Copie sous le verrou, images lues et encodées après : une lecture de fichier ne
         // bloque pas les autres commandes (réponses aux questions d'un script…).
-        let (entrees, erreur_dossier, avert, en_cours) = {
+        let (entrees, dossiers, erreur_dossier, avert, en_cours) = {
             let g = self.etat();
             (
                 g.entrees.clone(),
+                g.dossiers.clone(),
                 g.erreur_dossier.clone(),
                 g.avertissements.clone(),
                 g.interactif.as_ref().filter(|x| x.occupee()).map(|x| x.run_id.clone()),
@@ -773,7 +863,6 @@ impl Scripts {
         };
         let dossier = &self.0.config.dossier;
         let encadrement = self.encadrement();
-        let dossiers = encadrement.map(|e| e.dossiers()).unwrap_or_default();
         let motif_fichiers = encadrement.and_then(|_| self.motif_fichiers());
         let scripts = entrees
             .iter()
@@ -796,7 +885,8 @@ impl Scripts {
                 modifie_fichiers: encadrement.is_some_and(|x| x.modifie_fichiers(&e.id())),
             })
             .collect();
-        let mut avertissements: Vec<String> = erreur_dossier.into_iter().collect();
+        let mut avertissements: Vec<String> =
+            erreur_dossier.into_iter().chain(encadrement.and_then(|e| e.avis())).collect();
         avertissements.extend(avert.iter().map(|w| {
             let connu = dossiers.iter().find_map(|d| Some((d.prefixe, w.file.strip_prefix(&d.chemin).ok()?)));
             let (prefixe, f) = connu.unwrap_or(("", w.file.strip_prefix(dossier).unwrap_or(&w.file)));
@@ -823,6 +913,9 @@ impl Scripts {
 
     /// Relit le dossier des scripts (`scripts_recharger`).
     pub fn recharger(&self) -> EtatScripts {
+        if let Some(e) = self.encadrement() {
+            e.controler();
+        }
         self.recharger_dossier();
         self.lister()
     }
@@ -859,6 +952,7 @@ impl Scripts {
     }
 
     fn entree(&self, id: &str) -> Result<ScriptEntry, String> {
+        self.synchroniser();
         self.etat()
             .entrees
             .iter()
@@ -1078,8 +1172,7 @@ impl Scripts {
         let hote = Arc::new(self.hote(&x, db, None));
         let mut options = self.options(hook, python);
         if let Some(l) = lancement {
-            options.lib_dirs =
-                self.encadrement().iter().flat_map(|e| e.dossiers()).rev().map(|d| d.chemin.join("lib")).collect();
+            options.lib_dirs = l.lib_dirs;
             options.scripts_dir = None;
             options.module_dir = Some(l.module_dir);
             options.timeout = Some(l.delai);

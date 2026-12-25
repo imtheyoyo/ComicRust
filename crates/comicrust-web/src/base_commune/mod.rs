@@ -57,7 +57,7 @@ const DELAI_TRAVAIL: Duration = Duration::from_secs(30);
 const REESSAYER: u64 = 30;
 
 /// Écriture atomique, lisible du seul serveur (`0600`).
-fn ecrire_prive(chemin: &Path, contenu: &impl Serialize) -> std::io::Result<()> {
+pub(crate) fn ecrire_prive(chemin: &Path, contenu: &impl Serialize) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = chemin.with_extension("json.tmp");
@@ -289,6 +289,26 @@ fn lire_cible(m: &Map<String, Value>) -> Result<CibleBase, Erreur> {
 
 // ───────────────────────────── Service ─────────────────────────────
 
+/// Voir [`BaseCommune::pour_analyse`].
+pub struct CommuneActuelle {
+    pub source: Arc<SourceCommune>,
+    /// Change avec le serveur, le port ou la base.
+    pub identite: String,
+    pub ouverte: bool,
+}
+
+impl CommuneActuelle {
+    /// `None` : base de ComicRack, dont les dossiers ne s'analysent pas ici.
+    pub fn modifiable(self) -> Option<Self> {
+        self.source.modifiable(true).then_some(self)
+    }
+
+    /// Base ouverte avec les droits d'un administrateur, et sa connexion.
+    pub fn ouvrir(&self) -> Result<(DbConfig, StoreConfig), String> {
+        self.source.config(true).map(|c| (c.clone(), StoreConfig::MySql(c)))
+    }
+}
+
 pub struct BaseCommune {
     chemin: PathBuf,
     secrets: Secrets,
@@ -424,6 +444,23 @@ impl BaseCommune {
         }
         *g = Etat { fichier, source };
         Ok(())
+    }
+
+    // ───────────── Analyse automatique ─────────────
+
+    /// Base commune en service, pour l'analyse automatique.
+    pub fn pour_analyse(&self) -> Option<CommuneActuelle> {
+        let g = self.verrou();
+        let (source, r) = g.source.clone().zip(g.fichier.reglage.as_ref())?;
+        let c = &r.connexion;
+        let identite =
+            crate::comptes::empreinte_jeton(&format!("{}\0{}\0{}", c.serveur.to_lowercase(), c.port, c.base));
+        Some(CommuneActuelle { source, identite, ouverte: r.ouverte_aux_comptes })
+    }
+
+    /// Une copie est-elle en cours ?
+    pub fn migration_en_cours(&self) -> bool {
+        self.migration.refuser_pendant().is_err()
     }
 
     // ───────────── Comptes ─────────────

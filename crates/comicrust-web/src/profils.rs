@@ -13,6 +13,7 @@
 //!
 //! [`Perimetre`]: comicrust_core::confinement::Perimetre
 
+use crate::analyses::exclusions::{Cle, Exclusions};
 use crate::bac::Bac;
 use crate::base_commune::Source;
 use crate::scripts::suivi::Suivi;
@@ -264,13 +265,25 @@ pub struct Profils {
     couvertures: Arc<CacheCommun>,
     /// Verrou bref : ouvrir ou remplacer un profil ne bloque que son compte.
     places: Mutex<HashMap<String, Arc<Place>>>,
+    /// Analyse automatique d'une bibliothèque, qui ne passe pas par un profil : arrêtée avant tout remplacement.
+    exclusions: Exclusions,
 }
 
 impl Profils {
     pub fn nouveaux(data: PathBuf) -> Profils {
         let couvertures = CacheCommun::nouveau(data.join("commun").join("couvertures"), Limites::default());
         couvertures.lancer_menage();
-        Profils { data, couvertures, places: Mutex::default() }
+        Profils { data, couvertures, places: Mutex::default(), exclusions: Exclusions::default() }
+    }
+
+    pub fn exclusions(&self) -> &Exclusions {
+        &self.exclusions
+    }
+
+    /// Profil du compte, s'il est ouvert.
+    pub fn ouvert(&self, cle: &str) -> Option<Arc<Profil>> {
+        let place = self.verrou().get(cle).cloned();
+        place.and_then(|p| p.verrou().clone())
     }
 
     /// Cache de couvertures commun aux comptes.
@@ -321,6 +334,8 @@ impl Profils {
     /// Change les droits du compte : `enregistrer` est appelé quand l'ancien profil ne peut plus rien
     /// lire ni répondre. Voir l'en-tête du module.
     pub fn changer_droits(&self, cle: &str, enregistrer: impl FnOnce() -> Result<(), Erreur>) -> Result<(), Erreur> {
+        // Avant le verrou de la place, que l'analyse automatique peut demander.
+        let analyse = self.exclusions.revoquer(Cle::Compte(cle.into()));
         let place = self.place(cle);
         let mut g = place.verrou();
         let ancien = g.take();
@@ -331,6 +346,7 @@ impl Profils {
         if let Some(p) = ancien {
             p.terminer();
         }
+        analyse.attendre(DELAI_ARRET);
         // Même en cas d'échec : le profil a été fermé, le front doit tout relire.
         let evenement = Evenement { nom: "dossiers-partages-modifies".into(), charge: "{}".into(), source: None };
         let _ = place.evenements.send(evenement);
@@ -345,6 +361,8 @@ impl Profils {
     /// Change la bibliothèque du compte. Comme [`Profils::changer_droits`], sauf que `changer` n'est appelé
     /// qu'une fois l'ancien profil terminé, avancement enregistré.
     pub fn remplacer(&self, cle: &str, changer: impl FnOnce() -> Result<(), Erreur>) -> Result<(), Erreur> {
+        let analyse = self.exclusions.reserver(Some(Cle::Compte(cle.into())));
+        analyse.attendre(DELAI_ARRET);
         let place = self.place(cle);
         let mut g = place.verrou();
         if let Some(p) = g.take() {
@@ -358,8 +376,7 @@ impl Profils {
 
     /// Travail (analyse, édition) en cours dans le profil ouvert de ce compte ?
     pub fn est_occupe(&self, cle: &str) -> bool {
-        let place = self.verrou().get(cle).cloned();
-        place.and_then(|p| p.verrou().clone()).is_some_and(|p| p.services.biblio.est_occupee())
+        self.ouvert(cle).is_some_and(|p| p.services.biblio.est_occupee())
     }
 
     /// Envoie un événement du serveur à un compte, s'il a une page ouverte.
@@ -369,8 +386,18 @@ impl Profils {
         }
     }
 
+    /// Bibliothèque de ce profil, pour [`Exclusions`].
+    pub fn cle_analyse(profil: &Profil) -> Cle {
+        match &*profil.source() {
+            Source::Commune { .. } => Cle::Commune,
+            _ => Cle::Compte(profil.dossier.file_name().unwrap_or_default().to_string_lossy().into_owned()),
+        }
+    }
+
     /// Compte supprimé : ferme ses services et met son dossier de côté, sans l'effacer.
     pub fn retirer(&self, identifiant: &str, cle: &str) -> Result<(), Erreur> {
+        let analyse = self.exclusions.revoquer(Cle::Compte(cle.into()));
+        analyse.attendre(DELAI_ARRET);
         let place = self.place(cle);
         let mut g = place.verrou();
         if let Some(p) = g.take() {

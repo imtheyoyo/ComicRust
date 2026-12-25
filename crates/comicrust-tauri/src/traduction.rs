@@ -173,7 +173,7 @@ pub fn ligne_a_traduire(ligne: &str) -> bool {
 
 /// Traducteur d'une exécution de script : client, cache, budget, arrêt.
 pub struct Traduction {
-    client: Box<dyn Client>,
+    client: Arc<dyn Client>,
     /// Texte d'origine → traduction (un script « remplacer » qui repasse sur les mêmes livres
     /// ne repaie pas deux fois le même texte).
     cache: Mutex<HashMap<String, Option<String>>>,
@@ -185,18 +185,47 @@ pub struct Traduction {
     arret: Arc<AtomicBool>,
     /// Pause avant un nouvel essai (réduite dans les tests).
     pause_essai: std::time::Duration,
+    /// Ne pas attendre la fin d'une requête quand l'arrêt est demandé (serveur web).
+    arret_immediat: bool,
 }
 
 impl Traduction {
     pub fn new(client: Box<dyn Client>, arret: Arc<AtomicBool>) -> Self {
         Self {
-            client,
+            client: client.into(),
             cache: Mutex::default(),
             caracteres: AtomicUsize::new(0),
             echecs: AtomicUsize::new(0),
             derniere: Mutex::new(None),
             arret,
             pause_essai: std::time::Duration::from_secs(2),
+            arret_immediat: false,
+        }
+    }
+
+    /// L'arrêt demandé pendant une requête abandonne celle-ci tout de suite : sa réponse est ignorée.
+    pub fn a_arret_immediat(mut self) -> Self {
+        self.arret_immediat = true;
+        self
+    }
+
+    /// Une requête. `None` : arrêt demandé avant la réponse.
+    fn requete(&self, lot: &[String]) -> Option<Result<Vec<LigneTraduite>, ErreurService>> {
+        if !self.arret_immediat {
+            return Some(self.client.traduire(lot));
+        }
+        let (client, lot) = (self.client.clone(), lot.to_vec());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(client.traduire(&lot));
+        });
+        loop {
+            match rx.recv_timeout(std::time::Duration::from_millis(50)) {
+                Ok(r) => return Some(r),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !self.arret.load(Ordering::SeqCst) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return None,
+                Err(_) => return Some(Err(ErreurService::Autre("erreur interne de la traduction".into()))),
+            }
         }
     }
 
@@ -300,7 +329,8 @@ impl Traduction {
                 return Err("arrêt demandé".into());
             }
             self.respirer();
-            match self.client.traduire(lot) {
+            let Some(reponse) = self.requete(lot) else { return Err("arrêt demandé".into()) };
+            match reponse {
                 Ok(v) if v.len() == lot.len() => {
                     self.echecs.store(0, Ordering::SeqCst);
                     return Ok(v);
@@ -328,10 +358,10 @@ impl Traduction {
 
 // ─────────────────────────────── Services DeepL et Google (réseau) ───────────────────────────────
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 pub use reseau::*;
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 mod reseau {
     use super::*;
     use serde_json::{json, Value};
@@ -566,13 +596,21 @@ mod reseau {
     /// Client du service choisi, avec la clé donnée (inutile pour le service gratuit) ; `Err` si
     /// le service demande une clé et qu'aucune n'est enregistrée.
     pub fn client(service: Service, cle: &str) -> Result<Box<dyn Client>, String> {
+        client_a(service, cle, None)
+    }
+
+    /// Comme [`client`] ; `essai` : adresse d'un faux service (tests du serveur web).
+    pub fn client_a(service: Service, cle: &str, essai: Option<&str>) -> Result<Box<dyn Client>, String> {
         if service.demande_une_cle() && cle.trim().is_empty() {
             return Err(format!("aucune clé d'API {} enregistrée", service.nom()));
         }
-        Ok(match service {
-            Service::DeepL => Box::new(DeepL::new(cle)),
-            Service::Google => Box::new(Google::new(cle)),
-            Service::GoogleGratuit => Box::new(GoogleGratuit::new()),
+        Ok(match (service, essai) {
+            (Service::DeepL, None) => Box::new(DeepL::new(cle)),
+            (Service::Google, None) => Box::new(Google::new(cle)),
+            (Service::GoogleGratuit, None) => Box::new(GoogleGratuit::new()),
+            (Service::DeepL, Some(url)) => Box::new(DeepL::avec_url(cle, url)),
+            (Service::Google, Some(url)) => Box::new(Google::avec_url(cle, url)),
+            (Service::GoogleGratuit, Some(url)) => Box::new(GoogleGratuit::avec_url(url)),
         })
     }
 
@@ -590,18 +628,23 @@ mod reseau {
     }
 }
 
-/// Sans la fonction `app` (et hors tests), le client HTTP (`ureq`) n'est pas compilé : la couche de
+/// Sans la fonction `reseau` (et hors tests), le client HTTP (`ureq`) n'est pas compilé : la couche de
 /// commandes neutre garde ses signatures, le test de connexion rend une erreur claire.
-#[cfg(not(any(test, feature = "app")))]
+#[cfg(not(any(test, feature = "reseau")))]
 pub use sans_reseau::*;
 
-#[cfg(not(any(test, feature = "app")))]
+#[cfg(not(any(test, feature = "reseau")))]
 mod sans_reseau {
     use super::*;
 
     /// Indisponible sans le client HTTP.
     pub fn client(_service: Service, _cle: &str) -> Result<Box<dyn Client>, String> {
         Err("la traduction automatique n'est pas disponible dans cette version".into())
+    }
+
+    /// Indisponible sans le client HTTP.
+    pub fn client_a(service: Service, cle: &str, _essai: Option<&str>) -> Result<Box<dyn Client>, String> {
+        client(service, cle)
     }
 
     /// Indisponible sans le client HTTP.

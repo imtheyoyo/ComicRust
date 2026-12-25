@@ -45,7 +45,7 @@
   // web:debut
   import EnteteBibliotheque from './web/EnteteBibliotheque.svelte';
   import FicheMobile from './web/FicheMobile.svelte';
-  import AccueilEtageres from './web/AccueilEtageres.svelte';
+  import AccueilEtageres, { type CibleAccueil } from './web/AccueilEtageres.svelte';
   import FicheDense from './web/FicheDense.svelte';
   import TachesServeur from './web/TachesServeur.svelte';
   import { disposition } from '../lib/web/disposition.svelte';
@@ -1607,37 +1607,109 @@
     return 'ouvert';
   }
 
-  let menuAccueil = $state.raw<{ x: number; y: number; livre: LivreResume } | null>(null);
-  /** Livre visé, gardé hors de l'état : le menu se ferme avant d'appeler l'action. */
-  let viseAccueil: LivreResume | null = null;
-  function ouvrirMenuAccueil(livre: LivreResume, x: number, y: number) {
-    viseAccueil = livre;
-    menuAccueil = { x, y, livre };
+  let menuAccueil = $state.raw<{ x: number; y: number; cible: CibleAccueil } | null>(null);
+  /** Livres visés, gardés hors de l'état : le menu se ferme avant d'appeler l'action. */
+  let viseAccueil: CibleAccueil | null = null;
+  function ouvrirMenuAccueil(cible: CibleAccueil, x: number, y: number) {
+    viseAccueil = cible;
+    menuAccueil = { x, y, cible };
     if (scriptsActifs()) void scripts.charger();
     void manquants.rafraichir();
   }
+  const nombreVise = (c: CibleAccueil) => ('serie' in c ? c.nombre : c.livres.length);
   const entreesAccueil = $derived.by<EntreeMenu[]>(() => {
-    const l = menuAccueil?.livre;
-    if (!l) return [];
+    const c = menuAccueil?.cible;
+    if (!c) return [];
     const raison = listes.raison;
+    const n = nombreVise(c);
+    const nb = n.toLocaleString('fr-FR');
+    const l = 'livres' in c && n === 1 ? c.livres[0] : null;
+    const refus = manquants.raison;
     return [
-      { id: 'lire', libelle: 'Lire', desactive: !l.fichier, aide: l.fichier ? undefined : 'Fiche sans fichier : rien à lire' },
-      ...(l.serie ? [{ id: 'voir-serie', icone: 'bibliotheque' as const, libelle: 'Voir la série' }] : []),
+      ...('serie' in c ? [{ id: 'voir-serie', icone: 'dossier-ouvert' as const, libelle: 'Ouvrir la série' }]
+        : [{ id: 'lire', libelle: 'Lire', desactive: !l?.fichier, aide: !l ? 'Un seul livre à la fois' : l.fichier ? undefined : 'Fiche sans fichier : rien à lire' },
+          ...(l?.serie ? [{ id: 'voir-serie', icone: 'bibliotheque' as const, libelle: 'Voir la série' }] : [])]),
       ...entreesLecture(),
-      { id: 'infos', icone: 'modifier' as const, libelle: baseCompte.refus ? 'Voir les infos…' : 'Modifier les infos…', separe: true },
-      ...entreesScriptsMenu(1),
-      { id: 'ajouter', icone: 'plus' as const, libelle: 'Ajouter le livre à une liste…', separe: true, desactive: !!raison, aide: raison },
+      { id: 'infos', icone: 'modifier' as const, libelle: baseCompte.refus ? 'Voir les infos…' : n > 1 ? `Modifier les infos des ${nb} livres…` : 'Modifier les infos…', raccourci: 'Ctrl+I', separe: true },
+      ...entreesScriptsMenu(n),
+      { id: 'ajouter', icone: 'plus' as const, libelle: `Ajouter ${n > 1 ? `les ${nb} livres` : 'le livre'} à une liste…`, separe: true, desactive: !!raison, aide: raison },
+      ...(l?.manquant ? [{ id: 'retrouver', icone: 'dossier-ouvert' as const, libelle: 'Retrouver le fichier…', separe: true, desactive: !!refus, aide: refus }] : []),
+      { id: 'retirerBib', icone: 'corbeille' as const, libelle: n > 1 ? `Retirer les ${nb} livres de la bibliothèque…` : 'Retirer de la bibliothèque…', raccourci: 'Suppr', separe: !l?.manquant,
+        desactive: !!refus, aide: refus ?? 'Les fichiers ne sont pas supprimés' },
     ].filter(entreePermise);
   });
-  function actionAccueil(id: string, l: LivreResume | null = viseAccueil) {
-    if (!l) return;
-    if (id === 'lire') void lireDepuisAccueil(l);
-    else if (id === 'voir-serie') void voirSerie(l.serie!);
-    else {
-      void agirSurIds(id, [l.id]);
-      if (id === 'infos') infosCourant = { id: l.id, prec: null, suiv: null }; // pas de vue, donc pas de voisin
+  /** Identifiants visés ; ceux d'une série sont demandés au serveur. */
+  async function idsVises(c: CibleAccueil): Promise<string[]> {
+    if ('livres' in c) return c.livres.map((l) => l.id);
+    const ids: string[] = [];
+    for (let total = 1; ids.length < total;) {
+      const r = await listerLivres({ tri: 'serie', sensTri: 'asc', groupe: 'aucun', serie: c.serie, debut: ids.length, nombre: TAILLE_PAGE });
+      if (!r.livres.length) break;
+      ids.push(...r.livres.map((l) => l.id));
+      total = r.total;
+    }
+    return ids;
+  }
+  async function actionAccueil(id: string, c: CibleAccueil | null = viseAccueil) {
+    if (!c) return;
+    viseAccueil = c;
+    const l = 'livres' in c ? c.livres[0] : null;
+    if (id === 'lire') return l ? void lireDepuisAccueil(l) : undefined;
+    if (id === 'voir-serie') return void voirSerie('serie' in c ? c.serie : l!.serie!);
+    if (id === 'retrouver') return manquants.demanderRetrouver(l!.id, [l!.serie, l!.numero ? `#${l!.numero}` : '', l!.titre].filter(Boolean).join(' '));
+    effacerMessages();
+    // Raccourcis Maj+R et Maj+U : même refus que dans la grille. L'avancement d'une base commune est propre au compte.
+    if ((id === 'marquerLu' || id === 'marquerNonLu') && manquants.raison && !baseCompte.commune) return signalerErreur(manquants.raison);
+    try {
+      const ids = await idsVises(c);
+      if (!ids.length) return;
+      await agirSurIds(id, ids);
+      if (id === 'infos' && ids.length === 1) infosCourant = { id: ids[0], prec: null, suiv: null }; // pas de vue, donc pas de voisin
+    } catch (e) {
+      signalerErreur(messageErreur(e));
     }
   }
+  /** Fenêtre ouverte depuis l'accueil puis fermée : retour sur la carte visée (la grille, dessous, est inerte). */
+  function focusAccueil() {
+    const c = viseAccueil;
+    const attr = !c ? '' : 'serie' in c ? `[data-serie="${CSS.escape(c.serie)}"]` : `[data-id="${CSS.escape(c.livres[0]?.id ?? '')}"]`;
+    (document.querySelector<HTMLElement>(`.accueil [data-carte]${attr}`) ?? document.querySelector<HTMLElement>('.accueil [data-carte]'))?.focus();
+  }
+
+  /** Glisser des cartes de l'accueil vers une liste du panneau (il n'y a pas d'ordre à changer ici). */
+  let glisse: CibleAccueil | null = null;
+  const glisserAccueil = new GlisserLivres({
+    debut: () => listes.viderDepots(),
+    contient: () => true,
+    choisir: () => {},
+    indices: () => [0],
+    nombreLivres: () => (glisse ? nombreVise(glisse) : 0),
+    series: () => (glisse && 'serie' in glisse ? 1 : 0),
+    selectionPrete: () => Promise.resolve(),
+    surListe: (id) => ({ refus: listes.depot(id), nom: listes.noeud(id)?.nom ?? '' }),
+    refusReordonner: () => 'Déposez sur une liste de lecture, dans le panneau des listes.',
+    groupeDe: () => null,
+    horizontal: () => true,
+    zone: () => document.querySelector<HTMLElement>('.accueil .etageres'),
+    ajouter: (idListe) => {
+      if (glisse) void idsVises(glisse).then((ids) => ajouterIdsA(idListe, ids), (e) => signalerErreur(messageErreur(e)));
+    },
+    deplacer: () => {},
+    deplacerGroupes: () => {},
+  });
+  function appuiAccueil(e: PointerEvent, cible: CibleAccueil) {
+    if (e.pointerType === 'touch') return; // le doigt fait défiler
+    glisse = cible;
+    glisserAccueil.appui(e, 0);
+  }
+  onMount(() => () => glisserAccueil.detruire());
+  $effect(() => {
+    listes.survolDepot = glisserAccueil.survol;
+  });
+  $effect(() => {
+    void listes.depots.size;
+    untrack(() => glisserAccueil.recalculer());
+  });
   // web:fin
 
   const iconeTitre = $derived<NomIcone | null>(liste ? (liste.id === ID_MANQUANTS ? 'avertissement' : iconeListe(liste)) : null);
@@ -1649,6 +1721,9 @@
     renommerDe = null;
     await tick();
     zoneListe()?.focus();
+    // web:debut
+    if (accueilVisible) focusAccueil();
+    // web:fin
   }
 </script>
 
@@ -1683,8 +1758,9 @@
   <!-- web:fin -->
   <!-- web:debut -->
   {#if accueilVisible}
-    <AccueilEtageres version={rafraichir + fichesModifiees + historique.annulations} {largeurDetails} onlire={(l) => void lireDepuisAccueil(l)} onmodifier={(l) => actionAccueil('infos', l)}
-      onmenu={ouvrirMenuAccueil} onserie={(t) => void voirSerie(t)} ontout={(q) => void toutVoir(q)} />
+    <AccueilEtageres version={rafraichir + fichesModifiees + historique.annulations} {largeurDetails}
+      poignee={{ attacher: ecouteursPoignee, min: LARGEUR_MIN, max: LARGEUR_MAX }} onlire={(l) => void lireDepuisAccueil(l)} onaction={(id, c) => void actionAccueil(id, c)}
+      onmenu={ouvrirMenuAccueil} onappui={appuiAccueil} onserie={(t) => void voirSerie(t)} ontout={(q) => void toutVoir(q)} />
   {/if}
   <!-- web:fin -->
   <header class="outils" role="toolbar" aria-label="Outils de la bibliothèque">
@@ -1898,8 +1974,16 @@
   </form>
 </dialog>
 
-{#if glisser.actif || glisserPile.actif}
-  {@const g = glisserPile.actif ? glisserPile : glisser}
+{#if glisser.actif || glisserPile.actif
+  // web:debut
+  || glisserAccueil.actif
+  // web:fin
+}
+  {@const g =
+    // web:debut
+    glisserAccueil.actif ? glisserAccueil :
+    // web:fin
+    glisserPile.actif ? glisserPile : glisser}
   {@const b = g.badge}
   <div class="badge-glisser" class:refus={b.refus} style:left="{g.x + 14}px" style:top="{g.y + 16}px" data-testid="badge-glisser" aria-hidden="true">
     <div><Icone nom="bibliotheque" /> {b.quoi}</div>
@@ -1958,7 +2042,7 @@
 {/if}
 <!-- web:debut -->
 {#if menuAccueil}
-  <MenuContextuel x={menuAccueil.x} y={menuAccueil.y} entrees={entreesAccueil} onchoix={(id) => actionAccueil(id)} onfermer={() => (menuAccueil = null)} />
+  <MenuContextuel x={menuAccueil.x} y={menuAccueil.y} entrees={entreesAccueil} onchoix={(id) => void actionAccueil(id)} onfermer={() => (menuAccueil = null)} />
 {/if}
 {#if ecran.mobile && ficheOuverte && livreSelectionne && !livreLu}
   <FicheMobile entrees={entreesMenu} onmenu={() => { pilesMenu = undefined; void manquants.rafraichir(); }} onchoix={choixMenu} onfermer={() => (ficheOuverte = false)}

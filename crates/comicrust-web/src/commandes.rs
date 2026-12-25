@@ -5,6 +5,7 @@
 //! Les arguments sont vérifiés puis réécrits avant l'appel : chemins canoniques du bac à sable,
 //! objets obligatoires (serde accepterait sinon un tableau à la place d'une structure).
 
+use crate::analyses;
 use crate::bac::{Bac, Mode};
 use crate::base_commune::{self, BaseCommune, Source};
 use crate::comptes::{Magasin, Utilisateur};
@@ -634,6 +635,11 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
         return Ok(reponse);
     }
     let args = preparer(profil, d, args)?;
+    if d.nom == "lancer_scan_auto" && analyses::deja_en_cours(&serveur.profils, profil) {
+        return Ok(Value::Bool(false));
+    }
+    // L'analyse automatique cède la place ; elle ne reprend pas tant que la commande n'est pas finie.
+    let _analyse = analyses::ceder(&serveur.profils, profil, d.nom)?;
     if d.nom == "exporter_cbl" {
         let chemin = args.get("chemin").and_then(Value::as_str).unwrap_or_default().to_string();
         return exporter_sans_ecraser(&chemin, || appeler(d, profil, args));

@@ -19,12 +19,14 @@ required-features = ["app"]
 
 [features]
 default = []
+# Accès à Internet (client HTTP `ureq`) sans fenêtre : mise à jour des scripts et traduction automatique du serveur web.
+reseau = ["dep:ureq"]
 # Application Tauri complète (fenêtre, commandes IPC).
 app = [
+    "reseau",
     "dep:tauri",
     "dep:tauri-plugin-dialog",
     "dep:tauri-build",
-    "dep:ureq",
     "dep:windows-sys",
 ]
 # Sert le front compilé (frontend/dist) depuis le binaire au lieu du serveur Vite :
@@ -54,7 +56,7 @@ tauri-plugin-dialog = { version = "2", optional = true }
 sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # Mise à jour : accès à GitHub, mêmes fonctions que la version egui (certificats et proxy du
-# système). Fonction `app` seulement ; les tests l'ont en dépendance de développement.
+# système). Fonction `reseau` (donc `app`) seulement ; les tests l'ont en dépendance de développement.
 ureq = { version = "3", features = ["platform-verifier", "win-system-proxy"], optional = true }
 
 [target.'cfg(windows)'.dependencies]

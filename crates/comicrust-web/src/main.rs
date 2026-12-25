@@ -51,6 +51,7 @@ mod unix {
             if let Some(code) = serveur.code_installation() {
                 println!("Aucun compte. Code d'installation, à saisir pour créer le premier compte : {code}");
             }
+            comicrust_web::analyses::demarrer(&serveur);
             println!("comicrust-web {} à l'écoute sur {ecoute}", env!("CARGO_PKG_VERSION"));
             http::servir(prise, http::routeur(serveur.clone()), delais, arret()).await;
             Ok::<(), String>(())

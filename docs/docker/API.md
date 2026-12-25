@@ -829,7 +829,7 @@ Guide des scripts : [scripts.md](../scripts.md). Mise en service : [INSTALLATION
 
 ### 12.1 Qui et quand
 
-- `COMICRUST_SCRIPTS_ACTIFS=1` **et** compte administrateur **et** session web. Sinon, aucune commande `script_*` ou `scripts_*` ne répond.
+- `COMICRUST_SCRIPTS_ACTIFS=1` **et** compte administrateur **et** session web. Sinon, aucune commande `script_*`, `scripts_*` ou de traduction (12.10) ne répond.
 - Refus, dans cet ordre : `403` par MCP (toujours) ; `501` si les scripts ne sont pas activés ; `403` pour un compte non administrateur ;
   `501` si le serveur ne peut pas les enfermer (12.5) ou n'a pas Python.
 - Un script interactif à la fois par compte, trois à la fois pour tout le serveur (`409` au-delà, avec le motif).
@@ -849,7 +849,7 @@ Guide des scripts : [scripts.md](../scripts.md). Mise en service : [INSTALLATION
 - `scripts: null` : scripts non activés, compte non administrateur ou MCP ; l'interface ne montre rien.
 - `scripts.motif` (avec `scriptsActifs: false`) : pourquoi ils sont indisponibles alors qu'ils sont activés ; à montrer à l'administrateur.
 - `ecritureFichiers` : les scripts peuvent modifier, renommer et déplacer les fichiers des livres ; sinon `motifFichiers` dit pourquoi.
-- `indisponibles` ne cite `script_*` et `scripts_*` que si ce compte ne peut pas les employer (`scripts_auto` toujours).
+- `indisponibles` ne cite `script_*`, `scripts_*` et les commandes de traduction que si ce compte ne peut pas les employer (`scripts_auto` toujours).
 - `sansProtection` : scripts lancés sans enfermement (12.5) ; l'interface l'affiche.
 - `ecritureBibliotheque` reste `false` : il concerne les commandes de fichiers de l'interface, toujours indisponibles.
 
@@ -862,7 +862,9 @@ Guide des scripts : [scripts.md](../scripts.md). Mise en service : [INSTALLATION
 | `script_repondre`, `script_vignettes_voulues`, `script_arreter`, `script_apercu` | aucune |
 | `script_appliquer` | `403` si les fiches ne sont pas modifiables ; chaque ligne interdite porte un `conflit` dès l'aperçu |
 | `script_dossiers_vides`, `script_hook_editeur`, `script_reglages_lire`, `script_reglages_ecrire` | aucune |
-| `scripts_auto`, `scripts_maj_chercher`, `scripts_maj_installer` | `501` : pas d'automatisme ; les scripts fournis suivent la version de l'image |
+| `scripts_auto` | `501` : pas d'automatisme |
+| `scripts_maj_verifier`, `scripts_maj_installer` | voir 12.9 (`docker-v0.5.0`) |
+| `lire_reglages_traduction`, `enregistrer_reglages_traduction`, `tester_traduction` | voir 12.10 (`docker-v0.5.0`) |
 
 `EtatScripts` gagne `ecritureFichiers: bool` et `motifFichiers?: string`. `ecritureAutorisee` et `motifLectureSeule` ne parlent que des **fiches** :
 s'il est faux, le script peut tourner, mais rien ne pourra être appliqué. L'interface l'annonce **avant** de lancer.
@@ -901,6 +903,7 @@ Un script est un programme quelconque, qui tourne sous le même utilisateur que 
 | | Accès du script |
 |---|---|
 | Python, bibliothèques du système, certificats, `/app/scripts`, `/scripts` | lecture |
+| scripts mis à jour (12.9), s'ils sont en service : le dossier de ce lot, à la place de `/app/scripts` | lecture |
 | `/bd` et les autres racines de bibliothèque | lecture ; écriture seulement si `COMICRUST_ECRITURE_BIBLIOTHEQUE=1` |
 | dossier de travail du compte, `/data/profils/<profil>/travail-scripts`, temporaire compris | lecture et écriture |
 | reste de `/data`, `/run/secrets`, `/proc`, `/extraction`, `/tmp`, mémoire et signaux des autres processus | aucun |
@@ -949,3 +952,160 @@ script et à son nom ; rendue `"••••"`, jamais dans une réponse, un év
 | `COMICRUST_SCRIPTS_SANS_PROTECTION` | `0` | `1` : lancer sans enfermement si le noyau ne le permet pas (déconseillé) |
 | `COMICRUST_PYTHON` | `python3` | interpréteur, sous `/usr` ou `/opt` |
 | `COMICRUST_SCRIPTS_FOURNIS` | `/app/scripts` | scripts de l'image |
+
+### 12.9 Mise à jour des scripts fournis (`docker-v0.5.0`)
+
+Mêmes droits que les autres commandes de scripts (12.1), MCP refusé. Rien n'est cherché ni installé sans une de ces commandes.
+
+Les scripts fournis viennent soit de l'**image**, soit d'un **lot** téléchargé de la branche `main` du dépôt officiel. Un lot est toujours complet et remplace ceux de
+l'image en entier (modules partagés compris) : pas de choix fichier par fichier, contrairement à l'application Windows. Les scripts personnels et tous les réglages sont gardés.
+
+| Commande | Arguments | Réponse |
+|---|---|---|
+| `scripts_maj_etat` | aucun | `EtatMajScripts`, sans accès à Internet |
+| `scripts_maj_verifier` | aucun | `VerifScripts`, champs ci-dessous ; interroge GitHub |
+| `scripts_maj_installer` | `{"versionLot": string}` : celle que `scripts_maj_verifier` vient d'annoncer | `{"bilan": {"versionLot", "installes": string[], "sauvegardes": []}, "etat": EtatScripts, "maj": EtatMajScripts}` |
+| `scripts_maj_image` | aucun | `{"etat": EtatScripts, "maj": EtatMajScripts}` : revient aux scripts de l'image ; sans effet s'ils sont déjà en service |
+
+```
+EtatMajScripts = {
+  "source": "image"|"miseAJour",       // scripts fournis en service
+  "versionImage": string|null,         // lot livré avec l'image, ex. "2026.12.25.1"
+  "versionInstallee": string|null,     // lot en service
+  "avis"?: string                      // ex. : mise à jour abandonnée car un fichier a été modifié sur le disque ; à montrer
+}
+VerifScripts = {
+  "versionLot": string,                // publiée
+  "versionLotInstallee": string|null, "versionImage": string|null, "source": "image"|"miseAJour",
+  "versionMinimale": string, "versionApplication": string,   // moteur de ComicRust (pas la version de l'image Docker) ; ne pas afficher
+  "lotPlusAncien": bool,               // publié plus ancien que celui en service : rien à installer
+  "scriptsAJour": bool,                // rien à installer : ne pas montrer « Mettre à jour »
+  "aJour": number, "disponibles": number,                    // fichiers identiques ; fichiers changés, ajoutés ou retirés
+  "changements": [{"chemin", "etat": "miseAJour"|"nouveau"|"retire", "taille": number, "coche": true, "nouvelleVersion": bool}]
+}
+```
+
+- `changements` est à lire seulement (aucune case à cocher). `retire` : ce fichier de l'image ou du lot en service n'est plus publié ; il ne sera plus proposé.
+- Un script en cours finit avec les fichiers qu'il a commencés ; le suivant prend les nouveaux. Aucune mise à jour n'est donc refusée à cause d'un script.
+- `EtatScripts.avertissements` contient aussi `avis`. Une autre page ouverte, ou un autre administrateur, voit les nouveaux scripts à la prochaine lecture de la liste.
+- Durée : 5 minutes au plus. `409` : une mise à jour est déjà en cours, la version publiée a changé depuis la recherche, elle n'est pas plus récente que celle en service, ou elle
+  demande une version plus récente de ComicRust. `502` : GitHub injoignable ou en erreur, lot publié illisible ou non conforme. `500` : disque plein ou
+  `/data` non inscriptible. Le texte de la réponse est à montrer ; dans tous les cas, rien n'a changé.
+- `script_lancer` répond `409` si les scripts fournis viennent de changer ou si un fichier du lot est altéré : relire la liste (`scripts_lister`), puis relancer.
+
+Rangement et sûreté :
+
+- Dépôt officiel seulement (`https://raw.githubusercontent.com/imtheyoyo/ComicRust/main/scripts-exemples/`), sans variable pour le changer. Mêmes contrôles que sous
+  Windows : HTTPS, manifeste, SHA-256 et taille de chaque fichier, chemins douteux refusés, tailles bornées, version minimale.
+- Lot rangé dans `/data/serveur/scripts-maj/<version>-<aléa>/`, téléchargé et vérifié en entier dans un dossier provisoire, écrit sur le disque, puis mis en service par le
+  remplacement d'un seul petit fichier (`actif`). Coupure à n'importe quel moment : l'ancien état ou le nouveau, jamais un mélange. Les restes sont retirés au démarrage.
+- `/app/scripts` n'est jamais modifié. Un script lit le lot en service et rien d'autre de `/data/serveur`, sauf son module ; il ne peut écrire dans aucun des deux.
+- Avant chaque lancement et à chaque lecture de la liste, le lot est relu : fichier changé, manquant, en trop, ou lien → lot abandonné, retour à l'image, `avis`.
+- Au démarrage, le lot n'est gardé que s'il est **plus récent** que celui de l'image et convient à cette version de ComicRust ; sinon il est effacé.
+
+### 12.10 Traduction automatique (`docker-v0.5.0`)
+
+Fonctionnement, services et limites : [ipc-traduction.md](../tauri/ipc-traduction.md). `lire_reglages_traduction`, `enregistrer_reglages_traduction` et `tester_traduction` ont
+les mêmes arguments et réponses que dans l'application. Mêmes droits que les scripts (12.1), MCP refusé.
+
+- Réglage propre à chaque compte administrateur, désactivé par défaut, relu à chaque lancement de script. Services : `deepl`, `google`, `gratuit` ; leurs adresses sont fixes.
+- Clés chiffrées comme les secrets des scripts (12.7), chacune liée au compte et à son service : elle ne se déchiffre pas pour un autre. Jamais dans une réponse, une erreur, un
+  événement ou un journal. Une clé devenue illisible (clé de chiffrement perdue) est annoncée comme absente (`deeplDefinie: false`) : la saisir à nouveau.
+- `400` : clé qui n'a pas la forme d'une clé (espace, accent, plus de 200 caractères). `502` : `tester_traduction` a échoué ; le texte dit pourquoi.
+- La traduction est faite par le serveur, avant l'aperçu : le script ne voit ni la clé, ni le texte traduit. Arrêter le script abandonne aussitôt la traduction en cours.
+- Échec du service ou plafond atteint : le texte d'origine est gardé et le journal du script porte un avertissement, sans le texte ni la clé.
+
+## 13. Analyse périodique des dossiers (`docker-v0.5.0`)
+
+Le serveur analyse de lui-même les dossiers surveillés, sans page ouverte ni session. Désactivée par défaut. Même analyse que « Analyser les dossiers »
+(nouveaux livres, fichiers modifiés, déplacés, manquants, retrouvés), avec des garde-fous plus stricts (13.4). Aucun fichier de livre n'est modifié.
+
+### 13.1 Quelle bibliothèque, qui règle
+
+| Bibliothèque | Réglée par | Analysée |
+|---|---|---|
+| `personnelle` | le compte, administrateur ou non | dans la limite des dossiers partagés avec lui |
+| `commune`, base de ComicRust (`cible: "autonome"`) | tout administrateur, un seul réglage pour le serveur | une fois par passage, quel que soit le nombre d'administrateurs |
+| `commune`, base de ComicRack | personne : `disponible: false` | jamais, c'est ComicRack qui ajoute les livres |
+
+- Le réglage de la bibliothèque personnelle est gardé, mais suspendu, tant que le compte utilise la bibliothèque commune.
+- Le réglage de la commune est lié à sa base : si un administrateur règle un autre serveur ou une autre base, il revient à « jamais ».
+
+### 13.2 Commandes
+
+`POST /api/cmd/<nom>`, session web seulement. Par MCP : `403 : l'analyse automatique ne se règle pas par MCP.`
+
+**`analyse_auto_lire`** `{}` → `AnalyseAuto`, pour tout compte :
+
+```
+AnalyseAuto   {"fuseau": {"nom": string|null, "maintenant": string},
+               "personnelle": Bibliotheque, "commune": Bibliotheque|null}
+Bibliotheque  {"disponible": bool, "motif": string|null, "modifiable": bool, "detaillee": bool,
+               "planification": Planification,
+               "etat": "inactive"|"planifiee"|"attente"|"enCours", "attente": string|null,
+               "prochain": string|null, "dernier": Passage|null}
+Planification {"frequence": "jamais"|"1h"|"6h"|"12h"|"quotidienne", "heure": "HH:MM"|null}
+Passage       {"debut": string, "fin": string, "dureeSecondes": number,
+               "resultat": "terminee"|"partielle"|"interrompue"|"echec", "message": string|null,
+               "fichiers", "ajoutes", "misAJour", "deplaces", "retrouves", "manquants", "erreurs": number,
+               "dossiersSautes": [{"dossier": string, "raison": "absent"|"illisible"|"vide"|"disparition",
+                                   "livres": number, "message": string}], "autresSautes": number}
+```
+
+- Les dates sont en ISO 8601 avec le décalage du serveur (`2027-01-05T03:30:00+01:00`). `fuseau.nom` : variable `TZ` ; `fuseau.maintenant` : l'heure
+  du serveur, à montrer à côté du choix de l'heure.
+- `commune: null` : aucune base commune, ou elle n'est pas ouverte à ce compte.
+- `disponible: false` : pas d'analyse automatique en ce moment, `motif` est le texte à montrer (base de ComicRack ; compte qui utilise la
+  bibliothèque commune ; bibliothèque pas encore configurée). `modifiable: false` : montrer le réglage sans permettre de le changer.
+- `heure` : toujours présente pour `quotidienne`, `null` sinon.
+- `etat` : `inactive` (jamais, ou `disponible: false`) ; `planifiee` ; `attente` (l'heure est passée, le serveur attend : `attente` dit
+  pourquoi, `prochain` donne l'essai suivant) ; `enCours`.
+- `resultat` : `partielle` si un dossier au moins a été sauté ; `interrompue` : l'analyse a cédé la place (13.3), ce qui est lu est gardé ;
+  `echec` : `message` dit pourquoi. `dossiersSautes` : 50 au plus, `autresSautes` compte le reste. `livres` : livres connus de ce dossier que l'analyse n'a
+  pas marqués manquants. `message` : texte prêt à afficher.
+- `dernier` est la dernière tentative, échec compris.
+- **Compte non administrateur, bibliothèque commune** : `detaillee: false`, `modifiable: false`, et `dernier` ne contient que `debut`, `fin` et
+  `dureeSecondes` : ni nombre, ni dossier, ni message. `attente` et `motif` ne nomment jamais un dossier, un serveur ou un compte.
+
+**`analyse_auto_definir`** `{"bibliotheque": "personnelle"|"commune", "planification": {"frequence", "heure"?}}` → `AnalyseAuto` à jour.
+
+| Statut | Cas |
+|---|---|
+| `400` | bibliothèque ou fréquence inconnue, `heure` absente ou mal formée (`HH:MM`, de `00:00` à `23:59`) avec `quotidienne` |
+| `403` | `commune` par un compte non administrateur ; par MCP |
+| `409` | `disponible: false` (texte : `motif`) ; `jamais` reste toujours accepté |
+
+Un nouveau réglage compte à partir de maintenant : « toutes les 6 heures » fait un premier passage dans 6 heures. Enregistrer le même réglage ne décale rien.
+Choisir `jamais` arrête l'analyse automatique en cours de cette bibliothèque.
+
+**Événement `analyse-auto-etat`** `{"bibliotheque": "personnelle"|"commune"}` : début, fin, attente ou réglage changé ; relire `analyse_auto_lire`.
+Personnelle : au compte seulement. Commune : aux administrateurs et aux comptes qui l'utilisent. Les livres ajoutés, modifiés ou manquants
+arrivent par l'événement habituel `bibliotheque-modifiee` (`origine: "externe"`), 5 secondes plus tard au plus ; il n'y a ni `scan-progression`, ni `scan-termine`.
+
+### 13.3 Déroulement
+
+- **Une seule analyse automatique à la fois** pour tout le serveur, en faible priorité (processeur et disque, un seul fichier lu à la fois). Lecture,
+  recherche, listes et modification des fiches restent permises pendant ce temps.
+- **Jamais avec** une analyse manuelle, un script, une vérification des fichiers, une opération d'édition ou une migration de la même bibliothèque. Si l'une d'elles est en
+  cours, le passage est remis de 10 minutes. Il n'y a jamais plus d'un passage en attente par bibliothèque.
+- **Elle cède la place** : lancer l'une d'elles, changer un dossier surveillé, les droits du compte ou la base commune arrête l'analyse automatique, qui garde ce
+  qu'elle a lu et reprend 10 minutes plus tard. `409` si elle n'a pas pu s'arrêter en 15 secondes (disque muet). `lancer_scan_auto` répond `false` si elle est en cours.
+- **Échec** (MySQL arrêté, par exemple) : rien n'est modifié ; nouvel essai après 10, 20, 40 puis 60 minutes, sans dépasser l'heure du passage suivant.
+- **Redémarrage** : aucun passage pendant les 3 premières minutes. Des passages manqués pendant l'arrêt donnent un seul rattrapage.
+- **Heure** : fuseau du conteneur (`TZ`, UTC sans elle). Une heure qui n'existe pas au passage à l'heure d'été est remplacée par la première qui existe ; une heure
+  qui existe deux fois au retour à l'heure d'hiver ne compte qu'une fois. Horloge avancée : un seul rattrapage ; horloge reculée : le compte repart de la nouvelle heure.
+- **Mémoire** : aucun profil n'est ouvert pour un compte absent. La bibliothèque n'est en mémoire que pendant son analyse.
+- **Enregistré** dans `/data/serveur/analyses.json` (`0600`). Un compte supprimé y est oublié.
+- **Journal** : une ligne par passage qui a changé quelque chose ; un échec ou un dossier sauté n'est écrit qu'une fois tant qu'il dure.
+
+### 13.4 Garde-fous
+
+Pendant une analyse automatique, aucun livre n'est marqué manquant, et aucune fiche n'est déplacée vers un autre fichier, à cause :
+
+- d'un dossier surveillé ou d'un sous-dossier **absent** ou **illisible** ;
+- d'un dossier surveillé **vide** alors que la bibliothèque y connaît des livres (disque non monté) ;
+- d'une **disparition massive**, comptée dans chaque dossier surveillé et dans chacun de ses sous-dossiers directs : au moins 50 livres
+  d'un coup, ou au moins 5 livres et 10 % de ceux du groupe, ou tous ceux d'un dossier surveillé.
+
+Le dossier est annoncé dans `dossiersSautes`, à chaque passage tant que cela dure. Si les fichiers ont vraiment été supprimés, l'analyse manuelle le constate : elle garde ses
+propres seuils (200 livres, ou 20 livres et plus de la moitié). Une fiche corrigée à la main n'est jamais remplacée par le contenu du fichier.

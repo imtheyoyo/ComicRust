@@ -618,6 +618,12 @@ impl Manquants {
         }
     }
 
+    /// Vérification ou recherche en cours.
+    pub fn est_occupe(&self) -> bool {
+        let g = self.verrou();
+        g.verification.is_some() || g.recherche.is_some()
+    }
+
     /// Arrêt demandé de la vérification et de la recherche en cours.
     pub fn arreter(&self) {
         let g = self.verrou();

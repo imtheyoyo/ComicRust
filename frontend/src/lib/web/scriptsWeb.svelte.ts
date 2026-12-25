@@ -95,7 +95,12 @@ export async function lancerAvecAvis(script: InfoScript, hook: HookScript, ids: 
     }
   }
   scriptsWeb.vider();
+  await lancer(script, hook, ids);
+}
+/** Lancement refusé : la liste est relue, les scripts fournis ont pu changer (mise à jour, section 12.9). */
+async function lancer(script: InfoScript, hook: HookScript, ids: string[]): Promise<void> {
   await scripts.lancer(script, hook, ids);
+  if (scripts.execution?.erreur && !scripts.execution.runId) void scripts.charger();
 }
 export function confirmerLancement(): void {
   const d = scriptsWeb.avis;
@@ -103,7 +108,7 @@ export function confirmerLancement(): void {
   if (!d) return;
   if (!d.fiches) scriptsWeb.fichiersAnnonces = true;
   scriptsWeb.vider();
-  void scripts.lancer(d.script, d.hook, d.ids);
+  void lancer(d.script, d.hook, d.ids);
 }
 
 /** Adresse http(s) seulement, déjà vérifiée par le serveur ; tout le reste est ignoré. */

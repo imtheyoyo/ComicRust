@@ -1,5 +1,6 @@
 //! Routes HTTP, gardes (Host, Origin, CSRF), session, images, événements et fichiers statiques.
 
+use crate::analyses::{self, Planificateur};
 use crate::bac::Bac;
 use crate::base_commune::{self, BaseCommune, Dependances};
 use crate::commandes;
@@ -69,6 +70,7 @@ pub struct Serveur {
     pub profils: Profils,
     pub base: BaseCommune,
     pub scripts: Arc<ServiceScripts>,
+    pub analyses: Planificateur,
     places_scripts: Arc<Semaphore>,
     limite: Limite,
     flux: Compteur<String>,
@@ -109,6 +111,7 @@ impl Serveur {
             magasin,
             base,
             scripts: Arc::new(service),
+            analyses: Planificateur::ouvrir(&data),
             places_scripts: Arc::new(Semaphore::new(SCRIPTS_COMMANDES)),
             sessions: Sessions::default(),
             profils: Profils::nouveaux(data),
@@ -264,9 +267,15 @@ impl Serveur {
     async fn commande_script(self: &Arc<Self>, u: Utilisateur, nom: String, args: Value) -> Result<Value, Erreur> {
         scripts::verifier_acces(&self.scripts, &u)?;
         let places =
-            if scripts::modifie(&nom) { self.places_du_compte(&u).to_vec() } else { vec![self.places_scripts.clone()] };
+            if scripts::longue(&nom) { self.places_du_compte(&u).to_vec() } else { vec![self.places_scripts.clone()] };
         self.bloquant(&places, move |s| {
-            avec_profil(|| s.profil(&u), |profil| scripts::executer(profil, &s, &nom, args))
+            avec_profil(
+                || s.profil(&u),
+                |profil| {
+                    let _analyse = analyses::ceder(&s.profils, profil, &nom)?;
+                    scripts::executer(profil, &s, &nom, args)
+                },
+            )
         })
         .await
     }
@@ -285,10 +294,16 @@ impl Serveur {
             _ => vec![self.base_commune.clone()],
         };
         self.bloquant(&places, move |s| {
+            let _analyse = analyses::ceder_base(&s.profils, &nom)?;
             let d = Dependances::de(&s);
             s.base.executer(&d, &u, &nom, &args)
         })
         .await
+    }
+
+    /// Réglage et état de l'analyse automatique (session web seulement).
+    async fn commande_analyse(self: &Arc<Self>, u: Utilisateur, nom: String, args: Value) -> Result<Value, Erreur> {
+        self.bloquant(&self.places_du_compte(&u), move |s| s.analyses.executer(&s, &u, &nom, &args)).await
     }
 
     /// Commandes de comptes et de jetons (session web seulement).
@@ -400,8 +415,12 @@ impl Serveur {
 
     /// Ferme proprement les profils (arrêt du conteneur).
     pub fn fermer(&self) {
+        let analyse = self.profils.exclusions().fermer();
         self.base.arreter();
         self.profils.fermer_tout();
+        if !analyse.attendre(Duration::from_secs(3)) {
+            eprintln!("analyse automatique non terminée à l'arrêt du serveur");
+        }
     }
 }
 
@@ -692,6 +711,8 @@ async fn commande(
         s.commande_compte(u, cookie, pair.ip(), nom, args).await?
     } else if base_commune::est_commande(&nom) {
         s.commande_base(u, nom, args).await?
+    } else if analyses::est_commande(&nom) {
+        s.commande_analyse(u, nom, args).await?
     } else if scripts::est_commande(&nom) || scripts::est_choix_de_chemin(&nom, &args) {
         s.commande_script(u, nom, args).await?
     } else {

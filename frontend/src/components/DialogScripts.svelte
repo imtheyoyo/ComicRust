@@ -15,6 +15,8 @@
   import { enKo, LIBELLES_ETAT, majScripts } from '../lib/scriptsMaj.svelte';
   // web:debut
   import { capacites, MODE_WEB } from '../lib/web/cible';
+  import MajScripts from './web/MajScripts.svelte';
+  import { majScriptsPossible } from '../lib/web/majScripts.svelte';
   const protection = capacites()?.scripts;
   // web:fin
 
@@ -111,8 +113,18 @@
       onclick={() => (scripts.ongletGestion = 'maj')} data-testid="onglet-maj-scripts">Mises à jour{majScripts.verif?.disponibles ? ` (${majScripts.verif.disponibles})` : ''}</button>
   </div>
 
-  <!-- web:debut -->{/if}<!-- web:fin -->
+  <!-- web:debut -->
+  {:else if majScriptsPossible()}
+    <div class="onglets" role="tablist" aria-label="Onglets de la gestion des scripts">
+      {#each [['scripts', 'Scripts'], ['maj', 'Mises à jour']] as const as [id, nom] (id)}
+        <button role="tab" id="onglet-{id === 'maj' ? 'maj-scripts' : id}" aria-selected={scripts.ongletGestion === id} aria-controls="panneau-gestion" class:actif={scripts.ongletGestion === id}
+          onclick={() => (scripts.ongletGestion = id)} data-testid="onglet-web-{id}">{nom}</button>
+      {/each}
+    </div>
+  {/if}
+  <!-- web:fin -->
   <div id="panneau-gestion" role="tabpanel" aria-labelledby={scripts.ongletGestion === 'scripts' ? 'onglet-scripts' : scripts.ongletGestion === 'journal' ? 'onglet-journal' : 'onglet-maj-scripts'} class="panneau">
+    <!-- web:debut -->{#if MODE_WEB && scripts.ongletGestion === 'maj'}<MajScripts />{:else}<!-- web:fin -->
     {#if scripts.ongletGestion === 'maj'}
       {@const v = majScripts.verif}
       <p class="discret petit">
@@ -315,6 +327,7 @@
         <p class="discret">Lecture des scripts…</p>
       {/if}
     {/if}
+    <!-- web:debut -->{/if}<!-- web:fin -->
   </div>
 
   <div class="pied">

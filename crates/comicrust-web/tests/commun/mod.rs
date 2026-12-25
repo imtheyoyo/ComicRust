@@ -1,6 +1,7 @@
 //! Banc d'essai commun aux tests d'intégration.
 #![allow(dead_code)]
 
+pub mod faux;
 pub mod fournis;
 
 use comicrust_web::config::{Config, Delais};

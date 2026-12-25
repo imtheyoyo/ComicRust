@@ -235,7 +235,7 @@ fn scan_identique_via_le_registre() {
 fn traduction_identique_via_le_registre() {
     let (_tmp, s) = services();
     biblio_de_test(&s, 1);
-    let direct = json_de(traduction::lire_reglages_traduction::executer(&s.biblio));
+    let direct = json_de(traduction::lire_reglages_traduction::executer(&s.scripts));
     assert_eq!(appeler(&s, "lire_reglages_traduction", Value::Null), direct);
     assert!(direct.is_ok());
 
@@ -248,11 +248,11 @@ fn traduction_identique_via_le_registre() {
     .unwrap();
     assert!(!via.to_string().contains("secret-essai"), "la clé ne doit jamais ressortir : {via}");
     // Hors Windows, aucun coffre : la clé n'est pas relue (`deeplDefinie`), le reste l'est.
-    let relu = json_de(traduction::lire_reglages_traduction::executer(&s.biblio)).unwrap();
+    let relu = json_de(traduction::lire_reglages_traduction::executer(&s.scripts)).unwrap();
     assert_eq!((&via["actif"], &via["service"]), (&relu["actif"], &relu["service"]));
     assert_eq!(relu["actif"], true);
     let direct = json_de(traduction::enregistrer_reglages_traduction::executer(
-        &s.biblio,
+        &s.scripts,
         traduction::EntreeTraduction::default(),
         None,
         None,
@@ -262,7 +262,7 @@ fn traduction_identique_via_le_registre() {
     // Sans clé enregistrée : même erreur (texte français) que l'appel direct, sans réseau.
     let (_t2, s2) = services();
     biblio_de_test(&s2, 1);
-    let direct = json_de(traduction::tester_traduction::executer(&s2.biblio));
+    let direct = json_de(traduction::tester_traduction::executer(&s2.scripts));
     assert!(direct.is_err(), "sans clé, le test échoue : {direct:?}");
     assert_eq!(appeler(&s2, "tester_traduction", Value::Null), direct);
 }

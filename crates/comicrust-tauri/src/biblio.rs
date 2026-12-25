@@ -1463,7 +1463,7 @@ impl Biblio {
                 let enregistres = self.livres_enregistres(&mut store)?;
                 let connus = enregistres.as_deref().unwrap_or(&base.books);
                 let masques = self.fiches_masquees(&mut store)?;
-                let portee = Portee { perimetre: &self.perimetre, masques: &masques };
+                let portee = Portee { perimetre: &self.perimetre, masques: &masques, automatique: false };
                 let (mut rapport, ecritures) = store
                     .scan_into_dans(portee, dossiers, connus, &progression, annule, new_book_id)
                     .map_err(|e| e.to_string())?;
@@ -1715,6 +1715,7 @@ use commune_biblio::sans_correspondance;
 mod manquants_biblio;
 #[path = "biblio_perimetre.rs"]
 mod perimetre_biblio;
+pub use perimetre_biblio::surveiller_partages;
 use perimetre_biblio::{poser, BaseVisible};
 #[path = "biblio_surveillance.rs"]
 mod surveillance_biblio;

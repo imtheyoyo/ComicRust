@@ -24,6 +24,8 @@ pub struct Lancement {
     pub lanceur: Lanceur,
     /// Dossier du module `comicrust.py`, déjà écrit, que le script ne peut pas modifier.
     pub module_dir: PathBuf,
+    /// Dossiers des modules partagés, le premier l'emporte : du même lot que le script.
+    pub lib_dirs: Vec<PathBuf>,
     /// Durée maximale, attente des réponses non comprise.
     pub delai: Duration,
     /// Place occupée tant que le script tourne ; rendue à sa fin.
@@ -35,6 +37,18 @@ pub struct Lancement {
 pub trait Encadrement: Send + Sync {
     /// Dossiers de scripts. À identifiant égal, le premier l'emporte.
     fn dossiers(&self) -> Vec<DossierScripts>;
+
+    /// Change avec les dossiers de scripts (mise à jour des scripts fournis) : la liste est alors à relire.
+    fn generation(&self) -> u64;
+
+    /// Revérifie les fichiers des scripts mis à jour ; altérés, ils sont abandonnés et [`Self::generation`] change.
+    fn controler(&self);
+
+    /// À dire à l'utilisateur avec la liste des scripts.
+    fn avis(&self) -> Option<String>;
+
+    /// Adresse d'un faux service de traduction (essais seulement) ; `None` : le vrai.
+    fn service_traduction(&self) -> Option<String>;
 
     /// Place et commande de lancement. `ecriture` : le script peut écrire lui-même dans les fichiers des livres.
     fn lancer(&self, entree: &ScriptEntry, ecriture: bool) -> Result<Lancement, String>;

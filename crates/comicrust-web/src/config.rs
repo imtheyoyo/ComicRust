@@ -38,6 +38,9 @@ pub struct ConfigServeurScripts {
     pub lanceur: Option<PathBuf>,
     /// Faire comme si le noyau n'avait pas Landlock (essais).
     pub sans_landlock: bool,
+    /// Faux dépôt de scripts et faux service de traduction (essais, pas de variable d'environnement) ; `None` : les vrais.
+    pub depot: Option<String>,
+    pub traduction: Option<String>,
 }
 
 impl Default for ConfigServeurScripts {
@@ -53,6 +56,8 @@ impl Default for ConfigServeurScripts {
             memoire: 2048 << 20,
             lanceur: None,
             sans_landlock: false,
+            depot: None,
+            traduction: None,
         }
     }
 }

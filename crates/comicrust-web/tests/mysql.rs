@@ -5,11 +5,15 @@
 
 #![cfg(unix)]
 
+#[path = "mysql/analyses.rs"]
+mod analyses;
 #[path = "mysql/autonome.rs"]
 mod autonome;
 mod commun;
 #[path = "mysql/ecriture.rs"]
 mod ecriture;
+#[path = "commun/horloge.rs"]
+mod horloge;
 #[path = "mysql/migration.rs"]
 mod migration;
 #[path = "mysql/muet.rs"]

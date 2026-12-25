@@ -2,6 +2,7 @@
   // Encadré « Tâches du serveur » de la disposition « tableau dense » : s'affiche dès qu'un travail est en
   // cours, se replie, et reste accessible par l'horloge de la barre d'icônes.
   import Icone from '../Icone.svelte';
+  import { analyseAuto, quand, resultat } from '../../lib/web/analyseAuto.svelte';
   import { taches } from '../../lib/web/taches.svelte';
 
   // Repli à la main : jusqu'à la fin des tâches ; une ouverture à la main, jusqu'à la fermeture.
@@ -27,6 +28,19 @@
     {:else}
       <p class="discret vide">Vos extractions, scans et scripts apparaîtront ici.</p>
     {/each}
+    {#each analyseAuto.visibles as { id, nom, b } (id)}
+      {@const m = analyseAuto.etat!.fuseau.maintenant}
+      {#if b.disponible && b.etat !== 'inactive' && b.etat !== 'enCours'}
+        {@const d = b.dernier}
+        {@const sautes = (d?.dossiersSautes?.length ?? 0) + (d?.autresSautes ?? 0)}
+        <div class="auto" data-testid="tache-auto-{id}">
+          <p><strong>Analyse automatique</strong> · {nom.toLowerCase()}</p>
+          <p>{b.etat === 'attente' ? `En attente${b.attente ? ` : ${b.attente.replace(/\.$/, '')}` : ''}` : 'Prochain passage'}{#if b.prochain}{b.etat === 'attente' ? ', nouvel essai ' : ' '}{quand(b.prochain, m)}{/if}</p>
+          {#if d}<p>Dernier passage {quand(d.debut, m)}{#if d.resultat}{' : '}{d.resultat === 'echec' ? 'échec' : resultat(d).replace(/^R/, 'r')}{/if}</p>{/if}
+          {#if sautes}<p class="alerte"><Icone nom="avertissement" /> {sautes > 1 ? `${sautes.toLocaleString('fr-FR')} dossiers sautés` : 'Un dossier sauté'} (détail dans les réglages)</p>{/if}
+        </div>
+      {/if}
+    {/each}
   </section>
 {/if}
 
@@ -44,6 +58,10 @@
   .tache { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 4px 0; }
   .tache p { grid-column: 1 / -1; font-size: 12.5px; color: var(--cr-texte-discret); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tache strong { color: var(--cr-texte); font-weight: 600; }
+  .auto { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--cr-bordure); font-size: 12.5px; color: var(--cr-texte-discret); display: grid; gap: 2px; }
+  .auto strong { color: var(--cr-texte); font-weight: 600; }
+  .alerte { display: flex; align-items: center; gap: 6px; color: var(--cr-texte); }
+  .alerte :global(svg) { flex: none; color: var(--cr-avertissement); }
   .piste { height: 6px; overflow: hidden; border-radius: 3px; background: var(--cr-lecture-piste); }
   .piste:last-child { grid-column: 1 / -1; }
   .piste > div { height: 100%; border-radius: 3px; background: var(--cr-accent); transition: width 0.2s linear; }

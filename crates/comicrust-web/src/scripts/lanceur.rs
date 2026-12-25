@@ -37,6 +37,9 @@ pub struct Politique {
     pub enfermer: bool,
     /// Lecture et exécution, en plus du système.
     pub lecture: Vec<PathBuf>,
+    /// Lot de scripts mis à jour, dans `/data` : ce dossier précis, lecture seule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot: Option<PathBuf>,
     /// Bibliothèques.
     pub livres: Vec<PathBuf>,
     pub ecrire_livres: bool,
@@ -175,6 +178,7 @@ fn preparer(p: &Politique) -> Result<(), String> {
                 p.livres.iter().map(|c| (c.as_path(), if p.ecrire_livres { droits::MODIFIER } else { droits::LIRE })),
             )
             .chain([(p.module.as_path(), droits::LIRE)])
+            .chain(p.lot.iter().map(|c| (c.as_path(), droits::LIRE)))
             .chain([(p.travail.as_path(), droits::TOUT)]);
         // Debian range des réglages de Python dans /etc/python3.x.
         let python = std::fs::read_dir("/etc").into_iter().flatten().flatten().map(|e| e.path());

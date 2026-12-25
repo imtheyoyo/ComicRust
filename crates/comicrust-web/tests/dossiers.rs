@@ -522,18 +522,19 @@ fn analyse_en_cours_arretee_par_un_changement() {
 fn aucune_reponse_tardive_apres_un_changement() {
     let d = decor();
     let (b, lea) = (&d.b, d.lea.as_str());
-    let (restreint, fini) = (AtomicBool::new(true), AtomicBool::new(false));
+    // Pair : restreint. Un compteur, et non un drapeau : une réponse lue tard peut enjamber un élargissement entier.
+    let (changements, fini) = (std::sync::atomic::AtomicUsize::new(0), AtomicBool::new(false));
     std::thread::scope(|s| {
         for nom in ["lister_livres", "lister_piles", "rapport_livres", "lire_recents"] {
-            let (restreint, fini, d) = (&restreint, &fini, &d);
+            let (changements, fini, d) = (&changements, &fini, &d);
             s.spawn(move || {
                 let mut vus = 0;
                 while !fini.load(Ordering::SeqCst) {
                     // Restreint avant l'envoi et encore après la réponse : elle ne doit rien contenir.
-                    let avant = restreint.load(Ordering::SeqCst);
+                    let avant = changements.load(Ordering::SeqCst);
                     let r = b.cmd(lea, nom, json!({ "requete": requete(None), "titre": "" }));
                     assert!([200, 409].contains(&r.statut), "{nom} : {}", r.texte());
-                    if avant && restreint.load(Ordering::SeqCst) {
+                    if avant % 2 == 0 && changements.load(Ordering::SeqCst) == avant {
                         sans_fuite(nom, &r.texte(), &d.masques);
                         vus += 1;
                     }
@@ -542,11 +543,11 @@ fn aucune_reponse_tardive_apres_un_changement() {
             });
         }
         for _ in 0..15 {
-            restreint.store(false, Ordering::SeqCst);
+            changements.fetch_add(1, Ordering::SeqCst);
             partager(b, &d.admin, "lea", &["bd"]);
             std::thread::sleep(Duration::from_millis(30));
             partager(b, &d.admin, "lea", &["bd/A"]);
-            restreint.store(true, Ordering::SeqCst);
+            changements.fetch_add(1, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(60));
         }
         fini.store(true, Ordering::SeqCst);

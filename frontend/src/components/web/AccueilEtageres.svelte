@@ -6,6 +6,9 @@
   /** Dernier contenu affiché : montré tout de suite au retour sur l'accueil, puis relu. */
   let gardees: Etageres | null = null;
   let gardeesDe = -1;
+
+  /** Ce que vise une action de l'accueil. */
+  export type CibleAccueil = { livres: LivreResume[] } | { serie: string; nombre: number };
 </script>
 
 <script lang="ts">
@@ -17,21 +20,27 @@
   import { detailLivre, groupesVue, listerLivres, messageErreur, type RequeteLivres } from '../../lib/api';
   import { dateCourte } from '../../lib/colonnes';
   import { couverture } from '../../lib/couverture';
-  import { cibleDans } from '../../lib/cible';
+  import { cibleDans, elementCible } from '../../lib/cible';
+  import type { Attachment } from 'svelte/attachments';
 
   interface Props {
     /** Change quand les livres, les fiches ou l'avancement ont pu changer. */
     version: number;
     /** Largeur du panneau de détails, commune aux autres vues. */
     largeurDetails: number;
+    /** Poignée de cette largeur : celle de la vue des livres (souris, doigt, clavier, double-clic). */
+    poignee: { attacher: Attachment<HTMLElement>; min: number; max: number };
     onlire: (l: LivreResume) => void;
-    onmodifier: (l: LivreResume) => void;
-    onmenu: (l: LivreResume, x: number, y: number) => void;
     onserie: (titre: string) => void;
+    /** Action du menu ou du clavier, sur les livres choisis ou sur une série entière. */
+    onaction: (id: string, cible: CibleAccueil) => void;
+    onmenu: (cible: CibleAccueil, x: number, y: number) => void;
+    /** Appui sur une carte : le glisser vers une liste peut commencer. */
+    onappui: (e: PointerEvent, cible: CibleAccueil) => void;
     /** « Tout voir » : lectures en cours, ajouts récents ou séries. */
     ontout: (quoi: 'en_cours' | 'ajout' | 'series') => void;
   }
-  let { version, largeurDetails, onlire, onmodifier, onmenu, onserie, ontout }: Props = $props();
+  let { version, largeurDetails, poignee, onlire, onserie, onaction, onmenu, onappui, ontout }: Props = $props();
 
   const MAX_REPRISE = 12;
   const MAX_RECENTS = 48;
@@ -44,6 +53,10 @@
   let erreur = $state('');
   /** Livre dont la fiche est ouverte à droite. */
   let choisi = $state.raw<LivreResume | null>(null);
+  /** Livres choisis (Ctrl ou Maj + clic, Ctrl+A), par identifiant : les étagères changent d'une relecture à l'autre. */
+  let choisis = $state.raw<string[]>([]);
+  /** Départ de la sélection Maj + clic. */
+  let ancre = '';
   /** Dernière activation au clavier : Entrée ouvre la fiche, puis une seconde fois le livre. */
   let cibleClavier = false;
 
@@ -89,6 +102,8 @@
       poser({ reprise: enCours.livres.map((l) => ({ ...l, page: anciennes?.find((a) => a.id === l.id)?.page })), recents: ajouts.livres, series: etageres?.series ?? [] });
       gardeesDe = v;
       erreur = '';
+      const presents = new Set([...enCours.livres, ...ajouts.livres].map((l) => l.id));
+      if (choisis.some((id) => !presents.has(id))) choisis = choisis.filter((id) => presents.has(id));
       if (choisi) choisi = [...enCours.livres, ...ajouts.livres].find((l) => l.id === choisi!.id) ?? choisi;
       // Page atteinte et séries : demandées ensuite, l'écran n'attend pas.
       const [pages, series] = await Promise.all([
@@ -111,20 +126,93 @@
   const sousTitre = (l: LivreResume) => [l.serie, l.numero ? `n° ${l.numero}` : ''].filter(Boolean).join(' · ');
   const dernierAjout = $derived(dateCourte(etageres?.recents[0]?.ajoute));
 
-  function menu(e: MouseEvent & { currentTarget: HTMLElement }, l: LivreResume) {
+  // ───── Sélection, menu et clavier : comme dans la grille des livres ─────
+
+  /** Livres affichés, dans l'ordre de l'écran. */
+  const affiches = $derived(etageres ? [...etageres.reprise.slice(0, nbReprise), ...etageres.recents.slice(0, nbRecents)] : []);
+  const livresDe = (ids: string[]) => {
+    const tous = new Map([...(etageres?.reprise ?? []), ...(etageres?.recents ?? [])].map((l) => [l.id, l] as const));
+    return ids.map((id) => tous.get(id)).filter((l): l is LivreResume => !!l);
+  };
+  /** Livres visés par une action sur `l` : toute la sélection s'il en fait partie, sinon lui seul. */
+  const vises = (l: LivreResume | null): LivreResume[] => (l && !choisis.includes(l.id) ? [l] : livresDe(choisis));
+
+  function choisir(l: LivreResume, ctrl = false, maj = false) {
+    const ids = affiches.map((x) => x.id);
+    if (maj && ids.includes(ancre)) {
+      const [a, b] = [ids.indexOf(ancre), ids.lastIndexOf(l.id)].sort((x, y) => x - y);
+      choisis = [...new Set([...(ctrl ? choisis : []), ...ids.slice(a, b + 1)])];
+    } else {
+      ancre = l.id;
+      if (!ctrl) choisis = [l.id];
+      else if (!choisis.includes(l.id)) choisis = [...choisis, l.id];
+      else {
+        choisis = choisis.filter((x) => x !== l.id);
+        choisi = livresDe(choisis).at(-1) ?? null;
+        return;
+      }
+    }
+    choisi = l;
+  }
+  function vider() {
+    choisis = [];
+    choisi = null;
+  }
+
+  function menu(e: MouseEvent & { currentTarget: HTMLElement }, cible: LivreResume | { serie: string; nombre: number }) {
     e.preventDefault();
     const r = e.currentTarget.getBoundingClientRect();
     // Touche Menu : le navigateur donne le coin de l'élément ; au pointeur, l'endroit cliqué.
-    onmenu(l, e.clientX || r.left + 20, e.clientY || r.top + 20);
+    const [x, y] = [e.clientX || r.left + 20, e.clientY || r.top + 20];
+    if ('serie' in cible && 'nombre' in cible) return onmenu(cible, x, y);
+    const l = cible as LivreResume;
+    if (!choisis.includes(l.id)) {
+      choisis = [l.id];
+      ancre = l.id;
+      if (choisi) choisi = l; // fiche déjà ouverte : elle suit ; sinon l'écran ne bouge pas sous le menu
+    }
+    onmenu({ livres: vises(l) }, x, y);
   }
-  /** Flèches : d'une carte à l'autre, comme dans la grille (Tab passe par toutes). */
+
+  /** Cible du clavier : la carte qui a le focus, à défaut la sélection. */
+  function cibleClavierDe(e: KeyboardEvent): CibleAccueil | null {
+    const carte = elementCible(e)?.closest<HTMLElement>('[data-carte]');
+    if (carte?.dataset.serie !== undefined) return { serie: carte.dataset.serie, nombre: Number(carte.dataset.nombre) };
+    const livres = vises((carte && affiches.find((l) => l.id === carte.dataset.id)) || null);
+    return livres.length ? { livres } : choisi ? { livres: [choisi] } : null;
+  }
+  function clavier(e: KeyboardEvent) {
+    if (e.defaultPrevented || cibleDans(e, 'input, textarea, select, [role="separator"]')) return;
+    const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+    const touche = e.key.toLowerCase();
+    if (e.key === 'Escape' && (choisi || choisis.length)) {
+      const id = choisi?.id ?? choisis[0];
+      vider();
+      document.querySelector<HTMLElement>(`.accueil [data-carte][data-id="${CSS.escape(id)}"]`)?.focus();
+    } else if (ctrl && !e.shiftKey && touche === 'a') {
+      const recents = etageres?.recents.slice(0, nbRecents) ?? [];
+      if (!recents.length) return;
+      choisis = recents.map((l) => l.id);
+      choisi ??= recents[0];
+      ancre = recents[0].id;
+    } else {
+      const id = ctrl && touche === 'i' ? 'infos' : e.shiftKey && !ctrl && touche === 'r' ? 'marquerLu' : e.shiftKey && !ctrl && touche === 'u' ? 'marquerNonLu'
+        : e.key === 'Delete' ? 'retirerBib' : null;
+      const cible = id && cibleClavierDe(e);
+      if (!cible) return fleches(e);
+      onaction(id, cible);
+    }
+    e.preventDefault();
+  }
+  /** Flèches : d'une carte à l'autre, comme dans la grille (Tab passe par toutes) ; Maj : étend la sélection. */
   function fleches(e: KeyboardEvent) {
-    const pas = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 0, ArrowUp: 0 }[e.key];
+    const pas = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 0, ArrowUp: 0, Home: 0, End: 0 }[e.key];
     if (pas === undefined || !cibleDans(e, '[data-carte]')) return;
     const cartes = [...document.querySelectorAll<HTMLElement>('.accueil [data-carte]')];
     const actuelle = document.activeElement as HTMLElement;
     let cible: HTMLElement | undefined;
-    if (pas) cible = cartes[cartes.indexOf(actuelle) + pas];
+    if (e.key === 'Home' || e.key === 'End') cible = cartes.at(e.key === 'Home' ? 0 : -1);
+    else if (pas) cible = cartes[cartes.indexOf(actuelle) + pas];
     else {
       const a = actuelle.getBoundingClientRect();
       const bas = e.key === 'ArrowDown';
@@ -136,12 +224,17 @@
     if (!cible) return;
     e.preventDefault();
     cible.focus();
+    if (!e.shiftKey) return;
+    const [de, vers] = [actuelle, cible].map((c) => affiches.find((l) => l.id === c.dataset.id));
+    if (!vers) return;
+    if (!choisis.length && de) ancre = de.id;
+    choisir(vers, false, true);
   }
 </script>
 
-<div class="accueil" data-testid="accueil-etageres">
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <main class="etageres" bind:clientWidth={largeur} bind:clientHeight={hauteur} onkeydown={fleches} aria-label="Accueil">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="accueil" data-testid="accueil-etageres" onkeydown={clavier}>
+  <main class="etageres" bind:clientWidth={largeur} bind:clientHeight={hauteur} aria-label="Accueil">
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
     {#if !etageres && !erreur}<p class="discret" role="status">Chargement de l'accueil…</p>{/if}
     {#if etageres}
@@ -151,7 +244,8 @@
         {#if etageres.reprise.length}
           <div class="rangee" style:--colonnes={colReprise} style:--espace="18px">
             {#each etageres.reprise.slice(0, nbReprise) as l (l.id)}
-              <button type="button" class="carte reprise" data-carte data-id={l.id} onclick={() => onlire(l)} oncontextmenu={(e) => menu(e, l)} title="Continuer « {l.titre} »" data-testid="carte-reprise">
+              <button type="button" class="carte reprise" class:choisi={choisis.includes(l.id)} data-carte data-id={l.id}
+                onclick={(e) => (e.ctrlKey || e.metaKey || e.shiftKey ? choisir(l, e.ctrlKey || e.metaKey, e.shiftKey) : onlire(l))} onpointerdown={(e) => onappui(e, { livres: vises(l) })} oncontextmenu={(e) => menu(e, l)} title="Continuer « {l.titre} »" data-testid="carte-reprise">
                 <span class="vignette"><img src={l.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} /></span>
                 <span class="textes">
                   <span class="titre">{l.titre}</span><span class="discret une">{sousTitre(l)}</span>
@@ -169,9 +263,9 @@
           <button type="button" class="tout" onclick={() => ontout('ajout')} data-testid="tout-recents">Tout voir <Icone nom="chevron-droit" taille={12} /></button></div>
         <div class="rangee" style:--colonnes={colRecents} style:--espace="16px">
           {#each etageres.recents.slice(0, nbRecents) as l (l.id)}
-            <button type="button" class="livre" class:choisi={choisi?.id === l.id} data-carte data-id={l.id} aria-pressed={choisi?.id === l.id} title={l.titre}
-              onclick={() => (choisi?.id === l.id && cibleClavier ? onlire(l) : (choisi = l))} ondblclick={() => onlire(l)} oncontextmenu={(e) => menu(e, l)}
-              onkeydown={(e) => (cibleClavier = e.key === 'Enter')} onpointerdown={() => (cibleClavier = false)} data-testid="carte-recent">
+            <button type="button" class="livre" class:choisi={choisis.includes(l.id)} data-carte data-id={l.id} aria-pressed={choisis.includes(l.id)} title={l.titre}
+              onclick={(e) => (choisi?.id === l.id && cibleClavier && !e.ctrlKey ? onlire(l) : choisir(l, e.ctrlKey || e.metaKey, e.shiftKey))} ondblclick={(e) => { if (!e.ctrlKey && !e.shiftKey) onlire(l); }} oncontextmenu={(e) => menu(e, l)}
+              onkeydown={(e) => (cibleClavier = e.key === 'Enter')} onpointerdown={(e) => { cibleClavier = false; onappui(e, { livres: vises(l) }); }} data-testid="carte-recent">
               <span class="vignette"><img src={l.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: l.serie || l.titre, numero: l.numero, sansFichier: !l.fichier }} />
                 {#if l.lu}<span class="lu" title="Lu"><Icone nom="coche" titre="Lu" /></span>{/if}</span>
               <span class="nom une">{l.serie || l.titre}</span><span class="discret une">{l.numero ? `n° ${l.numero}` : l.serie ? l.titre : ''}&nbsp;</span>
@@ -186,7 +280,8 @@
             <button type="button" class="tout" onclick={() => ontout('series')} data-testid="tout-series">Tout voir <Icone nom="chevron-droit" taille={12} /></button></div>
           <div class="rangee" style:--colonnes={colSeries} style:--espace="14px">
             {#each etageres.series.slice(0, nbSeries) as s (s.titre)}
-              <button type="button" class="carte serie" data-carte onclick={() => onserie(s.titre)} title={s.titre} data-testid="carte-serie">
+              <button type="button" class="carte serie" data-carte data-serie={s.titre} data-nombre={s.nombre} onclick={() => onserie(s.titre)}
+                oncontextmenu={(e) => menu(e, { serie: s.titre, nombre: s.nombre })} onpointerdown={(e) => onappui(e, { serie: s.titre, nombre: s.nombre })} title={s.titre} data-testid="carte-serie">
                 <span class="vignette"><img src={s.urlCouverture} alt="" decoding="async" draggable="false" use:couverture={{ titre: s.titre, sansFichier: s.sansFichier }} /></span>
                 <span class="textes"><span class="nom une">{s.titre}</span><span class="discret">{compter(s.nombre, 'livre')}</span></span>
               </button>
@@ -197,9 +292,14 @@
     {/if}
   </main>
   {#if choisi}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="poignee" role="separator" aria-orientation="vertical" aria-label="Largeur du panneau de détails" aria-valuemin={poignee.min} aria-valuemax={poignee.max}
+      aria-valuenow={largeurDetails} tabindex="0" title="Tirer pour élargir ou réduire le panneau de détails (double-clic : largeur par défaut)"
+      {@attach poignee.attacher} data-testid="poignee-details-accueil"></div>
     <div class="fiche">
-      <button type="button" class="fermer" onclick={() => (choisi = null)} aria-label="Fermer la fiche" title="Fermer la fiche"><Icone nom="fermer" /></button>
-      <PanneauDetails livre={choisi} largeur={largeurDetails} nbSelection={1} rafraichir={version} onouvrir={() => onlire(choisi!)} onmodifier={() => onmodifier(choisi!)} />
+      <button type="button" class="fermer" onclick={vider} aria-label="Fermer la fiche" title="Fermer la fiche"><Icone nom="fermer" /></button>
+      <PanneauDetails livre={choisi} largeur={largeurDetails} nbSelection={Math.max(1, choisis.length)} rafraichir={version} onouvrir={() => onlire(choisi!)}
+        onmodifier={() => onaction('infos', { livres: vises(choisi) })} />
     </div>
   {/if}
 </div>
@@ -235,16 +335,20 @@
   .livre:hover:not(:disabled) { background: none; }
   .livre .vignette { width: 100%; margin-bottom: 6px; border: 1px solid var(--cr-bordure); box-shadow: var(--cr-ombre); border-radius: 10px; }
   .livre:hover .vignette { border-color: var(--cr-accent); }
+  .carte.choisi { border-color: var(--cr-accent); box-shadow: 0 0 0 2px var(--cr-accent); }
   .livre.choisi .vignette { outline: 3px solid var(--cr-accent); outline-offset: 1px; }
   .livre:focus-visible { outline: none; }
   .livre:focus-visible .vignette { outline: 3px solid var(--cr-focus); outline-offset: 2px; }
   .livre .discret { font-size: 12.5px; }
   .lu { position: absolute; right: 6px; bottom: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--cr-accent); color: var(--cr-accent-texte); font-size: 12px; }
+  .poignee { flex: none; width: 5px; margin-right: -5px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; }
+  .poignee:hover, .poignee:focus-visible, .poignee:active { background: var(--cr-accent); outline: none; }
   .fiche { position: relative; flex: none; display: flex; }
   .fermer { position: absolute; top: 8px; right: 14px; z-index: 1; padding: 6px 8px; border-color: transparent; background: none; }
   @media (forced-colors: active) {
     .piste { border: 1px solid CanvasText; }
     .piste > span { background: Highlight; }
+    .poignee:hover, .poignee:focus-visible { background: Highlight; }
     .livre.choisi .vignette { outline-color: Highlight; }
   }
 </style>

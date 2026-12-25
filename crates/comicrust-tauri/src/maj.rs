@@ -963,10 +963,10 @@ impl EvenementMaj {
 
 // ─────────────────────────────── Réseau (fonction `app`, tests) ───────────────────────────────
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 pub use reseau::*;
 
-#[cfg(any(test, feature = "app"))]
+#[cfg(any(test, feature = "reseau"))]
 mod reseau {
     use super::*;
     use crate::reglages;

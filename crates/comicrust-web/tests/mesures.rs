@@ -4,6 +4,8 @@
 #![cfg(unix)]
 
 mod commun;
+#[path = "commun/horloge.rs"]
+mod horloge;
 
 use comicrust_core::library::LibraryBook;
 use comicrust_core::store::{new_book_id, Store, StoreConfig};
@@ -94,4 +96,70 @@ fn cout_du_perimetre_et_saturation() {
         println!("retrait de ses dossiers : {:?}", chrono(retirer));
         fini.store(true, Ordering::SeqCst);
     });
+}
+
+/// Mémoire résidente du processus, en Mio.
+fn memoire() -> u64 {
+    let t = std::fs::read_to_string("/proc/self/status").unwrap();
+    let l = t.lines().find(|l| l.starts_with("VmRSS")).unwrap();
+    l.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap() / 1024
+}
+
+/// Analyse automatique des bibliothèques de plusieurs comptes absents (`COMPTES=3 LIVRES=20000`).
+#[test]
+#[ignore = "mesure"]
+fn analyse_automatique_de_comptes_absents() {
+    use horloge::*;
+    let (comptes, livres, dossiers) = (nombre("COMPTES", 3), nombre("LIVRES", 20_000), nombre("DOSSIERS", 500));
+    let b = Banc::nouveau();
+    let modele = std::fs::read(b.chemin("bd/Album 01.cbz")).unwrap();
+    for d in 0..dossiers {
+        std::fs::create_dir(b.chemin(&format!("bd/D{d:03}"))).unwrap();
+    }
+    for i in 0..livres {
+        std::fs::write(b.chemin(&format!("bd/D{:03}/Serie {i:05}.cbz", i % dossiers)), &modele).unwrap();
+    }
+    let admin = b.admin();
+    b.ok(&admin, "configurer_premier_demarrage", json!({ "choix": { "mode": "autonome" } }));
+    let _h = Horloge::poser(&b, MIDI);
+    for i in 0..comptes {
+        let c = b.compte(&admin, &format!("c{i}"));
+        b.ok(&c, "configurer_premier_demarrage", json!({ "choix": { "mode": "autonome" } }));
+        definir(&b, &c, "personnelle", "1h");
+    }
+    let b = b.relancer();
+    let admin = Banc::cookie(&b.connexion("alice", MDP));
+    b.ok(&admin, "ouvrir_bibliotheque", json!({}));
+    let h = Horloge::poser(&b, MIDI);
+    let fini = AtomicBool::new(false);
+    println!("au repos : {} Mio", memoire());
+    let requete = json!({ "requete": { "tri": "serie", "sensTri": "asc", "debut": 0, "nombre": 10 } });
+    let lister = || drop(b.cmd(&admin, "lister_livres", requete.clone()));
+    println!("commande d'un autre compte, au calme : {:?}", mediane((0..50).map(|_| chrono(lister)).collect()));
+    for passage in ["premier", "sans changement", "sans changement"] {
+        h.avancer(2 * HEURE);
+        fini.store(false, Ordering::SeqCst);
+        let (duree, pointe, t) = std::thread::scope(|s| {
+            let suivi = s.spawn(|| {
+                let (mut pointe, mut t) = (0, Vec::new());
+                while !fini.load(Ordering::SeqCst) {
+                    pointe = pointe.max(memoire());
+                    t.push(chrono(lister));
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                (pointe, t)
+            });
+            let duree = chrono(|| assert_eq!(tour(&b), comptes));
+            fini.store(true, Ordering::SeqCst);
+            let (pointe, t) = suivi.join().unwrap();
+            (duree, pointe, t)
+        });
+        println!(
+            "{passage} : {comptes} comptes de {livres} livres en {duree:?}, pointe {pointe} Mio, après {} Mio ; commande \
+             d'un autre compte : médiane {:?}, max {:?}",
+            memoire(),
+            mediane(t.clone()),
+            t.iter().max().unwrap()
+        );
+    }
 }

@@ -1,10 +1,11 @@
 // Travaux du serveur en cours, réunis pour l'encadré « Tâches du serveur » de la disposition « tableau
 // dense ». Chaque source ne connaît que ce que le serveur envoie à ce compte : ses analyses, ses extractions,
-// ses scripts, et la migration pour les administrateurs. Paquet web seulement.
+// ses scripts, l'analyse automatique, et la migration pour les administrateurs. Paquet web seulement.
 
 import type { SuiviScan } from '../bibliotheque.svelte';
 import { operationFond } from '../operationFond.svelte';
 import { scripts } from '../scripts.svelte';
+import { analyseAuto } from './analyseAuto.svelte';
 import { extractions } from './extractions.svelte';
 import { migration } from './migration.svelte';
 
@@ -16,6 +17,8 @@ export interface Tache {
   part?: number;
   arreter?: () => void;
   arretDemande?: boolean;
+  /** Travail de fond périodique : compté, mais n'ouvre pas l'encadré de lui-même. */
+  discret?: boolean;
 }
 
 const part = (fait: number, total: number) => (total > 0 ? Math.min(1, fait / total) : undefined);
@@ -36,6 +39,9 @@ class Taches {
       l.push({ id: 'scan', nom: 'Scan des dossiers', detail: s.total ? `${n(s.fait)} sur ${n(s.total)}` : 'recherche des fichiers', part: part(s.fait, s.total),
         arreter: () => void s.arreterAnalyse(), arretDemande: s.arretDemande });
     }
+    for (const { id, nom, b } of analyseAuto.visibles) {
+      if (b.etat === 'enCours') l.push({ id: `auto-${id}`, nom: 'Analyse automatique', detail: nom.toLowerCase(), discret: true });
+    }
     const m = migration.active ? migration.etat : null;
     if (m) l.push({ id: 'migration', nom: 'Migration', detail: `${ETAPES[m.etape] ?? m.etape} · ${n(m.fait)} sur ${n(m.total)}`, part: part(m.fait, m.total) });
     const e = scripts.execution;
@@ -48,10 +54,11 @@ class Taches {
     return l;
   });
   nombre = $derived(this.liste.length);
-  affichees = $derived(this.voulu ?? this.nombre > 0);
+  affichees = $derived(this.voulu ?? this.liste.some((t) => !t.discret));
 
   basculer(): void {
     this.voulu = !this.affichees;
+    if (this.voulu) void analyseAuto.charger(); // « aujourd'hui », « demain » : à jour
   }
 }
 

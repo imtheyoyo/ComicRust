@@ -114,6 +114,8 @@ son avancement et ses listes. Après un ajout, elle lance le scan pour voir les 
 surveillé, ses sous-dossiers ne sont plus listés à part après un changement de partage. Si vous partagez un dossier plus large, il est
 surveillé en entier, même si la personne avait retiré un de ses sous-dossiers.
 
+**Livres ajoutés après le premier scan** : lancer l'analyse à la main, ou la programmer (« Analyse automatique des dossiers », ci-dessous).
+
 **Pages extraites** : elles sont rangées dans un sous-dossier au nom du livre, dans le dossier choisi (sauf si celui-ci porte déjà ce
 nom). Extraire de nouveau le même livre complète ce sous-dossier sans rien remplacer. Deux livres de même nom extraits au même
 endroit partagent le sous-dossier : choisir deux dossiers différents pour les séparer.
@@ -122,6 +124,39 @@ Un compte non administrateur écrit dans son propre sous-dossier de `/extraction
 d'un numéro si ce nom a déjà servi). Un administrateur voit tout `/extraction`. Retirer un dossier n'efface
 pas les pages que le compte en a déjà extraites : elles restent dans son sous-dossier ; les supprimer si besoin. Ces règles valent dans ComicRust : quiconque a
 accès au partage réseau du NAS y voit ce que les droits du NAS lui permettent.
+
+### Analyse automatique des dossiers
+
+Le serveur cherche de lui-même les nouveaux livres, à l'heure voulue, même sans page ouverte. Désactivée par défaut. Aucun fichier n'est modifié.
+
+| Votre bibliothèque | Qui règle |
+|---|---|
+| personnelle | chaque compte, pour la sienne |
+| commune, base de ComicRust | un administrateur, une fois pour tout le serveur |
+| commune, base de ComicRack | sans objet : c'est ComicRack qui ajoute les livres |
+
+1. Ouvrir *Réglages*, bloc « Analyse automatique des dossiers ».
+2. Comparer l'« Heure du serveur » affichée à la vôtre. Si elle diffère, corriger `TZ` dans `.env` (par exemple `TZ=Europe/Paris`), puis `docker compose up -d`.
+3. *Analyser* : choisir la fréquence, de toutes les heures à une fois par jour. Exemple : chaque jour à `03:30`. Le réglage s'applique tout de suite.
+4. Le prochain passage s'affiche ; le lendemain, le dernier passage, sa durée et ce qu'il a trouvé.
+
+À savoir :
+
+- « Toutes les 6 heures » fait un premier passage dans 6 heures. Pour voir vos livres maintenant, lancer l'analyse à la main.
+- Une seule analyse automatique à la fois sur le serveur, en faible priorité. Elle attend la fin d'un script, d'une modification ou d'une migration, et leur cède la place.
+- Conteneur arrêté à l'heure prévue : un seul rattrapage, quelques minutes après le démarrage.
+- **Un disque débranché ne vide pas la bibliothèque.** Dossier absent, illisible, vide, ou qui a perdu beaucoup de livres d'un coup : il est signalé et sauté, et ses livres ne sont pas
+  marqués manquants.
+
+| Message ou symptôme | Cause et correction |
+|---|---|
+| « Un dossier n'a pas été analysé » | disque non monté ou droits : sur l'hôte, `ls` du dossier doit montrer les livres ; le remonter, puis redémarrer le conteneur (`docker compose restart`) |
+| Le même message, mais vous avez vraiment supprimé ces livres | lancer l'analyse à la main : elle les marque manquants |
+| Passage « en attente » | autre travail en cours sur cette bibliothèque : nouvel essai toutes les 10 minutes |
+| Le passage a lieu une ou deux heures trop tôt ou trop tard | `TZ` absente ou inexacte, point 2 |
+| Échec, bibliothèque commune | MySQL injoignable : nouvel essai de lui-même, au plus tard une heure après |
+| Le réglage ne se modifie pas | bibliothèque commune : demander à un administrateur |
+| Pas d'analyse automatique possible | le motif est affiché : base de ComicRack, ou bibliothèque personnelle pas encore créée ou remplacée par la commune |
 
 ## 5. Mise à jour et retour arrière
 
@@ -138,6 +173,22 @@ docker compose up -d
 
 Ne mettre à jour qu'après validation de la recette de la version. Retour arrière : remettre l'ancienne étiquette
 et, si la version plus récente a modifié les données, restaurer la copie de `/data`.
+
+### De la 0.4.0 à la 0.5.0
+
+Suivre les commandes ci-dessus avec l'étiquette `0.5.0` et une sauvegarde nommée `data.sauvegarde-0.4.0`. Aucune ligne à ajouter dans `compose.yaml` ni dans `.env`. Rien
+d'autre ne change d'office ; trois réglages nouveaux sont dans l'interface, désactivés ou sans effet tant que vous n'y touchez pas :
+
+| Nouveauté | Pour qui | Notice |
+|---|---|---|
+| Analyse automatique des dossiers | chaque compte ; un administrateur pour la bibliothèque commune | section 4 |
+| Mise à jour des scripts fournis | administrateurs, scripts activés | section 7 |
+| Traduction automatique des textes des scripts | administrateurs, scripts activés | section 7 |
+
+Le conteneur contacte Internet seulement si vous employez les deux dernières (ou un script qui le fait).
+
+Retour à la 0.4.0 : remettre l'étiquette `0.4.0` et relancer. Les analyses automatiques cessent, les scripts redeviennent ceux de l'image 0.4.0, les textes déjà traduits le
+restent. Les clés de traduction peuvent être à saisir de nouveau après un retour à la 0.5.0.
 
 ### De la 0.3.0 à la 0.4.0
 
@@ -721,7 +772,84 @@ chemin `C:\…`, ni programme Windows. Les scripts IronPython de ComicRack, eux,
 - **Page fermée.** Le script continue sur le serveur et se retrouve en rouvrant ComicRust. Une question laissée 30 minutes sans réponse l'arrête.
 - **Limites** : un script à la fois par compte, trois pour le serveur, 4 heures, 2 Gio de mémoire. Pour changer les deux dernières :
   `COMICRUST_SCRIPTS_DELAI` (minutes) et `COMICRUST_SCRIPTS_MEMOIRE` (Mio) sous `environment` ([API.md](API.md), section 12.8).
-- **Absents de la version Docker** : automatismes (scripts lancés tout seuls) et mise à jour des scripts d'exemple depuis GitHub ; ceux de l'image suivent sa version.
+- **Absents de la version Docker** : automatismes (scripts lancés tout seuls).
+
+### Mettre à jour les scripts fournis
+
+Un site change et un script fourni ne marche plus ? Sa correction s'installe depuis GitHub, sans attendre une nouvelle image. Seulement à votre demande, jamais tout seul.
+
+1. *Scripts*, *Gérer les scripts…*, onglet *Mises à jour*. La version en service s'affiche, par exemple `2026.12.25.1` (date de publication).
+2. *Rechercher une mise à jour*. ComicRust interroge le dépôt officiel et montre les fichiers changés, ajoutés ou retirés.
+3. *Mettre à jour*. Tout est téléchargé et vérifié, puis mis en service d'un coup. Pas de redémarrage, pour tous les administrateurs.
+
+Pour revenir en arrière : même onglet, *Revenir aux scripts de l'image…*.
+
+- **Vos scripts** (`/scripts`) et **vos réglages** ne changent pas, clés comprises. L'image non plus : la mise à jour est dans `/data/serveur/scripts-maj`.
+- Les scripts fournis se mettent à jour tous ensemble. Pour garder votre version de l'un d'eux, en faire une copie personnelle (« Votre premier script », plus haut).
+- Un script retiré de la publication disparaît de la liste.
+- **Nouvelle image Docker** : la version la plus récente des deux est employée. Une ancienne mise à jour ne masque donc jamais les scripts d'une image plus récente.
+- Un script en cours pendant la mise à jour finit avec ses anciens fichiers.
+- Si un fichier installé est abîmé ou modifié à la main dans `/data`, il n'est pas exécuté : ComicRust reprend les scripts de l'image et l'annonce.
+
+| Message | Cause et correction |
+|---|---|
+| « GitHub injoignable » | le conteneur n'a pas accès à Internet, ou pas de DNS : `docker exec comicrust curl -sSI https://raw.githubusercontent.com` doit répondre |
+| « GitHub a répondu une erreur » | panne passagère : réessayer plus tard |
+| « ne correspond pas au manifeste publié » | mise à jour publiée à l'instant : réessayer dans quelques minutes |
+| « demandent une version plus récente de ComicRust » | changer d'abord l'étiquette de l'image (section 5) |
+| « La version publiée a changé depuis la recherche » | rechercher de nouveau |
+| « déjà en cours » | un autre administrateur installe la même mise à jour : attendre une minute, puis rouvrir l'onglet |
+| « impossible à enregistrer » | disque plein, ou `/data` non inscriptible par `PUID:PGID` |
+| « Mise à jour des scripts abandonnée » | fichier modifié ou manquant dans `/data` : refaire la mise à jour |
+| « Les scripts fournis viennent de changer » | relancer le script |
+
+Dans tous ces cas, rien n'est installé à moitié.
+
+### Traduction automatique des textes
+
+Comic Vine donne ses résumés en anglais. ComicRust peut traduire en français les textes que les scripts écrivent dans **Résumé, Notes, Critique et Informations de numérisation**. La
+traduction remplace le texte d'origine ; elle se voit dans l'aperçu, avant *Appliquer*. Désactivée par défaut, réglée par chaque administrateur pour lui-même.
+
+> **Ces textes quittent votre serveur** : ils partent vers le service choisi. Pas le nom des fichiers, ni les autres champs, ni votre clé Comic Vine. Un texte déjà en français, une ligne
+> de moins de quatre mots ou qui contient une adresse web ne partent pas. Ce que vous saisissez à la main n'est jamais envoyé.
+
+| Service | Clé | À savoir |
+|---|---|---|
+| DeepL | oui | quota et tarif de votre abonnement DeepL API |
+| Google Traduction (clé d'API) | oui | API « Cloud Translation » de Google Cloud, facturée à votre compte |
+| Google Traduction (gratuit) | non | service non officiel, lent, peut s'arrêter ou vous bloquer un moment |
+
+**Étape 1. Obtenir une clé** (inutile pour le service gratuit).
+
+- **DeepL.** Créer un compte sur [deepl.com](https://www.deepl.com/fr/pro#api) avec un abonnement **DeepL API** (il existe une offre gratuite). Puis [deepl.com/your-account/keys](https://www.deepl.com/your-account/keys), onglet
+  des clés d'API (*API Keys & Limits*), *Create key*, et copier la clé. Forme, avec une clé fictive : `00000000-aaaa-bbbb-cccc-000000000000:fx`. La fin `:fx` désigne l'offre gratuite ; la copier aussi.
+- **Google.** Dans la [console Google Cloud](https://console.cloud.google.com/) : un projet avec la facturation activée, activer *Cloud Translation API*, puis *API et services*, *Identifiants*, *Créer des
+  identifiants*, *Clé API*. Limiter la clé à cette seule API et fixer un quota.
+
+**Étape 2. Régler ComicRust.**
+
+1. *Réglages*, bloc « Traduction automatique des textes des scripts » : choisir le service.
+2. Coller la clé, *Enregistrer la clé*. « Clé enregistrée » s'affiche ; la clé elle-même n'est plus jamais montrée.
+3. *Tester la connexion* : une phrase traduite doit apparaître.
+4. Cocher *Traduire en français les textes écrits par les scripts*. Le choix vaut dès le prochain script lancé.
+
+**Étape 3. Vérifier.** Lancer « Infos depuis Comic Vine » sur un livre sans résumé. L'aperçu montre le résumé en français, et le journal du script contient `traduction automatique : 1 texte(s) traduit(s)`.
+
+- La clé est chiffrée dans `/data` et n'est envoyée qu'à son service. Les scripts ne la voient pas.
+- Au plus 200 000 caractères par script lancé (30 000 avec le service gratuit).
+- Si la traduction échoue, le script continue : le texte d'origine est gardé et le journal du script le dit.
+
+| Message | Cause et correction |
+|---|---|
+| « aucune clé d'API … enregistrée » | étape 2, point 2 ; si elle y était, la clé de chiffrement du serveur a changé ou a été perdue : la saisir de nouveau |
+| « Ce n'est pas une clé d'API » | espace, retour à la ligne ou texte en trop dans le copier-coller |
+| « clé d'API refusée par le service » | clé inexacte, révoquée, ou sans son `:fx` ; Google : API non activée, ou clé limitée à une autre API |
+| « le service a refusé la demande (HTTP 400) » | Google : clé inexacte |
+| « quota ou crédit du service épuisé » | attendre le mois suivant, ou changer d'abonnement ou de service |
+| « service injoignable » | le conteneur n'a pas accès à Internet, ou pare-feu |
+| « service momentanément indisponible (HTTP 429) » | trop de demandes, fréquent avec le service gratuit : réessayer plus tard |
+| « limite de … caractères traduits par exécution atteinte » | sélectionner moins de livres à la fois |
+| « service de traduction abandonné pour cette exécution » | trois échecs de suite ; la vraie cause est dans la ligne au-dessus |
 
 ### Modules Python supplémentaires
 

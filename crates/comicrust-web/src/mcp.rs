@@ -95,6 +95,9 @@ async fn appel(s: &Arc<Serveur>, u: Utilisateur, params: &Value) -> Result<Value
             if crate::base_commune::est_commande(&nom) {
                 return Ok(contenu("403 : la base commune ne se règle pas par MCP.".into(), true));
             }
+            if crate::analyses::est_commande(&nom) {
+                return Ok(contenu("403 : l'analyse automatique ne se règle pas par MCP.".into(), true));
+            }
             if crate::scripts::est_commande(&nom) {
                 return Ok(contenu("403 : les scripts ne sont pas accessibles par MCP.".into(), true));
             }
