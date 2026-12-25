@@ -37,6 +37,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::conn::{Conn, Engine, Val};
+use super::retraits::{self, Retrait, RETRAITS};
 use super::schema::{self, BOOKS, FOLDERS, LISTS, META, SCHEMA_VERSION};
 use super::StoreConfig;
 use crate::chemins::Correspondances;
@@ -901,6 +902,19 @@ impl Chantier {
         Ok(point()?)
     }
 
+    /// Fichiers retirés volontairement : ils suivent la bibliothèque.
+    fn ecrire_retraits(&mut self, retires: &[Retrait]) -> Result<(), ErreurCopie> {
+        if retires.is_empty() && !retraits::existe(&mut self.conn)? {
+            return Ok(());
+        }
+        retraits::creer(&mut self.conn)?;
+        self.repere.ecriture(&mut self.conn, |conn| {
+            conn.exec(&format!("DELETE FROM {RETRAITS}"), &[])?;
+            retires.iter().try_for_each(|r| retraits::poser(conn, r))
+        })?;
+        Ok(point()?)
+    }
+
     fn fixer_compteurs(&mut self, valeurs: [i64; 3]) -> Result<(), ErreurCopie> {
         self.repere.ecriture(&mut self.conn, |conn| {
             for (cle, v) in ["update_counter", "delete_counter", "lists_counter"].into_iter().zip(valeurs) {
@@ -1040,6 +1054,14 @@ fn copier_lignes(
     attendu.dossiers = dossiers_convertis(&dossiers, &mut conv, &mut rem);
     chantier.ecrire_dossiers(&attendu.dossiers)?;
     suivi.avancer(dossiers.len())?;
+    let mut retires = match &mut source.conn {
+        Some(conn) if !import => retraits::lire(conn)?,
+        _ => Vec::new(),
+    };
+    for r in &mut retires {
+        r.texte = conv.fichier(&r.texte).unwrap_or_else(|| r.texte.clone());
+    }
+    chantier.ecrire_retraits(&retires)?;
     chantier.fixer_compteurs(apres)?;
     // La lecture est finie : la source n'est plus retenue pendant la vérification.
     source.conn = None;
@@ -1267,6 +1289,9 @@ fn effacer_brut(cible: &Cible, id: &str) -> Result<(), ErreurCopie> {
                         break;
                     }
                 }
+            }
+            if retraits::existe(&mut conn)? {
+                r.ecriture(&mut conn, |conn| conn.exec(&format!("DELETE FROM {RETRAITS}"), &[]))?;
             }
             // En dernier : une coupure avant laisse la base refusée, à effacer de nouveau.
             r.ecriture(&mut conn, |conn| conn.exec(&format!("DELETE FROM {META} WHERE `key` = 'migration'"), &[]))?;

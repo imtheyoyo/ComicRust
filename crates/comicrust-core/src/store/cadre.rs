@@ -93,7 +93,7 @@ impl Passe {
     }
 
     /// Texte à écrire pour `nouveau`, `actuel` étant celui de la base.
-    fn texte(&mut self, actuel: Option<&str>, nouveau: &str) -> Result<String, String> {
+    pub(super) fn texte(&mut self, actuel: Option<&str>, nouveau: &str) -> Result<String, String> {
         if let Some(a) = actuel {
             if self.designe(a, nouveau) {
                 return Ok(a.to_string());

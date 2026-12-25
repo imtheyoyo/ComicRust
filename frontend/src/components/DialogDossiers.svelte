@@ -179,6 +179,14 @@
       <h3 id="titre-bilan">Bilan de l'analyse</h3>
       <p class="discret" data-testid="bilan-resume">{scan.bilan.resume}</p>
       <p class="discret">{scan.bilan.dossiers} dossier{scan.bilan.dossiers > 1 ? 's' : ''} analysé{scan.bilan.dossiers > 1 ? 's' : ''}.</p>
+      <!-- web:debut -->
+      {#if scan.bilan.dossiersSautes?.length}
+        <p class="titre-erreurs">Dossiers sautés par prudence (livres laissés tels quels)</p>
+        <ul class="erreurs" data-testid="bilan-sautes">
+          {#each scan.bilan.dossiersSautes as s (s.dossier)}<li><code title={s.dossier}>{s.dossier}</code><span>{s.message}</span></li>{/each}
+        </ul>
+      {/if}
+      <!-- web:fin -->
       {#if scan.bilan.erreurs.length > 0}
         <p class="titre-erreurs">Erreurs et avertissements ({scan.bilan.erreursTotal.toLocaleString('fr-FR')})</p>
         <ul class="erreurs" data-testid="bilan-erreurs">

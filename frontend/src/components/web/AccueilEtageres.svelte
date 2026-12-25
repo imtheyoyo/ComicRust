@@ -174,11 +174,12 @@
     onmenu({ livres: vises(l) }, x, y);
   }
 
-  /** Cible du clavier : la carte qui a le focus, à défaut la sélection. */
+  /** Cible du clavier : la série qui a le focus, sinon la sélection, sinon le livre qui a le focus. */
   function cibleClavierDe(e: KeyboardEvent): CibleAccueil | null {
     const carte = elementCible(e)?.closest<HTMLElement>('[data-carte]');
     if (carte?.dataset.serie !== undefined) return { serie: carte.dataset.serie, nombre: Number(carte.dataset.nombre) };
-    const livres = vises((carte && affiches.find((l) => l.id === carte.dataset.id)) || null);
+    // Une sélection l'emporte sur la carte qui a le focus : Ctrl + clic peut venir de la désélectionner.
+    const livres = vises(choisis.length ? null : (carte && affiches.find((l) => l.id === carte.dataset.id)) || null);
     return livres.length ? { livres } : choisi ? { livres: [choisi] } : null;
   }
   function clavier(e: KeyboardEvent) {

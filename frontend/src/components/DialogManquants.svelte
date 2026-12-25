@@ -146,6 +146,7 @@
         Retirer {n.toLocaleString('fr-FR')} livre{n > 1 ? 's' : ''} de la bibliothèque ?
         <strong>Les fichiers ne sont pas supprimés.</strong>
       </p>
+      <!-- web:debut --><p class="discret">L'analyse automatique ne les reprendra pas. Un scan lancé à la main les ajoutera de nouveau, sans leurs notes ni leur avancement.</p><!-- web:fin -->
       {#if !f.prep}
         {#if f.erreur}
           <p class="erreur" role="alert" data-testid="retrait-erreur">{f.erreur}</p>

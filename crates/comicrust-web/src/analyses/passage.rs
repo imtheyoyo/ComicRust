@@ -6,9 +6,10 @@ use crate::comptes::Droits;
 use crate::http::Serveur;
 use comicrust_core::confinement::Perimetre;
 use comicrust_core::library::LibraryBook;
-use comicrust_core::scanner::{Portee, ScanProgress, ScanReport, SkipReason, SkippedFolder};
+use comicrust_core::scanner::{Portee, ScanProgress, ScanReport};
 use comicrust_core::store::copie::VerrouLong;
 use comicrust_core::store::{new_book_id, Store, StoreConfig, SQLITE_FILE_NAME};
+use comicrust_tauri::biblio::DossierSaute;
 use comicrust_tauri::{biblio, commune, connexion};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -42,35 +43,6 @@ pub enum Resultat {
     Echec,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DossierSaute {
-    pub dossier: String,
-    pub raison: String,
-    pub livres: usize,
-    pub message: String,
-}
-
-impl From<&SkippedFolder> for DossierSaute {
-    fn from(s: &SkippedFolder) -> Self {
-        let n = s.books;
-        let suite = match n {
-            0 => "sauté".to_string(),
-            1 => "1 livre laissé tel quel".to_string(),
-            n => format!("{n} livres laissés tels quels"),
-        };
-        let (raison, message) = match s.reason {
-            SkipReason::Absent => ("absent", format!("Dossier absent : {suite}.")),
-            SkipReason::Unreadable => ("illisible", format!("Dossier illisible : {suite}.")),
-            SkipReason::Empty => ("vide", format!("Dossier vide, disque peut-être non monté : {suite}.")),
-            SkipReason::Mass => (
-                "disparition",
-                format!("Trop de livres introuvables d'un coup : {suite}. S'ils ont été supprimés, lancer l'analyse à la main."),
-            ),
-        };
-        DossierSaute { dossier: s.folder.display().to_string(), raison: raison.into(), livres: n, message }
-    }
-}
-
 /// Dernière tentative d'une bibliothèque.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +61,9 @@ pub struct Passage {
     pub erreurs: usize,
     pub dossiers_sautes: Vec<DossierSaute>,
     pub autres_sautes: usize,
+    /// Livres retirés de la bibliothèque dont le fichier est toujours là.
+    #[serde(default)]
+    pub ignores: usize,
 }
 
 impl Passage {
@@ -108,6 +83,7 @@ impl Passage {
             erreurs: 0,
             dossiers_sautes: Vec::new(),
             autres_sautes: 0,
+            ignores: 0,
         }
     }
 
@@ -130,6 +106,7 @@ impl Passage {
             erreurs: r.errors.len(),
             dossiers_sautes: r.skipped.iter().take(SAUTES_MAX).map(DossierSaute::from).collect(),
             autres_sautes: r.skipped.len().saturating_sub(SAUTES_MAX),
+            ignores: r.ignored.len(),
             ..Passage::echec(message)
         }
     }
@@ -139,15 +116,15 @@ impl Passage {
     }
 }
 
-/// Analyse la bibliothèque `cle` dans le fil appelant.
-pub fn analyser(s: &Serveur, cle: &Cle, travail: &Travail) -> Result<ScanReport, Echec> {
+/// Analyse la bibliothèque `cle` dans le fil appelant. `maintenant` : secondes depuis 1970.
+pub fn analyser(s: &Serveur, cle: &Cle, travail: &Travail, maintenant: i64) -> Result<ScanReport, Echec> {
     match cle {
-        Cle::Compte(profil) => personnelle(s, profil, travail),
-        Cle::Commune => comicrust_core::db::avec_delai(DELAI_MYSQL, || commune(s, travail)),
+        Cle::Compte(profil) => personnelle(s, profil, travail, maintenant),
+        Cle::Commune => comicrust_core::db::avec_delai(DELAI_MYSQL, || commune(s, travail, maintenant)),
     }
 }
 
-fn personnelle(s: &Serveur, profil: &str, travail: &Travail) -> Result<ScanReport, Echec> {
+fn personnelle(s: &Serveur, profil: &str, travail: &Travail, maintenant: i64) -> Result<ScanReport, Echec> {
     let bac = match s.magasin.droits(profil) {
         None => return Err(Echec::SansObjet("Compte supprimé.".into())),
         Some(Droits::Tout) => s.bac.administrateur(),
@@ -164,13 +141,13 @@ fn personnelle(s: &Serveur, profil: &str, travail: &Travail) -> Result<ScanRepor
     let mut filtre = perimetre.filtre();
     let (visibles, masques) = livres.into_iter().partition(|b: &LibraryBook| filtre.retient(b.file.as_deref()));
     drop(filtre);
-    parcourir(&mut store, perimetre, visibles, masques, travail).map_err(|e| match e {
+    parcourir(&mut store, perimetre, visibles, masques, travail, maintenant).map_err(|e| match e {
         Panne::Vide => sans_dossier(),
         Panne::Base(m) => panne(m),
     })
 }
 
-fn commune(s: &Serveur, travail: &Travail) -> Result<ScanReport, Echec> {
+fn commune(s: &Serveur, travail: &Travail, maintenant: i64) -> Result<ScanReport, Echec> {
     let Some(c) = s.base.pour_analyse().and_then(|c| c.modifiable()) else {
         return Err(Echec::SansObjet("Aucune bibliothèque commune de ComicRust.".into()));
     };
@@ -191,7 +168,7 @@ fn commune(s: &Serveur, travail: &Travail) -> Result<ScanReport, Echec> {
         let _tour = source.tour(commune::DELAI_COURT).ok_or_else(occupee)?;
         store.load(None).map_err(erreur)?.books
     };
-    let r = parcourir(&mut store, &perimetre, livres, Vec::new(), travail);
+    let r = parcourir(&mut store, &perimetre, livres, Vec::new(), travail, maintenant);
     // Même après un échec, des lots ont pu être enregistrés.
     source.noter_ecriture();
     r.map_err(|e| match e {
@@ -215,6 +192,7 @@ fn parcourir(
     livres: Vec<LibraryBook>,
     masques: Vec<LibraryBook>,
     travail: &Travail,
+    maintenant: i64,
 ) -> Result<ScanReport, Panne> {
     let base = |e: comicrust_core::Error| Panne::Base(e.to_string());
     let mut dossiers = store.folders().map_err(base)?;
@@ -222,10 +200,13 @@ fn parcourir(
     if dossiers.is_empty() {
         return Err(Panne::Vide);
     }
-    let portee = Portee { perimetre, masques: &masques, automatique: true };
+    // Retirés de la bibliothèque, mais laissés sur le disque : pas ramenés par une analyse que personne n'a demandée.
+    let retires = store.retraits_valables(livres.iter().chain(&masques)).map_err(base)?;
+    let portee = Portee { perimetre, masques: &masques, retires: &retires, automatique: true, fils: 1 };
     let progression = ScanProgress::default();
     let (mut rapport, ecritures) =
         store.scan_into_dans(portee, &dossiers, &livres, &progression, &travail.annule, new_book_id).map_err(base)?;
+    store.suivre_retraits(&retires, &rapport, maintenant).map_err(base)?;
     // Fichiers déjà dans la base sous une autre fiche : pas « ajoutés ».
     let ignores: HashSet<String> = ecritures.into_iter().flat_map(|e| e.skipped).collect();
     rapport.added.retain(|b| !ignores.contains(&b.id));

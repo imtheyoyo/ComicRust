@@ -49,6 +49,10 @@ struct Journal {
     conn: mysql::Conn,
     avant: (String, i64),
     base: String,
+    /// Heure du serveur MySQL à l'ouverture : les numéros de connexion resservent après son redémarrage.
+    depuis: String,
+    /// Le journal est commun au serveur MySQL : un seul essai s'en sert à la fois.
+    _seul: MutexGuard<'static, ()>,
 }
 
 impl Journal {
@@ -57,16 +61,22 @@ impl Journal {
         let opts = mysql::OptsBuilder::new().ip_or_hostname(Some(cfg.host)).tcp_port(cfg.port);
         let mut conn =
             mysql::Conn::new(opts.user(Some(cfg.user)).pass(Some(cfg.password)).prefer_socket(false)).ok()?;
+        static SEUL: Mutex<()> = Mutex::new(());
+        let seul = SEUL.lock().unwrap_or_else(PoisonError::into_inner);
         let avant = conn.query_first("SELECT @@GLOBAL.log_output, @@GLOBAL.general_log").ok()??;
+        let depuis = conn.query_first("SELECT CAST(NOW(6) AS CHAR)").ok()??;
         conn.query_drop("SET GLOBAL log_output = 'TABLE'").ok()?;
         conn.query_drop("SET GLOBAL general_log = 1").ok()?;
-        Some(Journal { conn, avant, base: cr.base.clone() })
+        Some(Journal { conn, avant, base: cr.base.clone(), depuis, _seul: seul })
     }
 
     fn requetes(&mut self) -> Vec<String> {
         let lignes: Vec<(i64, String, Vec<u8>)> = self
             .conn
-            .query("SELECT thread_id, command_type, argument FROM mysql.general_log ORDER BY event_time")
+            .exec(
+                "SELECT thread_id, command_type, argument FROM mysql.general_log WHERE event_time >= ? ORDER BY event_time",
+                (&self.depuis,),
+            )
             .unwrap();
         let ici = format!(" on {} ", self.base);
         let texte = |a: &[u8]| format!("{} ", String::from_utf8_lossy(a));
@@ -78,6 +88,20 @@ impl Journal {
             .map(|(_, _, a)| texte(&a).trim().to_string())
             .collect()
     }
+}
+
+/// Une connexion d'avant l'ouverture, de même numéro et sur la même base, n'est pas prise pour une du serveur.
+#[test]
+fn journal_limite_a_l_essai() {
+    let Some(d) = decor() else { return };
+    let ancien = Journal::ouvrir(&d.cr);
+    let Some(mut j) = ancien else { return };
+    d.b.ok(&d.admin, "base_tester", json!({ "cible": "comicrack", "connexion": d.cr.connexion() }));
+    assert!(!j.requetes().is_empty());
+    // Ce qui précède est, pour un journal ouvert maintenant, d'un autre temps.
+    std::thread::sleep(Duration::from_millis(5));
+    j.depuis = j.conn.query_first("SELECT CAST(NOW(6) AS CHAR)").unwrap().unwrap();
+    assert_eq!(j.requetes(), Vec::<String>::new());
 }
 
 impl Drop for Journal {

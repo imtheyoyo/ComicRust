@@ -36,6 +36,8 @@ export interface Passage {
   erreurs?: number;
   dossiersSautes?: DossierSaute[];
   autresSautes?: number;
+  /** Livres retirés de la bibliothèque dont le fichier est toujours sur le disque. */
+  ignores?: number;
 }
 
 export interface EtatBibliotheque {

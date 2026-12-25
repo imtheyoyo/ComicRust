@@ -158,7 +158,7 @@ impl Convertisseur {
     }
 
     /// `None` : sans correspondance, le chemin d'origine est gardé.
-    fn fichier(&mut self, chemin: &str) -> Option<String> {
+    pub fn fichier(&mut self, chemin: &str) -> Option<String> {
         match self {
             Self::TelsQuels => Some(chemin.to_string()),
             Self::VersConteneur(c) => c.convertir(chemin).fichier,

@@ -130,6 +130,28 @@ fn codes_http_classes() {
     }
 }
 
+/// Google répond 403 pour bien d'autres raisons qu'une clé refusée.
+#[test]
+fn refus_de_google_selon_la_raison() {
+    for (code, corps, attendu) in [
+        (403, r#"{"error":{"errors":[{"reason":"dailyLimitExceeded"}]}}"#, "quota"),
+        (403, r#"{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}"#, "peu de temps"),
+        (403, r#"{"error":{"status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}"#, "pas activée"),
+        (403, r#"{"error":{"errors":[{"reason":"accessNotConfigured"}]}}"#, "pas activée"),
+        (403, r#"{"error":{"details":[{"reason":"BILLING_DISABLED"}]}}"#, "facturation"),
+        (403, r#"{"error":{"details":[{"reason":"API_KEY_SERVICE_BLOCKED"}]}}"#, "restrictions"),
+        (400, r#"{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#, "refusée"),
+        (403, r#"{"error":{"message":"texte CLE-SECRETE-TEST","errors":[{"reason":"forbidden"}]}}"#, "refusée"),
+        (403, "<html>", "refusée"),
+    ] {
+        let (url, _) = serveur(move |_| (code, corps.into()));
+        let e = Google::avec_url("CLE-SECRETE-TEST", &url).traduire(&lignes()).unwrap_err().to_string();
+        assert!(e.contains(attendu), "{corps} : {e}");
+        assert!(!e.contains("CLE-SECRETE"), "{e}");
+        assert_eq!(e.contains("clé d'API refusée"), attendu == "refusée", "{corps} : {e}");
+    }
+}
+
 #[test]
 fn erreur_reseau_sans_la_cle() {
     // Port fermé : l'erreur de connexion ne doit jamais contenir la clé.

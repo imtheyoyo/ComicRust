@@ -1049,7 +1049,8 @@ Passage       {"debut": string, "fin": string, "dureeSecondes": number,
                "resultat": "terminee"|"partielle"|"interrompue"|"echec", "message": string|null,
                "fichiers", "ajoutes", "misAJour", "deplaces", "retrouves", "manquants", "erreurs": number,
                "dossiersSautes": [{"dossier": string, "raison": "absent"|"illisible"|"vide"|"disparition",
-                                   "livres": number, "message": string}], "autresSautes": number}
+                                   "livres": number, "message": string}], "autresSautes": number,
+               "ignores": number}
 ```
 
 - Les dates sont en ISO 8601 avec le décalage du serveur (`2027-01-05T03:30:00+01:00`). `fuseau.nom` : variable `TZ` ; `fuseau.maintenant` : l'heure
@@ -1062,7 +1063,8 @@ Passage       {"debut": string, "fin": string, "dureeSecondes": number,
   pourquoi, `prochain` donne l'essai suivant) ; `enCours`.
 - `resultat` : `partielle` si un dossier au moins a été sauté ; `interrompue` : l'analyse a cédé la place (13.3), ce qui est lu est gardé ;
   `echec` : `message` dit pourquoi. `dossiersSautes` : 50 au plus, `autresSautes` compte le reste. `livres` : livres connus de ce dossier que l'analyse n'a
-  pas marqués manquants. `message` : texte prêt à afficher.
+  pas marqués manquants. `message` : texte prêt à afficher. `ignores` : fichiers de livres retirés de la bibliothèque, laissés de côté (13.4) ; absent d'un passage
+  antérieur vaut `0`.
 - `dernier` est la dernière tentative, échec compris.
 - **Compte non administrateur, bibliothèque commune** : `detaillee: false`, `modifiable: false`, et `dernier` ne contient que `debut`, `fin` et
   `dureeSecondes` : ni nombre, ni dossier, ni message. `attente` et `motif` ne nomment jamais un dossier, un serveur ou un compte.
@@ -1098,14 +1100,35 @@ arrivent par l'événement habituel `bibliotheque-modifiee` (`origine: "externe"
 - **Enregistré** dans `/data/serveur/analyses.json` (`0600`). Un compte supprimé y est oublié.
 - **Journal** : une ligne par passage qui a changé quelque chose ; un échec ou un dossier sauté n'est écrit qu'une fois tant qu'il dure.
 
-### 13.4 Garde-fous
+### 13.4 Garde-fous et livres retirés
 
-Pendant une analyse automatique, aucun livre n'est marqué manquant, et aucune fiche n'est déplacée vers un autre fichier, à cause :
+Pendant une analyse automatique, périodique ou à l'ouverture d'une page, aucun livre n'est marqué manquant, et aucune fiche n'est déplacée vers un autre fichier, à cause :
 
 - d'un dossier surveillé ou d'un sous-dossier **absent** ou **illisible** ;
 - d'un dossier surveillé **vide** alors que la bibliothèque y connaît des livres (disque non monté) ;
-- d'une **disparition massive**, comptée dans chaque dossier surveillé et dans chacun de ses sous-dossiers directs : au moins 50 livres
-  d'un coup, ou au moins 5 livres et 10 % de ceux du groupe, ou tous ceux d'un dossier surveillé.
+- d'une **disparition massive** :
+  - dans un dossier surveillé ou un de ses sous-dossiers directs : au moins 50 livres d'un coup, ou au moins 5 livres et 10 % des siens ;
+  - dans n'importe quel dossier, à toute profondeur : tous ses livres d'un coup, s'il en avait au moins 5 (une série entière sur un disque absent d'un
+    pool mergerfs) ; dans un dossier surveillé, dès le premier.
 
-Le dossier est annoncé dans `dossiersSautes`, à chaque passage tant que cela dure. Si les fichiers ont vraiment été supprimés, l'analyse manuelle le constate : elle garde ses
+**Livre déplacé** (même nom, même taille, ailleurs) : reconnu, dossier entier renommé compris. Mais si son dossier d'origine a perdu trop de livres et que moins de la
+moitié d'entre eux sont retrouvés, le fichier nouveau n'est peut-être qu'une copie : la fiche ne bouge pas, et ce fichier n'est pas ajouté non plus tant que le
+dossier est signalé.
+
+Juste avant l'enregistrement, chaque fichier absent est cherché de nouveau : revenu entre-temps, son livre n'est ni marqué manquant, ni déplacé.
+
+Le dossier est annoncé dans `dossiersSautes`, à chaque passage tant que cela dure ; seul le plus haut dossier concerné est nommé. Si les fichiers ont vraiment été supprimés, l'analyse manuelle le constate : elle garde ses
 propres seuils (200 livres, ou 20 livres et plus de la moitié). Une fiche corrigée à la main n'est jamais remplacée par le contenu du fichier.
+
+**Ouverture d'une page** (`lancer_scan_auto`) : mêmes garde-fous que l'analyse périodique, à la vitesse de l'analyse manuelle. Les dossiers sautés ne sont pas comptés
+dans `erreurs` ni `erreursTotal` de `scan-bilan` : ils sont dans `dossiersSautes`, de même forme que ci-dessus (`dossier`, `raison`, `livres`, `message`), champ
+absent s'il n'y en a pas. `resume` et `texte` les annoncent aussi. `lancer_scan` n'a jamais ce champ.
+
+**Livre retiré de la bibliothèque, fichier laissé sur le disque** : l'analyse automatique, et celle de l'ouverture d'une page (`lancer_scan_auto`), ne le ramènent pas.
+`ignores` compte ces fichiers dans `dernier` ; ce n'est pas une anomalie.
+
+- L'analyse demandée (`lancer_scan`) le reprend comme un nouveau livre. « Annuler » le retrait rend la même fiche. Dans les deux cas le fichier quitte la liste.
+- Fichier rangé ailleurs dans un dossier surveillé : toujours reconnu comme retiré. Introuvable pendant 30 jours, alors que son dossier est lu : oublié.
+- Fichier déjà absent au moment du retrait : pas retenu ; s'il revient, il est ajouté.
+- Liste propre à chaque bibliothèque, dans sa base (table `comicrust_removed`, créée au premier retrait), et recopiée par une migration. La 0.4.0 et l'application Windows
+  l'ignorent : un livre retiré depuis Windows dans une base partagée n'y est pas inscrit.

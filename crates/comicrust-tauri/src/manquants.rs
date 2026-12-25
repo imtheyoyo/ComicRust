@@ -1082,8 +1082,13 @@ impl Manquants {
         }
         let _garde = self.biblio.prendre_edition()?;
         let a_retirer: Vec<String> = livres.iter().map(|b| b.id.clone()).collect();
+        // Serveur : le fichier reste, l'analyse automatique ne doit pas le ramener. Un fichier absent peut revenir.
+        let absents: HashSet<&String> = rapport.missing.iter().collect();
+        let suivis = self.biblio.suit_les_retraits();
+        let retenus: Vec<String> = a_retirer.iter().filter(|i| suivis && !absents.contains(i)).cloned().collect();
         let compteurs_avant = self.biblio.compteurs_fiches(&cible, &a_retirer).unwrap_or_default();
-        let retrait = self.biblio.connexion().supprimant(a_retirer.clone(), || supprimer(&cible, &a_retirer))?;
+        let retrait =
+            self.biblio.connexion().supprimant(a_retirer.clone(), || supprimer(&cible, &a_retirer, &retenus))?;
         // Suppression partielle comprise : les fiches réellement supprimées quittent l'affichage.
         let tous: Vec<String> = retrait.supprimes.iter().chain(&retrait.absents).cloned().collect();
         let retires = self.biblio.retirer_fiches_memoire(&tous);
@@ -1126,13 +1131,14 @@ struct Retrait {
     erreur: Option<String>,
 }
 
-fn supprimer(cible: &Cible, ids: &[String]) -> Result<Retrait, String> {
+/// `retenus` : livres dont le fichier reste (voir [`Store::retirer`]).
+fn supprimer(cible: &Cible, ids: &[String], retenus: &[String]) -> Result<Retrait, String> {
     match cible {
         Cible::Store(cfg) => {
             let mut st = Store::open_existing(cfg).map_err(|e| format!("base ComicRust inaccessible : {e}"))?;
             let fiches = st.get(ids).map_err(|e| e.to_string())?;
             let presents: HashSet<String> = fiches.iter().map(|b| b.id.to_ascii_lowercase()).collect();
-            st.delete(ids).map_err(|e| e.to_string())?;
+            st.retirer(ids, retenus).map_err(|e| e.to_string())?;
             let (supprimes, absents) = ids.iter().cloned().partition(|i| presents.contains(&i.to_ascii_lowercase()));
             Ok(Retrait { supprimes, fiches, absents, erreur: None })
         }

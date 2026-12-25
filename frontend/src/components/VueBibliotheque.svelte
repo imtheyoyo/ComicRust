@@ -1957,7 +1957,7 @@
     {:else if scan.erreur}
       <span class="alerte" role="alert">Échec du scan : {scan.erreur}</span>
     {:else if scan.resultat}
-      <span role="status" data-testid="etat-scan">{scan.arretee ? 'Scan arrêté' : 'Scan terminé'} : {scan.resultat.ajoutes} ajoutés, {scan.resultat.misAJour} mis à jour, {scan.resultat.manquants} manquants{#if scan.bilan && scan.bilan.erreursTotal > 0}{' '}· {scan.bilan.erreursTotal.toLocaleString('fr-FR')} erreur{scan.bilan.erreursTotal > 1 ? 's' : ''} (voir Dossiers){/if}</span>
+      <span role="status" data-testid="etat-scan">{scan.arretee ? 'Scan arrêté' : 'Scan terminé'} : {scan.resultat.ajoutes} ajoutés, {scan.resultat.misAJour} mis à jour, {scan.resultat.manquants} manquants{#if scan.bilan && scan.bilan.erreursTotal > 0}{' '}· {scan.bilan.erreursTotal.toLocaleString('fr-FR')} erreur{scan.bilan.erreursTotal > 1 ? 's' : ''} (voir Dossiers){/if}<!-- web:debut -->{#if scan.bilan?.dossiersSautes?.length}{' '}· {scan.bilan.dossiersSautes.length.toLocaleString('fr-FR')} dossier{scan.bilan.dossiersSautes.length > 1 ? 's' : ''} sauté{scan.bilan.dossiersSautes.length > 1 ? 's' : ''} par prudence (voir Dossiers){/if}<!-- web:fin --></span>
     {/if}
   </footer>
 </div>

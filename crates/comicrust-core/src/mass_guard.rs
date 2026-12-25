@@ -17,7 +17,7 @@
 //! qui y étaient présents (voir [`is_mass_disappearance`]). Un livre est bloqué si l'un de
 //! ses groupes l'est.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::scanner::path_key;
 
@@ -74,7 +74,12 @@ struct Group {
     /// Racine du groupe (clé), pour ne pas répéter les sous-groupes d'une racine bloquée.
     root: String,
     known: usize,
+    /// Disparus sans explication.
     gone: usize,
+    /// Disparus dont un fichier nouveau a le nom et la taille (seuils stricts seulement).
+    moved: usize,
+    /// 0 : dossier surveillé ; 1 : sous-dossier direct ; au-delà, seuils stricts seulement.
+    depth: usize,
 }
 
 /// Compteurs par groupe. `root` : dossier surveillé (ou racine du volume) qui contient le
@@ -93,24 +98,46 @@ impl MassGuard {
 
     /// Seuils bien plus bas, pour une analyse automatique ([`AUTO_MISSING_MIN`]…) ; un dossier surveillé qui perd
     /// tous ses livres est toujours bloqué. Une vraie suppression attend alors une analyse lancée à la main.
+    ///
+    /// Un dossier quelconque, à toute profondeur, est bloqué s'il perd d'un coup tous ses livres
+    /// ([`AUTO_MISSING_MIN`] au moins) : une branche mergerfs contient souvent des séries entières.
     pub fn strict() -> Self {
         MassGuard { strict: true, ..Self::default() }
     }
 
-    fn is_bad(&self, key: &str, g: &Group) -> bool {
+    fn is_bad(&self, g: &Group) -> bool {
         if !self.strict {
             return is_mass_disappearance(g.known, g.gone);
         }
-        g.gone >= AUTO_MISSING_ABS
-            || (g.gone >= AUTO_MISSING_MIN && g.gone * AUTO_MISSING_SHARE >= g.known)
-            || (key == g.root && g.gone > 0 && g.gone >= g.known)
+        let trop = |n: usize| {
+            let tous = n >= g.known && (n >= AUTO_MISSING_MIN || (g.depth == 0 && n > 0));
+            let part = n >= AUTO_MISSING_ABS || (n >= AUTO_MISSING_MIN && n * AUTO_MISSING_SHARE >= g.known);
+            tous || (g.depth < 2 && part)
+        };
+        // Dossier renommé ou rangé ailleurs : la plupart de ses livres sont retrouvés. Une copie isolée ne suffit pas à
+        // expliquer la disparition des autres.
+        let tous = g.gone + g.moved;
+        trop(g.gone) || (g.moved * 2 < tous && trop(tous))
     }
 
     /// Clés (et libellés) des groupes d'un fichier : la racine, puis son sous-dossier de
     /// premier niveau.
-    fn keys(root: &str, file: &str) -> Vec<(String, String)> {
+    ///
+    /// Seuils stricts : tous les dossiers, de la racine à celui du fichier.
+    fn keys(&self, root: &str, file: &str) -> Vec<(String, String)> {
         let rk = path_key(root);
         let mut out = vec![(rk.clone(), root.to_string())];
+        if self.strict {
+            let parts = components(file);
+            let n = components(root).len();
+            let mut label = root.trim_end_matches(['\\', '/']).to_string();
+            for dir in parts.get(n..parts.len().saturating_sub(1)).unwrap_or_default() {
+                label.push(if root.contains('\\') { '\\' } else { '/' });
+                label.push_str(dir);
+                out.push((path_key(&label), label.clone()));
+            }
+            return out;
+        }
         if let Some(sub) = first_level(root, file) {
             let sep = if root.contains('\\') { '\\' } else { '/' };
             let label = format!("{}{sep}{sub}", root.trim_end_matches(['\\', '/']));
@@ -119,43 +146,59 @@ impl MassGuard {
         out
     }
 
-    fn bump(&mut self, root: &str, file: &str, gone: bool) {
+    fn bump(&mut self, root: &str, file: &str, count: impl Fn(&mut Group)) {
         let rk = path_key(root);
-        for (k, label) in Self::keys(root, file) {
-            let g = self.groups.entry(k).or_insert_with(|| Group { label, root: rk.clone(), ..Default::default() });
-            if gone {
-                g.gone += 1;
-            } else {
-                g.known += 1;
-            }
+        for (depth, (k, label)) in self.keys(root, file).into_iter().enumerate() {
+            let g =
+                self.groups.entry(k).or_insert_with(|| Group { label, root: rk.clone(), depth, ..Default::default() });
+            count(g);
         }
     }
 
     /// Livre présent avant (disparu ou non) : à compter une fois par livre.
     pub fn add_known(&mut self, root: &str, file: &str) {
-        self.bump(root, file, false);
+        self.bump(root, file, |g| g.known += 1);
     }
 
     /// Livre disparu (compté aussi par [`add_known`](Self::add_known)).
     pub fn add_gone(&mut self, root: &str, file: &str) {
-        self.bump(root, file, true);
+        self.bump(root, file, |g| g.gone += 1);
+    }
+
+    /// Livre disparu, mais dont un fichier nouveau a le nom et la taille : déplacé, ou simple copie.
+    pub fn add_moved(&mut self, root: &str, file: &str) {
+        self.bump(root, file, |g| g.moved += 1);
     }
 
     /// Le livre `file` (sous `root`) est-il dans un groupe bloqué ?
     pub fn is_blocked(&self, root: &str, file: &str) -> bool {
-        Self::keys(root, file).iter().any(|(k, _)| self.groups.get(k).is_some_and(|g| self.is_bad(k, g)))
+        self.keys(root, file).iter().any(|(k, _)| self.groups.get(k).is_some_and(|g| self.is_bad(g)))
     }
 
     /// Groupes bloqués, triés ; les sous-dossiers d'une racine elle-même bloquée ne sont pas
     /// répétés.
     pub fn blocked(&self) -> Vec<MassBlock> {
-        let blocked_roots: Vec<&str> =
-            self.groups.iter().filter(|(k, g)| **k == g.root && self.is_bad(k, g)).map(|(k, _)| k.as_str()).collect();
+        let blocked: HashSet<&str> =
+            self.groups.iter().filter(|(_, g)| self.is_bad(g)).map(|(k, _)| k.as_str()).collect();
+        // Le plus haut dossier bloqué suffit.
+        let covered = |k: &str, g: &Group| {
+            let mut k = k;
+            while k != g.root {
+                match k.rfind('/') {
+                    Some(i) if i >= g.root.len() => k = &k[..i],
+                    _ => return blocked.contains(g.root.as_str()),
+                }
+                if blocked.contains(k) {
+                    return true;
+                }
+            }
+            false
+        };
         let mut out: Vec<(&String, MassBlock)> = self
             .groups
             .iter()
-            .filter(|(k, g)| self.is_bad(k, g) && (**k == g.root || !blocked_roots.contains(&g.root.as_str())))
-            .map(|(k, g)| (k, MassBlock { label: g.label.clone(), known: g.known, gone: g.gone }))
+            .filter(|(k, g)| blocked.contains(k.as_str()) && !covered(k, g))
+            .map(|(k, g)| (k, MassBlock { label: g.label.clone(), known: g.known, gone: g.gone + g.moved }))
             .collect();
         out.sort_by(|a, b| a.0.cmp(b.0));
         out.into_iter().map(|(_, b)| b).collect()

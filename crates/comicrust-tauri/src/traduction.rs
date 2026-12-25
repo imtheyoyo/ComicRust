@@ -389,7 +389,9 @@ mod reseau {
             .user_agent(concat!("ComicRust-Tauri/", env!("CARGO_PKG_VERSION")))
             // Magasin de certificats du système (antivirus ou proxy d'entreprise qui inspecte le HTTPS).
             .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
-            .max_redirects(0);
+            .max_redirects(0)
+            // Le corps d'un refus en dit la raison ([`refus`]).
+            .http_status_as_error(false);
         if est_local(url) {
             // Faux serveur des tests : jamais par un proxy.
             cfg = cfg.proxy(None);
@@ -404,8 +406,8 @@ mod reseau {
         let r =
             agent(url).post(url).header(en_tete.0, en_tete.1).content_type("application/json").send(corps.to_string());
         let mut resp = match r {
+            Ok(r) if r.status().as_u16() >= 400 => return Err(refus(r)),
             Ok(r) => r,
-            Err(ureq::Error::StatusCode(code)) => return Err(classer(code)),
             Err(e) => return Err(ErreurService::Passagere(nettoyer(format!("service injoignable : {e}")))),
         };
         let texte = resp
@@ -415,7 +417,50 @@ mod reseau {
         serde_json::from_str(&texte).map_err(|_| ErreurService::Autre("réponse du service illisible".into()))
     }
 
-    fn classer(code: u16) -> ErreurService {
+    /// Refus HTTP. Seules les raisons connues du corps servent : son texte n'est jamais montré.
+    fn refus(mut r: ureq::http::Response<ureq::Body>) -> ErreurService {
+        let code = r.status().as_u16();
+        let corps = r.body_mut().with_config().limit(64 * 1024).read_to_string().unwrap_or_default();
+        let v: Value = serde_json::from_str(&corps).unwrap_or(Value::Null);
+        // Google : `error.errors[].reason`, `error.details[].reason`, `error.status`.
+        let textes = |liste: &str| {
+            let l = v.pointer(liste).and_then(Value::as_array).cloned().unwrap_or_default();
+            l.iter().filter_map(|x| x.get("reason")?.as_str().map(str::to_string)).collect::<Vec<_>>()
+        };
+        let mut raisons = textes("/error/details");
+        raisons.extend(textes("/error/errors"));
+        raisons.extend(v.pointer("/error/status").and_then(Value::as_str).map(str::to_string));
+        classer(code, &raisons)
+    }
+
+    fn classer(code: u16, raisons: &[String]) -> ErreurService {
+        let a = |noms: &[&str]| raisons.iter().any(|r| noms.iter().any(|n| r.eq_ignore_ascii_case(n)));
+        if a(&["API_KEY_INVALID", "keyInvalid"]) {
+            return ErreurService::Cle;
+        }
+        if a(&["rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"]) {
+            return ErreurService::Passagere(format!("trop de demandes en peu de temps (HTTP {code})"));
+        }
+        if a(&["dailyLimitExceeded", "quotaExceeded", "limitExceeded"]) {
+            return ErreurService::Quota;
+        }
+        if a(&["SERVICE_DISABLED", "accessNotConfigured"]) {
+            let m = "l'API Cloud Translation n'est pas activée dans le projet Google de cette clé : l'y activer";
+            return ErreurService::Autre(m.into());
+        }
+        if a(&["BILLING_DISABLED", "billingDisabled", "billingNotEnabled"]) {
+            let m = "la facturation n'est pas activée dans le projet Google de cette clé";
+            return ErreurService::Autre(m.into());
+        }
+        if a(&[
+            "API_KEY_SERVICE_BLOCKED",
+            "API_KEY_HTTP_REFERRER_BLOCKED",
+            "API_KEY_IP_ADDRESS_BLOCKED",
+            "ipRefererBlocked",
+        ]) {
+            let m = "les restrictions de cette clé Google interdisent cet appel : les revoir dans la console Google";
+            return ErreurService::Autre(m.into());
+        }
         match code {
             401 | 403 => ErreurService::Cle,
             456 => ErreurService::Quota,
@@ -570,8 +615,8 @@ mod reseau {
         let corps = format!("q={}", encoder(texte));
         let r = agent(url).post(url).content_type("application/x-www-form-urlencoded;charset=UTF-8").send(corps);
         let mut resp = match r {
+            Ok(r) if r.status().as_u16() >= 400 => return Err(refus(r)),
             Ok(r) => r,
-            Err(ureq::Error::StatusCode(code)) => return Err(classer(code)),
             Err(e) => return Err(ErreurService::Passagere(format!("service injoignable : {e}"))),
         };
         let texte = resp

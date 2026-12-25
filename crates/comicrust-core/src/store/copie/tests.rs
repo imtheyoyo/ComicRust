@@ -108,7 +108,13 @@ fn tout(cfg: &StoreConfig) -> BTreeMap<String, Vec<Ligne>> {
         c => sqlite_lecture(&c.sqlite_path().unwrap().unwrap()).unwrap(),
     };
     let colonnes = schema::column_list();
+    let retires = if retraits::existe(&mut conn).unwrap() {
+        format!("SELECT `path`, `file_size`, `absent` FROM {RETRAITS}")
+    } else {
+        "SELECT 1 WHERE 1 = 0".into()
+    };
     [
+        (RETRAITS, retires),
         (BOOKS, format!("SELECT {colonnes} FROM {BOOKS}")),
         (LISTS, format!("SELECT `id`, `parent`, `position`, `name`, `kind`, `xml` FROM {LISTS}")),
         (FOLDERS, format!("SELECT `path` FROM {FOLDERS}")),
@@ -154,7 +160,8 @@ fn remplir(cfg: &StoreConfig, nombre: usize) {
     livres.extend((0..nombre).map(simple));
     s.upsert(&livres).unwrap();
     s.upsert(&[simple(3)]).unwrap();
-    s.delete(&[simple(1).id]).unwrap();
+    // Retiré de la bibliothèque, fichier laissé : la liste suit aussi.
+    assert_eq!(s.retirer(&[simple(1).id], &[simple(1).id]).unwrap(), 1);
     let vide = "<Items></Items>";
     let listes = [
         liste("aaaaaaaa-0000-0000-0000-000000000001", None, 1, "ComicListItemFolder", vide),
@@ -233,6 +240,7 @@ fn aller_retour_identique() {
     basculer(&retour).unwrap();
     basculer(&retour).unwrap();
     assert_eq!(tout(&b), depart);
+    assert_eq!(depart[RETRAITS].len(), 1);
     assert_eq!(tout(&base.cfg()), avant, "source MySQL intacte");
     assert_eq!(std::fs::read_dir(dir.path().join("b")).unwrap().count(), 1, "aucun fichier provisoire");
     assert_eq!(Store::open(&b).unwrap().count().unwrap(), 452);

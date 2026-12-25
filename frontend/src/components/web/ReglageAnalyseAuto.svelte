@@ -77,6 +77,7 @@
                 {#if d.resultat === 'echec'}<span class="erreur">Échec.</span>{:else if d.resultat === 'interrompue'}Interrompu, il reprendra.{/if}
                 {#if d.resultat && d.resultat !== 'echec'}{resultat(d)}.{/if}</p>
               {#if d.message}<p class={d.resultat === 'echec' ? 'erreur' : 'discret'}>{enPhrase(d.message)}</p>{/if}
+              {#if d.ignores}<p class="discret" data-testid="auto-ignores">{d.ignores > 1 ? `${d.ignores.toLocaleString('fr-FR')} livres retirés de la bibliothèque sont laissés de côté` : 'Un livre retiré de la bibliothèque est laissé de côté'}. Pour les reprendre, lancez le scan depuis « Dossiers surveillés ».</p>{/if}
               {#if nb}
                 <div class="sautes" role="note" data-testid="auto-sautes">
                   <p><Icone nom="avertissement" /> <strong>{nb > 1 ? `${nb.toLocaleString('fr-FR')} dossiers sautés` : 'Un dossier sauté'}</strong></p>

@@ -75,6 +75,7 @@ use rayon::prelude::*;
 pub use crate::index::ScanProgress;
 use crate::library::{LibraryBook, PageInfo, PageList};
 use crate::providers::{self, index_entries, is_book_path, BookFormat, PageProvider, TarProvider, WebComic};
+use crate::store::Retrait;
 use crate::{ComicInfo, Error};
 
 /// Nombre de fils de lecture : les fichiers sont sur un NAS, plus de lectures simultanées
@@ -139,6 +140,12 @@ pub struct ScanReport {
     pub errors: Vec<(PathBuf, String)>,
     /// Dossiers sautés par prudence (ils sont aussi dans `errors`, en texte).
     pub skipped: Vec<SkippedFolder>,
+    /// Fichiers retirés volontairement de la bibliothèque et toujours là ([`Portee::retires`]) : pas ajoutés.
+    pub ignored: Vec<String>,
+    /// Fichiers retirés qui ne sont plus à leur place, dans un dossier lu en entier.
+    pub removed_absent: Vec<String>,
+    /// Parmi eux, ceux qu'un fichier nouveau remplace (ancienne place, nouvelle) ; il est dans `ignored`.
+    pub removed_moved: Vec<(String, String)>,
     /// Nombre de fichiers de BD trouvés.
     pub files_seen: usize,
     /// Le scan a été interrompu par `cancel`.
@@ -795,7 +802,7 @@ pub fn scan_batched(
 ) -> ScanReport {
     let tout = crate::confinement::Perimetre::illimite();
     scan_batched_dans(
-        Portee { perimetre: &tout, masques: &[], automatique: false },
+        Portee { perimetre: &tout, masques: &[], retires: &[], automatique: false, fils: SCAN_THREADS },
         folders,
         known,
         progress,
@@ -813,9 +820,13 @@ pub struct Portee<'a> {
     /// Livres de sa base qu'il ne voit pas. Ils ne servent qu'à reconnaître un fichier déplacé vers un
     /// de ses dossiers.
     pub masques: &'a [LibraryBook],
-    /// Analyse automatique du serveur : seuils de disparition plus bas ([`crate::mass_guard::MassGuard::strict`]), aucun
-    /// déplacement déduit d'un disque qui ne répond pas, un fichier lu à la fois.
+    /// Fichiers retirés volontairement de la bibliothèque, à ne pas ajouter. Vide pour une analyse demandée.
+    pub retires: &'a [Retrait],
+    /// Analyse que personne n'a demandée, sur le serveur (périodique, ou à l'ouverture d'une page) : seuils de disparition
+    /// plus bas ([`crate::mass_guard::MassGuard::strict`]), aucun déplacement déduit d'un disque qui ne répond pas.
     pub automatique: bool,
+    /// Fichiers lus en même temps ([`SCAN_THREADS`] d'ordinaire).
+    pub fils: usize,
 }
 
 /// Un livre masqué a-t-il quitté son ancien emplacement ? Un disque débranché ne suffit pas : son point
@@ -973,6 +984,23 @@ pub fn scan_batched_dans(
         }
     }
     let illisible = |key: &str| walk.unreadable.iter().any(|d| is_under(key, d));
+    // Fichiers retirés de la bibliothèque : à leur place, ou partis d'un dossier lu en entier.
+    let retires: HashSet<String> = portee.retires.iter().map(|r| path_key(&r.fichier)).collect();
+    let mut retires_partis: HashMap<(String, u64), Vec<&Retrait>> = HashMap::new();
+    if !retires.is_empty() {
+        let la: HashSet<&str> = walk.found.iter().map(|f| f.key.as_str()).collect();
+        for r in portee.retires {
+            let k = path_key(&r.fichier);
+            if !la.contains(k.as_str()) && !walk.busy.contains(&k) && in_scope(&k) && !is_suspect(&k) {
+                report.removed_absent.push(r.fichier.clone());
+                if let Some(taille) = r.taille {
+                    retires_partis.entry((file_name_key(&r.fichier), taille)).or_default().push(r);
+                }
+            }
+        }
+    }
+    // Déplacements proposés : (livre, fichier nouveau). En automatique, le garde-fou en décide plus bas.
+    let mut deplaces: Vec<(&LibraryBook, &Found)> = Vec::new();
     let mut claimed: HashSet<&str> = HashSet::new();
     for f in new_files {
         let name = file_name_key(&f.path.to_string_lossy());
@@ -1001,16 +1029,21 @@ pub fn scan_batched_dans(
         match old {
             Some(b) => {
                 claimed.insert(b.id.as_str());
-                let mut m = b.clone();
-                m.file = Some(f.path.to_string_lossy().into_owned());
-                set_file_props(&mut m, &f.meta);
-                m.missing = b.missing.map(|_| false);
-                m.proposed_cache = Default::default();
-                report.moved.push(m.id.clone());
-                report.updated.push(m);
+                deplaces.push((b, f));
                 progress.done.fetch_add(1, Ordering::Relaxed);
             }
-            None => jobs.push(Job::New(f)),
+            None => {
+                let fichier = f.path.to_string_lossy();
+                let ancien = retires_partis.get(&(file_name_key(&fichier), f.meta.len()));
+                if let (false, Some([r])) = (retires.contains(&f.key), ancien.map(Vec::as_slice)) {
+                    report.removed_moved.push((r.fichier.clone(), fichier.to_string()));
+                } else if !retires.contains(&f.key) {
+                    jobs.push(Job::New(f));
+                    continue;
+                }
+                report.ignored.push(fichier.into_owned());
+                progress.done.fetch_add(1, Ordering::Relaxed);
+            }
         }
     }
 
@@ -1050,6 +1083,31 @@ pub fn scan_batched_dans(
             guard.add_gone(&folder_text[*i], f);
         }
     }
+    // Dossier d'origine d'un livre déplacé, s'il relève du garde-fou.
+    let origine = |b: &LibraryBook| {
+        let f = b.file.clone().filter(|_| portee.automatique && b.missing != Some(true))?;
+        let cle = path_key(&f);
+        Some((root_of(&cle).filter(|_| in_scope(&cle))?, f))
+    };
+    for (b, _) in &deplaces {
+        if let Some((i, f)) = origine(b) {
+            guard.add_moved(&folder_text[i], &f);
+        }
+    }
+    for (b, f) in deplaces {
+        // Son dossier a perdu trop de livres : le fichier nouveau n'est peut-être qu'une copie. Rien n'est changé, et il
+        // n'est pas ajouté non plus : s'il s'agit bien du livre, il perdrait sa fiche.
+        if origine(b).is_some_and(|(i, ancien)| guard.is_blocked(&folder_text[i], &ancien)) {
+            continue;
+        }
+        let mut m = b.clone();
+        m.file = Some(f.path.to_string_lossy().into_owned());
+        set_file_props(&mut m, &f.meta);
+        m.missing = b.missing.map(|_| false);
+        m.proposed_cache = Default::default();
+        report.moved.push(m.id.clone());
+        report.updated.push(m);
+    }
     for b in guard.blocked() {
         report.skipped.push(SkippedFolder { folder: PathBuf::from(&b.label), reason: SkipReason::Mass, books: b.gone });
         report.errors.push((
@@ -1073,7 +1131,7 @@ pub fn scan_batched_dans(
     // 4. Lecture des fichiers nouveaux ou modifiés, en parallèle limité, par tranches de
     //    `ADD_BATCH` fichiers pour transmettre les ajouts au fil de l'eau.
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(if portee.automatique { 1 } else { SCAN_THREADS })
+        .num_threads(portee.fils)
         .thread_name(|i| format!("comicrust-scan-{i}"))
         .build()
         .ok();
@@ -1104,6 +1162,18 @@ pub fn scan_batched_dans(
         on_added(&report.added[flushed..]);
     }
     report.cancelled |= cancel.load(Ordering::Relaxed);
+    if portee.automatique {
+        // La lecture a pu durer des heures : un disque est peut-être revenu depuis le parcours.
+        let parti = |id: &str| {
+            file_of.get(id).is_none_or(
+                |f| matches!(std::fs::symlink_metadata(f), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
+            )
+        };
+        report.missing.retain(|id| parti(id));
+        let revenus: HashSet<String> = report.moved.iter().filter(|id| !parti(id)).cloned().collect();
+        report.moved.retain(|id| !revenus.contains(id));
+        report.updated.retain(|b| !revenus.contains(&b.id));
+    }
     report
 }
 
@@ -1748,7 +1818,7 @@ mod tests {
     /// Analyse automatique du serveur.
     fn auto(folders: &[PathBuf], known: &[LibraryBook]) -> ScanReport {
         let tout = crate::confinement::Perimetre::illimite();
-        let portee = Portee { perimetre: &tout, masques: &[], automatique: true };
+        let portee = Portee { perimetre: &tout, masques: &[], retires: &[], automatique: true, fils: 1 };
         let n = AtomicUsize::new(0);
         let id = || format!("auto-{}", n.fetch_add(1, Ordering::Relaxed));
         scan_batched_dans(portee, folders, known, &ScanProgress::default(), &AtomicBool::new(false), id, |_| {})
@@ -1796,5 +1866,88 @@ mod tests {
         let r = auto(&dossiers, &connus);
         assert_eq!((r.moved.len(), r.missing.len()), (0, 0));
         assert_eq!(r.skipped, [SkippedFolder { reason: SkipReason::Empty, ..absent }]);
+    }
+
+    fn serie(racine: &Path, dossier: &str, n: usize) {
+        for i in 0..n {
+            // Une taille par fichier : un tome n'est pas pris pour un autre.
+            cbz(&racine.join(dossier).join(format!("{} {i:02}.cbz", dossier.replace('/', "-"))), 1 + i, None);
+        }
+    }
+
+    /// Le dossier d'origine perd presque tout : une copie isolée d'un tome n'emporte pas sa fiche. Dossier renommé : reconnu.
+    #[test]
+    fn copie_isolee_ou_dossier_renomme_en_automatique() {
+        let t = tempfile::tempdir().unwrap();
+        let racine = t.path().to_path_buf();
+        serie(&racine, "A", 20);
+        serie(&racine, "B", 30);
+        let dossiers = [racine.clone()];
+        let connus = run(&dossiers, &[]).added;
+        std::fs::copy(racine.join("A/A 03.cbz"), racine.join("B/A 03.cbz")).unwrap();
+        let cote = t.path().with_extension("cote");
+        std::fs::rename(racine.join("A"), &cote).unwrap();
+        assert_eq!(run(&dossiers, &connus).moved.len(), 1, "analyse manuelle : inchangée");
+        let r = auto(&dossiers, &connus);
+        assert_eq!((r.moved.len(), r.missing.len(), r.added.len()), (0, 0, 0), "{:?}", r.skipped);
+        // 20 livres sur 50 : c'est tout le dossier surveillé qui est douteux.
+        assert_eq!(r.skipped, [SkippedFolder { folder: racine.clone(), reason: SkipReason::Mass, books: 20 }]);
+
+        // Renommé, un tome supprimé au passage.
+        std::fs::remove_file(racine.join("B/A 03.cbz")).unwrap();
+        std::fs::rename(&cote, racine.join("Z")).unwrap();
+        std::fs::remove_file(racine.join("Z/A 07.cbz")).unwrap();
+        let r = auto(&dossiers, &connus);
+        assert_eq!((r.moved.len(), r.missing.len(), r.added.len()), (19, 1, 0), "{:?}", r.skipped);
+        assert!(r.skipped.is_empty());
+    }
+
+    /// Une série entière disparaît au fond de l'arborescence : signalée au plus haut dossier vidé, une seule fois.
+    #[test]
+    fn serie_profonde_disparue_en_automatique() {
+        let t = tempfile::tempdir().unwrap();
+        let racine = t.path().to_path_buf();
+        for i in 0..12 {
+            serie(&racine, &format!("Comics/S{i:02}/x"), 40);
+        }
+        serie(&racine, "Comics/petit", 4);
+        let dossiers = [racine.clone()];
+        let connus = run(&dossiers, &[]).added;
+        std::fs::remove_dir_all(racine.join("Comics/S00")).unwrap();
+        std::fs::remove_dir_all(racine.join("Comics/petit")).unwrap();
+        assert_eq!(run(&dossiers, &connus).missing.len(), 44, "analyse manuelle : inchangée");
+        let r = auto(&dossiers, &connus);
+        assert_eq!(r.missing.len(), 4, "moins de 5 livres : manquants");
+        let s00 = racine.join("Comics/S00");
+        assert_eq!(r.skipped, [SkippedFolder { folder: s00, reason: SkipReason::Mass, books: 40 }]);
+    }
+
+    /// Le fichier revient pendant la lecture des autres : ni manquant, ni déplacé.
+    #[test]
+    fn fichier_revenu_pendant_l_analyse_automatique() {
+        let t = tempfile::tempdir().unwrap();
+        let racine = t.path().to_path_buf();
+        serie(&racine, "A", 30);
+        let connus = run(std::slice::from_ref(&racine), &[]).added;
+        let (un, deux, cote) = (racine.join("A/A 01.cbz"), racine.join("A/A 02.cbz"), t.path().with_extension("cote"));
+        std::fs::create_dir(&cote).unwrap();
+        std::fs::copy(&un, cote.join("1")).unwrap();
+        std::fs::copy(&deux, cote.join("2")).unwrap();
+        std::fs::remove_file(&un).unwrap();
+        std::fs::create_dir(racine.join("B")).unwrap();
+        std::fs::rename(&deux, racine.join("B/A 02.cbz")).unwrap();
+        cbz(&racine.join("B/neuf.cbz"), 9, None);
+        let r = auto(std::slice::from_ref(&racine), &connus);
+        assert_eq!((r.missing.len(), r.moved.len(), r.added.len()), (1, 1, 1));
+        let tout = crate::confinement::Perimetre::illimite();
+        let portee = Portee { perimetre: &tout, masques: &[], retires: &[], automatique: true, fils: 1 };
+        let revenir = || {
+            std::fs::copy(cote.join("1"), &un).unwrap();
+            std::fs::copy(cote.join("2"), &deux).unwrap();
+            "neuf".to_string()
+        };
+        let (p, c) = (ScanProgress::default(), AtomicBool::new(false));
+        let r = scan_batched_dans(portee, &[racine], &connus, &p, &c, revenir, |_| {});
+        assert_eq!((r.missing.len(), r.moved.len(), r.updated.len(), r.added.len()), (0, 0, 0, 1));
     }
 }

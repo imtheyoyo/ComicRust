@@ -81,6 +81,38 @@ fn commune_analysee_une_fois_pour_tous() {
     assert_eq!(tour(&d.b), 0);
 }
 
+/// Livre retiré par un administrateur : personne ne le ramène d'office. Base partagée en chemins Windows, liste dans une table
+/// que les versions précédentes ignorent.
+#[test]
+fn livre_retire_de_la_commune() {
+    let Some(mut d) = decor_neuf() else { return };
+    let mut demande = d.demande_autonome(0);
+    demande["correspondances"] = d.lignes();
+    d.b.ok(&d.admin, "base_definir", demande);
+    d.choisir(&d.admin, "commune", "aucun");
+    d.b.ok(&d.admin, "ajouter_dossier", json!({ "chemin": d.b.chemin("bd") }));
+    let bob = d.bob();
+    d.choisir(&bob, "commune", "aucun");
+    let h = Horloge::poser(&d.b, MIDI);
+    definir(&d.b, &d.admin, "commune", "1h");
+    h.avancer(HEURE);
+    assert_eq!(tour(&d.b), 1);
+    attendre_que("livres ajoutés", || ids(&d.b, &d.admin, None).len() == 3);
+    let a = finissant(&d.b, &d.admin, "Serie/a.cbz");
+    assert_eq!(d.b.ok(&d.admin, "retirer_livres", json!({ "ids": [a], "confirme": true }))["nb"], 1);
+    let sql = format!("SELECT path FROM {}.comicrust_removed", d.cr.neuve());
+    let l: Vec<String> = d.cr.conn.query(&sql).unwrap();
+    assert!(l.len() == 1 && l[0].starts_with(r"\\") && l[0].ends_with(r"\Serie\a.cbz"), "{l:?}");
+    h.avancer(HEURE);
+    assert_eq!(tour(&d.b), 1);
+    let v = etat(&d.b, &bob, "commune");
+    assert_eq!((&v["dernier"]["ajoutes"], &v["dernier"]["ignores"]), (&json!(0), &json!(1)), "{v}");
+    // Analyse demandée par l'autre administrateur.
+    super::autonome::analyser(&d.b, &bob);
+    attendre_que("livre revenu", || ids(&d.b, &d.admin, None).len() == 3);
+    assert_eq!(d.cr.conn.query::<String, _>(&sql).unwrap(), Vec::<String>::new());
+}
+
 /// MySQL arrêté : échec propre, rien d'écrit, nouvel essai, reprise. Le mot de passe n'est nulle part.
 #[test]
 fn commune_injoignable_puis_revenue() {

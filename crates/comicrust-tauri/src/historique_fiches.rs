@@ -777,6 +777,11 @@ impl DeltaRetrait {
         let compteur = st
             .upsert(&self.fiches)
             .map_err(|e| ErreurAnnulation::Impossible(format!("fiches non réinsérées : {e}")))?;
+        if biblio.suit_les_retraits() {
+            if let Err(e) = st.oublier_retraits(self.fiches.iter().filter_map(|b| b.file.as_deref())) {
+                eprintln!("fichiers retirés de la bibliothèque : liste non mise à jour : {e}");
+            }
+        }
         biblio.signaler_ecriture_autonome(ids.iter().cloned(), Some(compteur));
         let chaine: Vec<(String, i64, i64)> =
             self.compteurs_avant.iter().map(|(id, avant)| (id.clone(), *avant, compteur)).collect();

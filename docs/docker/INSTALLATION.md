@@ -145,13 +145,17 @@ Le serveur cherche de lui-même les nouveaux livres, à l'heure voulue, même sa
 - « Toutes les 6 heures » fait un premier passage dans 6 heures. Pour voir vos livres maintenant, lancer l'analyse à la main.
 - Une seule analyse automatique à la fois sur le serveur, en faible priorité. Elle attend la fin d'un script, d'une modification ou d'une migration, et leur cède la place.
 - Conteneur arrêté à l'heure prévue : un seul rattrapage, quelques minutes après le démarrage.
-- **Un disque débranché ne vide pas la bibliothèque.** Dossier absent, illisible, vide, ou qui a perdu beaucoup de livres d'un coup : il est signalé et sauté, et ses livres ne sont pas
-  marqués manquants.
+- **Un disque débranché ne vide pas la bibliothèque.** Dossier absent, illisible, vide, ou qui a perdu d'un coup beaucoup de livres ou une série entière (5 tomes ou plus) : il est
+  signalé et sauté, et ses livres ne sont pas marqués manquants. Ouvrir une page pendant ce temps ne change rien non plus ; ne pas lancer l'analyse à la main avant le retour du
+  disque : elle, marque les livres manquants.
+- **Un livre retiré de la bibliothèque ne revient pas** tant que son fichier reste sur le disque. Pour le reprendre : « Annuler », ou lancer l'analyse à la main.
 
 | Message ou symptôme | Cause et correction |
 |---|---|
 | « Un dossier n'a pas été analysé » | disque non monté ou droits : sur l'hôte, `ls` du dossier doit montrer les livres ; le remonter, puis redémarrer le conteneur (`docker compose restart`) |
 | Le même message, mais vous avez vraiment supprimé ces livres | lancer l'analyse à la main : elle les marque manquants |
+| Un livre retiré est revenu | l'analyse a été lancée à la main, ou il a été retiré depuis l'application Windows : le retirer de nouveau ici |
+| « Une analyse automatique de cette bibliothèque est déjà en cours » (`409`) après 15 secondes d'attente, plusieurs fois de suite | un disque ne répond plus et bloque l'analyse. Sur l'hôte, `ls` du dossier reste figé : réparer ou remonter le disque, puis redémarrer le conteneur (`docker compose restart`) |
 | Passage « en attente » | autre travail en cours sur cette bibliothèque : nouvel essai toutes les 10 minutes |
 | Le passage a lieu une ou deux heures trop tôt ou trop tard | `TZ` absente ou inexacte, point 2 |
 | Échec, bibliothèque commune | MySQL injoignable : nouvel essai de lui-même, au plus tard une heure après |
@@ -187,7 +191,7 @@ d'autre ne change d'office ; trois réglages nouveaux sont dans l'interface, dé
 
 Le conteneur contacte Internet seulement si vous employez les deux dernières (ou un script qui le fait).
 
-Retour à la 0.4.0 : remettre l'étiquette `0.4.0` et relancer. Les analyses automatiques cessent, les scripts redeviennent ceux de l'image 0.4.0, les textes déjà traduits le
+Retour à la 0.4.0 : remettre l'étiquette `0.4.0` et relancer. Les analyses automatiques cessent, un livre retiré dont le fichier est resté revient à la prochaine analyse, les scripts redeviennent ceux de l'image 0.4.0, les textes déjà traduits le
 restent. Les clés de traduction peuvent être à saisir de nouveau après un retour à la 0.5.0.
 
 ### De la 0.3.0 à la 0.4.0

@@ -466,7 +466,7 @@ impl Planificateur {
             Some(_) if est_occupee(s, cle) => Err(Echec::Occupee(OCCUPEE.into())),
             Some(travail) => {
                 self.annoncer(s, cle);
-                let essai = || passage::analyser(s, cle, &travail);
+                let essai = || passage::analyser(s, cle, &travail, debut);
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(essai))
                     .unwrap_or_else(|_| Err(Echec::Panne { detail: "l'analyse a planté".into() }))
             }

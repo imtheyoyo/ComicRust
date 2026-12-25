@@ -1555,6 +1555,8 @@ export interface BilanScan {
   /** Erreurs détaillées (500 au plus) ; le total exact est `erreursTotal`. */
   erreurs: ErreurFichierScan[];
   erreursTotal: number;
+  /** Version Docker, analyse lancée d'office : dossiers laissés tels quels par prudence. */
+  dossiersSautes?: { dossier: string; raison: string; livres: number; message: string }[];
   /** Texte prêt à copier. */
   texte: string;
 }

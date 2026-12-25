@@ -956,7 +956,26 @@ fn avancement_propre_a_chaque_compte() {
     let xml = fiche(A, r"\\serveur\Partage\serie\A.cbz", "<PageCount>3</PageCount><CurrentPage>2</CurrentPage><LastPageRead>2</LastPageRead><Opened>2026-12-24T10:00:00+01:00</Opened>");
     d.cr.ecrire(A, &xml);
     let b = &d.b;
-    attendre_que("lecture dans ComicRack", || livre(b, &d.admin, A)["lu"] == json!(true));
+    let debut = Instant::now();
+    while livre(b, &d.admin, A)["lu"] != json!(true) {
+        if debut.elapsed() > Duration::from_secs(30) {
+            // Échec rare et inexpliqué : de quoi en trouver la cause.
+            let sql = "SELECT id, update_counter, data FROM comics WHERE id = ?";
+            let ligne: Option<(String, i64, String)> = d.cr.conn.exec_first(sql, (A,)).unwrap();
+            let changes: Vec<(i64, i64)> =
+                d.cr.conn.query("SELECT update_counter, delete_counter FROM changes").unwrap();
+            panic!(
+                "lecture dans ComicRack jamais vue après {:?}\nlivre : {}\nbase : {}\ncapacités : {}\nMySQL : {changes:?} {ligne:?}\n\
+                 date : {}",
+                debut.elapsed(),
+                livre(b, &d.admin, A),
+                b.ok(&d.admin, "etat_base", json!({})),
+                b.ok(&d.admin, "capacites", json!({}))["base"],
+                comicrust_core::scanner::now_iso(),
+            );
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
     assert_eq!((&livre(b, &lea, A)["lu"], &livre(b, &bob, A)["lu"]), (&json!(false), &json!(false)));
 
     // Déclaration rendue, puis reprise par un autre ; compte supprimé : place libérée.

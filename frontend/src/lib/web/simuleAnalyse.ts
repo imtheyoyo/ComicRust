@@ -32,7 +32,7 @@ export function creerAnalyseSimulee(ctx: { base: () => BaseCompte; admin: boolea
         { dossier: '/bd/Comics', raison: 'vide', livres: 812, message: 'Dossier vide alors que 812 livres y sont connus : disque non monté ?' },
         { dossier: '/bd/Mangas/Thalor', raison: 'disparition', livres: 64, message: '64 livres ont disparu d\'un coup.' },
       ],
-      autresSautes: 0,
+      autresSautes: 0, ignores: rien ? 0 : 2,
     };
   };
   let dernier: Passage | null = voulue === 'jamais' ? null : passage(Date.now() - 5 * 3_600_000);

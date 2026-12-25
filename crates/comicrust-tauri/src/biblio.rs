@@ -17,7 +17,7 @@ use crate::urls::BaseUrlImages;
 use comicrust_core::confinement::Perimetre;
 use comicrust_core::db::{ComicDatabase, DbConfig};
 use comicrust_core::library::LibraryBook;
-use comicrust_core::scanner::{is_case_sensitive, path_key, Portee, ScanProgress};
+use comicrust_core::scanner::{is_case_sensitive, path_key, Portee, ScanProgress, SCAN_THREADS};
 use comicrust_core::store::copie::VerrouLong;
 use comicrust_core::store::{new_book_id, Store, StoreConfig, SQLITE_FILE_NAME};
 use serde::{Deserialize, Serialize};
@@ -391,6 +391,37 @@ pub struct ErreurFichier {
     pub message: String,
 }
 
+/// Dossier sauté par une analyse que personne n'a demandée (serveur, `docs/docker/API.md`, 13.4).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DossierSaute {
+    pub dossier: String,
+    pub raison: String,
+    pub livres: usize,
+    pub message: String,
+}
+
+impl From<&comicrust_core::scanner::SkippedFolder> for DossierSaute {
+    fn from(s: &comicrust_core::scanner::SkippedFolder) -> Self {
+        use comicrust_core::scanner::SkipReason;
+        let n = s.books;
+        let suite = match n {
+            0 => "sauté".to_string(),
+            1 => "1 livre laissé tel quel".to_string(),
+            n => format!("{n} livres laissés tels quels"),
+        };
+        let (raison, message) = match s.reason {
+            SkipReason::Absent => ("absent", format!("Dossier absent : {suite}.")),
+            SkipReason::Unreadable => ("illisible", format!("Dossier illisible : {suite}.")),
+            SkipReason::Empty => ("vide", format!("Dossier vide, disque peut-être non monté : {suite}.")),
+            SkipReason::Mass => (
+                "disparition",
+                format!("Trop de livres introuvables d'un coup : {suite}. S'ils ont été supprimés, lancer l'analyse à la main."),
+            ),
+        };
+        DossierSaute { dossier: s.folder.display().to_string(), raison: raison.into(), livres: n, message }
+    }
+}
+
 /// Bilan d'une analyse (fenêtre « Analyse des dossiers » de la version egui, `scan_window`).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -407,6 +438,9 @@ pub struct BilanScan {
     pub erreurs: Vec<ErreurFichier>,
     /// Nombre total d'erreurs (peut dépasser `erreurs.len()`).
     pub erreurs_total: usize,
+    /// Serveur, analyse à l'ouverture de la page : dossiers sautés, à part des erreurs. Absent sinon.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dossiers_sautes: Vec<DossierSaute>,
     /// Texte prêt à copier (bouton « Copier le bilan »).
     pub texte: String,
 }
@@ -427,8 +461,23 @@ impl BilanScan {
             arretee: r.cancelled,
             erreurs,
             erreurs_total: r.errors.len(),
+            dossiers_sautes: Vec::new(),
             texte: String::new(),
         };
+        b.texte = b.texte_copiable(crate::hote::version());
+        b
+    }
+
+    /// Bilan d'une analyse que personne n'a demandée : un dossier sauté par prudence n'est pas une erreur.
+    fn prudent(mut r: comicrust_core::scanner::ScanReport, dossiers: usize) -> Self {
+        r.errors.retain(|(p, _)| !r.skipped.iter().any(|s| s.folder == *p));
+        let mut b = Self::depuis_rapport(&r, dossiers);
+        b.dossiers_sautes = r.skipped.iter().take(MAX_ERREURS_BILAN).map(DossierSaute::from).collect();
+        match r.skipped.len() {
+            0 => {}
+            1 => b.resume.push_str(" ; 1 dossier sauté, ses livres sont laissés tels quels"),
+            n => b.resume.push_str(&format!(" ; {n} dossiers sautés, leurs livres sont laissés tels quels")),
+        }
         b.texte = b.texte_copiable(crate::hote::version());
         b
     }
@@ -438,6 +487,9 @@ impl BilanScan {
         let nom = crate::hote::nom("ComicRust");
         let mut t = format!("{nom} v{version} — analyse des dossiers\n{}\n", self.resume);
         t.push_str(&format!("{} dossier(s) analysé(s).\n", self.dossiers));
+        for d in &self.dossiers_sautes {
+            t.push_str(&format!("- {} : {}\n", d.dossier, d.message));
+        }
         for e in &self.erreurs {
             t.push_str(&format!("- {} : {}\n", e.chemin, e.message));
         }
@@ -1332,11 +1384,27 @@ impl Biblio {
         self.lancer_scan_avec(sortie, Arc::new(AtomicBool::new(false)))
     }
 
+    /// Serveur : un livre retiré de la bibliothèque dont le fichier reste ne revient que par une analyse demandée
+    /// (`comicrust_core::store::Retrait`). L'application, elle, ne tient pas cette liste.
+    pub(crate) fn suit_les_retraits(&self) -> bool {
+        self.communes.is_some()
+    }
+
     /// Comme [`Biblio::lancer_scan`], avec le drapeau d'arrêt donné (les tests le lèvent d'avance).
     pub(crate) fn lancer_scan_avec(
         &self,
         sortie: Arc<dyn Fn(EvenementScan) + Send + Sync>,
         annule: Arc<AtomicBool>,
+    ) -> Result<(), String> {
+        self.lancer(sortie, annule, false)
+    }
+
+    /// `d_office` : analyse que personne n'a demandée (ouverture de la page).
+    fn lancer(
+        &self,
+        sortie: Arc<dyn Fn(EvenementScan) + Send + Sync>,
+        annule: Arc<AtomicBool>,
+        d_office: bool,
     ) -> Result<(), String> {
         let (cfg, base, generation) = {
             let mut g = self.verrou();
@@ -1380,7 +1448,7 @@ impl Biblio {
         };
         let me = self.clone();
         let lancement = std::thread::Builder::new().name("comicrust-analyse".into()).spawn(move || {
-            let resultat = me.analyser(&cfg, &dossiers, &base, generation, &annule, &*sortie);
+            let resultat = me.analyser(&cfg, &dossiers, &base, generation, d_office, &annule, &*sortie);
             // Libérés avant l'événement final : le front peut relancer aussitôt.
             drop(verrou_long);
             if let Some(c) = &me.commune {
@@ -1437,7 +1505,7 @@ impl Biblio {
         if self.motif_pas_d_analyse_auto().is_some() {
             return Ok(false);
         }
-        match self.lancer_scan(sortie) {
+        match self.lancer(sortie, Arc::new(AtomicBool::new(false)), true) {
             // Un autre administrateur analyse déjà la base commune.
             Err(m) if m == occupation::BASE_COMMUNE_OCCUPEE => Ok(false),
             r => r.map(|()| true),
@@ -1445,15 +1513,19 @@ impl Biblio {
     }
 
     /// Corps de l'analyse (dans son fil) : parcours + enregistrement, puis rechargement.
+    #[allow(clippy::too_many_arguments)]
     fn analyser(
         &self,
         cfg: &StoreConfig,
         dossiers: &[PathBuf],
         base: &Arc<ComicDatabase>,
         generation: u64,
+        d_office: bool,
         annule: &AtomicBool,
         sortie: &(dyn Fn(EvenementScan) + Send + Sync),
     ) -> Result<EvenementScan, String> {
+        // Serveur : personne ne surveille cette analyse, elle a les garde-fous de l'analyse périodique.
+        let prudente = d_office && self.suit_les_retraits();
         let progression = ScanProgress::default();
         let rapport = std::thread::scope(|s| {
             let travail = s.spawn(|| -> Result<_, String> {
@@ -1463,10 +1535,28 @@ impl Biblio {
                 let enregistres = self.livres_enregistres(&mut store)?;
                 let connus = enregistres.as_deref().unwrap_or(&base.books);
                 let masques = self.fiches_masquees(&mut store)?;
-                let portee = Portee { perimetre: &self.perimetre, masques: &masques, automatique: false };
+                let retires = if prudente {
+                    store.retraits_valables(connus.iter().chain(&masques)).map_err(|e| e.to_string())?
+                } else {
+                    Vec::new()
+                };
+                let portee = Portee {
+                    perimetre: &self.perimetre,
+                    masques: &masques,
+                    retires: &retires,
+                    automatique: prudente,
+                    fils: SCAN_THREADS,
+                };
                 let (mut rapport, ecritures) = store
                     .scan_into_dans(portee, dossiers, connus, &progression, annule, new_book_id)
                     .map_err(|e| e.to_string())?;
+                if self.suit_les_retraits() {
+                    // Sinon, la prochaine analyse automatique s'en charge.
+                    let revenus = rapport.added.iter().filter_map(|b| b.file.as_deref());
+                    if let Err(e) = store.oublier_retraits(revenus) {
+                        eprintln!("fichiers retirés de la bibliothèque : liste non mise à jour : {e}");
+                    }
+                }
                 // Fichiers déjà dans la base sous une autre fiche : ignorés, donc pas « ajoutés ».
                 if !cfg!(windows) {
                     let ignores: std::collections::HashSet<String> =
@@ -1505,12 +1595,17 @@ impl Biblio {
             g.ajoutes = rapport.added.iter().map(|b| b.id.clone()).collect();
         }
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        sortie(EvenementScan::Bilan(BilanScan::depuis_rapport(&rapport, dossiers.len())));
-        Ok(EvenementScan::Termine {
+        let fin = EvenementScan::Termine {
             ajoutes: rapport.added.len(),
             mis_a_jour: rapport.updated.len(),
             manquants: rapport.missing.len(),
-        })
+        };
+        sortie(EvenementScan::Bilan(if prudente {
+            BilanScan::prudent(rapport, dossiers.len())
+        } else {
+            BilanScan::depuis_rapport(&rapport, dossiers.len())
+        }));
+        Ok(fin)
     }
 }
 

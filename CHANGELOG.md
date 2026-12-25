@@ -5,6 +5,29 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [docker-v0.5.0] — 2026-12-26
+
+### Nouveautés
+- **Analyse automatique des dossiers** : toutes les heures, 6 ou 12 heures, ou chaque jour à l'heure choisie, même sans page ouverte.
+  Un disque absent ou un dossier vide est sauté et signalé, sans marquer ses livres manquants. Un livre retiré de la bibliothèque ne
+  revient pas de lui-même. Désactivée par défaut.
+- **Traduction automatique** en français des textes écrits par les scripts (résumé, notes, critique, informations de numérisation), avec
+  DeepL, Google ou Google sans clé. Réservée aux administrateurs, désactivée par défaut.
+- **Mise à jour des scripts fournis depuis GitHub**, à la demande d'un administrateur, sans changer d'image. Chaque fichier est
+  contrôlé, vos scripts et vos réglages ne changent pas, et le retour aux scripts de l'image reste possible.
+- **Accueil « Étagères »** : sélection de plusieurs livres, raccourcis clavier, menus complets sur les livres et les séries, glisser vers une liste.
+- **Exemple d'installation complet** en un seul fichier compose (bibliothèque, MySQL, scripts), avec son `.env.example`.
+
+### Corrections
+- Accueil « Étagères » : la largeur du détail d'un livre se règle depuis cette page, à la souris, au doigt ou au clavier.
+- Ouvrir la page pendant qu'un disque manque ne marque plus ses livres manquants.
+
+### À savoir pour la mise à jour
+- Rien ne change d'office. Les réglages et les scripts sont gardés.
+
+### Recette
+- [recette/docker-v0.5.0.md](recette/docker-v0.5.0.md)
+
 ## [docker-v0.4.0] — 2026-12-25
 
 ### Nouveautés

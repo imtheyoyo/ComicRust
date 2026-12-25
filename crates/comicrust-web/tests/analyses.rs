@@ -447,6 +447,135 @@ fn interrompue_puis_reprise() {
     assert_eq!(etat(&b, &c, "personnelle")["dernier"]["resultat"], "terminee");
 }
 
+/// Un livre retiré, fichier laissé sur le disque, ne revient que sur demande.
+#[test]
+fn livre_retire_de_la_bibliotheque() {
+    let b = Banc::nouveau();
+    tomes(&b, "bd/S", 3);
+    let c = alice(&b);
+    let h = chaque_heure(&b, &c);
+    tour(&b);
+    assert_eq!(fiches(&b, "alice").len(), 4);
+    b.ok(&c, "ouvrir_bibliotheque", json!({}));
+    let id = |fin: &str| {
+        let l = fiches(&b, "alice");
+        l.into_iter().find(|l| l.file.as_deref().unwrap().ends_with(fin)).unwrap_or_else(|| panic!("{fin}")).id
+    };
+    let retirer = |id: &str| {
+        let r = b.ok(&c, "retirer_livres", json!({ "ids": [id], "confirme": true }));
+        assert_eq!((&r["nb"], &r["erreur"]), (&json!(1), &Value::Null), "{r}");
+    };
+    let passage = |livres: usize, ignores: usize| {
+        h.avancer(HEURE);
+        assert_eq!(tour(&b), 1);
+        let p = etat(&b, &c, "personnelle");
+        assert_eq!((fiches(&b, "alice").len(), &p["dernier"]["ignores"]), (livres, &json!(ignores)), "{p}");
+    };
+    let base = StoreConfig::Sqlite(b.profil("alice").join("comicrust.db"));
+    let liste = || Store::open_existing(&base).unwrap().retraits().unwrap();
+    let un = id("T00.cbz");
+    b.ok(&c, "marquer_lecture", json!({ "ids": [un], "lu": true }));
+    retirer(&un);
+    passage(3, 1);
+    // Ouverture d'une page : personne n'a demandé d'analyse non plus.
+    let mut flux = b.flux(&c);
+    assert_eq!(b.ok(&c, "lancer_scan_auto", json!({})), json!(true));
+    attendre(&mut flux, "event: scan-termine");
+    assert_eq!(fiches(&b, "alice").len(), 3);
+
+    // « Annuler » rend le même livre, avec son avancement.
+    let r = b.ok(&c, "annuler_derniere_action", json!({}));
+    assert_eq!(r["ok"], json!(true), "{r}");
+    assert_eq!(liste(), [], "effacé aussitôt");
+    assert_eq!(id("T00.cbz"), un);
+    assert!(b.ok(&c, "detail_livre", json!({ "id": un }))["lu"].as_bool().unwrap());
+    passage(4, 0);
+
+    // L'analyse demandée le reprend ; il n'est plus dans la liste.
+    retirer(&un);
+    passage(3, 1);
+    b.ok(&c, "lancer_scan", json!({}));
+    attendre(&mut flux, "event: scan-termine");
+    assert_eq!(fiches(&b, "alice").len(), 4);
+    assert_eq!(liste(), []);
+
+    // Fichier déjà absent au moment du retrait : s'il revient un jour, il est ajouté.
+    let deux = id("T01.cbz");
+    std::fs::rename(b.chemin("bd/S/T01.cbz"), b.chemin("ailleurs")).unwrap();
+    retirer(&deux);
+    std::fs::rename(b.chemin("ailleurs"), b.chemin("bd/S/T01.cbz")).unwrap();
+    passage(4, 0);
+}
+
+/// Disque absent, passage automatique, page ouverte pour voir ce qui se passe, retour du disque : rien n'a changé.
+#[test]
+fn page_ouverte_pendant_l_absence_d_un_disque() {
+    let b = Banc::nouveau();
+    // 15 livres : sous les seuils de l'analyse manuelle, qui les marquerait manquants.
+    tomes(&b, "bd/A", 15);
+    tomes(&b, "bd/B", 30);
+    for i in 0..30 {
+        std::fs::rename(b.chemin(&format!("bd/B/T{i:02}.cbz")), b.chemin(&format!("bd/B/U{i:02}.cbz"))).unwrap();
+    }
+    let c = alice(&b);
+    let h = chaque_heure(&b, &c);
+    tour(&b);
+    b.ok(&c, "ouvrir_bibliotheque", json!({}));
+    let depart = || {
+        let mut l: Vec<String> = fiches(&b, "alice")
+            .iter()
+            .filter(|l| !l.file.as_deref().unwrap().contains("/C/"))
+            .map(|l| format!("{l:?}"))
+            .collect();
+        l.sort();
+        l
+    };
+    let avant = depart();
+    assert_eq!(avant.len(), 46);
+    let mut flux = b.flux(&c);
+    let mut ouvrir_la_page = || {
+        assert_eq!(b.ok(&c, "lancer_scan_auto", json!({})), json!(true));
+        let recu = attendre(&mut flux, "event: scan-bilan");
+        attendre(&mut flux, "event: scan-termine");
+        serde_json::from_str::<Value>(recu.trim().strip_prefix("data: ").unwrap()).unwrap()
+    };
+    // Une copie d'un tome arrive au même moment.
+    std::fs::create_dir(b.chemin("bd/C")).unwrap();
+    std::fs::copy(b.chemin("bd/A/T03.cbz"), b.chemin("bd/C/T03.cbz")).unwrap();
+    std::fs::rename(b.chemin("bd/A"), b.chemin("ailleurs")).unwrap();
+    for vide in [false, true] {
+        if vide {
+            std::fs::create_dir(b.chemin("bd/A")).unwrap();
+        }
+        h.avancer(HEURE);
+        assert_eq!(tour(&b), 1);
+        let bilan = ouvrir_la_page();
+        assert_eq!(depart(), avant, "{bilan}");
+        assert_eq!((&bilan["erreursTotal"], &bilan["erreurs"]), (&json!(0), &json!([])), "{bilan}");
+        assert_eq!(bilan["dossiersSautes"][0]["raison"], "disparition", "{bilan}");
+        for t in ["resume", "texte"] {
+            let t = bilan[t].as_str().unwrap();
+            assert!(t.contains("1 dossier sauté") && t.contains("0 erreurs"), "{t}");
+        }
+        assert_eq!(fiches(&b, "alice").len(), 46, "copie laissée de côté");
+    }
+    std::fs::remove_dir(b.chemin("bd/A")).unwrap();
+    std::fs::rename(b.chemin("ailleurs"), b.chemin("bd/A")).unwrap();
+    let bilan = ouvrir_la_page();
+    assert!(bilan.get("dossiersSautes").is_none(), "{bilan}");
+    h.avancer(HEURE);
+    assert_eq!(tour(&b), 1);
+    assert_eq!(depart(), avant);
+    assert_eq!(fiches(&b, "alice").len(), 47, "la copie est un livre de plus");
+
+    // Le bouton garde ses seuils et son bilan.
+    std::fs::rename(b.chemin("bd/A"), b.chemin("ailleurs")).unwrap();
+    b.ok(&c, "lancer_scan", json!({}));
+    assert!(!attendre(&mut flux, "event: scan-bilan").contains("dossiersSautes"));
+    attendre(&mut flux, "event: scan-termine");
+    assert_eq!(manquants(&b, "alice"), 15);
+}
+
 /// Une fiche corrigée à la main garde sa correction, même si le fichier change ensuite.
 #[test]
 fn fiche_corrigee_gardee() {

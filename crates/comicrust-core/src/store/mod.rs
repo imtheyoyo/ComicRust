@@ -44,6 +44,7 @@ mod lists;
 mod lists_tests;
 #[cfg(test)]
 mod new_books_tests;
+mod retraits;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -69,6 +70,7 @@ use schema::{BOOKS, FOLDERS};
 pub use cadre::RefusChemin;
 pub use import::{read_watch_folders, ComicRackSource, ImportOptions, ImportReport};
 pub use lists::ListsSnapshot;
+pub use retraits::{Retrait, OUBLI_SECONDES};
 pub use schema::SCHEMA_VERSION;
 
 /// Nom du fichier SQLite dans le dossier `data` (mode portable).
@@ -502,7 +504,13 @@ impl Store {
         cancel: &AtomicBool,
         new_id: impl Fn() -> String + Sync,
     ) -> Result<(ScanReport, Vec<StoreWrite>), Error> {
-        let portee = Portee { perimetre: &Perimetre::illimite(), masques: &[], automatique: false };
+        let portee = Portee {
+            perimetre: &Perimetre::illimite(),
+            masques: &[],
+            retires: &[],
+            automatique: false,
+            fils: scanner::SCAN_THREADS,
+        };
         self.scan_into_dans(portee, folders, known, progress, cancel, new_id)
     }
 
