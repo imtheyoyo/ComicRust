@@ -46,7 +46,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Avancement de lecture par compte sur la base commune (serveur, module `lecture_compte`) : même
 # version que le cœur.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 tauri = { version = "2", optional = true }
 # Dialogues natifs de fichiers (Ouvrir / Enregistrer / dossier) : lot L8, docs/tauri/ipc-dialogue.md.
 tauri-plugin-dialog = { version = "2", optional = true }
