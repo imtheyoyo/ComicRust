@@ -1,0 +1,13 @@
+Rapport de recette ComicRust docker-v0.4.0 — 25/12/2026 22:49
+Résultat : 30 OK, 0 échec, 0 non testé sur 30.
+
+PAR YOYO, à la main
+- U-01 à U-03, D-01 à D-07, T-01, S-01 à S-07, F-01 à F-03, C-01 à C-06 : OK
+
+PAR MCP, avec un compte limité à un dossier
+- M-01 : OK, scripts, réglage de la base commune, migration et comptes refusés.
+- N-01 : OK, scan, recherche, listes, avancement, extraction par livre et cloisonnement.
+- T-02 : OK sur la bibliothèque commune, le bilan n'affiche plus de nombre ComicRack ni d'écart.
+- En plus : modification d'une fiche puis annulation dans une bibliothèque personnelle, fiche revenue à l'identique.
+
+Décision GO / NO-GO : en attente.
