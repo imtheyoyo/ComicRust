@@ -547,8 +547,9 @@ pub(crate) fn copy_then_delete(from: &Path, to: &Path) -> Result<(), Error> {
         let mut dst = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         std::io::copy(&mut src, &mut dst)?;
         // Windows : `Permissions` n'est que l'attribut « lecture seule », qui gênerait la suite.
+        // Au mieux : FAT, exFAT et certains partages n'ont pas de droits à reprendre.
         #[cfg(unix)]
-        dst.set_permissions(meta.permissions())?;
+        let _ = reprendre_droits(&dst, meta.permissions());
         if let Ok(t) = meta.modified() {
             let _ = dst.set_modified(t);
         }
@@ -577,6 +578,21 @@ pub(crate) fn copy_then_delete(from: &Path, to: &Path) -> Result<(), Error> {
         return Err(e.into());
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn reprendre_droits(f: &std::fs::File, droits: std::fs::Permissions) -> std::io::Result<()> {
+    #[cfg(test)]
+    if SANS_DROITS.get() {
+        return Err(std::io::Error::from_raw_os_error(libc::EPERM));
+    }
+    f.set_permissions(droits)
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    /// Essais : volume qui ne garde pas les droits (FAT).
+    pub(crate) static SANS_DROITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Le nouveau nom de `fichier` survit à une coupure de courant (sans effet sous Windows, ni si le système de fichiers

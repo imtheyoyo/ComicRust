@@ -465,6 +465,12 @@ fn copie_entre_volumes_droits_et_coupure() {
         files::copy_then_delete(&dst, &src).unwrap();
         assert_eq!(mode(&src), m);
     }
+    // Volume sans droits (clé USB en FAT) : le livre arrive quand même.
+    files::SANS_DROITS.set(true);
+    files::copy_then_delete(&src, &dst).unwrap();
+    files::SANS_DROITS.set(false);
+    assert!(!src.exists() && std::fs::read(&dst).unwrap() == b"contenu");
+    files::copy_then_delete(&dst, &src).unwrap();
     // Échec en cours de route : rien ne reste à l'arrivée.
     write_file(&dst, b"autre");
     assert!(files::copy_then_delete(&src, &dst).is_err());

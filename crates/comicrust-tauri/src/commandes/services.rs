@@ -94,6 +94,7 @@ impl Services {
         let biblio = Biblio::avec_urls(data.clone(), urls)
             .avec_couvertures_communes(couvertures)
             .avec_perimetre(perimetre)
+            .avec_protection(config_scripts.protection())
             .avec_commune(commune);
         let lecteur = Lecteur::nouveau(data.clone(), biblio.clone());
         biblio.brancher_lecteur(lecteur.clone());

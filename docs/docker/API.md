@@ -792,9 +792,15 @@ son fichier est remis où la fiche le dit, et les autres livres sont annulés. L
 `message` nomme les autres : changés entre-temps, ils ne s'annuleront plus ; momentanément refusés (fiche occupée, base arrêtée), ils restent dans
 l'historique, « Annuler » peut être relancé pour eux seuls.
 
-**Serveur coupé pendant un déplacement**, entre le fichier et sa fiche : le déplacement en cours est noté dans le profil
-(`deplacements-en-cours.json`). À l'ouverture suivante de la bibliothèque, le fichier est remis où la fiche le dit, sans écrire la fiche ni remplacer un
-fichier. Si c'est impossible, il reste noté, le journal du serveur donne les deux chemins et le livre apparaît absent.
+**Serveur coupé pendant un déplacement**, entre le fichier et sa fiche : les déplacements en cours sont notés dans le profil
+(`deplacements-en-cours.json`), avec la bibliothèque concernée. À l'ouverture suivante de cette bibliothèque, le fichier est remis où la fiche le dit, sans
+écrire la fiche, remplacer un fichier ni créer un dossier. Rien n'est touché, la note reste et le journal du serveur donne les chemins si :
+
+- le disque de destination n'est pas monté (dossier absent, ou racine de bibliothèque vide) ;
+- les scripts ne peuvent pas modifier les fichiers (`COMICRUST_SCRIPTS_ACTIFS=0` ou `COMICRUST_ECRITURE_BIBLIOTHEQUE=0`) ;
+- la note vient d'une version qui n'y inscrivait pas la bibliothèque.
+
+Nouvel essai à l'ouverture suivante, sauf dans le dernier cas : à vérifier à la main. D'ici là, le livre apparaît absent.
 
 **Droits MySQL**, à la place de ceux de la lecture seule :
 

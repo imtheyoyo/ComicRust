@@ -23,6 +23,11 @@ struct Execution {
     progression: Option<Value>,
     derniere: Option<Instant>,
     derniere_image: Option<Instant>,
+    /// Une progression, ou son image, n'a pas encore été transmise.
+    retenue: bool,
+    image_retenue: bool,
+    /// Un rappel la transmettra ([`Suivi::a_rappeler`]).
+    rappel: bool,
     /// Question, formulaire ou liste sans réponse, suivi de ses vignettes.
     question: Vec<(String, Value)>,
     /// Toutes, dans l'ordre : un autre appareil doit les retrouver.
@@ -33,7 +38,62 @@ struct Execution {
 #[derive(Default)]
 pub struct Suivi(Mutex<VecDeque<Execution>>);
 
+impl Execution {
+    /// État complet de la progression, s'il est temps de le transmettre : ce qui a été retenu juste avant n'est pas perdu.
+    fn transmettre(&mut self) -> Option<Value> {
+        if self.derniere.is_some_and(|t| t.elapsed() < PERIODE) {
+            return None;
+        }
+        self.derniere = Some(Instant::now());
+        self.retenue = false;
+        let mut etat = self.progression.clone();
+        if self.derniere_image.is_some_and(|t| t.elapsed() < PERIODE_IMAGES) {
+            etat.as_mut().and_then(Value::as_object_mut)?.remove("image");
+        } else {
+            self.image_retenue = false;
+            if etat.as_ref().is_some_and(|e| e.get("image").is_some()) {
+                self.derniere_image = Some(Instant::now());
+            }
+        }
+        etat
+    }
+
+    /// Dans combien de temps transmettre ce qui est retenu (`None` : rien ne l'est, ou le script est fini).
+    fn echeance(&self) -> Option<Duration> {
+        let reste = |t: Option<Instant>, p: Duration| t.map_or(Duration::ZERO, |t| p.saturating_sub(t.elapsed()));
+        let progression = reste(self.derniere, PERIODE);
+        let image = reste(self.derniere_image, PERIODE_IMAGES).max(progression);
+        let quand = if self.retenue { Some(progression) } else { self.image_retenue.then_some(image) };
+        quand.filter(|_| self.fin.is_empty())
+    }
+}
+
 impl Suivi {
+    /// À appeler après chaque événement : délai avant [`Suivi::rappeler`], si une progression de `run` est retenue et que
+    /// personne ne s'en charge déjà.
+    pub fn a_rappeler(&self, run: &str) -> Option<Duration> {
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let x = g.iter_mut().find(|x| x.id == run).filter(|x| !x.rappel)?;
+        let delai = x.echeance()?;
+        x.rappel = true;
+        Some(delai)
+    }
+
+    /// Transmet la progression retenue de `run`. Rend le délai du rappel suivant, s'il en faut un. `transmettre` est appelé
+    /// sous le verrou : une progression plus récente ne peut pas passer devant.
+    pub fn rappeler(&self, run: &str, transmettre: impl FnOnce(Value)) -> Option<Duration> {
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let x = g.iter_mut().find(|x| x.id == run)?;
+        if x.echeance().is_some_and(|d| d.is_zero()) {
+            if let Some(v) = x.transmettre() {
+                transmettre(v);
+            }
+        }
+        let suite = x.echeance();
+        x.rappel = suite.is_some();
+        suite
+    }
+
     /// Note un événement ; rend ce qu'il faut transmettre au navigateur (`None` : rien).
     pub fn noter(&self, nom: &str, mut charge: Value) -> Option<Value> {
         let Some(genre) = nom.strip_prefix("script:") else { return Some(charge) };
@@ -64,18 +124,9 @@ impl Suivi {
                     }
                     (p, _) => *p = Some(charge.clone()),
                 }
-                if x.derniere.is_some_and(|t| t.elapsed() < PERIODE) {
-                    return None;
-                }
-                x.derniere = Some(Instant::now());
-                // L'état complet : une progression retenue juste avant n'est pas perdue.
-                let mut etat = x.progression.clone();
-                if x.derniere_image.is_some_and(|t| t.elapsed() < PERIODE_IMAGES) {
-                    etat.as_mut().and_then(Value::as_object_mut)?.remove("image");
-                } else {
-                    x.derniere_image = Some(Instant::now());
-                }
-                return etat;
+                x.retenue = true;
+                x.image_retenue |= charge.get("image").is_some();
+                return x.transmettre();
             }
             "question" | "formulaire" | "choix" => x.question = vec![(nom.to_string(), charge.clone())],
             "vignette" => {
@@ -161,6 +212,31 @@ mod tests {
         }
         assert_eq!(s.etat("s1"), Value::Null, "les plus anciennes sont oubliées");
         assert!(s.noter("scan-termine", json!({})).is_some());
+    }
+
+    /// `progress(fraction, detail=…, image=…)` fait deux événements de suite : le second arrive aussi, sans autre appel.
+    #[test]
+    fn derniere_progression_transmise_apres_le_delai() {
+        let s = Suivi::default();
+        s.noter("script:progression", json!({"runId": "s1", "image": "data:0"}));
+        std::thread::sleep(PERIODE);
+        assert!(s.noter("script:progression", json!({"runId": "s1", "fraction": 1.0})).is_some());
+        assert_eq!(s.noter("script:progression", json!({"runId": "s1", "detail": "d", "image": "data:1"})), None);
+        let mut delai = s.a_rappeler("s1");
+        assert_eq!(s.a_rappeler("s1"), None, "un seul rappel à la fois");
+        let mut recus = Vec::new();
+        while let Some(d) = delai {
+            std::thread::sleep(d);
+            delai = s.rappeler("s1", |v| recus.push(v));
+            assert!(recus.len() < 5);
+        }
+        assert_eq!(recus[0], json!({"runId": "s1", "fraction": 1.0, "detail": "d"}));
+        assert_eq!(recus.last().unwrap()["image"], "data:1");
+        assert_eq!((recus.len(), s.a_rappeler("s1")), (2, None), "rien d'autre à transmettre");
+        s.noter("script:progression", json!({"runId": "s1", "texte": "x"}));
+        s.noter("script:progression", json!({"runId": "s1", "texte": "y"}));
+        s.noter("script:fin", json!({"runId": "s1", "etat": "termine"}));
+        assert_eq!(s.a_rappeler("s1"), None, "script fini");
     }
 
     #[test]

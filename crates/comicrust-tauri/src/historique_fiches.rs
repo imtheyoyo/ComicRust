@@ -42,7 +42,7 @@
 
 use crate::avancement::Avancement;
 use crate::biblio::Biblio;
-use crate::deplacements::Suivi;
+use crate::deplacements::Lot;
 use crate::edition::{cible_de, compteur_deplacement, refus_ecriture_base, Cible};
 use crate::historique::{ErreurAnnulation, Inverse};
 use crate::lecteur::Lecteur;
@@ -291,6 +291,12 @@ fn conflit_livre(livres: &[&LibraryBook]) -> ErreurAnnulation {
 }
 
 impl DeltaFiches {
+    /// Note le retour de tous les fichiers, avant d'en toucher un.
+    fn noter(&self, biblio: &Biblio) -> Lot {
+        let retours = self.deplacements.iter();
+        Lot::noter(biblio, retours.map(|d| (d.livre.as_str(), d.fichier.to.clone(), d.fichier.from.clone())))
+    }
+
     fn avec_fichiers(&self) -> bool {
         !self.deplacements.is_empty()
     }
@@ -343,11 +349,7 @@ impl DeltaFiches {
             return self.annuler_par_livre(biblio, cfg, lecteur.as_ref());
         }
         // 3. Fichiers remis, en ordre inverse.
-        let suivis: Vec<(&Deplacement, Suivi)> = self
-            .deplacements
-            .iter()
-            .map(|d| (d, Suivi::noter(biblio.data(), &d.livre, &d.fichier.to, &d.fichier.from)))
-            .collect();
+        let mut lot = self.noter(biblio);
         let mut defaits: Vec<&Deplacement> = Vec::new();
         let mut echecs: Vec<(&Deplacement, String)> = Vec::new();
         for d in self.deplacements.iter().rev() {
@@ -388,8 +390,8 @@ impl DeltaFiches {
         let rapport = match rapport {
             Ok(r) => r,
             Err(e) => {
-                let rollback = refaire(&defaits);
-                rayer(suivis);
+                let rollback = refaire(&defaits, &mut lot);
+                lot.fini();
                 return Err(ErreurAnnulation::Impossible(format!(
                     "base inaccessible, rien n'a été annulé : {e}{rollback}"
                 )));
@@ -397,13 +399,13 @@ impl DeltaFiches {
         };
         if !rapport.missing.is_empty() || !rapport.conflicts.is_empty() {
             // Modification de dernière minute : fichiers remis là où l'action les avait mis.
-            let rollback = refaire(&defaits);
-            rayer(suivis);
+            let rollback = refaire(&defaits, &mut lot);
+            lot.fini();
             return Err(ErreurAnnulation::Conflit(format!(
                 "Un livre a été modifié pendant l'annulation : annulation impossible (l'action est retirée de l'historique).{rollback}"
             )));
         }
-        rayer(suivis);
+        lot.fini();
         // 5. Affichage et surveillance.
         publier(biblio, &rapport, lecteur.as_ref(), &defaits, items.iter().any(|i| i.scope == RestoreScope::Full));
         // Les actions précédentes sur ces livres doivent retrouver le nouveau compteur des lignes.
@@ -430,16 +432,6 @@ impl DeltaFiches {
             )));
         }
         Ok(())
-    }
-}
-
-/// Raye les déplacements terminés. Un fichier qui n'est ni remis ni resté en place (son échec est dans le message) reste
-/// noté.
-fn rayer(suivis: Vec<(&Deplacement, Suivi)>) {
-    for (d, s) in suivis {
-        if d.fichier.from.is_file() || d.fichier.to.is_file() {
-            s.fini();
-        }
     }
 }
 
@@ -477,16 +469,18 @@ impl DeltaFiches {
         // Sans fichier, rien ne peut se désaccorder : ces fiches partent ensemble.
         let (avec, sans) = ordre.split_at(deplaces);
         let mut echecs = 0;
+        let mut lot = self.noter(biblio);
         for e in avec {
             let issue = if echecs >= ECHECS_DE_SUITE {
                 Issue::Reste { motif: "pas essayé, la base refuse les écritures".into(), fiche_seule: false }
             } else {
                 let siens: Vec<&Deplacement> = self.deplacements.iter().rev().filter(|d| d.concerne(e)).collect();
-                self.annuler_un_livre(biblio, cfg, lecteur, e, &siens)
+                self.annuler_un_livre(&mut lot, cfg, lecteur, e, &siens)
             };
             echecs = if matches!(issue, Issue::Reste { .. }) { echecs + 1 } else { 0 };
             issues.push((e, issue));
         }
+        lot.fini();
         if !sans.is_empty() {
             issues.extend(remettre_fiches(cfg, sans));
         }
@@ -495,14 +489,12 @@ impl DeltaFiches {
 
     fn annuler_un_livre(
         &self,
-        biblio: &Biblio,
+        lot: &mut Lot,
         cfg: &DbConfig,
         lecteur: Option<&Lecteur>,
         e: &EntreeFiche,
         siens: &[&Deplacement],
     ) -> Issue {
-        let suivis: Vec<(&Deplacement, Suivi)> =
-            siens.iter().map(|d| (*d, Suivi::noter(biblio.data(), &d.livre, &d.fichier.to, &d.fichier.from))).collect();
         let chemins: Vec<PathBuf> = siens.iter().map(|d| d.fichier.to.clone()).collect();
         let _libere = lecteur.map(|l| l.liberer(&chemins));
         let mut defaits: Vec<&Deplacement> = Vec::new();
@@ -521,13 +513,11 @@ impl DeltaFiches {
             v.pop().map_or(Issue::Perdu, |(_, i)| i)
         });
         if matches!(issue, Issue::Fait(_)) {
-            rayer(suivis);
             return issue;
         }
         // La fiche n'a pas suivi : le fichier repart où elle le dit.
-        let rollback = refaire(&defaits);
+        let rollback = refaire(&defaits, lot);
         if rollback.is_empty() {
-            rayer(suivis);
             return issue;
         }
         // Resté noté : l'ouverture suivante de la bibliothèque réessaiera.
@@ -657,10 +647,11 @@ fn remettre_fiches<'a>(cfg: &DbConfig, entrees: &[&'a EntreeFiche]) -> Vec<(&'a 
 
 /// Remet les déplacements `defaits` là où l'action les avait mis (échec de l'écriture des fiches).
 /// Rend un complément de message (vide si tout est revenu).
-fn refaire(defaits: &[&Deplacement]) -> String {
+fn refaire(defaits: &[&Deplacement], lot: &mut Lot) -> String {
     let mut pb = Vec::new();
     for d in defaits.iter().rev() {
         if let Err(e) = move_file(&d.fichier.from, &d.fichier.to) {
+            lot.desaccord(&d.livre);
             pb.push(format!("{} : {e}", d.fichier.from.display()));
         }
     }

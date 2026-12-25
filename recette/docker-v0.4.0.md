@@ -27,7 +27,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Scripts hostiles : comptes, mots de passe, serveur et dossiers interdits hors d'atteinte | local | OK |
 | Bedetheque, Comic Vine (faux sites), Library Organizer et WebP, de bout en bout sur des livres factices | local | OK |
 | Dispositions, téléphone et tablette dans un navigateur ; paquet Windows de l'interface identique à l'octet près | local | OK |
-| Revue de sécurité indépendante | local | (à confirmer) |
+| Revue de sécurité indépendante et contre-vérification : aucun compte ni mot de passe lu par un script hostile ; défauts trouvés corrigés | local | OK |
+| Serveur tué net pendant des déplacements en série : livres intacts, fiches et fichiers remis d'accord au redémarrage | local | OK |
 | Image : construction, démarrage, Python, état de santé, arrêt propre ; compilation et tests Windows | CI | (à confirmer) |
 
 ## 1. Mise à jour depuis la 0.3.0

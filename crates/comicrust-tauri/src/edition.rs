@@ -16,6 +16,7 @@
 //! `Store`). Aucune dépendance à Tauri : tout est testé ici.
 
 use crate::biblio::{Biblio, GardeEdition, SourceBiblio};
+use crate::deplacements::{trajet, Lot};
 use crate::historique_fiches::{libelle_livres, DeltaFiches, Deplacement, EntreeFiche};
 use crate::lecteur::Lecteur;
 use crate::pages_livre::{self, PageModifiee, PagesLivre};
@@ -2092,6 +2093,11 @@ impl Edition {
         let mut delta = DeltaFiches::default();
         let ids_livres: Vec<String> = livres.iter().map(|b| b.id.clone()).collect();
         let compteurs_avant = self.biblio.compteurs_fiches(&cible, &ids_livres).unwrap_or_default();
+        let prevus = livres.iter().zip(&lignes).filter(|(_, l)| l.applicable()).map(|(b, l)| {
+            let (de, vers) = trajet(b, Path::new(&l.vers));
+            (b.id.as_str(), de, vers)
+        });
+        let mut lot = Lot::noter(&self.biblio, prevus);
         for (b, l) in livres.iter().zip(&lignes) {
             if !l.applicable() {
                 let (statut, message) = match &l.probleme {
@@ -2115,7 +2121,7 @@ impl Edition {
             };
             let deplacement = {
                 let _libere = self.lecteur.liberer(&[PathBuf::from(&l.de)]);
-                crate::deplacements::deplacer(self.biblio.data(), cible_ecriture, b, Path::new(&l.vers))
+                lot.deplacer(cible_ecriture, b, Path::new(&l.vers))
             };
             match deplacement {
                 Ok(m) => {
@@ -2140,6 +2146,7 @@ impl Edition {
             }
             fait += 1;
         }
+        lot.fini();
         avance.noter(a_renommer, "");
         let modifies = self.biblio.remplacer_fiches(&fraiches, false);
         if !delta.entrees.is_empty() {

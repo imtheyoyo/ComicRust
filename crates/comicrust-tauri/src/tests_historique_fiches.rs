@@ -686,3 +686,111 @@ fn mysql_comicrack_annulation_des_fiches() {
     assert!(!xml.contains("<LastPageRead>9") && !xml.contains("<CurrentPage>9"), "{xml}");
     assert!(xml.contains("<PageCount>10</PageCount>"), "{xml}");
 }
+
+/// `n` fichiers et leurs fiches ; de quoi les ranger dans `Neuf/`.
+fn a_ranger(d: &Path, n: usize) -> (Biblio, Applicateur, Plan) {
+    let (data, bd) = (d.join("data"), d.join("BD"));
+    std::fs::create_dir_all(&bd).unwrap();
+    std::fs::write(bd.join("autre.txt"), "").unwrap();
+    let livres: Vec<LibraryBook> = (0..n)
+        .map(|i| {
+            let f = bd.join(format!("{i}.cbz"));
+            std::fs::write(&f, format!("contenu {i}")).unwrap();
+            LibraryBook { id: format!("id-{i}"), file: Some(f.display().to_string()), ..Default::default() }
+        })
+        .collect();
+    let b = Biblio::nouvelle(data.clone());
+    b.configurer(&ChoixPremierDemarrage { mode: Mode::Autonome, chemin_ini: None }).unwrap();
+    let cfg = StoreConfig::Sqlite(data.join(comicrust_core::store::SQLITE_FILE_NAME));
+    Store::open_existing(&cfg).unwrap().upsert(&livres).unwrap();
+    b.ouvrir().unwrap();
+    let lecteur = Lecteur::nouveau(data, b.clone());
+    b.brancher_lecteur(lecteur.clone());
+    let edition = Edition::nouvelle(b.clone(), lecteur.clone());
+    let a = Applicateur { biblio: b.clone(), edition, lecteur };
+    let livre = |i: usize| b.livre(&format!("id-{i}")).unwrap();
+    let renames = (0..n).map(|i| (livre(i), bd.join(format!("Neuf/{i}.cbz")))).collect();
+    (b, a, Plan { renames, ..Default::default() })
+}
+
+fn ranger(b: &Biblio, a: &Applicateur, plan: &Plan) {
+    let r = a.appliquer(plan, &AtomicBool::new(false), &|_| {});
+    assert_eq!(r.moves.len(), plan.renames.len(), "{:?}", r.rename_errors);
+    b.empiler_script("x", &r, &Default::default());
+}
+
+/// Mesure : 2 000 renommages puis leur annulation (`--ignored --nocapture`).
+#[test]
+#[ignore = "mesure de durée"]
+fn mesure_renommages_et_annulation() {
+    let d = tempfile::tempdir().unwrap();
+    let (b, a, plan) = a_ranger(d.path(), 2000);
+    let t = std::time::Instant::now();
+    ranger(&b, &a, &plan);
+    println!("application : {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    assert!(b.annuler_derniere_action().unwrap().ok);
+    println!("annulation : {:?}", t.elapsed());
+}
+
+/// Le journal des déplacements est écrit une fois au début et une fois à la fin, quel que soit le nombre de fichiers.
+#[test]
+fn journal_des_deplacements_ecrit_par_lot() {
+    use crate::deplacements::{ECRITURES, FICHIER};
+    let d = tempfile::tempdir().unwrap();
+    let (b, a, plan) = a_ranger(d.path(), 30);
+    for _ in 0..2 {
+        ECRITURES.set(0);
+        ranger(&b, &a, &plan);
+        assert_eq!(ECRITURES.get(), 2, "application");
+        ECRITURES.set(0);
+        assert!(b.annuler_derniere_action().unwrap().ok);
+        assert_eq!(ECRITURES.get(), 2, "annulation");
+        assert!(!d.path().join("data").join(FICHIER).exists());
+    }
+}
+
+const DOSSIER_ENFANT: &str = "COMICRUST_ESSAI_COUPURE";
+
+/// Processus tué par le test suivant.
+#[test]
+#[ignore = "lancé par tue_en_plein_lot_puis_repare"]
+fn enfant_a_tuer() {
+    let Some(d) = std::env::var_os(DOSSIER_ENFANT) else { return };
+    let (b, a, plan) = a_ranger(Path::new(&d), 1500);
+    ranger(&b, &a, &plan);
+    std::fs::write(Path::new(&d).join("applique"), "").unwrap();
+    let _ = b.annuler_derniere_action();
+}
+
+/// Serveur tué net pendant un lot, à l'aller ou au retour : à l'ouverture suivante, chaque fichier est où sa fiche le dit.
+#[test]
+fn tue_en_plein_lot_puis_repare() {
+    for retour in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let mut enfant = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "tests_historique_fiches::enfant_a_tuer"])
+            .env(DOSSIER_ENFANT, d.path())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let ranges = || std::fs::read_dir(d.path().join("BD/Neuf")).map_or(0, |l| l.count());
+        let atteint = || match retour {
+            false => ranges() >= 200,
+            true => d.path().join("applique").exists() && ranges() <= 1200,
+        };
+        let debut = std::time::Instant::now();
+        while !atteint() {
+            assert!(debut.elapsed() < Duration::from_secs(120));
+        }
+        enfant.kill().unwrap();
+        enfant.wait().unwrap();
+        let journal = d.path().join("data").join(crate::deplacements::FICHIER);
+        let b = Biblio::nouvelle(d.path().join("data"));
+        b.ouvrir().unwrap();
+        for l in &b.base().unwrap().books {
+            assert!(Path::new(l.file.as_deref().unwrap()).is_file(), "retour {retour} : {l:?}");
+        }
+        assert!(!journal.exists(), "tout est repris");
+    }
+}

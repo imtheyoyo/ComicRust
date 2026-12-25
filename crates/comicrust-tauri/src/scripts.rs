@@ -498,6 +498,18 @@ impl ConfigScripts {
         ConfigScripts { data, dossier: PathBuf::new(), dossier_exe: PathBuf::new(), python, encadrement: None }
     }
 
+    /// Ce qui interdit de modifier les fichiers des livres (serveur web ; `None` : application Windows).
+    pub fn protection(&self) -> Option<crate::biblio::Protection> {
+        if let Some(e) = self.encadrement.clone() {
+            return Some(Arc::new(move || e.motif_fichiers()));
+        }
+        // Seul `desactives` n'a pas de dossier.
+        let sans_scripts = self.dossier.as_os_str().is_empty();
+        sans_scripts.then(|| -> crate::biblio::Protection {
+            Arc::new(|| Some("les scripts, seuls à modifier les fichiers des livres, ne sont pas activés".into()))
+        })
+    }
+
     /// Scripts d'un compte du serveur web, d'après les règles de `encadrement`.
     pub fn encadres(data: PathBuf, python: PathBuf, encadrement: Arc<dyn Encadrement>) -> ConfigScripts {
         let dossier = encadrement.dossiers().pop().map(|d| d.chemin).unwrap_or_default();

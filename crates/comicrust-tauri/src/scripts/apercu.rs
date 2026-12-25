@@ -12,7 +12,7 @@
 
 use super::encadrement::Encadrement;
 use crate::biblio::{Biblio, GardeEdition};
-use crate::deplacements::deplacer;
+use crate::deplacements::{trajet, Lot};
 use crate::edition::{self, Cible, Edition, EvenementEdition, Statut};
 use crate::lecteur::Lecteur;
 use comicrust_core::db::ComicDatabase;
@@ -673,6 +673,11 @@ impl Applicateur {
                 }
             }
             // 2. Fichiers (fiche relue après l'étape 1 si elle a changé).
+            let prevus = plan.renames.iter().map(|(b, to)| {
+                let (de, vers) = trajet(b, to);
+                (b.id.as_str(), de, vers)
+            });
+            let mut lot = Lot::noter(&self.biblio, prevus);
             for (i, (book, to)) in plan.renames.iter().enumerate() {
                 if stop.load(Ordering::SeqCst) {
                     out.interrupted += plan.renames.len() - i;
@@ -689,7 +694,7 @@ impl Applicateur {
                 };
                 let deplacement = {
                     let _libere = self.lecteur.liberer(std::slice::from_ref(&de));
-                    deplacer(self.biblio.data(), cible_ecriture(&mut store, &cible), &current, to)
+                    lot.deplacer(cible_ecriture(&mut store, &cible), &current, to)
                 };
                 match deplacement {
                     Ok(m) => {
@@ -705,6 +710,7 @@ impl Applicateur {
                     Err(e) => out.rename_errors.push((book.id.clone(), e.to_string())),
                 }
             }
+            lot.fini();
             out.fraiches = fraiches.into_values().collect();
         }
         // 3. Infos dans les fichiers : écriture existante (garde reprise par l'édition).

@@ -1026,3 +1026,65 @@ fn parcours_bibliotheque_personnelle() {
     drop(flux);
     fournis::parcours(b, admin, &livre, actifs, |_, _| {});
 }
+
+/// Fichier et fiche séparés par une coupure : le serveur ne remet le fichier que s'il a le droit d'écrire dans la
+/// bibliothèque.
+#[test]
+fn reparation_apres_coupure_seulement_avec_l_ecriture() {
+    let b = Banc::regle(Delais::default(), |r, c| {
+        if r.join("ecrire").exists() {
+            actifs_en_ecriture(r, c);
+        } else if r.join("actifs").exists() {
+            actifs(r, c);
+        }
+    });
+    let livre = b.bibliotheque(&b.admin());
+    let (ici, ailleurs) = (b.chemin("bd/Album 01.cbz"), b.chemin("bd/Neuf/Album.cbz"));
+    std::fs::create_dir(b.chemin("bd/Neuf")).unwrap();
+    std::fs::rename(&ici, &ailleurs).unwrap();
+    let journal = b.profil("alice").join("deplacements-en-cours.json");
+    let note = json!([{ "source": "personnelle", "livre": livre, "de": ici, "vers": ailleurs }]);
+    std::fs::write(&journal, note.to_string()).unwrap();
+    let rouvrir = |b: Banc| {
+        let b = b.relancer();
+        let c = Banc::cookie(&b.connexion("alice", MDP));
+        b.ok(&c, "ouvrir_bibliotheque", json!({}));
+        b
+    };
+    let mut b = b;
+    for marque in [None, Some("actifs")] {
+        if let Some(m) = marque {
+            std::fs::write(b.chemin(m), "").unwrap();
+        }
+        b = rouvrir(b);
+        assert!(!Path::new(&ici).exists() && Path::new(&ailleurs).is_file(), "{marque:?}");
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), note.to_string(), "note gardée");
+    }
+    std::fs::write(b.chemin("ecrire"), "").unwrap();
+    let _b = rouvrir(b);
+    assert!(Path::new(&ici).is_file() && !Path::new(&ailleurs).exists());
+    assert!(!journal.exists());
+}
+
+/// La dernière image donnée à `progress` arrive au navigateur, même si le script n'appelle plus rien.
+#[test]
+fn derniere_image_de_progression_transmise() {
+    let mut a = Atelier::nouveau(actifs);
+    a.ecrire(
+        "gif = b'GIF89a\\x01\\x00\\x01\\x00\\x80\\x00\\x00\\x00\\x00\\x00\\xff\\xff\\xff,\\x00\\x00\\x00\\x00\\x01\\x00\\x01\\x00\\x00\\x02\\x02D\\x01\\x00;'\n\
+         comicrust.progress(0.5, 'un', image=gif)\n\
+         comicrust.progress(1.0, 'deux', detail='fin', image=gif)\n\
+         time.sleep(4)",
+    );
+    let run = a.lancer();
+    let debut = Instant::now();
+    loop {
+        let (nom, c) = a.evenement(&["script:progression", "script:fin"]);
+        assert_eq!(nom, "script:progression", "script fini avant l'image : {c}");
+        if c["detail"] == "fin" && c["image"].is_string() {
+            break;
+        }
+    }
+    assert!(debut.elapsed() < Duration::from_secs(4), "avant la fin du script");
+    a.b.ok(&a.admin, "script_arreter", json!({ "runId": run }));
+}

@@ -394,14 +394,18 @@ impl Rangement {
     }
 
     fn ouvrir(cfg: &DbConfig, racine: &Path) -> Biblio {
+        let biblio = Self::biblio(cfg, racine);
+        biblio.ouvrir().unwrap();
+        biblio
+    }
+
+    fn biblio(cfg: &DbConfig, racine: &Path) -> Biblio {
         let cfg = cfg.clone();
         let table = table(&racine.join("bd"));
         let source =
             SourceCommune::avec_fiches(CibleBase::Comicrack, Box::new(move || Ok(cfg.clone())), table, None, true);
         let compte = CompteCommun::nouveau(source, racine, true, false, Box::new(|| true));
-        let biblio = Biblio::nouvelle(racine.to_path_buf()).avec_commune(Some(compte));
-        biblio.ouvrir().unwrap();
-        biblio
+        Biblio::nouvelle(racine.to_path_buf()).avec_commune(Some(compte))
     }
 
     /// Pour chaque livre : dossier de la fiche, dossier du fichier. Ils doivent toujours être le même.
@@ -500,15 +504,33 @@ fn annulation_livre_par_livre_fiche_verrouillee() {
     assert_eq!(r.biblio.etat_historique().taille, 0);
 }
 
-/// Serveur coupé entre le fichier et la fiche : remis d'accord à l'ouverture suivante, la fiche fait foi.
+/// Serveur coupé entre le fichier et la fiche : remis d'accord à l'ouverture suivante, la fiche fait foi. Seulement pour la
+/// bibliothèque qui a noté le déplacement, et si les fichiers peuvent être modifiés.
 #[test]
 fn coupure_entre_fichier_et_fiche_reparee_a_l_ouverture() {
     let Some(mut r) = Rangement::nouveau("coupure") else { return };
     let (neuf, serie) = (r.racine.join("bd/Neuf/Serie/1.cbz"), r.racine.join("bd/Serie/1.cbz"));
     let journal = r.racine.join(crate::deplacements::FICHIER);
-    let note = serde_json::json!([{ "livre": RANGES[1], "de": neuf, "vers": serie }]);
     std::fs::rename(&neuf, &serie).unwrap();
-    std::fs::write(&journal, note.to_string()).unwrap();
+    let source = r.biblio.source_des_notes().unwrap();
+    let noter = |source: Option<&str>| {
+        let mut note = serde_json::json!({ "livre": RANGES[1], "de": neuf, "vers": serie });
+        if let Some(s) = source {
+            note["source"] = serde_json::json!(s);
+        }
+        std::fs::write(&journal, serde_json::json!([note]).to_string()).unwrap();
+    };
+    // Autre bibliothèque, mêmes identifiants ; note d'une version précédente ; fichiers protégés.
+    for (s, protege) in [(Some("personnelle"), false), (None, false), (Some(source.as_str()), true)] {
+        noter(s);
+        let avant = std::fs::read(&journal).unwrap();
+        let b = Rangement::biblio(&r.cfg, &r.racine);
+        let motif: crate::biblio::Protection = Arc::new(move || protege.then(|| "lecture seule".into()));
+        b.avec_protection(Some(motif)).ouvrir().unwrap();
+        assert!(serie.is_file() && !neuf.exists(), "{s:?} {protege}");
+        assert_eq!(std::fs::read(&journal).unwrap(), avant, "note gardée telle quelle");
+    }
+    noter(Some(&source));
     let b = Rangement::ouvrir(&r.cfg, &r.racine);
     r.verifier(["Neuf"; 3]);
     assert!(!journal.exists());

@@ -46,6 +46,11 @@ pub fn permis(chemin: &Path) -> bool {
     racines.iter().filter_map(|r| r.canonicalize().ok()).any(|r| reel.starts_with(r))
 }
 
+/// Racines du serveur (vide hors mode confiné).
+pub fn racines() -> Vec<PathBuf> {
+    RACINES.read().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_default()
+}
+
 /// Refuse le format WebComic en mode confiné.
 pub(crate) fn verifier_webcomic() -> Result<(), Error> {
     if actif() {

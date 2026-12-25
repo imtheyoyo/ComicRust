@@ -24,12 +24,14 @@ use comicrust_tauri::commandes::services::Services;
 use comicrust_tauri::commune::CompteCommun;
 use comicrust_tauri::couvertures_communes::{CacheCommun, Limites};
 use comicrust_tauri::urls::BaseUrlImages;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
+const PROGRESSION: &str = "script:progression";
 /// Événements gardés pour un abonné lent avant d'en perdre.
 const FILE_EVENEMENTS: usize = 1024;
 /// Attente des travaux en cours d'un profil remplacé. Au-delà, ils finissent sans rien pouvoir lire.
@@ -104,8 +106,7 @@ impl Profil {
         let (tx, perimetre) = (evenements.clone(), bac.perimetre().clone());
         let suivi = Arc::new(Suivi::default());
         let memoire = suivi.clone();
-        let emetteur = Emetteur::nouveau(move |nom, charge| {
-            let Some(charge) = memoire.noter(nom, charge) else { return };
+        let transmettre = move |nom: &str, charge: Value| {
             if !perimetre.est_revoque() {
                 // Personne à l'écoute : sans importance.
                 let _ = tx.send(Evenement {
@@ -114,6 +115,22 @@ impl Profil {
                     source: Some(perimetre.clone()),
                 });
             }
+        };
+        let emetteur = Emetteur::nouveau(move |nom, charge| {
+            let run = charge.get("runId").filter(|_| nom == PROGRESSION).and_then(Value::as_str).map(str::to_string);
+            if let Some(charge) = memoire.noter(nom, charge) {
+                transmettre(nom, charge);
+            }
+            // Progression retenue parce que trop rapprochée : transmise un peu plus tard, même sans suite.
+            let Some((run, delai)) = run.and_then(|r| memoire.a_rappeler(&r).map(|d| (r, d))) else { return };
+            let (memoire, transmettre) = (memoire.clone(), transmettre.clone());
+            std::thread::spawn(move || {
+                let mut suite = Some(delai);
+                while let Some(d) = suite {
+                    std::thread::sleep(d);
+                    suite = memoire.rappeler(&run, |charge| transmettre(PROGRESSION, charge));
+                }
+            });
         });
         let scripts = ouverture.scripts.config_du_compte(data.clone(), &bac, ouverture.admin);
         let services = Services::assembler_avec(

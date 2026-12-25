@@ -565,6 +565,9 @@ pub enum SourceBiblio {
     Aucune,
 }
 
+/// Voir [`Biblio::avec_protection`].
+pub type Protection = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// Bibliothèque ouverte, partageable entre les commandes et les fils (clonage bon marché).
 #[derive(Clone)]
 pub struct Biblio {
@@ -597,6 +600,8 @@ pub struct Biblio {
     /// [`Biblio::brancher_lecteur`]. Cycle voulu (le lecteur garde la bibliothèque) : les deux
     /// vivent autant que l'application.
     pub(crate) lecteur_annulation: Arc<Mutex<Option<crate::lecteur::Lecteur>>>,
+    /// Serveur web : pourquoi les fichiers des livres ne doivent pas être modifiés.
+    protection: Option<Protection>,
     /// Tests : appelé une fois par `ouvrir` entre le chargement et l'installation de la base
     /// (simule une écriture concurrente).
     #[cfg(test)]
@@ -652,6 +657,7 @@ impl Biblio {
             manquants_en_cache: Arc::default(),
             historique: Default::default(),
             lecteur_annulation: Arc::default(),
+            protection: None,
             #[cfg(test)]
             crochet_chargement: Arc::default(),
         }
@@ -660,6 +666,15 @@ impl Biblio {
     /// Range les couvertures dans un cache partagé au lieu de `data\couvertures`.
     pub fn avec_couvertures_communes(self, cache: Option<Arc<CacheCommun>>) -> Self {
         Biblio { communes: cache, ..self }
+    }
+
+    /// Serveur web : `motif` dit pourquoi les fichiers des livres ne se modifient pas (`None` : ils se modifient).
+    pub fn avec_protection(self, motif: Option<Protection>) -> Self {
+        Biblio { protection: motif, ..self }
+    }
+
+    pub(crate) fn motif_fichiers_proteges(&self) -> Option<String> {
+        self.protection.as_ref().and_then(|p| p())
     }
 
     /// Forme des adresses d'images de ce service.
