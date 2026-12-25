@@ -86,7 +86,8 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-- (à remplir pendant la recette)
+- D-01, accueil « Étagères » : la largeur du détail du livre ne se règle pas depuis cette page (elle se règle dans « Livres »). Correctif prévu dans la
+  prochaine grande mise à jour.
 
 ## Limites connues
 
@@ -104,4 +105,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | |
+| **GO / NO-GO** | **GO** (Yoyo, 25/12/2026) |
