@@ -614,7 +614,7 @@ commandes, mêmes thèmes de couleurs. Téléphone et tablette gardent leur disp
 | 3 interface | dispositions B et C, 5 colonnes, écrans des scripts, choix de l'écriture ComicRack | `frontend/` |
 | 4 relecture | sécurité et sûreté des données | aucun |
 
-### Prochaine grande mise à jour, `docker-v0.5.0` (demandes de Yoyo, non commencée)
+### Prochaine grande mise à jour, `docker-v0.5.0` (demandes de Yoyo, commencée le 25/12/2026)
 
 - **Accueil « Étagères » (25/12/2026).** Poignée de redimensionnement entre les livres et le détail du livre, à la souris, au doigt et au clavier, comme dans
   « Livres » ; une seule largeur enregistrée pour toutes les pages.
@@ -625,3 +625,24 @@ commandes, mêmes thèmes de couleurs. Téléphone et tablette gardent leur disp
   - même contrôle d'intégrité que sous Windows (manifeste et empreintes), dépôt officiel seulement ;
   - la version la plus récente l'emporte entre l'image et la mise à jour, pour qu'une nouvelle image ne soit pas masquée par d'anciens fichiers ;
   - réglages gardés ; retour possible aux scripts de l'image.
+- **Analyse périodique des dossiers (25/12/2026).** Les nouveaux livres apparaissent sans lancer le scan à la main.
+  - Réglage par bibliothèque : chaque compte pour sa bibliothèque personnelle, un administrateur pour la bibliothèque commune de ComicRust.
+    Sans objet pour la base de ComicRack, où c'est ComicRack qui ajoute les livres.
+  - Jamais (par défaut), toutes les heures, toutes les 6 ou 12 heures, ou chaque jour à une heure choisie. Fonctionne sans page ouverte et
+    après un redémarrage.
+  - Même analyse que le bouton, un seul compte à la fois sur le serveur, sans gêner la lecture ; jamais pendant une migration, un script ou une autre analyse.
+  - Disque absent ou dossier surveillé vide : l'analyse de ce dossier est sautée et signalée ; aucun livre n'y est marqué manquant.
+  - Dernier passage, résultat et prochain passage visibles dans les réglages. Pas d'accès par MCP au réglage.
+- **Traduction automatique des textes (25/12/2026).** Comme sous Windows : Résumé, Notes, Critique et Informations de numérisation écrits par les scripts,
+  traduits en français (DeepL, Google, ou Google gratuit sans clé). Désactivée par défaut.
+  - Réservée aux administrateurs, comme les scripts, et réglée par compte. Clés chiffrées comme les autres secrets du serveur, jamais renvoyées ni
+    journalisées, hors de portée des scripts. Réglage refusé par MCP.
+
+**Découpage de la 0.5.0**
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| 1 analyse | planification, garde-fous, état | `biblio.rs`, `scan`, `reglages.rs` (analyse), nouveau module du serveur, `API.md` section 13 |
+| 2 scripts | mise à jour depuis GitHub, traduction, version, notice | `scripts_maj.rs`, `traduction.rs`, `scripts/`, `docker/`, `API.md` section 12, `INSTALLATION.md` |
+| 3 interface | poignée de l'accueil, écrans des lots 1 et 2 | `frontend/` |
+| 4 relecture | sécurité et sûreté des données | aucun |
