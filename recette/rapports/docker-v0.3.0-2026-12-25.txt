@@ -19,3 +19,6 @@ DEMANDES ET REMARQUES POUR LA PROCHAINE VERSION
 COMPLÉMENT DU 25/12/2026 09:04
 - C-02 et C-06 : OK.
 - C-01 : documentation pas assez précise ; section « Mot de passe » de la notice réécrite avec un exemple complet. Test à refaire.
+
+COMPLÉMENT DU 25/12/2026 09:10
+- C-01 : OK, avec la notice réécrite. Tous les bloquants sont validés ; décision GO / NO-GO en attente.
