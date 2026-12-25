@@ -91,6 +91,7 @@ impl Monde {
             ids: ids.iter().map(|s| s.to_string()).collect(),
             champs: champs.iter().map(|(n, v)| ChampModifie { nom: n.to_string(), valeur: v.to_string() }).collect(),
             pages: None,
+            versions: Default::default(),
             ecrire_dans_fichier: ecrire,
             confirme: false,
         };
@@ -147,6 +148,7 @@ fn modification_sans_changement_ou_refusee_n_empile_rien() {
         ids: s(&[&t1]),
         champs: vec![ChampModifie { nom: "Month".into(), valeur: "13".into() }],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -489,6 +491,7 @@ fn annuler_un_script_fiches_et_renommage() {
             (m.biblio.livre(&a1).unwrap(), nouveau_a1.clone()),
         ],
         write_info: Vec::new(),
+        ..Default::default()
     };
     let r = applicateur.appliquer(&plan, &AtomicBool::new(false), &|_| {});
     assert!(r.complet(), "{:?}", r.problemes(|i| i.to_string()));
@@ -638,6 +641,7 @@ fn mysql_comicrack_annulation_des_fiches() {
         ids: s(&[id1, id2]),
         champs: champs.iter().map(|(n, v)| ChampModifie { nom: n.to_string(), valeur: v.to_string() }).collect(),
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };

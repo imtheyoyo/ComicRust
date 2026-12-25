@@ -61,7 +61,8 @@ Dans Portainer (*Stacks*), coller `compose.yaml` et saisir les variables de `.en
 | Dans le conteneur | Contenu | Accès |
 |---|---|---|
 | `/data` | comptes, profils, bases | lecture et écriture, **à sauvegarder** |
-| `/bd` | bibliothèque de BD | lecture seule |
+| `/bd` | bibliothèque de BD | lecture seule, sauf choix pour les scripts (section 7) |
+| `/scripts` | vos scripts Python, facultatif (section 7) | lecture seule |
 | `/extraction` | pages extraites, un sous-dossier par livre, dans celui du compte s'il n'est pas administrateur | lecture et écriture |
 
 Pour deux bibliothèques : `docker/compose.partage2.yaml` monte `DOSSIER_BD2` sous `/bd2`. Au-delà : ajouter un volume `:ro` par dossier et lister les chemins du conteneur dans
@@ -108,6 +109,15 @@ docker compose up -d
 
 Ne mettre à jour qu'après validation de la recette de la version. Retour arrière : remettre l'ancienne étiquette
 et, si la version plus récente a modifié les données, restaurer la copie de `/data`.
+
+### De la 0.3.0 à la 0.4.0
+
+Suivre les commandes ci-dessus avec l'étiquette `0.4.0` et une sauvegarde nommée `data.sauvegarde-0.3.0`. Reprendre aussi le `compose.yaml` de cette version, ou
+y passer `stop_grace_period` à `45s`. Rien d'autre ne change d'office : les scripts Python (section 7) et l'écriture dans la base de ComicRack sont
+désactivés tant que vous ne les choisissez pas.
+
+Retour à la 0.3.0 : remettre l'étiquette `0.3.0` et relancer **sans** `compose.scripts.yaml` ni `compose.ecriture.yaml`. Les réglages des scripts sont
+ignorés, pas effacés ; les fichiers renommés ou convertis par un script le restent.
 
 ### De la 0.2.0 à la 0.3.0
 
@@ -173,16 +183,16 @@ sudo cp -a /opt/comicrust/data.sauvegarde-0.1.0 /opt/comicrust/data
 
 Une bibliothèque partagée par les comptes qui la choisissent. Deux bases possibles :
 
-- **celle de ComicRack**, toujours en lecture seule. ComicRack continue de s'en servir ; ses changements arrivent en quelques
-  secondes ;
+- **celle de ComicRack**, en lecture seule sauf choix contraire. ComicRack continue de s'en servir ; ses changements arrivent en quelques
+  secondes. Un administrateur peut y autoriser la modification des fiches : « Modifier les fiches de ComicRack » plus bas ;
 - **celle de ComicRust**, modifiée et analysée par les administrateurs, consultée par les autres comptes.
 
-Dans les deux cas, chaque compte garde son avancement de lecture et ne voit que ses dossiers partagés. Rien n'est jamais écrit dans
-la base de ComicRack, avancement compris. La liaison MySQL n'est pas chiffrée : réseau local de confiance seulement.
+Dans les deux cas, chaque compte garde son avancement de lecture et ne voit que ses dossiers partagés. Tant que vous n'avez pas choisi l'écriture, rien
+n'est écrit dans la base de ComicRack ; l'avancement n'y est jamais écrit, même alors. La liaison MySQL n'est pas chiffrée : réseau local de confiance seulement.
 
 > **Deux bases distinctes.** Pour « Celle de ComicRust », ne jamais donner le nom de la base de ComicRack : créer une base à part,
 > vide. ComicRust refuse une base qui contient les tables de ComicRack, et n'y crée rien. Un utilisateur MySQL limité à `SELECT` sur la base de
-> ComicRack est une seconde protection.
+> ComicRack (ou aux trois colonnes de « Modifier les fiches de ComicRack ») est une seconde protection.
 
 ### Utilisateur MySQL
 
@@ -382,6 +392,96 @@ l'avancement de ComicRack ; tous les autres comptes partent de zéro.
 
 Si MySQL s'arrête, ce qui est déjà chargé reste consultable et lisible, et l'avancement est enregistré. Le retour est automatique.
 
+### Modifier les fiches de ComicRack (facultatif)
+
+Par défaut, ComicRust ne fait que lire la base de ComicRack. Un administrateur peut l'autoriser à en modifier les **fiches**, depuis la fenêtre « Infos » ou par un
+script (section 7). Les autres comptes restent en lecture seule.
+
+| Écrit dans la base | Jamais écrit |
+|---|---|
+| les champs que vous modifiez, les pages, les valeurs personnalisées | l'avancement de lecture |
+| le chemin d'un fichier déplacé par un script, la taille et la date d'un fichier réécrit | les listes, les livres ajoutés ou retirés, la structure des tables |
+
+ComicRack peut rester ouvert. Une fiche qu'il a changée entre-temps n'est pas écrasée : ComicRust la signale et la laisse telle quelle.
+
+#### Exemple complet
+
+Mêmes valeurs fictives que dans « Mot de passe » : serveur MySQL `192.168.0.50`, base `comicrack`, utilisateur `comicrust_lecture`. `192.168.0.20` est l'adresse du serveur
+Docker vue par MySQL, celle déjà écrite après `@` dans votre `CREATE USER`.
+
+**Étape 1. Sauvegarder la base de ComicRack.** « Annuler » ne remplace pas une sauvegarde. Fermer ComicRack, puis, sur une machine où `mysqldump` est installé :
+
+```sh
+mysqldump -h 192.168.0.50 -P 3306 -u root -p --single-transaction --default-character-set=utf8mb4 \
+  --databases comicrack > comicrack-avant-ecriture.sql
+tail -n 1 comicrack-avant-ecriture.sql
+```
+
+`root` est l'administrateur de MySQL ; son mot de passe est demandé. La dernière ligne doit commencer par `-- Dump completed`. Sinon la sauvegarde est incomplète :
+ne pas continuer. Si `root` ne peut se connecter que depuis la machine de MySQL, lancer la commande sur celle-ci, sans `-h` ni `-P`. Sous Windows, dans l'invite de commandes, écrire tout
+sur une seule ligne sans `\` et ouvrir le fichier pour en lire la fin.
+
+Pour restaurer un jour, ComicRack fermé et conteneur arrêté. Tout ce qui a changé depuis la sauvegarde est alors perdu :
+
+```sh
+mysql -h 192.168.0.50 -P 3306 -u root -p --default-character-set=utf8mb4 < comicrack-avant-ecriture.sql
+```
+
+**Étape 2. Vérifier les tables**, connecté à MySQL en administrateur :
+
+```sql
+SELECT table_name, engine FROM information_schema.tables
+WHERE table_schema = 'comicrack' AND table_name IN ('comics', 'changes');
+```
+
+Les deux lignes doivent indiquer `InnoDB`. Avec un autre moteur (`MyISAM`), une écriture interrompue ne pourrait pas être annulée : ComicRust refuse ce mode.
+Après la sauvegarde, ComicRack fermé, elles se convertissent avec `ALTER TABLE comicrack.comics ENGINE=InnoDB;` et `ALTER TABLE comicrack.changes ENGINE=InnoDB;`.
+
+**Étape 3. Donner les droits.** L'utilisateur existant garde son mot de passe et son `SELECT` ; il reçoit la modification de trois colonnes, rien de plus :
+
+```sql
+GRANT SELECT, UPDATE (data, update_counter) ON comicrack.comics TO 'comicrust_lecture'@'192.168.0.20';
+GRANT SELECT, UPDATE (update_counter) ON comicrack.changes TO 'comicrust_lecture'@'192.168.0.20';
+SHOW GRANTS FOR 'comicrust_lecture'@'192.168.0.20';
+```
+
+La dernière commande doit montrer ces deux droits. Ne donner ni `INSERT`, ni `DELETE`, ni `CREATE`, `ALTER` ou `DROP` : ComicRust ne s'en sert pas ici, et leur absence protège la base.
+Rien à changer dans le compose, dans `.env` ou dans le fichier secret ; ne pas redémarrer le conteneur.
+
+**Étape 4. Autoriser dans ComicRust.** Compte administrateur : *Réglages*, « Bibliothèque de mon compte », *Bibliothèque commune du serveur…*, « Droits » :
+
+1. Choisir *Lecture et écriture des fiches*. La fenêtre doit dire « L'utilisateur MySQL peut modifier les fiches. »
+2. Cocher les deux confirmations, puis *Autoriser l'écriture*.
+3. **Enregistrer** : avant cela, rien n'est actif.
+
+**Étape 5. Vérifier.** Modifier les notes d'un seul livre et enregistrer. Dans ComicRack, la modification apparaît à son actualisation suivante. Contrôler ce livre avant d'en modifier d'autres.
+
+#### Revenir à la lecture seule
+
+Dans la même fenêtre, choisir *Lecture seule*, puis *Enregistrer* : effet immédiat. Retirer ensuite les droits dans MySQL :
+
+```sql
+REVOKE UPDATE (data, update_counter) ON comicrack.comics FROM 'comicrust_lecture'@'192.168.0.20';
+REVOKE UPDATE (update_counter) ON comicrack.changes FROM 'comicrust_lecture'@'192.168.0.20';
+```
+
+La consultation continue. Les fiches déjà modifiées le restent.
+
+#### En cas d'erreur
+
+| Message ou symptôme | Cause et correction |
+|---|---|
+| « L'utilisateur MySQL n'a pas le droit de modifier les fiches » | étape 3 non faite, ou faite pour une autre adresse après `@` : comparer avec `SELECT user, host FROM mysql.user;` |
+| `There is no such grant defined` au `REVOKE` | l'adresse ou le nom diffère de ceux du `GRANT` : reprendre ce que montre `SHOW GRANTS` |
+| `Can't find any matching row in the user table` ou `You are not allowed to create a user with GRANT` | l'utilisateur n'existe pas avec cette adresse : le créer d'abord (« Utilisateur MySQL » plus haut) |
+| « n'est pas en InnoDB » | étape 2 |
+| « La table « changes » n'a pas la ligne attendue de ComicRack » | ouvrir puis fermer une fois ComicRack sur cette base ; vérifier que c'est bien la sienne |
+| « Fiche modifiée dans ComicRack entre-temps : non écrite » | normal : rouvrir la fiche et recommencer |
+| « Annuler » refusé juste après une modification | ComicRack, ouvert, a déjà réécrit la fiche : corriger le champ à la main |
+| « chemin refusé » pour un fichier déplacé | aucune ligne de correspondance pour ce dossier, ou chemin trop long pour Windows ; le fichier n'a pas bougé |
+| `mysqldump: command not found` | l'installer (`mariadb-client` sous Debian), ou lancer la commande sur la machine de MySQL |
+| `Access denied; you need (at least one of) the PROCESS privilege(s)` | ajouter `--no-tablespaces` à la commande `mysqldump` |
+
 ### Migrer une bibliothèque
 
 *Réglages*, *Migrer une bibliothèque…* (administrateurs). Trajets possibles :
@@ -414,7 +514,231 @@ compris pour une bibliothèque personnelle, ComicRust demande de copier de nouve
 L'avancement repris est celui du compte qui migre ; les autres gardent le leur. Après une migration vers MySQL, sauvegarder aussi cette base : elle n'est
 pas dans `/data`.
 
-## 7. Pilotage par une IA (MCP)
+## 7. Scripts Python (facultatif)
+
+Les mêmes scripts que dans l'application Windows : nettoyage des fiches, Bedetheque, Comic Vine, Library Organizer, conversion en WebP… et les
+vôtres. Désactivés par défaut, réservés aux comptes **administrateurs**, jamais accessibles par MCP. Écrire un script :
+[scripts.md](../scripts.md).
+
+> **Un script est un programme.** ComicRust l'enferme : il ne peut lire ni les comptes, ni les mots de passe, ni la base du serveur, seulement la
+> bibliothèque, les scripts et son dossier de travail. Mais :
+>
+> - **le réseau lui reste ouvert** (il en faut pour Bedetheque et Comic Vine) : un script malveillant peut envoyer ailleurs ce qu'il lit, c'est-à-dire vos
+>   livres, leurs fiches et ses propres réglages, clé Comic Vine comprise ;
+> - avec l'écriture activée (étape 4), un script malveillant ou défectueux peut **abîmer ou supprimer des livres**.
+>
+> Ne déposer que des scripts dont vous connaissez l'origine, et sauvegarder la bibliothèque avant d'activer l'écriture.
+
+| Ce que vous voulez faire | À activer |
+|---|---|
+| Compléter ou nettoyer des **fiches** (Bedetheque, Comic Vine, nettoyage) | étapes 1 à 3 |
+| Renommer, déplacer, convertir des **fichiers** (Library Organizer, « Ranger les fichiers », WebP) | étapes 1 à 4 |
+| Enregistrer les fiches dans la base **de ComicRack** | en plus, section 6, « Modifier les fiches de ComicRack » |
+
+### Exemple complet
+
+Toutes les valeurs sont fictives : les remplacer par les vôtres, partout où elles reviennent.
+
+| Élément | Valeur de l'exemple | Où la trouver |
+|---|---|---|
+| Dossier de la pile (`compose.yaml` et `.env`) | `/opt/comicrust` | dossier créé à l'installation |
+| `PUID` et `PGID` | `1000` et `1000` | déjà dans `.env` |
+| Bibliothèque sur l'hôte | `/srv/exemple/bd` | déjà dans `.env`, `DOSSIER_BD` |
+| Dossier de vos scripts | `/opt/comicrust/scripts` | créé à l'étape 2 |
+
+**Étape 1. Vérifier le serveur**, en SSH. L'enfermement s'appuie sur une protection du noyau Linux, Landlock :
+
+```sh
+uname -r                                           # 5.13 au moins, 6.12 ou plus conseillé
+sudo cat /sys/kernel/security/lsm                  # la ligne doit contenir « landlock »
+docker version --format '{{.Server.Version}}'      # 20.10.18 au moins
+```
+
+Exemple de réponses correctes : `6.12.9-amd64`, puis `lockdown,capability,landlock,yama,apparmor`, puis `28.0.1`. Si « landlock » manque, voir
+« Noyau sans Landlock » plus bas. Un conteneur emploie le noyau de l'hôte : rien à installer dans l'image.
+
+**Étape 2. Créer le dossier de vos scripts**, même si vous n'en avez aucun. Ceux de ComicRust sont déjà dans l'image, ne pas les copier ici.
+
+```sh
+sudo install -d -m 755 -o 1000 -g 1000 /opt/comicrust/scripts
+sudo ls -ld /opt/comicrust/scripts
+```
+
+La seconde commande doit répondre `drwxr-xr-x 2 1000 1000 …`, ou le nom du compte à la place de `1000`.
+
+**Étape 3. Activer les scripts.** Suivre **A** ou **B**, pas les deux.
+
+**A. Pile gérée en ligne de commande.** Copier `docker/compose.scripts.yaml` dans `/opt/comicrust`, à côté de `compose.yaml`. Ne pas le modifier.
+Dans `/opt/comicrust/.env`, ajouter les lignes suivantes. Si `COMPOSE_FILE` y est déjà (MySQL, deuxième partage), garder ce qu'il contient et ajouter
+seulement `:compose.scripts.yaml` à la fin.
+
+```sh
+DOSSIER_SCRIPTS=/opt/comicrust/scripts
+COMPOSE_FILE=compose.yaml:compose.scripts.yaml
+```
+
+Exemple avec MySQL : `COMPOSE_FILE=compose.yaml:compose.mysql.yaml:compose.scripts.yaml`. Puis, dans `/opt/comicrust` :
+
+```sh
+docker compose up -d
+docker compose logs comicrust | grep "Scripts Python"
+```
+
+**B. Pile gérée dans Portainer, ou un seul fichier compose.** Ajouter les lignes marquées `# ajout` au service `comicrust`, sous les rubriques
+`environment` et `volumes` qui existent déjà, puis *Update the stack* :
+
+```yaml
+services:
+  comicrust:
+    # … lignes existantes …
+    pids_limit: 512                                # ajout
+    environment:
+      # … lignes existantes …
+      COMICRUST_SCRIPTS_ACTIFS: "1"                # ajout
+    volumes:
+      # … lignes existantes …
+      - /opt/comicrust/scripts:/scripts:ro         # ajout : votre dossier à gauche, ne pas changer la droite
+```
+
+Ne pas écrire une deuxième fois `environment:` ou `volumes:`. Garder les guillemets autour de `"1"`.
+
+**Vérifier.** Le journal du conteneur (*Logs* dans Portainer) doit contenir :
+
+```
+Scripts Python activés pour les administrateurs, fichiers des livres en lecture seule (COMICRUST_ECRITURE_BIBLIOTHEQUE).
+```
+
+Dans ComicRust, avec un compte administrateur, recharger la page : le menu *Scripts* apparaît. Les autres comptes ne le voient pas.
+
+**Étape 4. Autoriser l'écriture dans les fichiers des livres (facultatif).** Seulement pour Library Organizer, « Ranger les fichiers », la conversion en WebP et
+vos scripts qui touchent aux fichiers. Sans cette étape, ils sont refusés avec un message, avant tout travail.
+
+1. **Sauvegarder la bibliothèque** `/srv/exemple/bd` sur un autre disque. ComicRust ne garde pas de copie des fichiers modifiés.
+2. Vérifier que le compte du conteneur peut y écrire (`1000:1000` est `PUID:PGID`) :
+
+   ```sh
+   sudo setpriv --reuid 1000 --regid 1000 --clear-groups sh -c 'touch /srv/exemple/bd/essai && rm /srv/exemple/bd/essai' && echo correct
+   ```
+
+   `correct` doit s'afficher. Sinon, donner à ce compte le droit d'écrire dans le dossier partagé (réglage des droits du NAS).
+3. **A.** Copier `docker/compose.ecriture.yaml` dans `/opt/comicrust`, ajouter `:compose.ecriture.yaml` à la fin de `COMPOSE_FILE`, puis `docker compose up -d` :
+
+   ```sh
+   COMPOSE_FILE=compose.yaml:compose.scripts.yaml:compose.ecriture.yaml
+   ```
+
+   **B.** Deux changements, puis *Update the stack* :
+
+   ```yaml
+       environment:
+         COMICRUST_ECRITURE_BIBLIOTHEQUE: "1"       # ajout
+       volumes:
+         - /srv/exemple/bd:/bd                      # ligne existante : retirer « :ro » à la fin
+   ```
+
+   Un deuxième partage (`/bd2`) garde son `:ro` : retirer aussi celui-là pour y autoriser l'écriture (dans `compose.partage2.yaml` pour **A**).
+4. Le journal doit maintenant contenir `écriture dans les fichiers des livres permise`.
+
+Cette autorisation ne vaut que pour les scripts : les commandes « Écrire les infos », « Renommer » et « Convertir » de l'interface restent indisponibles. Les comptes non
+administrateurs n'y gagnent rien. Pour revenir en arrière, défaire le point 3 et relancer.
+
+### Votre premier script
+
+1. Créer le fichier `/opt/comicrust/scripts/a_relire.py`, par exemple avec `sudo nano`, et y coller :
+
+   ```python
+   import comicrust
+
+   #@Name Étiqueter « à relire »
+   #@Hook Books
+   #@Key exemple-a-relire
+   #@Description Ajoute l'étiquette « à relire » aux livres sélectionnés.
+   def a_relire(books):
+       for livre in books:
+           etiquettes = [e.strip() for e in (livre.tags or "").split(",") if e.strip()]
+           if "à relire" not in etiquettes:
+               livre.tags = ", ".join(etiquettes + ["à relire"])
+       comicrust.log("%d livre(s) traité(s)" % len(books))
+   ```
+
+2. Le rendre lisible par le conteneur : `sudo chmod 644 /opt/comicrust/scripts/a_relire.py`. Pas de redémarrage.
+3. Dans ComicRust : *Scripts*, *Gérer les scripts…*, *Recharger*. Le script est listé, son fichier s'appelle `perso/a_relire.py`.
+4. Sélectionner un ou deux livres, menu *Scripts*, « Étiqueter « à relire » ». L'aperçu montre l'étiquette avant et après ; rien n'est enregistré avant
+   *Appliquer*.
+
+Pour modifier un script fourni, le copier dans ce dossier sous un autre nom **et** changer chaque ligne `#@Key` : à identifiant égal, le script fourni l'emporte. Les scripts fournis sont
+dans le [dépôt](https://github.com/imtheyoyo/ComicRust/tree/main/scripts-exemples/exemples). Un script de l'application Windows convient tel quel s'il n'emploie ni
+chemin `C:\…`, ni programme Windows. Les scripts IronPython de ComicRack, eux, ne fonctionnent pas.
+
+### Ce qu'il faut savoir
+
+- **Chemins.** Un script voit la bibliothèque sous `/bd`, pas sous `\\SERVEUR\partage`. Dans Library Organizer, le dossier de base est donc `/bd` ou un de ses
+  sous-dossiers.
+- **Importer un réglage de ComicRack** (`App.Config` de Bedetheque, `losettingsx.dat` de Library Organizer) : copier le fichier dans un dossier de la bibliothèque, puis le
+  choisir dans la fenêtre du script.
+- **Dossier de travail.** Journaux, caches et exports des scripts sont dans `/data/profils/<profil>/travail-scripts`, un par compte, à choisir aussi dans les fenêtres d'export. Rien
+  n'en limite la taille ; il peut être vidé quand aucun script ne tourne.
+- **Renommages.** Ils passent par l'aperçu et sont faits par ComicRust, fiche et fichier ensemble : jamais de fichier remplacé, noms valables sous Windows. *Annuler la dernière
+  action* les défait. « Convertir en WebP », elle, réécrit les fichiers tout de suite, après confirmation ; une option garde l'original.
+- **Réglages.** Chaque administrateur a les siens. La clé Comic Vine est enregistrée chiffrée et n'est jamais réaffichée.
+- **Page fermée.** Le script continue sur le serveur et se retrouve en rouvrant ComicRust. Une question laissée 30 minutes sans réponse l'arrête.
+- **Limites** : un script à la fois par compte, trois pour le serveur, 4 heures, 2 Gio de mémoire. Pour changer les deux dernières :
+  `COMICRUST_SCRIPTS_DELAI` (minutes) et `COMICRUST_SCRIPTS_MEMOIRE` (Mio) sous `environment` ([API.md](API.md), section 12.8).
+- **Absents de la version Docker** : automatismes (scripts lancés tout seuls) et mise à jour des scripts d'exemple depuis GitHub ; ceux de l'image suivent sa version.
+
+### Modules Python supplémentaires
+
+Pillow est fourni. Pour un autre module (`cloudscraper`, proposé par Bedetheque quand le site bloque le script), l'installer dans le sous-dossier `lib` de vos scripts, depuis l'hôte,
+avec la même version de Python que l'image (3.13) :
+
+```sh
+docker run --rm --user 1000:1000 -e HOME=/tmp -v /opt/comicrust/scripts/lib:/lib-scripts \
+  python:3.13-slim pip install --target /lib-scripts cloudscraper
+```
+
+Créer d'abord le dossier : `sudo install -d -o 1000 -g 1000 /opt/comicrust/scripts/lib`. Un module est aussi un programme : même prudence que pour un script.
+
+### En cas d'erreur
+
+| Message ou symptôme | Cause et correction |
+|---|---|
+| Pas de menu *Scripts* | compte non administrateur, page non rechargée, ou étape 3 non prise en compte : chercher `Scripts Python` dans le journal, puis **recréer** le conteneur |
+| « Les scripts ne sont pas activés » | `COMICRUST_SCRIPTS_ACTIFS` absente du conteneur, ou différente de `"1"` |
+| `saisir DOSSIER_SCRIPTS dans .env` | variable absente de `.env`, ou commande lancée depuis un autre dossier |
+| `bind source path does not exist` | dossier de l'étape 2 non créé, ou chemin inexact |
+| `Scripts Python indisponibles : … Landlock …` | étape 1, puis « Noyau sans Landlock » |
+| `Scripts Python indisponibles : essai de Python …` | la fin du message dit pourquoi ; vérifier que `COMICRUST_PYTHON` n'est pas dans votre compose |
+| Votre script n'est pas dans la liste | *Recharger* ; droits du fichier (`chmod 644`) ; lignes `#@Name` et `#@Hook` juste au-dessus de `def` ; sinon lire les avertissements de *Gérer les scripts…* |
+| « identifiant … déjà pris » | changer la ligne `#@Key` de votre copie |
+| « les scripts n'ont pas le droit de modifier les fichiers des livres » | étape 4 |
+| « est relié au serveur en lecture seule » | étape 4, point 3 : la variable est là, mais le montage a gardé `:ro` |
+| « Le serveur n'a pas le droit d'écrire dans le dossier … » | étape 4, point 2 : droits de `PUID` et `PGID` |
+| « Un script est déjà en cours » | un seul à la fois par compte : attendre sa fin ou l'arrêter |
+| L'aperçu s'affiche, mais *Appliquer* est refusé | bibliothèque en lecture seule, le motif est affiché ; base de ComicRack : section 6, « Modifier les fiches de ComicRack » |
+| « modifié depuis l'aperçu, laissé tel quel » | la fiche a changé entre-temps, dans ComicRack par exemple : relancer le script |
+| `PermissionError` dans le journal du script | il vise un fichier hors de `/bd`, `/scripts` et de son dossier de travail (celui de `TMPDIR` et `HOME`), ou l'écriture n'est pas activée |
+| `MemoryError`, ou « Script arrêté : plus de 2048 Mio de mémoire » | traiter moins de livres à la fois, ou augmenter `COMICRUST_SCRIPTS_MEMOIRE` |
+| Bedetheque : « Site bloqué » | le site limite les accès automatiques : réessayer plus tard, ou installer `cloudscraper` (plus haut) |
+
+### Noyau sans Landlock
+
+ComicRust refuse alors de lancer un script, car rien ne l'empêcherait de lire `/data`. Dans l'ordre :
+
+1. Mettre à jour Docker s'il est antérieur à 20.10.18.
+2. Mettre à jour le noyau s'il est antérieur à 5.13, et redémarrer l'hôte.
+3. Noyau récent, mais « landlock » absent de `/sys/kernel/security/lsm` : l'activer au démarrage. Relever la ligne actuelle, par exemple
+   `lockdown,capability,yama,apparmor`, et y ajouter `landlock` dans `/etc/default/grub` :
+
+   ```sh
+   GRUB_CMDLINE_LINUX_DEFAULT="quiet lsm=landlock,lockdown,yama,apparmor"
+   ```
+
+   (`capability` ne s'écrit pas : il est toujours actif.) Puis `sudo update-grub` et redémarrer l'hôte.
+
+En dernier recours, `COMICRUST_SCRIPTS_SANS_PROTECTION: "1"` sous `environment` lance les scripts **sans enfermement**. Tout script peut alors lire et modifier `/data` : comptes, jetons, mot de
+passe MySQL. À réserver à un serveur où vous ne lancez que les scripts fournis. Le journal le rappelle à chaque démarrage, l'interface aussi. Sans effet si Landlock est présent.
+
+## 8. Pilotage par une IA (MCP)
 
 Le serveur expose `POST /mcp` sur le même port ([API.md](API.md), section 9). Chaque jeton reprend les droits et le
 profil de son compte. Sans jeton, le point d'accès répond `401`.
@@ -439,11 +763,11 @@ par exemple Claude Code :
 claude mcp add --transport http comicrust http://<serveur>:8080/mcp --header "Authorization: Bearer <jeton>"
 ```
 
-Outils disponibles : `lister_commandes` et `executer_commande`. Les comptes, les jetons et la bibliothèque commune ne sont pas gérables par
+Outils disponibles : `lister_commandes` et `executer_commande`. Les comptes, les jetons, la bibliothèque commune et les scripts ne sont pas accessibles par
 MCP ; il n'y a ni capture d'écran ni clic. Révocation : `jetons_lister`, puis `jeton_supprimer` avec l'`id`.
 Changer le mot de passe du compte révoque aussi tous ses jetons.
 
-## 8. Dépannage
+## 9. Dépannage
 
 | Symptôme | Piste |
 |---|---|

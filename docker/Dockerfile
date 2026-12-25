@@ -58,16 +58,19 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # ── 4. Exécution ─────────────────────────────────────────────────────────────────────────────────
 FROM debian:${DEBIAN}-slim
-# curl : HEALTHCHECK ; tini : PID 1 (signaux d'arrêt) ; tzdata : variable TZ.
+# curl : HEALTHCHECK ; tini : PID 1 (signaux d'arrêt) ; tzdata : variable TZ ; python3 et python3-pil (Pillow, WebP
+# compris) : scripts Python, désactivés par défaut.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl tini tzdata libstdc++6 \
+ && apt-get install -y --no-install-recommends ca-certificates curl python3 python3-pil tini tzdata libstdc++6 \
  && rm -rf /var/lib/apt/lists/* \
  && install -d -o 1000 -g 1000 /data /extraction \
- && install -d /bd
+ && install -d /bd /scripts
 
 COPY --from=serveur /sortie/comicrust-web /app/comicrust-web
 COPY --from=front /src/frontend/dist-web /app/web
 COPY --from=pdfium /pdfium/lib/libpdfium.so /app/lib/libpdfium.so
+# Scripts fournis : ils suivent la version de l'image.
+COPY scripts-exemples /app/scripts
 COPY licences /app/licences
 COPY --from=pdfium /pdfium/LICENSE /app/licences/PDFium-LICENSE.txt
 
@@ -78,6 +81,9 @@ ENV COMICRUST_DATA=/data \
     COMICRUST_EXTRACTION=/extraction \
     COMICRUST_ECRITURE_BIBLIOTHEQUE=0 \
     COMICRUST_SCRIPTS_ACTIFS=0 \
+    COMICRUST_SCRIPTS=/scripts \
+    COMICRUST_SCRIPTS_FOURNIS=/app/scripts \
+    COMICRUST_PYTHON=/usr/bin/python3 \
     COMICRUST_STATIQUE=/app/web \
     PDFIUM_DYNAMIC_LIB_PATH=/app/lib \
     HOME=/tmp

@@ -26,6 +26,7 @@
 //! relier les commandes et les événements.
 
 pub mod apercu;
+pub mod encadrement;
 pub mod formulaires;
 pub mod hote;
 
@@ -40,6 +41,7 @@ use comicrust_core::scripting::{
     self, discover_with_warnings, dossiers_vides, AppliedRenames, DiscoveryWarning, Hook, RunContext, RunHandle,
     RunOptions, RunResult, RunState, ScriptEntry, ScriptRunner, ScriptSettings,
 };
+use encadrement::Encadrement;
 use hote::{Attentes, Decompte, EnDirect, HoteTauri, Ouvreur, ReglagesScriptsHote};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -63,6 +65,8 @@ pub const SECRET_MASQUE: &str = "••••";
 /// Clé réservée des réglages rendus au front : liste des clés secrètes (champ toujours masqué,
 /// même quand le secret n'est pas défini ou illisible). Ignorée à l'écriture.
 pub const CLE_SECRETS: &str = "$secrets";
+/// Début du refus d'un script qui ne sert qu'à modifier des fichiers (serveur web).
+pub const REFUS_FICHIERS: &str = "Ce script modifie les fichiers des livres. ";
 /// Exécutions terminées gardées (aperçu, application).
 const EXECUTIONS_GARDEES: usize = 8;
 /// Taille maximale d'une image de menu (`#@Image`) renvoyée en URL `data:`.
@@ -124,6 +128,16 @@ pub enum EvenementScript {
         run_id: String,
         bilan: Bilan,
     },
+    /// Serveur web : adresse à ouvrir par le navigateur (http/https, vérifiée).
+    OuvrirUrl {
+        run_id: String,
+        url: String,
+    },
+    /// Serveur web : texte à copier par le navigateur.
+    CopierTexte {
+        run_id: String,
+        texte: String,
+    },
     Auto {
         script: String,
         hook: String,
@@ -176,6 +190,10 @@ impl EvenementScript {
             EvenementScript::Applique { run_id, bilan } => {
                 ("script:applique", json!({"runId": run_id, "bilan": bilan}))
             }
+            EvenementScript::OuvrirUrl { run_id, url } => ("script:ouvrir-url", json!({"runId": run_id, "url": url})),
+            EvenementScript::CopierTexte { run_id, texte } => {
+                ("script:copier-texte", json!({"runId": run_id, "texte": texte}))
+            }
             EvenementScript::Auto { script, hook, ligne } => {
                 ("scripts:auto", json!({"script": script, "hook": hook, "ligne": ligne}))
             }
@@ -221,6 +239,12 @@ pub struct InfoScript {
     /// Identifiant de la fonction `ConfigScript` du même fichier (bouton « Réglages »).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reglages: Option<String>,
+    /// Serveur web : `fourni` ou `personnel`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origine: Option<&'static str>,
+    /// Serveur web : script fourni qui ne sert qu'à modifier des fichiers.
+    #[serde(rename = "modifieFichiers", skip_serializing_if = "std::ops::Not::not")]
+    pub modifie_fichiers: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -233,6 +257,11 @@ pub struct EtatScripts {
     pub ecriture_autorisee: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motif_lecture_seule: Option<String>,
+    /// Serveur web : les scripts peuvent-ils modifier les fichiers des livres ?
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ecriture_fichiers: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motif_fichiers: Option<String>,
     /// Dossier des scripts (à ouvrir dans l'Explorateur).
     pub dossier: String,
     /// Exécution interactive en cours (lancée ou en application), s'il y en a une.
@@ -306,6 +335,8 @@ impl FileAuto {
 struct Reglages {
     data: PathBuf,
     r: Mutex<ReglagesScripts>,
+    /// Serveur web : chiffrement des valeurs secrètes (ailleurs : DPAPI).
+    encadrement: Option<Arc<dyn Encadrement>>,
 }
 
 impl Reglages {
@@ -325,11 +356,33 @@ impl Reglages {
 
 impl ReglagesScriptsHote for Reglages {
     fn lire(&self, cle: &str) -> ScriptSettings {
-        verrou(&self.r).valeurs.get(cle).map(ScriptSettings::from_stored).unwrap_or_default()
+        let Some(v) = verrou(&self.r).valeurs.get(cle).cloned() else { return ScriptSettings::default() };
+        match &self.encadrement {
+            Some(e) => ScriptSettings::from_stored_with(&v, &|nom, chiffre| e.dechiffrer(cle, nom, chiffre)),
+            None => ScriptSettings::from_stored(&v),
+        }
     }
 
     fn ecrire(&self, cle: &str, s: &ScriptSettings) -> Result<(), String> {
-        let stored = s.to_stored();
+        let stored = match &self.encadrement {
+            Some(e) => {
+                let echec = std::cell::RefCell::new(None);
+                let v = s.to_stored_with(&|nom, clair| {
+                    if clair.is_empty() {
+                        return String::new();
+                    }
+                    e.chiffrer(cle, nom, clair).unwrap_or_else(|m| {
+                        *echec.borrow_mut() = Some(m);
+                        String::new()
+                    })
+                });
+                if let Some(m) = echec.into_inner() {
+                    return Err(format!("réglage secret non enregistré : {m}"));
+                }
+                v
+            }
+            None => s.to_stored(),
+        };
         self.modifier(|r| {
             r.valeurs.insert(cle.to_string(), stored);
         })
@@ -368,6 +421,20 @@ struct Execution {
     dossiers_proposes: Mutex<Vec<PathBuf>>,
     /// Hook Editor : fiche affichée dans la fenêtre Infos (champs non enregistrés compris).
     editeur: Option<LibraryBook>,
+    /// Serveur web : place occupée parmi les scripts en cours, rendue à la fin du script.
+    place: Mutex<Option<Box<dyn std::any::Any + Send + Sync>>>,
+    /// Serveur web, script qui peut écrire dans les fichiers : leur état au lancement.
+    fichiers_avant: Mutex<Vec<(String, PathBuf, Empreinte)>>,
+}
+
+/// Taille et date d'un fichier (`None` : absent).
+type Empreinte = Option<(u64, Option<std::time::SystemTime>)>;
+
+/// Au-delà, les fichiers réécrits par un script ne sont pas recherchés un par un.
+const FICHIERS_SUIVIS: usize = 5000;
+
+fn empreinte(chemin: &Path) -> Empreinte {
+    std::fs::metadata(chemin).ok().map(|m| (m.len(), m.modified().ok()))
 }
 
 impl Execution {
@@ -410,6 +477,8 @@ pub struct ConfigScripts {
     pub dossier_exe: PathBuf,
     /// Interpréteur imposé (`None` : `find_python`).
     pub python: Option<PathBuf>,
+    /// Règles du serveur web ; `None` : application Windows.
+    pub encadrement: Option<Arc<dyn Encadrement>>,
 }
 
 /// Variable d'environnement qui impose le dossier des scripts (conteneur : volume monté).
@@ -424,7 +493,19 @@ impl ConfigScripts {
     /// Aucun script (serveur web) : ni dossier créé, ni interpréteur cherché sur la machine.
     pub fn desactives(data: PathBuf) -> ConfigScripts {
         let python = Some(PathBuf::from("/nonexistent/python"));
-        ConfigScripts { data, dossier: PathBuf::new(), dossier_exe: PathBuf::new(), python }
+        ConfigScripts { data, dossier: PathBuf::new(), dossier_exe: PathBuf::new(), python, encadrement: None }
+    }
+
+    /// Scripts d'un compte du serveur web, d'après les règles de `encadrement`.
+    pub fn encadres(data: PathBuf, python: PathBuf, encadrement: Arc<dyn Encadrement>) -> ConfigScripts {
+        let dossier = encadrement.dossiers().pop().map(|d| d.chemin).unwrap_or_default();
+        ConfigScripts {
+            data,
+            dossier,
+            dossier_exe: PathBuf::new(),
+            python: Some(python),
+            encadrement: Some(encadrement),
+        }
     }
 
     /// Comme [`ConfigScripts::portable`], avec un dossier de scripts choisi : `None` garde
@@ -432,7 +513,7 @@ impl ConfigScripts {
     pub fn portable_avec(data: PathBuf, dossier_scripts: Option<PathBuf>) -> ConfigScripts {
         let exe = crate::portable::exe_dir();
         let dossier = dossier_scripts.unwrap_or_else(|| exe.join("scripts"));
-        ConfigScripts { data, dossier, dossier_exe: exe, python: None }
+        ConfigScripts { data, dossier, dossier_exe: exe, python: None, encadrement: None }
     }
 
     /// Dossier de scripts imposé par [`VARIABLE_SCRIPTS`] : `valeur` est celle de la variable
@@ -478,7 +559,8 @@ impl Scripts {
         // Lecture tolérante : un fichier de réglages illisible donne des réglages vides (il
         // n'est réécrit qu'à un changement, et alors l'erreur de lecture est signalée).
         let r = reglages::lire(&config.data).map(|r| r.scripts).unwrap_or_default();
-        let reglages = Arc::new(Reglages { data: config.data.clone(), r: Mutex::new(r) });
+        let encadrement = config.encadrement.clone();
+        let reglages = Arc::new(Reglages { data: config.data.clone(), r: Mutex::new(r), encadrement });
         let s = Scripts(Arc::new(Interne {
             config,
             applicateur: Applicateur { biblio, edition, lecteur },
@@ -578,11 +660,24 @@ impl Scripts {
         }
     }
 
+    fn encadrement(&self) -> Option<&dyn Encadrement> {
+        self.0.config.encadrement.as_deref()
+    }
+
+    /// Pourquoi les **fichiers** des livres ne peuvent pas être modifiés.
+    pub fn motif_fichiers(&self) -> Option<String> {
+        self.motif_lecture_seule().or_else(|| self.encadrement().and_then(|e| e.motif_fichiers()))
+    }
+
     fn dossier_renommages(&self) -> PathBuf {
         self.0.config.data.join("renommages")
     }
 
-    fn motif_lecture_seule(&self) -> Option<String> {
+    /// Pourquoi rien ne peut être appliqué. Serveur web : seulement pour les fiches, les fichiers ont leur propre motif.
+    pub fn motif_lecture_seule(&self) -> Option<String> {
+        if self.encadrement().is_some() {
+            return apercu::motif_fiches(&self.0.applicateur.edition, &self.0.applicateur.biblio);
+        }
         apercu::motif_lecture_seule(&self.0.applicateur.edition, &self.0.applicateur.biblio)
     }
 
@@ -592,7 +687,43 @@ impl Scripts {
 
     // ───────────── Découverte et état ─────────────
 
+    /// Serveur web : plusieurs dossiers, aucun n'est créé (montés en lecture seule, facultatifs).
+    fn recharger_encadres(&self, e: &dyn Encadrement) {
+        let (mut entrees, mut avertissements) = (Vec::<ScriptEntry>::new(), Vec::new());
+        for d in e.dossiers() {
+            let (trouvees, a) = discover_with_warnings(&d.chemin);
+            avertissements.extend(a);
+            for mut x in trouvees {
+                x.rel_path = format!("{}{}", d.prefixe, x.rel_path);
+                match entrees.iter().find(|y| y.id() == x.id()) {
+                    Some(premier) => avertissements.push(DiscoveryWarning {
+                        file: x.file.clone(),
+                        line: x.line,
+                        message: format!(
+                            "« {} » ignoré : identifiant « {} » déjà pris par {} (changer #@Key)",
+                            x.name,
+                            x.id(),
+                            premier.rel_path
+                        ),
+                    }),
+                    None => entrees.push(x),
+                }
+            }
+        }
+        // Pas d'automatisme : ni leurs points d'entrée, ni leurs réglages s'ils n'ont rien d'autre.
+        entrees.retain(|x| !x.hooks.iter().all(|h| h.is_automatic()));
+        let utiles: BTreeSet<String> =
+            entrees.iter().filter(|x| !x.has_hook(Hook::ConfigScript)).map(|x| x.rel_path.clone()).collect();
+        entrees.retain(|x| utiles.contains(&x.rel_path));
+        let mut g = self.etat();
+        g.entrees = entrees;
+        g.avertissements = avertissements;
+    }
+
     fn recharger_dossier(&self) {
+        if let Some(e) = self.encadrement() {
+            return self.recharger_encadres(e);
+        }
         let dossier = &self.0.config.dossier;
         if dossier.as_os_str().is_empty() {
             return;
@@ -627,6 +758,9 @@ impl Scripts {
             )
         };
         let dossier = &self.0.config.dossier;
+        let encadrement = self.encadrement();
+        let dossiers = encadrement.map(|e| e.dossiers()).unwrap_or_default();
+        let motif_fichiers = encadrement.and_then(|_| self.motif_fichiers());
         let scripts = entrees
             .iter()
             .map(|e| InfoScript {
@@ -644,11 +778,15 @@ impl Scripts {
                     .iter()
                     .find(|c| c.has_hook(Hook::ConfigScript) && c.settings_key() == e.settings_key())
                     .map(ScriptEntry::id),
+                origine: dossiers.iter().find(|d| e.file.starts_with(&d.chemin)).map(|d| d.origine),
+                modifie_fichiers: encadrement.is_some_and(|x| x.modifie_fichiers(&e.id())),
             })
             .collect();
         let mut avertissements: Vec<String> = erreur_dossier.into_iter().collect();
         avertissements.extend(avert.iter().map(|w| {
-            let f = w.file.strip_prefix(dossier).unwrap_or(&w.file).display().to_string();
+            let connu = dossiers.iter().find_map(|d| Some((d.prefixe, w.file.strip_prefix(&d.chemin).ok()?)));
+            let (prefixe, f) = connu.unwrap_or(("", w.file.strip_prefix(dossier).unwrap_or(&w.file)));
+            let f = format!("{prefixe}{}", f.display());
             if w.line > 0 {
                 format!("{f}:{} : {}", w.line, w.message)
             } else {
@@ -659,7 +797,9 @@ impl Scripts {
             python,
             scripts,
             avertissements,
-            auto: r.auto.unwrap_or(false),
+            auto: r.auto.unwrap_or(false) && encadrement.is_none(),
+            ecriture_fichiers: encadrement.map(|_| motif_fichiers.is_none()),
+            motif_fichiers,
             ecriture_autorisee: motif.is_none(),
             motif_lecture_seule: motif,
             dossier: dossier.display().to_string(),
@@ -777,6 +917,12 @@ impl Scripts {
             return Err(format!("« {} » est désactivé (Gérer les scripts)", entree.name));
         }
         self.verifier_libre()?;
+        if self.encadrement().is_some_and(|e| e.modifie_fichiers(&entree.id())) {
+            // Refus expliqué avant tout travail.
+            if let Some(m) = self.motif_fichiers() {
+                return Err(format!("{REFUS_FICHIERS}{m}"));
+            }
+        }
         let db = match self.0.applicateur.biblio.base() {
             Ok(db) => db,
             Err(_) if hook == Hook::ConfigScript => Arc::new(ComicDatabase::default()),
@@ -830,7 +976,9 @@ impl Scripts {
             traduction: self.traduction_pour(&x.stop),
             reglages: self.0.reglages.clone(),
             renommages: Some(self.dossier_renommages()),
-            lecture_seule: self.motif_lecture_seule(),
+            lecture_seule: self.motif_fichiers(),
+            distant: self.encadrement().is_some(),
+            attente_max: self.encadrement().map(|e| e.attente_reponse()),
             ouvreur: self.0.ouvreur.clone(),
             presse_papiers: self.0.presse_papiers.clone(),
             auto: direct.is_some().then(|| (x.entree.name.clone(), x.hook.name().to_string())),
@@ -852,6 +1000,8 @@ impl Scripts {
             en_application: AtomicBool::new(false),
             dossiers_proposes: Mutex::new(Vec::new()),
             editeur,
+            place: Mutex::new(None),
+            fichiers_avant: Mutex::new(Vec::new()),
         })
     }
 
@@ -864,6 +1014,8 @@ impl Scripts {
         editeur: Option<LibraryBook>,
     ) -> Result<String, String> {
         let python = self.python()?;
+        let ecriture = self.encadrement().is_some() && self.motif_fichiers().is_none();
+        let lancement = self.encadrement().map(|e| e.lancer(&entree, ecriture)).transpose()?;
         let x = self.nouvelle_execution(entree, hook, editeur);
         {
             // Réservé sous le verrou : deux lancements simultanés ne passent pas tous les deux.
@@ -897,9 +1049,34 @@ impl Scripts {
                 n
             ),
         );
+        if ecriture && matches!(hook, Hook::Books) && contexte.book_ids.len() <= FICHIERS_SUIVIS {
+            *verrou(&x.fichiers_avant) = contexte
+                .book_ids
+                .iter()
+                .filter_map(|id| {
+                    let f = PathBuf::from(db.get(id)?.file.as_deref().filter(|f| !f.is_empty())?);
+                    let e = empreinte(&f);
+                    Some((id.clone(), f, e))
+                })
+                .collect();
+        }
         let hote = Arc::new(self.hote(&x, db, None));
-        let handle = ScriptRunner::new(self.options(hook, python)).start(&x.entree, contexte, hote);
+        let mut options = self.options(hook, python);
+        if let Some(l) = lancement {
+            options.lib_dirs =
+                self.encadrement().iter().flat_map(|e| e.dossiers()).rev().map(|d| d.chemin.join("lib")).collect();
+            options.scripts_dir = None;
+            options.module_dir = Some(l.module_dir);
+            options.timeout = Some(l.delai);
+            options.lanceur = Some(l.lanceur);
+            *verrou(&x.place) = Some(l.place);
+        }
+        let handle = ScriptRunner::new(options).start(&x.entree, contexte, hote);
         *verrou(&x.handle) = Some(handle);
+        // Fermeture (ou droits retirés) pendant la mise en route : ce lancement ne lui échappe pas.
+        if self.0.fermeture.load(Ordering::SeqCst) {
+            x.arreter();
+        }
         let me = self.clone();
         let x2 = x.clone();
         let lance =
@@ -924,9 +1101,17 @@ impl Scripts {
             if let Some(r) = verrou(&x.handle).as_mut().and_then(|h| h.poll().cloned()) {
                 break r;
             }
+            // Arrêt décidé ailleurs que par `arreter` (question restée sans réponse).
+            if x.stop.load(Ordering::SeqCst) {
+                if let Some(h) = verrou(&x.handle).as_ref() {
+                    h.cancel();
+                }
+            }
             std::thread::sleep(Duration::from_millis(40));
         };
         x.attentes.vider();
+        verrou(&x.place).take();
+        self.relire_fichiers(x);
         if self.etat().autos.iter().any(|y| std::ptr::eq(y.as_ref(), x)) {
             // Automatisme : bilan dans `scripts:auto` (fil de l'automatisme), pas de `script:fin`.
             *verrou(&x.resultat) = Some(r.clone());
@@ -948,7 +1133,8 @@ impl Scripts {
         } else if !r.changes.is_empty() {
             // Fiches actuelles (une modification faite pendant l'exécution est prise en compte).
             let db = self.0.applicateur.biblio.base().unwrap_or_default();
-            *verrou(&x.apercu) = Some(ApercuCalcule::construire(&r.changes, &db));
+            let regles = self.encadrement().map(|e| apercu::Regles { encadrement: e, motif: self.motif_fichiers() });
+            *verrou(&x.apercu) = Some(ApercuCalcule::construire_avec(&r.changes, &db, regles.as_ref()));
         }
         if !r.rejected.is_empty() {
             self.systeme(&x.run_id, format!("{} modification(s) refusée(s) par ComicRust", r.rejected.len()));
@@ -964,6 +1150,28 @@ impl Scripts {
         self.systeme(&x.run_id, format!("Script {etat} ({nb_modifs} modification(s) demandée(s))"));
         self.emettre(EvenementScript::Fin { run_id: x.run_id.clone(), etat, erreur, nb_modifs, champs });
         r
+    }
+
+    /// Serveur web : le script a pu réécrire lui-même des fichiers de livres (conversion en WebP) ; leurs fiches
+    /// reprennent la nouvelle taille et la nouvelle date.
+    fn relire_fichiers(&self, x: &Execution) {
+        let avant = std::mem::take(&mut *verrou(&x.fichiers_avant));
+        let changes: Vec<String> =
+            avant.into_iter().filter(|(_, f, e)| f.is_file() && empreinte(f) != *e).map(|(id, ..)| id).collect();
+        if changes.is_empty() {
+            return;
+        }
+        let (modifies, erreurs) = self.0.applicateur.relire_fichiers(&changes);
+        self.systeme(
+            &x.run_id,
+            format!("Fichiers réécrits par le script : {}, fiches mises à jour : {}", changes.len(), modifies.len()),
+        );
+        for e in erreurs {
+            self.systeme(&x.run_id, format!("Fiche non mise à jour : {e}"));
+        }
+        if !modifies.is_empty() {
+            self.emettre(EvenementScript::BibliothequeModifiee { ids: modifies });
+        }
     }
 
     /// Réponse du front à une question (`script_repondre`).
@@ -1043,7 +1251,7 @@ impl Scripts {
             let a = verrou(&x.apercu);
             let Some(a) = a.as_ref() else { return Err("rien à appliquer".into()) };
             let base = self.0.applicateur.biblio.base()?;
-            a.plan(cles, &base)
+            a.plan_avec(cles, &base, self.encadrement().is_some())
         };
         let run_id = x.run_id.clone();
         let progression = |t: String| {
@@ -1062,7 +1270,9 @@ impl Scripts {
             ids.extend(plan.renames.iter().map(|(b, _)| b.id.clone()));
             biblio.compteurs_fiches(&self.0.applicateur.edition.cible(), &ids).unwrap_or_default()
         };
-        let r = self.0.applicateur.appliquer(&plan, &x.stop_application, &progression);
+        let motif = self.motif_fichiers();
+        let regles = self.encadrement().map(|e| apercu::Regles { encadrement: e, motif });
+        let r = self.0.applicateur.appliquer_avec(&plan, &x.stop_application, &progression, regles.as_ref());
         let biblio = &self.0.applicateur.biblio;
         // Historique : « Appliquer le script <nom> » (fiches modifiées et fichiers renommés).
         biblio.empiler_script(&x.entree.name, &r, &pre);
@@ -1081,7 +1291,7 @@ impl Scripts {
         let mut bilan = bilan;
         let candidats = verrou(&x.resultat).as_ref().map(|r| r.empty_dir_candidates.clone()).unwrap_or_default();
         if !candidats.is_empty() && a_renomme {
-            let vides = dossiers_vides::verifier(&candidats);
+            let vides = self.supprimables(dossiers_vides::verifier(&candidats));
             if vides.is_empty() {
                 self.systeme(&run_id, "Dossiers vides : aucun des dossiers proposés n'est vide.".into());
             } else {
@@ -1101,6 +1311,14 @@ impl Scripts {
         Ok(bilan)
     }
 
+    /// Serveur web : seulement les dossiers que les règles permettent de supprimer.
+    fn supprimables(&self, mut dossiers: Vec<PathBuf>) -> Vec<PathBuf> {
+        if let Some(e) = self.encadrement() {
+            dossiers.retain(|d| e.dossier_supprimable(d));
+        }
+        dossiers
+    }
+
     /// Réponse de l'utilisateur à la proposition de supprimer les dossiers laissés vides
     /// (`script_dossiers_vides`). `confirmer = false` : rien n'est supprimé. Sinon, uniquement
     /// des `rmdir` (jamais de suppression récursive ni de fichier), après une nouvelle
@@ -1117,7 +1335,7 @@ impl Scripts {
         if confirmer {
             // Revérifié : un dossier qui a reçu un fichier depuis le bilan est gardé.
             let textes: Vec<String> = proposes.iter().map(|d| d.to_string_lossy().into_owned()).collect();
-            let encore_vides = dossiers_vides::verifier(&textes);
+            let encore_vides = self.supprimables(dossiers_vides::verifier(&textes));
             for d in proposes.iter().filter(|d| !encore_vides.contains(d)) {
                 out.gardes.push(format!("{} — dossier conservé : n'est plus vide", d.display()));
             }
@@ -1178,7 +1396,8 @@ impl Scripts {
     /// Met en file les automatismes actifs de `hook` (si les automatismes sont activés) et lance
     /// ceux qui peuvent partir.
     pub fn declencher(&self, hook: Hook, ids: Vec<String>) {
-        if self.0.fermeture.load(Ordering::SeqCst) || !hook.is_automatic() {
+        // Serveur web : pas d'automatisme.
+        if self.0.fermeture.load(Ordering::SeqCst) || !hook.is_automatic() || self.encadrement().is_some() {
             return;
         }
         let r = verrou(&self.0.reglages.r).clone();
@@ -1322,7 +1541,12 @@ impl Scripts {
         self.fermer_borne(delai, ATTENTE_FERMETURE_APPLICATION)
     }
 
-    fn fermer_borne(&self, delai: Duration, borne_application: Duration) -> bool {
+    /// Demande l'arrêt de tout sans attendre, et refuse tout nouveau lancement (sans retour). Rappelable.
+    pub fn annuler_tout(&self) {
+        self.demander_arret();
+    }
+
+    fn demander_arret(&self) -> Vec<Arc<Execution>> {
         self.0.fermeture.store(true, Ordering::SeqCst);
         let toutes: Vec<Arc<Execution>> = {
             let mut g = self.etat();
@@ -1335,6 +1559,12 @@ impl Scripts {
         // Toujours : une application (menu ou automatisme) peut commencer son écriture des
         // ComicInfo.xml à tout moment ; le relais `stop` → édition la rattrape alors.
         self.0.applicateur.edition.annuler();
+        toutes
+    }
+
+    /// Comme [`Scripts::fermer`], avec sa propre borne pour une application en cours (arrêt d'un conteneur).
+    pub fn fermer_borne(&self, delai: Duration, borne_application: Duration) -> bool {
+        let toutes = self.demander_arret();
         let debut = Instant::now();
         loop {
             let scripts_finis = toutes.iter().all(|x| x.terminee()) && self.etat().autos.is_empty();
@@ -1450,6 +1680,7 @@ mod tests {
             dossier: data.join("scripts"),
             dossier_exe: PathBuf::from("/nulle-part"),
             python: None,
+            encadrement: None,
         };
         Scripts::nouveau(config, b, edition, lecteur, Arc::new(|_| {}))
     }
@@ -1566,7 +1797,7 @@ mod tests {
     #[test]
     fn reglages_ecrits_dans_l_ordre_des_modifications() {
         let d = tempfile::tempdir().unwrap();
-        let r = Arc::new(Reglages { data: d.path().to_path_buf(), r: Mutex::default() });
+        let r = Arc::new(Reglages { data: d.path().to_path_buf(), r: Mutex::default(), encadrement: None });
         let fils: Vec<_> = (0..8)
             .map(|i| {
                 let r = r.clone();

@@ -15,6 +15,7 @@
   import { baseCompte } from '../../lib/web/baseCompte.svelte';
   import { ecran as disposition } from '../../lib/web/ecran.svelte';
   import '../../lib/web/mobile.css';
+  import '../../lib/web/dispositions.css';
 
   disposition.demarrer();
 

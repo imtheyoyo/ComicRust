@@ -1527,10 +1527,13 @@ impl Biblio {
     /// Base MySQL de ComicRack où écrire, si l'option « Lecture et écriture » est choisie
     /// (`comicrack_write_config` de la version egui).
     pub fn config_comicrack_ecriture(&self) -> Option<DbConfig> {
-        if self.commune.is_some() {
-            return None; // base commune : lecture seule, quels que soient les réglages du compte
-        }
         let SourceBiblio::ComicrackMysql(cfg) = self.source() else { return None };
+        if let Some(c) = &self.commune {
+            // Base commune : choix de l'administrateur pour le serveur, quels que soient les réglages du compte.
+            let vue = self.interne.clone();
+            let version = move |id: &str| version_affichee(&vue, id);
+            return c.source().config_fiches(c.est_admin(), version);
+        }
         let ecriture = reglages::lire(&self.data).ok()?.edition.ecriture_comicrack.unwrap_or(false);
         ecriture.then_some(cfg)
     }
@@ -1702,6 +1705,14 @@ mod surveillance_biblio;
 pub(crate) use surveillance_biblio::Ecartees;
 
 // ───────────────────────────── Fonctions utilitaires ─────────────────────────────
+
+/// Compteur de la fiche telle que la bibliothèque affichée la connaît (`None` : pas affichée).
+fn version_affichee(interne: &Mutex<Interne>, id: &str) -> Option<i64> {
+    let g = interne.lock().unwrap_or_else(|e| e.into_inner());
+    let base = g.base.as_ref()?;
+    base.get(id)?;
+    base.rows.get(&id.trim().to_ascii_lowercase()).copied()
+}
 
 /// Groupe de l'IPC → regroupement du tri.
 pub(crate) fn regroupement(g: Option<Groupe>) -> Regroupement {

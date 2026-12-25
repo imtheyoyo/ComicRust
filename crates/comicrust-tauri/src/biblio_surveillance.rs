@@ -139,6 +139,15 @@ impl Biblio {
     /// Signale à la surveillance les fiches écrites par ComicRust dans la base MySQL de ComicRack
     /// (elles ne seront pas prises pour des modifications faites dans ComicRack).
     pub fn signaler_rapport_comicrack(&self, rapport: &WriteReport) {
+        if let Some(c) = &self.commune {
+            // Compteur et chemin de la fiche écrite, pour une modification suivante faite avant le sondage. Celui-ci la
+            // relit quand même, et réveille les autres comptes.
+            self.degager_base();
+            if let Some(base) = self.verrou().base.as_mut() {
+                Arc::make_mut(base).noter_ecrites(rapport);
+            }
+            return c.source().noter_ecriture();
+        }
         self.connexion.ecrit_mysql(ecrits_du_bilan(rapport));
     }
 

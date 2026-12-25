@@ -199,7 +199,11 @@
     bilan = null;
     confirmation = null;
     try {
-      const b = await appliquerModifications({ ids, champs: modifications, pages, ecrireDansFichier: ecrireFichier, confirme });
+      const b = await appliquerModifications({ ids, champs: modifications, pages, ecrireDansFichier: ecrireFichier, confirme
+        // web:debut
+        , versions: fiche.versions
+        // web:fin
+      });
       if (b.confirmationRequise) {
         confirmation = { message: b.confirmationRequise.message, suite };
         return;

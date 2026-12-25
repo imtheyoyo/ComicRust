@@ -1,4 +1,7 @@
 <script lang="ts">
+  // web:debut
+  import DemandesScript from './web/DemandesScript.svelte';
+  // web:fin
   // Formulaire demandé par un script (`comicrust.form`, événement script:formulaire). Les valeurs
   // partent dans script_repondre : objet des valeurs (+ clé réservée « $bouton » : bouton cliqué),
   // ou null si l'utilisateur annule (bouton d'annulation, Échap). Entrée : premier bouton qui
@@ -81,6 +84,9 @@
   <p class="script"><Icone nom="script" /> {nomScript}</p>
   <h2 id={titreId}>{spec.title || 'Formulaire du script'}</h2>
   {#if spec.message}<p class="message">{spec.message}</p>{/if}
+  <!-- web:debut -->
+  <DemandesScript />
+  <!-- web:fin -->
   <div class="corps">
     <ControlesScript controles={spec.controls ?? []} bind:valeurs {inactifs} erreurs={essaye ? erreurs : {}} {largeurLibelles} onbouton={boutonFormulaire} />
   </div>

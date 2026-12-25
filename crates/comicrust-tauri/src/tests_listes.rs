@@ -194,7 +194,7 @@ fn arbre_identique_a_comicrack_sur_la_fixture() {
     assert!(a.etat.erreur.is_none(), "{:?}", a.etat.erreur);
     let obtenu: Vec<String> = tous(&a)
         .iter()
-        .map(|(p, n)| format!("{p}|{}|{}|{}|{}", nom_type(n.type_liste), n.nom, n.nb_comicrack, n.id))
+        .map(|(p, n)| format!("{p}|{}|{}|{}|{}", nom_type(n.type_liste), n.nom, n.nb_comicrack.unwrap(), n.id))
         .collect();
     let attendu: Vec<String> = std::fs::read_to_string(REFERENCE).unwrap().lines().map(str::to_string).collect();
     assert_eq!(attendu.len(), 47);
@@ -207,7 +207,7 @@ fn arbre_identique_a_comicrack_sur_la_fixture() {
     assert_eq!(noeud(&a, TEST_LISTE).nb_livres, Some(9));
     assert_eq!(noeud(&a, GUIDE).nb_livres, Some(221));
     for (_, n) in tous(&a).into_iter().filter(|(_, n)| n.type_liste == TypeListe::Lecture) {
-        assert_eq!(n.nb_livres, Some(n.nb_comicrack), "{}", n.nom);
+        assert_eq!(n.nb_livres, n.nb_comicrack, "{}", n.nom);
     }
     let bibliotheque = &a.listes[0];
     assert_eq!(bibliotheque.type_liste, TypeListe::Bibliotheque);

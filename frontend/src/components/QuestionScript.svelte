@@ -8,6 +8,9 @@
   import { untrack } from 'svelte';
   import { modale } from '../lib/modale';
   import type { QuestionScript } from '../lib/scripts.svelte';
+  // web:debut
+  import DemandesScript from './web/DemandesScript.svelte';
+  // web:fin
 
   interface Props {
     question: QuestionScript;
@@ -70,6 +73,9 @@
       {/if}
     {/if}
 
+    <!-- web:debut -->
+    <DemandesScript />
+    <!-- web:fin -->
     <footer>
       <button type="button" class="mini" onclick={onarreter}><Icone nom="arret" /> Arrêter le script</button>
       <span class="espace"></span>

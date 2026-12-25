@@ -13,6 +13,10 @@
   import { modale } from '../lib/modale';
   import { scripts } from '../lib/scripts.svelte';
   import { enKo, LIBELLES_ETAT, majScripts } from '../lib/scriptsMaj.svelte';
+  // web:debut
+  import { capacites, MODE_WEB } from '../lib/web/cible';
+  const protection = capacites()?.scripts;
+  // web:fin
 
   const HOOKS: Record<HookScript, string> = {
     Books: 'Livres choisis', Library: 'Bibliothèque', Editor: 'Fenêtre Infos', ConfigScript: 'Configuration',
@@ -97,6 +101,7 @@
 <dialog bind:this={dialogue} class="gestion" aria-labelledby="titre-gestion-scripts" use:modale={{ peutFermer, fermer, ouvrirAuMontage: true }} data-testid="dialogue-scripts">
   <h2 id="titre-gestion-scripts">Scripts</h2>
 
+  <!-- web:debut -->{#if !MODE_WEB}<!-- web:fin -->
   <div class="onglets" role="tablist" aria-label="Onglets de la gestion des scripts">
     <button role="tab" id="onglet-scripts" aria-selected={scripts.ongletGestion === 'scripts'} aria-controls="panneau-gestion" class:actif={scripts.ongletGestion === 'scripts'}
       onclick={() => (scripts.ongletGestion = 'scripts')}>Scripts</button>
@@ -106,6 +111,7 @@
       onclick={() => (scripts.ongletGestion = 'maj')} data-testid="onglet-maj-scripts">Mises à jour{majScripts.verif?.disponibles ? ` (${majScripts.verif.disponibles})` : ''}</button>
   </div>
 
+  <!-- web:debut -->{/if}<!-- web:fin -->
   <div id="panneau-gestion" role="tabpanel" aria-labelledby={scripts.ongletGestion === 'scripts' ? 'onglet-scripts' : scripts.ongletGestion === 'journal' ? 'onglet-journal' : 'onglet-maj-scripts'} class="panneau">
     {#if scripts.ongletGestion === 'maj'}
       {@const v = majScripts.verif}
@@ -199,23 +205,35 @@
           {#if etat.python.erreur}
             <p class="erreur" role="alert" data-testid="python-erreur"><Icone nom="avertissement" /> {etat.python.erreur}</p>
           {:else}
+            <!-- web:debut -->{#if MODE_WEB}<p class="discret petit">Scripts livrés avec le serveur, et ceux que vous déposez dans son dossier de scripts.</p>{:else}<!-- web:fin -->
             <p class="discret petit" data-testid="python-chemin">Python : {etat.python.chemin ?? 'trouvé'}</p>
+            <!-- web:debut -->{/if}<!-- web:fin -->
           {/if}
           <button onclick={() => void scripts.recharger()} data-testid="recharger-scripts"><Icone nom="relire" /> Recharger</button>
         </div>
         {#if !etat.ecritureAutorisee}
           <p class="note" role="note"><Icone nom="cadenas" /> {etat.motifLectureSeule ?? 'Bibliothèque en lecture seule'} — les scripts peuvent montrer un aperçu mais rien ne sera appliqué.</p>
         {/if}
+        <!-- web:debut -->
+        {#if etat.ecritureFichiers === false}<p class="note" role="note" data-testid="note-fichiers"><Icone nom="cadenas" /> Les scripts ne peuvent ni renommer, ni déplacer, ni convertir les fichiers des livres{etat.motifFichiers ? ` : ${etat.motifFichiers.replace(/\.$/, '')}` : ''}.</p>{/if}
+        {#if protection?.sansProtection}<p class="note" role="note"><Icone nom="avertissement" /> Les scripts tournent sans enfermement : ils peuvent lire toutes les données du serveur. Ne lancez que des scripts sûrs.</p>{/if}
+        {#if !MODE_WEB}
+        <!-- web:fin -->
         <label class="case" title="Scripts lancés tout seuls (livre ouvert ou fermé, nouveaux livres, démarrage)">
           <input type="checkbox" checked={etat.auto} onchange={(e) => void scripts.basculerAuto(e.currentTarget.checked)} data-testid="scripts-auto" />
           Exécuter les scripts automatiques
         </label>
+        <!-- web:debut -->{/if}<!-- web:fin -->
         {#each etat.avertissements as a, k (k)}<p class="avertissement"><Icone nom="avertissement" /> {a}</p>{/each}
 
         {#if etat.scripts.length === 0}
+          <!-- web:debut -->{#if MODE_WEB}<p class="discret">Aucun script. Déposez des fichiers .py dans le dossier de scripts du serveur, puis « Recharger ».</p>{:else}<!-- web:fin -->
           <p class="discret">Aucun script : place des fichiers .py dans le dossier « scripts » de ComicRust{etat.dossier ? ` (${etat.dossier})` : ''}, puis « Recharger ».</p>
+          <!-- web:debut -->{/if}<!-- web:fin -->
         {:else}
+          <!-- web:debut -->{#if !MODE_WEB}<!-- web:fin -->
           <p class="discret petit" data-testid="dossier-scripts">Dossier : {etat.dossier}</p>
+          <!-- web:debut -->{/if}<!-- web:fin -->
           <ul class="liste" data-testid="liste-scripts">
             {#each scripts.groupes() as g (g.cle)}
               {@const s = g.entrees[0]}
@@ -227,6 +245,7 @@
                   {#if image}<img src={image} alt="" class="icone" />{/if}
                   <strong>{g.titre}</strong>
                   <span class="etat-actif" class:actif={g.actif}>{g.actif ? 'actif' : 'inactif'}</span>
+                  <!-- web:debut -->{#if s.origine}<span class="etat-actif" data-testid="origine-{g.cle}">{s.origine === 'fourni' ? 'fourni' : 'personnel'}</span>{/if}<!-- web:fin -->
                 </label>
                 <p class="discret petit">{g.cle}{auteur ? ` — ${auteur}` : ''}</p>
                 <div class="actions">

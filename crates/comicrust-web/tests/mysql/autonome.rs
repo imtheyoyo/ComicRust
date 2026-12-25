@@ -43,7 +43,11 @@ impl Decor {
         let url = std::env::var("COMICRUST_TEST_MYSQL").unwrap();
         let mut cfg = DbConfig::from_connection_string(&url).unwrap();
         cfg.database = self.cr.neuve().into();
-        let cadre = Cadre { lecture_seule: false, correspondances: Some(Correspondances::enregistrees(&[]).unwrap()) };
+        let cadre = Cadre {
+            lecture_seule: false,
+            correspondances: Some(Correspondances::enregistrees(&[]).unwrap()),
+            ..Cadre::default()
+        };
         VerrouLong::prendre(&cfg.avec_cadre(cadre)).unwrap()
     }
 }

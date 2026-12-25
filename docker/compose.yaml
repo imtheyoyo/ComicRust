@@ -5,7 +5,7 @@
 services:
   comicrust:
     # Étiquette figée : la changer ici pour mettre à jour, après validation de la recette.
-    image: ghcr.io/imtheyoyo/comicrust:0.3.0
+    image: ghcr.io/imtheyoyo/comicrust:0.4.0
     container_name: comicrust
     restart: unless-stopped
     # Compte de l'hôte propriétaire des volumes (commande `id`). À saisir dans .env.
@@ -27,4 +27,5 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    stop_grace_period: 15s
+    # Laisse finir le déplacement d'un fichier par un script ; sans script, l'arrêt prend une seconde ou deux.
+    stop_grace_period: 45s

@@ -10,6 +10,7 @@
 //! Les écritures sont signalées à la surveillance (comme `note_written`) et la bibliothèque
 //! affichée est mise à jour (`Biblio::remplacer_fiches`, événement `bibliotheque-modifiee`).
 
+use super::encadrement::Encadrement;
 use crate::biblio::Biblio;
 use crate::edition::{self, Cible, Edition, EvenementEdition, Statut};
 use crate::lecteur::Lecteur;
@@ -183,6 +184,11 @@ impl ApercuCalcule {
     /// Aperçu des modifications `changes` (la dernière valeur d'un champ l'emporte) sur les fiches
     /// de `db`. Rien n'est écrit.
     pub fn construire(changes: &[ScriptChange], db: &ComicDatabase) -> ApercuCalcule {
+        Self::construire_avec(changes, db, None)
+    }
+
+    /// Comme [`ApercuCalcule::construire`], avec les règles du serveur web sur les fichiers.
+    pub fn construire_avec(changes: &[ScriptChange], db: &ComicDatabase, regles: Option<&Regles>) -> ApercuCalcule {
         #[derive(Default)]
         struct Voulu {
             fields: Vec<(String, serde_json::Value)>,
@@ -235,7 +241,7 @@ impl ApercuCalcule {
                         problem: Some("livre sans fichier".into()),
                     });
                 }
-                let to = match resoudre_renommage(&from, req) {
+                let mut to = match resoudre_renommage(&from, req) {
                     Ok(to) => to,
                     Err(e) => return Some(LigneRenommage { from, to: PathBuf::from(req), problem: Some(e) }),
                 };
@@ -243,6 +249,13 @@ impl ApercuCalcule {
                     return None;
                 }
                 let mut problem = edit::files::check_path(&to).err();
+                if let Some(r) = regles.filter(|_| problem.is_none()) {
+                    match r.deplacement(&from, &to) {
+                        Ok(vers) if vers == from => return None,
+                        Ok(vers) => to = vers,
+                        Err(e) => problem = Some(e),
+                    }
+                }
                 if problem.is_none() && !from.is_file() {
                     problem = Some("fichier introuvable".into());
                 }
@@ -263,7 +276,10 @@ impl ApercuCalcule {
             let write_info = w.write_info.then(|| {
                 let path = PathBuf::from(book.file.as_deref().unwrap_or_default());
                 let final_path = rename.as_ref().filter(|r| r.problem.is_none()).map(|r| r.to.clone()).unwrap_or(path);
-                (!edition::accepte_infos(&final_path)).then(|| SEULS_CBZ.to_string())
+                if !edition::accepte_infos(&final_path) {
+                    return Some(SEULS_CBZ.to_string());
+                }
+                regles.and_then(|r| r.fichier(book.file.as_deref().map(Path::new).unwrap_or(Path::new(""))).err())
             });
             if fields.is_empty() && rename.is_none() && write_info.is_none() {
                 out.inchanges += 1;
@@ -341,19 +357,38 @@ impl ApercuCalcule {
 
     /// Plan des lignes `cles` choisies (lignes en conflit ignorées). `db` : fiches actuelles.
     pub fn plan(&self, cles: &[String], db: &ComicDatabase) -> Plan {
+        self.plan_avec(cles, db, false)
+    }
+
+    /// Comme [`ApercuCalcule::plan`]. `strict` (serveur web) : un champ ou un fichier qui a changé depuis l'aperçu, dans
+    /// ComicRack par exemple, n'est pas écrasé ; il va dans [`Plan::ecartes`].
+    pub fn plan_avec(&self, cles: &[String], db: &ComicDatabase, strict: bool) -> Plan {
         let voulues: HashSet<String> = cles.iter().map(|c| c.to_ascii_lowercase()).collect();
         let veut = |c: String| voulues.contains(&c.to_ascii_lowercase());
         let mut plan = Plan::default();
         for b in &self.livres {
             for f in b.fields.iter().filter(|f| f.error.is_none()) {
                 if veut(format!("{}|fiche|{}", b.id, f.field)) {
-                    plan.edits.push(f.edit.clone());
+                    let change = strict && db.get(&b.id).is_some_and(|x| texte_champ(&f.field, x) != f.before);
+                    if change {
+                        plan.ecartes.push(format!(
+                            "{} ({}) : modifié depuis l'aperçu, laissé tel quel",
+                            b.caption,
+                            libelle_champ(&f.field)
+                        ));
+                    } else {
+                        plan.edits.push(f.edit.clone());
+                    }
                 }
             }
             if let Some(r) = b.rename.as_ref().filter(|r| r.problem.is_none()) {
                 if veut(format!("{}|renommage", b.id)) {
                     if let Some(book) = db.get(&b.id) {
-                        plan.renames.push((book.clone(), r.to.clone()));
+                        if strict && book.file.as_deref().map(Path::new) != Some(r.from.as_path()) {
+                            plan.ecartes.push(format!("{} : fichier déplacé depuis l'aperçu", b.caption));
+                        } else {
+                            plan.renames.push((book.clone(), r.to.clone()));
+                        }
                     }
                 }
             }
@@ -375,6 +410,8 @@ pub struct Plan {
     pub renames: Vec<(LibraryBook, PathBuf)>,
     /// Livres dont les infos sont à écrire dans le fichier (après les fiches).
     pub write_info: Vec<String>,
+    /// Demandes abandonnées, une ligne chacune ([`ApercuCalcule::plan_avec`]).
+    pub ecartes: Vec<String>,
 }
 
 impl Plan {
@@ -419,6 +456,8 @@ pub struct Resultat {
     /// Livres dont le ComicInfo.xml a été écrit dans le fichier (non restauré par l'annulation).
     pub comicinfo_ids: Vec<String>,
     pub comicinfo_errors: Vec<String>,
+    /// [`Plan::ecartes`].
+    pub ecartes: Vec<String>,
     /// Lecture seule, base inaccessible… : rien (ou pas tout) n'a été appliqué.
     pub fatal: Option<String>,
     /// Renommages ou écritures non faits : arrêt demandé avant leur tour.
@@ -434,6 +473,7 @@ impl Resultat {
         self.fatal.is_none()
             && self.rename_errors.is_empty()
             && self.comicinfo_errors.is_empty()
+            && self.ecartes.is_empty()
             && self.interrupted == 0
             && self.edit.as_ref().is_none_or(|r| r.is_complete())
     }
@@ -452,6 +492,7 @@ impl Resultat {
                 format!("{}{what} : {}", caption(&e.book_id), e.message)
             }));
         }
+        out.extend(self.ecartes.iter().cloned());
         out.extend(self.rename_errors.iter().map(|(id, m)| format!("{} : renommage refusé — {m}", caption(id))));
         out.extend(self.comicinfo_errors.iter().cloned());
         if self.interrupted > 0 {
@@ -511,6 +552,34 @@ pub fn motif_lecture_seule(edition: &Edition, _biblio: &Biblio) -> Option<String
     edition.motif_fichiers(&edition.cible()).err()
 }
 
+/// Pourquoi les **fiches** ne peuvent pas être modifiées maintenant (serveur web : les fichiers ont leur
+/// propre motif, [`Encadrement::motif_fichiers`]).
+pub fn motif_fiches(edition: &Edition, biblio: &Biblio) -> Option<String> {
+    let cible = edition.cible();
+    match cible.lecture_seule() {
+        Some(m) => Some(m.to_string()),
+        None => edition::refus_ecriture_base(biblio, &cible).err(),
+    }
+}
+
+/// Règles du serveur web pour les fichiers des livres. `motif` : pourquoi aucun ne peut être modifié.
+pub struct Regles<'a> {
+    pub encadrement: &'a dyn Encadrement,
+    pub motif: Option<String>,
+}
+
+impl Regles<'_> {
+    fn deplacement(&self, de: &Path, vers: &Path) -> Result<PathBuf, String> {
+        self.motif.clone().map_or(Ok(()), Err)?;
+        self.encadrement.verifier_deplacement(de, vers)
+    }
+
+    fn fichier(&self, chemin: &Path) -> Result<(), String> {
+        self.motif.clone().map_or(Ok(()), Err)?;
+        self.encadrement.verifier_fichier(chemin)
+    }
+}
+
 /// Cible d'écriture de `edit` (base de ComicRust ouverte, ou base MySQL de ComicRack).
 fn cible_ecriture<'a>(store: &'a mut Option<Store>, cible: &'a Cible) -> EditTarget<'a> {
     match (store.as_mut(), cible) {
@@ -533,11 +602,27 @@ impl Applicateur {
     /// Applique `plan`. `stop` est vérifié **entre deux livres**, jamais au milieu d'un
     /// renommage ; `progression` reçoit l'avancement de l'écriture des ComicInfo.xml.
     pub fn appliquer(&self, plan: &Plan, stop: &AtomicBool, progression: &(dyn Fn(String) + Sync)) -> Resultat {
-        let mut out = Resultat::default();
+        self.appliquer_avec(plan, stop, progression, None)
+    }
+
+    /// Comme [`Applicateur::appliquer`], chaque fichier étant de plus vérifié par les règles du serveur web juste avant
+    /// d'être touché.
+    pub fn appliquer_avec(
+        &self,
+        plan: &Plan,
+        stop: &AtomicBool,
+        progression: &(dyn Fn(String) + Sync),
+        regles: Option<&Regles>,
+    ) -> Resultat {
+        let mut out = Resultat { ecartes: plan.ecartes.clone(), ..Default::default() };
         if plan.est_vide() {
             return out;
         }
-        if let Some(m) = motif_lecture_seule(&self.edition, &self.biblio) {
+        let motif = match regles {
+            Some(_) => motif_fiches(&self.edition, &self.biblio),
+            None => motif_lecture_seule(&self.edition, &self.biblio),
+        };
+        if let Some(m) = motif {
             out.fatal = Some(m);
             return out;
         }
@@ -589,6 +674,13 @@ impl Applicateur {
                 }
                 let current = fraiches.get(&book.id.to_ascii_lowercase()).cloned().unwrap_or_else(|| book.clone());
                 let de = PathBuf::from(current.file.as_deref().unwrap_or_default());
+                let to = match regles.map(|r| r.deplacement(&de, to)).transpose() {
+                    Ok(verifiee) => &verifiee.unwrap_or_else(|| to.clone()),
+                    Err(m) => {
+                        out.rename_errors.push((book.id.clone(), m));
+                        continue;
+                    }
+                };
                 let deplacement = {
                     let _libere = self.lecteur.liberer(std::slice::from_ref(&de));
                     edit::rename_or_move(cible_ecriture(&mut store, &cible), &current, to)
@@ -630,7 +722,28 @@ impl Applicateur {
                 // Événement des opérations en arrière-plan : pas émis par l'écriture à l'appel.
                 EvenementEdition::Terminee { .. } => {}
             };
-            match self.edition.ecrire_infos_fichiers(&plan.write_info, true, &sortie) {
+            let ids: Vec<String> = match regles {
+                None => plan.write_info.clone(),
+                Some(r) => plan
+                    .write_info
+                    .iter()
+                    .filter(|id| {
+                        let livre = self.biblio.livre(id);
+                        let f = livre.as_ref().and_then(|b| b.file.as_deref()).unwrap_or_default();
+                        let refus = r.fichier(Path::new(f)).err();
+                        if let Some(m) = &refus {
+                            let titre = livre.as_ref().map_or_else(|| id.to_string(), |b| b.caption());
+                            out.comicinfo_errors.push(format!("{titre} : ComicInfo.xml non écrit — {m}"));
+                        }
+                        refus.is_none()
+                    })
+                    .cloned()
+                    .collect(),
+            };
+            if ids.is_empty() {
+                return out;
+            }
+            match self.edition.ecrire_infos_fichiers(&ids, true, &sortie) {
                 Ok(b) => {
                     out.comicinfo = b.livres.iter().filter(|l| l.statut == Statut::Ok).count();
                     out.comicinfo_ids =
@@ -653,5 +766,42 @@ impl Applicateur {
             out.modifies.retain(|i| vus.insert(i.to_ascii_lowercase()));
         }
         out
+    }
+
+    /// Fiches de `ids` remises en accord avec leurs fichiers, réécrits par un script : taille et dates. Rend les livres
+    /// mis à jour et les échecs.
+    pub fn relire_fichiers(&self, ids: &[String]) -> (Vec<String>, Vec<String>) {
+        if let Some(m) = motif_fiches(&self.edition, &self.biblio) {
+            return (Vec::new(), vec![m]);
+        }
+        let _garde = match self.biblio.prendre_edition() {
+            Ok(g) => g,
+            Err(e) => return (Vec::new(), vec![e]),
+        };
+        let cible = self.edition.cible();
+        let mut store = match &cible {
+            Cible::Store(cfg) => match Store::open_existing(cfg) {
+                Ok(s) => Some(s),
+                Err(e) => return (Vec::new(), vec![format!("Base ComicRust inaccessible : {e}")]),
+            },
+            _ => None,
+        };
+        let (mut modifies, mut erreurs) = (Vec::new(), Vec::new());
+        for livre in ids.iter().filter_map(|id| self.biblio.livre(id)) {
+            let fichier = PathBuf::from(livre.file.as_deref().unwrap_or_default());
+            self.lecteur.oublier_fichier(&fichier);
+            self.biblio.oublier_couverture(&livre.id, livre.front_cover_image());
+            match edit::relire_fichier(cible_ecriture(&mut store, &cible), &livre) {
+                Ok(r) => {
+                    self.biblio.signaler_ecriture_autonome([r.book.id.clone()], r.store_counter);
+                    if let Some(w) = &r.comicrack {
+                        self.biblio.signaler_rapport_comicrack(w);
+                    }
+                    modifies.extend(self.biblio.remplacer_fiches(std::slice::from_ref(&r.book), false));
+                }
+                Err(e) => erreurs.push(format!("{} : {e}", livre.caption())),
+            }
+        }
+        (modifies, erreurs)
     }
 }

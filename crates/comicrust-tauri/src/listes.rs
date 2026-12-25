@@ -124,7 +124,8 @@ pub struct NoeudListe {
     pub nb_livres: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inconnu: Option<String>,
-    pub nb_comicrack: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nb_comicrack: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub combinaison: Option<Combinaison>,
     pub accepte_livres: bool,
@@ -701,7 +702,7 @@ impl Biblio {
                         description: Some(x.description.clone()).filter(|d| !d.trim().is_empty()),
                         nb_livres,
                         inconnu,
-                        nb_comicrack: x.comicrack_count,
+                        nb_comicrack: Some(x.comicrack_count),
                         combinaison,
                         accepte_livres: modifiable && matches!(x.kind, ListKind::Ids(_)),
                         peut_monter: i > 0,
@@ -713,7 +714,7 @@ impl Biblio {
         }
         fn sans_nombre_enregistre(l: &mut [NoeudListe]) {
             for x in l {
-                x.nb_comicrack = 0;
+                x.nb_comicrack = None;
                 sans_nombre_enregistre(x.enfants.as_deref_mut().unwrap_or_default());
             }
         }
@@ -738,24 +739,31 @@ impl Biblio {
         fn parcourir(l: &[NoeudListe], prof: usize, out: &mut String) {
             for x in l {
                 let nous = x.nb_livres.map(|n| n.to_string()).unwrap_or_else(|| "?".into());
-                let diff = if nous == x.nb_comicrack.to_string() { "" } else { "  ≠" };
+                // Nombre de ComicRack inconnu de ce compte : ni nombre, ni écart.
+                let comicrack = x.nb_comicrack.map_or_else(String::new, |n| {
+                    format!(" / ComicRack {n}{}", if nous == n.to_string() { "" } else { "  ≠" })
+                });
                 out.push_str(&format!(
-                    "{}{} {} — ComicRust {nous} / ComicRack {}{diff}\n",
+                    "{}{} {} — ComicRust {nous}{comicrack}\n",
                     "  ".repeat(prof),
                     icone(x.type_liste),
-                    x.nom,
-                    x.nb_comicrack
+                    x.nom
                 ));
                 if let Some(e) = &x.enfants {
                     parcourir(e, prof + 1, out);
                 }
             }
         }
+        let legende = if self.perimetre().est_restreint() {
+            ""
+        } else {
+            "(ComicRack : nombre enregistré dans ComicDb.xml à sa dernière sauvegarde)\n"
+        };
+        let source = if self.commune().is_some() { "bibliothèque commune" } else { "base de ComicRust" }.to_string();
         let mut out = format!(
-            "Bilan des listes {} — {}\n(ComicRack : nombre enregistré dans ComicDb.xml à sa \
-             dernière sauvegarde)\n\n",
+            "Bilan des listes {} — {}\n{legende}\n",
             crate::hote::signature("ComicRust (Tauri)"),
-            arbre.etat.chemin.clone().unwrap_or_else(|| "base de ComicRust".into())
+            arbre.etat.chemin.clone().unwrap_or(source)
         );
         parcourir(&arbre.listes, 0, &mut out);
         Ok(out)

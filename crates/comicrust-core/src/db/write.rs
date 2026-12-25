@@ -79,7 +79,7 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 
 use super::{connect, db_err, verifier_ecriture, ComicDatabase, DbConfig, Record, Watcher};
-use crate::chemins::{CheminLivre, Conversion};
+use crate::chemins::{CheminLivre, Conversion, EtatChemin};
 use crate::library::{LibraryBook, PageInfo};
 use crate::Error;
 
@@ -398,7 +398,7 @@ fn attribute_kind(name: &str) -> Option<Kind> {
 }
 
 /// Nom XML pour un nom de propriété .NET.
-fn canonical(name: &str) -> &str {
+pub(super) fn canonical(name: &str) -> &str {
     match name {
         "AddedTime" => "Added",
         "ReleasedTime" => "Released",
@@ -644,28 +644,28 @@ fn render_element(name: &str, content: &str) -> String {
 // Repérage dans le XML (positions en octets)
 // ---------------------------------------------------------------------------------------
 
-struct Child {
-    name: String,
+pub(super) struct Child {
+    pub name: String,
     /// Début de l'espace qui précède l'élément (= `start` s'il n'y en a pas).
     lead: usize,
-    start: usize,
-    end: usize,
+    pub start: usize,
+    pub end: usize,
     /// Contenu entre les balises (absent pour `<X/>`).
     inner: Option<(usize, usize)>,
 }
 
-struct Doc {
+pub(super) struct Doc {
     /// Balise ouvrante de la racine.
-    root_tag: (usize, usize),
+    pub root_tag: (usize, usize),
     root_name: String,
     /// `<ComicBook … />` sans contenu.
-    self_closing: bool,
+    pub self_closing: bool,
     /// Début de `</ComicBook>`.
-    root_close: usize,
-    children: Vec<Child>,
+    pub root_close: usize,
+    pub children: Vec<Child>,
 }
 
-fn parse_doc(xml: &str) -> Result<Doc, Error> {
+pub(super) fn parse_doc(xml: &str) -> Result<Doc, Error> {
     let mut reader = Reader::from_str(xml);
     let mut depth = 0usize;
     let mut pending_ws: Option<usize> = None;
@@ -735,19 +735,19 @@ fn parse_doc(xml: &str) -> Result<Doc, Error> {
     Ok(Doc { root_tag, root_name, self_closing, root_close, children })
 }
 
-struct Attr {
-    name: String,
+pub(super) struct Attr {
+    pub name: String,
     /// Début de l'espace qui précède l'attribut.
     lead: usize,
     /// Début du nom.
-    start: usize,
+    pub start: usize,
     /// Après le guillemet fermant.
-    end: usize,
+    pub end: usize,
 }
 
 /// Attributs de la balise ouvrante `xml[s..e]` (positions absolues). Renvoie aussi la
 /// position de fin du nom de la balise.
-fn tag_attrs(xml: &str, (s, e): (usize, usize)) -> Result<(usize, Vec<Attr>), Error> {
+pub(super) fn tag_attrs(xml: &str, (s, e): (usize, usize)) -> Result<(usize, Vec<Attr>), Error> {
     let b = xml.as_bytes();
     let mut i = s + 1;
     while i < e && !b[i].is_ascii_whitespace() && b[i] != b'>' && b[i] != b'/' {
@@ -969,7 +969,7 @@ impl WriteReport {
     }
 }
 
-enum Outcome {
+pub(super) enum Outcome {
     Written(Record, usize),
     Unchanged,
     Missing,
@@ -980,7 +980,7 @@ enum Outcome {
 /// Écrit les modifications dans la base MySQL de ComicRack (voir l'en-tête du module
 /// pour le protocole). Chaque livre est écrit dans sa propre transaction ; une erreur
 /// sur un livre n'empêche pas les autres. `Err` seulement si la connexion échoue, ou si elle
-/// est en lecture seule ([`super::Cadre`]).
+/// est en lecture seule ([`super::Cadre`]). Serveur : écriture stricte de [`super::fiches`].
 ///
 /// Avec une table de correspondance, la valeur de `File` est donnée en forme du conteneur : le
 /// texte de la base est gardé au caractère près s'il désigne déjà ce fichier, sinon le chemin
@@ -991,7 +991,7 @@ pub fn update_books(cfg: &DbConfig, edits: &[BookEdit]) -> Result<WriteReport, E
 
 /// [`update_books`] avec un point d'arrêt appelé entre la lecture et l'écriture de
 /// chaque essai (`identifiant`, `numéro d'essai`) : sert aux tests de concurrence.
-fn update_books_with(
+pub(super) fn update_books_with(
     cfg: &DbConfig,
     edits: &[BookEdit],
     before_write: &mut dyn FnMut(&str, usize),
@@ -1000,12 +1000,32 @@ fn update_books_with(
     if edits.is_empty() {
         return Ok(report);
     }
-    verifier_ecriture(cfg)?;
-    let mut conn = connect(cfg)?;
+    let fiches = cfg.cadre.fiches.as_ref();
+    let mut conn = match fiches {
+        Some(_) => super::fiches::ouvrir(cfg)?,
+        None => {
+            verifier_ecriture(cfg)?;
+            connect(cfg)?
+        }
+    };
     let mut conv = cfg.cadre.correspondances.as_ref().map(|t| t.conversion());
+    // Compteurs des fiches déjà écrites par cet appel (une fiche peut y être deux fois).
+    let mut ecrits: HashMap<String, i64> = HashMap::new();
     for edit in edits {
         let id = edit.id.trim().to_ascii_lowercase();
-        match write_one(&mut conn, &id, &edit.changes, edit.expected_counter, conv.as_mut(), before_write) {
+        let expected = edit.expected_counter;
+        let resultat = match fiches {
+            Some(droit) => {
+                let version = ecrits.get(&id).copied().or_else(|| droit.version(&id));
+                let version = version.filter(|v| expected.is_none_or(|e| e == *v));
+                super::fiches::ecrire(cfg, &mut conn, &id, &edit.changes, version, conv.as_mut(), before_write)
+            }
+            None => write_one(&mut conn, &id, &edit.changes, expected, conv.as_mut(), before_write),
+        };
+        if let Ok(Outcome::Written(r, _)) = &resultat {
+            ecrits.insert(id.clone(), r.counter);
+        }
+        match resultat {
             Ok(Outcome::Written(record, retries)) => match LibraryBook::from_xml(&record.data) {
                 Ok(mut book) => {
                     if book.id.is_empty() {
@@ -1031,7 +1051,13 @@ fn update_books_with(
 
 /// Chemins de fichier demandés (forme du conteneur) mis en forme de la base ; un chemin qui désigne déjà
 /// le fichier de la fiche n'est pas réécrit.
-fn chemins_en_base<'a>(data: &str, changes: &'a [Change], conv: &mut Conversion) -> Result<Cow<'a, [Change]>, Error> {
+///
+/// Un texte déjà en forme de la base est gardé tel quel s'il mène à un fichier (annulation d'un déplacement).
+pub(super) fn chemins_en_base<'a>(
+    data: &str,
+    changes: &'a [Change],
+    conv: &mut Conversion,
+) -> Result<Cow<'a, [Change]>, Error> {
     if !changes.iter().any(|c| canonical(&c.element) == "File") {
         return Ok(Cow::Borrowed(changes));
     }
@@ -1039,6 +1065,13 @@ fn chemins_en_base<'a>(data: &str, changes: &'a [Change], conv: &mut Conversion)
     let mut out = Vec::with_capacity(changes.len());
     for c in changes {
         match &c.value {
+            Some(Value::Text(nouveau))
+                if canonical(&c.element) == "File"
+                    && !nouveau.starts_with('/')
+                    && conv.convertir(nouveau).etat == EtatChemin::Present =>
+            {
+                out.push(c.clone());
+            }
             Some(Value::Text(nouveau)) if canonical(&c.element) == "File" => {
                 let texte = conv
                     .texte_a_ecrire(actuel.as_deref(), nouveau)
@@ -1205,6 +1238,14 @@ impl Watcher {
 }
 
 impl ComicDatabase {
+    /// Retient le compteur et le chemin des livres écrits, sans toucher à leur fiche en mémoire.
+    pub fn noter_ecrites(&mut self, report: &WriteReport) {
+        for w in &report.written {
+            self.rows.insert(w.id.clone(), w.record.counter);
+            self.noter_chemin(w.id.clone(), w.book.file.is_some(), report.chemins.get(&w.id).cloned());
+        }
+    }
+
     /// Reporte dans la base en mémoire les livres écrits (sans tout recharger). Renvoie
     /// le nombre de livres remplacés.
     pub fn apply_written(&mut self, report: &WriteReport) -> usize {

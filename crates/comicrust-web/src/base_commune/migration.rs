@@ -180,7 +180,7 @@ pub(super) struct Migration {
 }
 
 impl Migration {
-    pub fn ouvrir(serveur: &Path) -> Migration {
+    pub fn ouvrir(serveur: &Path, secrets: &Secrets) -> Migration {
         let chemin = serveur.join("migration.json");
         let mut travail: Option<Travail> = match std::fs::read(&chemin) {
             Ok(o) => serde_json::from_slice(&o).unwrap_or_else(|_| {
@@ -195,6 +195,13 @@ impl Migration {
             t.etape = Etape::Interrompue;
             t.message = Some("Le serveur s'est arrêté pendant la copie. Elle peut reprendre.".into());
             println!("Migration interrompue par l'arrêt précédent du serveur : à reprendre dans l'interface.");
+        }
+        if let Some(t) = travail.as_mut() {
+            for c in [&mut t.source, &mut t.cible] {
+                if let Cote::Comicrust(c) | Cote::Comicrack { connexion: c, .. } = c {
+                    c.oublier_ancien(secrets);
+                }
+            }
         }
         let m = Migration {
             chemin,
@@ -924,6 +931,7 @@ impl BaseCommune {
                 cible: CibleBase::Autonome,
                 connexion,
                 comicdb: None,
+                ecriture: false,
                 ouverte_aux_comptes: ouverte.unwrap_or(precedente),
                 correspondances,
             };

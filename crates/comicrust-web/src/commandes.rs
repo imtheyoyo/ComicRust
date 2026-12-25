@@ -10,6 +10,7 @@ use crate::base_commune::{self, BaseCommune, Source};
 use crate::comptes::{Magasin, Utilisateur};
 use crate::http::Serveur;
 use crate::profils::Profil;
+use crate::scripts::{self, ServiceScripts};
 use crate::Erreur;
 use comicrust_core::chemins::EtatChemin;
 use comicrust_core::db::LECTURE_SEULE;
@@ -260,18 +261,21 @@ pub fn autorisee(nom: &str) -> Option<&'static Descripteur> {
 }
 
 /// Réponse de `capacites`.
-pub fn capacites(profil: &Profil, utilisateur: &Utilisateur, base: &BaseCommune) -> Value {
+pub fn capacites(profil: &Profil, utilisateur: &Utilisateur, base: &BaseCommune, service: &ServiceScripts) -> Value {
+    let (scripts_actifs, scripts) = scripts::capacites(service, utilisateur, profil);
     let bac = &profil.bac;
     let mut familles: Vec<&str> = AUTORISEES.iter().filter_map(|n| autorisee(n)).map(|d| d.famille).collect();
     familles.sort_unstable();
     familles.dedup();
-    let indisponibles: Vec<&str> = noms_application().filter(|n| autorisee(n).is_none()).collect();
+    let ouverte = |n: &str| autorisee(n).is_some() || (scripts_actifs && scripts::COMMANDES.contains(&n));
+    let indisponibles: Vec<&str> = noms_application().filter(|n| !ouverte(n)).collect();
     json!({
         "cible": "docker",
         "version": env!("CARGO_PKG_VERSION"),
         "utilisateur": utilisateur,
         "ecritureBibliotheque": false,
-        "scriptsActifs": false,
+        "scriptsActifs": scripts_actifs,
+        "scripts": scripts,
         "racines": bac.racines(),
         "familles": familles,
         "indisponibles": indisponibles,
@@ -388,7 +392,7 @@ pub fn verifier_couverture(profil: &Profil, id: &str) -> Result<(), Erreur> {
 
 /// Refuse, où qu'il soit dans les arguments, l'identifiant d'un livre masqué. Les commandes partent
 /// déjà d'une vue sans ces livres ; ce contrôle vaut pour toutes, sans rien savoir d'elles.
-fn refuser_masques(profil: &Profil, v: &Value) -> Result<(), Erreur> {
+pub(crate) fn refuser_masques(profil: &Profil, v: &Value) -> Result<(), Erreur> {
     match v {
         Value::String(s) if profil.services.biblio.est_masque(s) => Err(livre_refuse()),
         Value::Array(l) => l.iter().try_for_each(|x| refuser_masques(profil, x)),
@@ -573,10 +577,12 @@ fn selon_la_bibliotheque(profil: &Profil, serveur: &Serveur, d: &Descripteur) ->
             let biblio = &profil.services.biblio;
             let admin = !profil.bac.perimetre().est_restreint();
             let modifiable = source.modifiable(admin);
+            // Base de ComicRack en écriture : les fiches, et rien d'autre.
+            let fiches = d.nom == "appliquer_modifications" && source.fiches_modifiables(admin);
             let modifie = REFUSEES_COMMUNE.contains(&d.nom);
             let permise = if d.nom == "configurer_premier_demarrage" {
                 false
-            } else if modifiable {
+            } else if modifiable || fiches {
                 true
             } else if d.nom == VERIFICATION_COMMUNE {
                 admin
@@ -584,7 +590,7 @@ fn selon_la_bibliotheque(profil: &Profil, serveur: &Serveur, d: &Descripteur) ->
                 !modifie && (!d.ecrit || ECRIVENT_DANS_LE_COMPTE.contains(&d.nom))
             };
             if !permise {
-                return Err(Erreur::refus(LECTURE_SEULE));
+                return Err(Erreur::refus(base_commune::refus_commune(source, admin).unwrap_or(LECTURE_SEULE)));
             }
             // Un essai récent a échoué : ni attente, ni nouvel essai ici.
             if (d.nom == "relire_bibliotheque" || modifie) && biblio.motif_hors_ligne().is_some() {
@@ -652,7 +658,7 @@ pub fn executer(profil: &Profil, serveur: &Serveur, nom: &str, args: Value) -> R
     r
 }
 
-fn appeler(d: &Descripteur, profil: &Profil, args: Value) -> Result<Value, Erreur> {
+pub(crate) fn appeler(d: &Descripteur, profil: &Profil, args: Value) -> Result<Value, Erreur> {
     d.appeler(&profil.services, &profil.emetteur, args).map_err(erreur_de_commande)
 }
 

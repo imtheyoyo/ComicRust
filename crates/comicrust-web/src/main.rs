@@ -2,6 +2,8 @@
 
 #[cfg(unix)]
 fn main() -> std::process::ExitCode {
+    // Relancé par lui-même pour enfermer un script : ne revient pas.
+    comicrust_web::scripts::lanceur::si_lanceur();
     unix::principal()
 }
 
@@ -29,14 +31,6 @@ mod unix {
 
     fn demarrer() -> Result<(), String> {
         let config = Config::depuis_environnement();
-        for (nom, raison) in [
-            ("COMICRUST_ECRITURE_BIBLIOTHEQUE", "l'écriture dans la bibliothèque"),
-            ("COMICRUST_SCRIPTS_ACTIFS", "les scripts"),
-        ] {
-            if std::env::var(nom).is_ok_and(|v| v.trim() == "1") {
-                eprintln!("{nom} ignorée : {raison} n'est pas géré dans cette version.");
-            }
-        }
         if std::env::var_os("COMICRUST_MYSQL_MOT_DE_PASSE").is_some() {
             eprintln!(
                 "COMICRUST_MYSQL_MOT_DE_PASSE ignorée : un mot de passe en clair dans l'environnement n'est pas lu, \

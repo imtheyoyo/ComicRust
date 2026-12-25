@@ -123,7 +123,7 @@ class Manquants {
   }
   /** Raison pour laquelle les fiches ne sont pas modifiables (undefined : possibles). */
   get raison(): string | undefined {
-    if (import.meta.env.MODE === 'web' && baseCompte.refus) return baseCompte.refus;
+    if (import.meta.env.MODE === 'web' && baseCompte.refusLivres) return baseCompte.refusLivres;
     return this.etat?.raisonLectureSeule;
   }
   /** Raison pour laquelle les fichiers des livres ne sont pas modifiables (D1) : texte du backend

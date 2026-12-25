@@ -9,7 +9,8 @@ export const MODE_WEB: boolean = import.meta.env.MODE === 'web';
 
 export interface Racine {
   chemin: string;
-  genre: 'bibliotheque' | 'extraction';
+  /** `travail` : dossier des scripts du compte (seulement pour les champs d'un script). */
+  genre: 'bibliotheque' | 'extraction' | 'travail';
   ecriture: boolean;
   libelle: string;
 }
@@ -30,8 +31,21 @@ export interface BaseCompte {
   listesModifiables: boolean;
   analyse: boolean;
   suitComicrack: boolean;
-  /** Raison à montrer quand `modifiable` est faux. */
+  /** Raison à montrer quand `modifiable` est faux (ou, avec `fichesSeulement`, pour ce qui n'est pas une fiche). */
   motif?: string;
+  /** Base de ComicRack ouverte en écriture : les fiches se modifient, rien d'autre (section 11.11). */
+  fichesSeulement?: boolean;
+}
+
+/** Scripts Python du serveur, pour un administrateur (section 12.2). */
+export interface CapacitesScripts {
+  /** Activés mais inutilisables : pourquoi. */
+  motif?: string;
+  /** Les scripts peuvent modifier, renommer et déplacer les fichiers des livres. */
+  ecritureFichiers: boolean;
+  motifFichiers?: string;
+  /** Lancés sans enfermement (choix fait dans le compose). */
+  sansProtection: boolean;
 }
 
 /** Réponse de `capacites` (aussi jointe à `GET /api/session`). */
@@ -41,6 +55,8 @@ export interface Capacites {
   utilisateur: Utilisateur;
   ecritureBibliotheque: boolean;
   scriptsActifs: boolean;
+  /** `null` ou absent : rien à montrer à ce compte. */
+  scripts?: CapacitesScripts | null;
   racines: Racine[];
   familles: string[];
   indisponibles: string[];
@@ -58,8 +74,13 @@ export function definirCapacites(c: Capacites): void {
 
 export const capacites = (): Capacites | null => courantes;
 
+/** `indisponibles` est la liste fixe du serveur : les commandes de scripts y restent, ouvertes ou non à ce compte.
+ *  C'est `scriptsActifs` qui le dit ; automatismes et mises à jour des scripts n'existent pas ici. */
+const commandeDeScript = (c: string): boolean => /^scripts?_/.test(c) && c !== 'scripts_auto' && !c.startsWith('scripts_maj_');
+
 /** La commande existe sur cette cible. */
-export const disponible = (commande: string): boolean => !MODE_WEB || !courantes?.indisponibles.includes(commande);
+export const disponible = (commande: string): boolean =>
+  !MODE_WEB || !courantes?.indisponibles.includes(commande) || (courantes.scriptsActifs && commandeDeScript(commande));
 
 /** Les fichiers de la bibliothèque peuvent être modifiés (écriture des infos, conversion, renommage). */
 export const ecritureBibliotheque = (): boolean => !MODE_WEB || !!courantes?.ecritureBibliotheque;

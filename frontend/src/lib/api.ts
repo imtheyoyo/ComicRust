@@ -7,6 +7,7 @@
 // Paquet web (`vite build --mode web`) : les appels passent par `web/http.ts` (docs/docker/API.md).
 import type { EventCallback, UnlistenFn } from '@tauri-apps/api/event';
 import { capacites, MODE_WEB } from './web/cible';
+import { suivreExtraction } from './web/extractions.svelte';
 
 // ───────────────────────────── Types du contrat IPC ─────────────────────────────
 
@@ -274,6 +275,8 @@ export interface PreferencesVue {
   /** Identifiant (GUID) de la dernière liste sélectionnée ; absent : toute la bibliothèque. À
    *  l'enregistrement, `''` l'efface (retour à la bibliothèque). */
   derniereListe?: string;
+  /** Version web : disposition sur ordinateur (absent : classique). */
+  disposition?: 'classique' | 'etageres' | 'dense';
 }
 
 /** Colonnes du tableau mémorisées (`vue.tableau`) : visibles (absent : toutes) et largeurs en px. */
@@ -444,6 +447,8 @@ export interface FicheEdition {
   ecrireDansFichierPossible: boolean;
   ecrireDansFichier: boolean;
   seuilConfirmation: number;
+  /** Version web, base de ComicRack en écriture : à renvoyer tel quel avec les modifications. */
+  versions?: Record<string, number>;
 }
 
 /** `valeur` '' : vider le champ. */
@@ -460,6 +465,8 @@ export interface DemandeModification {
   pages?: PageModifiee[];
   ecrireDansFichier: boolean;
   confirme?: boolean;
+  /** `FicheEdition.versions` : une fiche changée entre-temps dans ComicRack est alors refusée. */
+  versions?: Record<string, number>;
 }
 
 export type Operation = 'modification' | 'ecritureInfos' | 'conversion' | 'renommage';
@@ -671,7 +678,8 @@ export interface NoeudListe {
   /** nbLivres absent : pourquoi (critère non pris en charge…). */
   inconnu?: string;
   /** Compte enregistré par ComicRack à sa dernière sauvegarde. */
-  nbComicrack: number;
+  /** Absent (version web, compte limité) : inconnu de ce compte. */
+  nbComicrack?: number;
   combinaison?: Combinaison;
   /** Liste de lecture modifiable : dépôt de livres et « Ajouter à la liste ». */
   accepteLivres: boolean;
@@ -1241,6 +1249,10 @@ export interface InfoScript {
   actif: boolean;
   /** Icône du script (#@Image) en URL data: (≤ 512 Ko). */
   image?: string;
+  /** Version web : script de l'image, ou déposé sur le serveur par l'administrateur. */
+  origine?: 'fourni' | 'personnel';
+  /** Version web : ne sert qu'à modifier les fichiers des livres. */
+  modifieFichiers?: boolean;
   /** Id du point d'entrée ConfigScript du même fichier (bouton « Configurer… »). */
   reglages?: string;
 }
@@ -1253,6 +1265,9 @@ export interface EtatScripts {
   auto: boolean;
   ecritureAutorisee: boolean;
   motifLectureSeule?: string;
+  /** Version web : les scripts peuvent modifier les fichiers des livres (sinon, pourquoi). */
+  ecritureFichiers?: boolean;
+  motifFichiers?: string;
   /** Dossier des scripts (à côté de l'exe). */
   dossier: string;
   /** runId du script interactif en cours (lancé ou en application), s'il y en a un. */
@@ -1794,7 +1809,9 @@ export interface RapportExtraction {
 /** Écrit dans `dossier` les images de rang `images` (rang dans le fichier : `PageInfo.image`) du
  *  livre `fichier`, telles quelles, sans jamais remplacer un fichier existant. */
 export const extrairePages = (fichier: string, images: number[], dossier: string) =>
-  appeler<RapportExtraction>('extraire_pages', { fichier, images, dossier });
+  import.meta.env.MODE === 'web'
+    ? suivreExtraction(appeler<RapportExtraction>('extraire_pages', { fichier, images, dossier }), fichier, images.length)
+    : appeler<RapportExtraction>('extraire_pages', { fichier, images, dossier });
 
 // ───────────────────────────── Lot L7 : Réglages, aide et configuration ─────────────────────────────
 // Contrat : docs/tauri/ipc-reglages-aide.md. Aucun secret dans ces réponses.

@@ -1,0 +1,11 @@
+# Complément facultatif de compose.scripts.yaml : les scripts peuvent MODIFIER, renommer et déplacer les fichiers des livres
+# (Library Organizer, « Ranger les fichiers », conversion en WebP). Sauvegarder la bibliothèque avant.
+#   docker compose -f compose.yaml -f compose.scripts.yaml -f compose.ecriture.yaml up -d
+# Voir docs/docker/INSTALLATION.md, section 7.
+services:
+  comicrust:
+    environment:
+      COMICRUST_ECRITURE_BIBLIOTHEQUE: "1"
+    volumes:
+      # Remplace le montage en lecture seule de compose.yaml.
+      - "${DOSSIER_BD:?saisir DOSSIER_BD dans .env}:/bd"

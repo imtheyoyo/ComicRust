@@ -36,7 +36,7 @@ fn scenario(cfg: &DbConfig) {
     Store::open(&StoreConfig::Sqlite(a.clone())).unwrap().upsert(&[livre]).unwrap();
 
     let vide = || Some(Correspondances::enregistrees(&[]).unwrap());
-    let ecriture = cfg.clone().avec_cadre(Cadre { lecture_seule: false, correspondances: vide() });
+    let ecriture = cfg.clone().avec_cadre(Cadre { lecture_seule: false, correspondances: vide(), ..Cadre::default() });
     let demande = |source, cible| Demande {
         id: "m".into(),
         source,
@@ -71,7 +71,7 @@ fn scenario(cfg: &DbConfig) {
     assert_eq!(s.get(&["un".into()]).unwrap()[0].file.as_deref(), Some("/bd/é 🦸.cbz"));
 
     // Lecture seule : ouvre la base commune, n'y copie rien.
-    let seule = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: vide() });
+    let seule = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: vide(), ..Cadre::default() });
     assert_eq!(Store::open(&StoreConfig::MySql(seule.clone())).unwrap().count().unwrap(), 1);
     let vers = demande(Source::Comicdb(PathBuf::from("x")), Cible::MySql(seule));
     assert!(matches!(copie::copier(&vers, &Suivi::default()), Err(ErreurCopie::Invalide(_))));

@@ -1,0 +1,20 @@
+# Complément facultatif : scripts Python, pour les comptes administrateurs.
+# Un script est un programme : n'activer que si vous faites confiance à ceux que vous lancez.
+# Copier ce fichier à côté de compose.yaml, remplir DOSSIER_SCRIPTS dans .env, puis :
+#   docker compose -f compose.yaml -f compose.scripts.yaml up -d
+# Pour que les scripts puissent aussi modifier les fichiers des livres : ajouter compose.ecriture.yaml.
+# Voir docs/docker/INSTALLATION.md, section 7.
+services:
+  comicrust:
+    environment:
+      COMICRUST_SCRIPTS_ACTIFS: "1"
+    volumes:
+      # Vos scripts, en lecture seule. Le dossier doit exister, même vide.
+      - type: bind
+        source: "${DOSSIER_SCRIPTS:?saisir DOSSIER_SCRIPTS dans .env}"
+        target: /scripts
+        read_only: true
+        bind:
+          create_host_path: false
+    # Garde-fou contre un script qui créerait des processus sans fin.
+    pids_limit: 512

@@ -31,8 +31,12 @@ export function quitter(): void {
   location.reload();
 }
 
+/** Développement seulement : `?simule` remplace le serveur (`simuleWeb.ts`), absent du paquet publié. */
+const SIMULE = import.meta.env.DEV && new URLSearchParams(location.search).has('simule');
+
 /** Appel brut. Rejette avec une `ErreurHttp` (statut 0 : serveur injoignable). */
 export async function requete<T>(chemin: string, corps?: unknown): Promise<T> {
+  if (SIMULE) return (await import('./simuleWeb')).requeteSimulee(chemin, corps) as Promise<T>;
   let reponse: Response;
   let texte: string;
   try {
@@ -157,10 +161,22 @@ export async function ecouterWeb(nom: string, rappel: Rappel): Promise<() => voi
   if (!liste) abonnes.set(nom, (liste = new Set()));
   const nouveau = liste.size === 0 && !ecoutes.has(nom);
   liste.add(rappel);
+  if (SIMULE) {
+    if (nouveau) {
+      ecoutes.set(nom, () => {});
+      (await import('./simuleWeb')).ecouterWebSimule(nom, (c) => abonnes.get(nom)?.forEach((f) => f(c)));
+    }
+    return () => void abonnes.get(nom)?.delete(rappel);
+  }
   const pret = ouvrirFlux();
   if (nouveau) brancher(nom);
   await pret;
   return () => void abonnes.get(nom)?.delete(rappel);
+}
+
+/** Transmet aux abonnés des événements gardés par le serveur, comme s'ils arrivaient (reprise d'un script). */
+export function rejouerEvenements(liste: Array<{ nom: string; charge: unknown }>): void {
+  for (const { nom, charge } of liste) abonnes.get(nom)?.forEach((f) => f(charge));
 }
 
 /** `rappel` est appelé quand le flux d'événements revient après une coupure. */
@@ -168,6 +184,8 @@ export function surReconnexion(rappel: () => void): () => void {
   reconnexions.add(rappel);
   return () => void reconnexions.delete(rappel);
 }
+
+if (SIMULE) Object.assign(globalThis, { __comicrustCouper: () => reconnexions.forEach((f) => f()) });
 
 export async function deconnecter(): Promise<void> {
   try {

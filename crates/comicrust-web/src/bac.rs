@@ -25,6 +25,8 @@ pub enum Mode {
 pub enum Genre {
     Bibliotheque,
     Extraction,
+    /// Dossier de travail des scripts d'un compte ([`Bac::pour_scripts`]).
+    Travail,
 }
 
 /// Racine d'un compte : dossier déclaré par l'administrateur, ou partagé avec ce compte.
@@ -42,6 +44,8 @@ pub struct Bac {
     /// (chemin configuré, écriture permise).
     racines: Vec<(PathBuf, bool)>,
     perimetre: Perimetre,
+    /// Bac d'un choix de chemin fait pour un script ; vrai si les scripts peuvent écrire dans la bibliothèque.
+    scripts: Option<bool>,
 }
 
 /// Texte d'une saisie, nettoyé comme le font les commandes (espaces et guillemets).
@@ -77,12 +81,20 @@ impl Bac {
                 ));
             }
         }
-        Ok(Bac { racines, perimetre: Perimetre::illimite() })
+        Ok(Bac { racines, perimetre: Perimetre::illimite(), scripts: None })
     }
 
     /// Bac d'un administrateur : toutes les racines (révocable séparément).
     pub fn administrateur(&self) -> Bac {
-        Bac { racines: self.racines.clone(), perimetre: Perimetre::illimite() }
+        Bac { racines: self.racines.clone(), perimetre: Perimetre::illimite(), scripts: None }
+    }
+
+    /// Dossiers qu'un script peut employer, pour le choix d'un chemin par un administrateur : la bibliothèque et le
+    /// dossier de travail du compte, jamais l'extraction.
+    pub fn pour_scripts(&self, travail: &Path, ecriture: bool) -> Bac {
+        let mut racines: Vec<(PathBuf, bool)> = self.racines.iter().filter(|r| !r.1).cloned().collect();
+        racines.push((travail.to_path_buf(), true));
+        Bac { racines, perimetre: Perimetre::illimite(), scripts: Some(ecriture) }
     }
 
     /// Bac d'un compte limité à `dossiers` (chemins canoniques enregistrés) et à son dossier
@@ -101,7 +113,7 @@ impl Bac {
         let exclus = resolues.into_iter().filter(|r| r.1).map(|r| r.0).collect();
         let racines =
             dossiers.iter().map(|d| (d.clone(), false)).chain(extraction.iter().map(|e| (e.clone(), true))).collect();
-        Bac { racines, perimetre: Perimetre::restreint(dossiers, extraction, exclus) }
+        Bac { racines, perimetre: Perimetre::restreint(dossiers, extraction, exclus), scripts: None }
     }
 
     pub fn perimetre(&self) -> &Perimetre {
@@ -134,7 +146,13 @@ impl Bac {
             .filter_map(|(c, ecriture)| {
                 let chemin = c.to_str()?.to_string();
                 let libelle = c.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| chemin.clone());
-                let genre = if ecriture { Genre::Extraction } else { Genre::Bibliotheque };
+                let genre = match (ecriture, self.scripts) {
+                    (false, _) => Genre::Bibliotheque,
+                    (true, None) => Genre::Extraction,
+                    (true, Some(_)) => Genre::Travail,
+                };
+                let libelle = if genre == Genre::Travail { "Dossier de travail des scripts".into() } else { libelle };
+                let ecriture = ecriture || self.scripts == Some(true);
                 Some(Racine { chemin, genre, ecriture, libelle })
             })
             .collect()

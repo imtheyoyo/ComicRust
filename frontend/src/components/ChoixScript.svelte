@@ -5,6 +5,9 @@
   // une seule fois, et arrivent par script:vignette. Clavier : ↑ ↓ Début Fin, Espace (choix
   // multiple), Entrée = choisir, Échap = annuler ; double-clic = choisir. Délai de choix
   // automatique (timeout) arrêté par toute action de l'utilisateur.
+  // web:debut
+  import DemandesScript from './web/DemandesScript.svelte';
+  // web:fin
   import Icone from './Icone.svelte';
   import { elementCible, cibleDans } from '../lib/cible';
   import { onDestroy, onMount, tick } from 'svelte';
@@ -173,6 +176,9 @@
   <p class="script"><Icone nom="script" /> {nomScript}</p>
   <h2 id={titreId}>{spec.title || 'Choisir'}</h2>
   {#if spec.message}<p class="message">{spec.message}</p>{/if}
+  <!-- web:debut -->
+  <DemandesScript />
+  <!-- web:fin -->
   <div class="outils">
     {#if avecFiltre}
       <input type="search" placeholder="Filtrer…" aria-label="Filtrer la liste" bind:value={filtre} oninput={action} data-testid="choix-filtre" />

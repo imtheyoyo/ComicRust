@@ -41,7 +41,7 @@ fn tout(conn: &mut Conn) -> Contenu {
 }
 
 fn seul(cfg: &DbConfig) -> DbConfig {
-    cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None })
+    cfg.clone().avec_cadre(Cadre { lecture_seule: true, ..Cadre::default() })
 }
 
 /// Chaque écriture est refusée par le serveur MySQL (erreur 1792), pas par le programme.
@@ -179,7 +179,7 @@ fn chemins_convertis_au_chargement_au_sondage_et_a_l_ecriture() {
     }
     let lignes = [Correspondance { base: r"\\SERVEUR\partage".into(), dossier: bd.clone() }];
     let table = Correspondances::enregistrees(&lignes).unwrap();
-    let cadre = Cadre { lecture_seule: false, correspondances: Some(table.clone()) };
+    let cadre = Cadre { lecture_seule: false, correspondances: Some(table.clone()), ..Cadre::default() };
     let cfg = cfg.avec_cadre(cadre);
 
     let mut db = ComicDatabase::load(&cfg, None).unwrap();

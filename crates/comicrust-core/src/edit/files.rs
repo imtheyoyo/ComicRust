@@ -733,6 +733,8 @@ pub struct MoveReport {
     pub store_counter: Option<i64>,
     /// Base ComicRack : bilan brut (`Watcher::note_report`, `ComicDatabase::apply_written`).
     pub comicrack: Option<crate::db::WriteReport>,
+    /// Base ComicRack du serveur : chemin d'avant, tel qu'écrit dans la base (annulation à l'identique).
+    pub fichier_base: Option<String>,
 }
 
 /// Fiche `book` avec son fichier à `path` (taille et dates relues sur le disque).
@@ -755,6 +757,16 @@ pub(crate) fn moved_book(book: &LibraryBook, path: &Path) -> Result<(LibraryBook
     b.file_modified_time = meta.modified().ok().map(crate::scanner::iso_time);
     b.file_creation_time = meta.created().ok().map(crate::scanner::iso_time);
     Ok((b, state))
+}
+
+/// Ce que la fiche ComicRack reçoit quand son fichier a été déplacé en `state`. Serveur : le chemin seul, un déplacement
+/// ne change ni la taille ni les dates.
+pub(crate) fn deplacement(cfg: &crate::db::DbConfig, be: BookEdit, state: &FileState) -> BookEdit {
+    if cfg.cadre.fiches.is_some() {
+        be.set("File", crate::db::Value::Text(state.path.clone()))
+    } else {
+        be.file(state)
+    }
 }
 
 /// Déplace / renomme le fichier du livre (`book.file`) vers `new_path`, puis met à jour
@@ -788,6 +800,10 @@ pub fn rename_or_move(target: EditTarget<'_>, book: &LibraryBook, new_path: &Pat
         // Refus certain connu avant de toucher au fichier (base commune).
         store.verifier_chemin(&normalized)?;
     }
+    let fichier_base = match &target {
+        EditTarget::ComicRack(cfg) => crate::db::preparer_deplacement(cfg, &book.id, &normalized)?,
+        _ => None,
+    };
     let new_path = Path::new(&normalized);
     let moved = move_file(&from, new_path)?;
     let undo_after = |e: Error, moved: &MovedFile| -> Error {
@@ -805,15 +821,21 @@ pub fn rename_or_move(target: EditTarget<'_>, book: &LibraryBook, new_path: &Pat
     };
     match target {
         EditTarget::Store(store) => match store.set_file_location(&new_book) {
-            Ok((counter, book)) => Ok(MoveReport { moved, book, store_counter: Some(counter), comicrack: None }),
+            Ok((counter, book)) => {
+                Ok(MoveReport { moved, book, store_counter: Some(counter), comicrack: None, fichier_base })
+            }
             Err(e) => Err(undo_after(e, &moved)),
         },
         EditTarget::ComicRack(cfg) => {
-            let edit = BookEdit::new(&book.id).file(&state);
+            let edit = deplacement(cfg, BookEdit::new(&book.id), &state);
             match crate::db::update_books(cfg, &[edit]) {
                 Ok(w) if w.written.len() == 1 => {
                     let book = w.written[0].book.clone();
-                    Ok(MoveReport { moved, book, store_counter: None, comicrack: Some(w) })
+                    Ok(MoveReport { moved, book, store_counter: None, comicrack: Some(w), fichier_base })
+                }
+                // Seule la casse change, et le texte de la base mène déjà au nouveau nom.
+                Ok(w) if cfg.cadre.fiches.is_some() && w.unchanged.len() == 1 => {
+                    Ok(MoveReport { moved, book: new_book, store_counter: None, comicrack: Some(w), fichier_base })
                 }
                 Ok(w) => {
                     let why = if !w.missing.is_empty() {

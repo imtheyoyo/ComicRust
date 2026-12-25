@@ -63,6 +63,8 @@ export function cibleFocus(origine: Element | null): HTMLElement | null {
   if (origine instanceof HTMLElement && origine.isConnected && dansFenetreOuverte(origine)) return origine;
   const o = origine instanceof HTMLElement && origine !== document.body && origine.isConnected && horsCalque(origine) ? origine : null;
   if (o && (o.closest(ZONE_TRAVAIL) || o.matches('input, textarea, select, [contenteditable="true"]'))) return o;
+  // Version web, accueil des étagères : les livres sont inertes dessous, le focus revient à la carte.
+  if (import.meta.env.MODE === 'web' && o && document.querySelector('[data-testid="accueil-etageres"]')) return o;
   if (dernierFocusTravail?.isConnected) return dernierFocusTravail;
   const zone = [...document.querySelectorAll<HTMLElement>('[data-testid="grille"], [data-testid="tableau"]')].find(horsCalque);
   return zone ?? o;

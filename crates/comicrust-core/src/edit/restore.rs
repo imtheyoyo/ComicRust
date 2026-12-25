@@ -138,7 +138,7 @@ pub fn restore_comicrack(cfg: &DbConfig, items: &[RestoreItem]) -> Result<Restor
         let be = BookEdit::new(id).if_counter(rec.counter);
         let be = match it.scope {
             RestoreScope::Reading => reading_edit(be, &current, &it.book),
-            RestoreScope::Location => match location(be, &it.book) {
+            RestoreScope::Location => match location(cfg, be, &it.book) {
                 Ok(b) => b,
                 Err(m) => {
                     report.failed.push((id.clone(), m));
@@ -153,7 +153,7 @@ pub fn restore_comicrack(cfg: &DbConfig, items: &[RestoreItem]) -> Result<Restor
                 }
                 // Fichier déplacé depuis : l'emplacement d'avant est relu sur le disque.
                 if current.file != it.book.file && it.book.file.is_some() {
-                    be = match location(be, &it.book) {
+                    be = match location(cfg, be, &it.book) {
                         Ok(b) => b,
                         Err(m) => {
                             report.failed.push((id.clone(), m));
@@ -184,8 +184,12 @@ pub fn restore_comicrack(cfg: &DbConfig, items: &[RestoreItem]) -> Result<Restor
 }
 
 /// Éléments « fichier » de `book.file` (taille et dates relues sur le disque).
-fn location(be: BookEdit, book: &LibraryBook) -> Result<BookEdit, String> {
+fn location(cfg: &DbConfig, be: BookEdit, book: &LibraryBook) -> Result<BookEdit, String> {
     let path = book.file.as_deref().filter(|f| !f.is_empty()).ok_or("fiche sans fichier")?;
+    if cfg.cadre.fiches.is_some() {
+        // Chemin d'avant, tel qu'il était dans la base : c'est l'écriture qui le compare au disque.
+        return Ok(be.set("File", Value::Text(path.to_string())));
+    }
     let (_, state) = super::files::moved_book(book, Path::new(path)).map_err(|e| format!("{path} : {e}"))?;
     let mut f = BookEdit::new(&book.id).file(&state);
     // Comme `rename_or_move` : jamais de nombre de pages ni de liste des pages.

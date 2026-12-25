@@ -1,6 +1,7 @@
 //! Exécution d'un script dans un processus Python séparé.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -27,6 +28,13 @@ const MAX_BOOKS_PER_REQUEST: usize = 5_000;
 const MAX_CHANGES: usize = 1_000_000;
 /// Longueur maximale d'une ligne du journal (au-delà : tronquée).
 const MAX_LOG_LINE: usize = 16 * 1024;
+/// Taille cumulée des modifications retenues (et des refus gardés) pour une exécution : un script qui
+/// en demande sans fin est refusé avant de remplir la mémoire de ComicRust.
+const MAX_CHANGES_BYTES: usize = 256 * 1024 * 1024;
+/// Refus gardés dans le résultat (tous vont au journal).
+const MAX_REJECTED: usize = 10_000;
+/// Messages du script lus d'avance. Au-delà, son écriture attend : la mémoire reste bornée.
+const MESSAGES_EN_ATTENTE: usize = 4;
 /// Longueur maximale d'un texte copié dans le presse-papiers.
 const MAX_CLIPBOARD: usize = 1024 * 1024;
 
@@ -224,6 +232,12 @@ impl ScriptSettings {
     /// `{"$secret": "dpapi:…"}` (chiffrement de [`crate::secret`] : DPAPI sous Windows ;
     /// ailleurs la valeur secrète **n'est pas enregistrée**).
     pub fn to_stored(&self) -> Value {
+        self.to_stored_with(&|_, plain| crate::secret::protect(plain))
+    }
+
+    /// Comme [`ScriptSettings::to_stored`], avec un autre chiffrement (`f(clé, valeur en clair)`) :
+    /// serveur web, où DPAPI n'existe pas.
+    pub fn to_stored_with(&self, protect: &dyn Fn(&str, &str) -> String) -> Value {
         let mut values = Map::new();
         for (k, v) in &self.values {
             if self.secret.contains(k) {
@@ -231,7 +245,7 @@ impl ScriptSettings {
                     Value::String(s) => s.clone(),
                     other => other.to_string(),
                 };
-                values.insert(k.clone(), json!({ "$secret": crate::secret::protect(&plain) }));
+                values.insert(k.clone(), json!({ "$secret": protect(k, &plain) }));
             } else {
                 values.insert(k.clone(), v.clone());
             }
@@ -241,13 +255,18 @@ impl ScriptSettings {
 
     /// Relit la forme enregistrée par [`ScriptSettings::to_stored`].
     pub fn from_stored(stored: &Value) -> ScriptSettings {
+        Self::from_stored_with(stored, &|_, enc| crate::secret::unprotect(enc))
+    }
+
+    /// Inverse de [`ScriptSettings::to_stored_with`] : `unprotect(clé, valeur chiffrée)`.
+    pub fn from_stored_with(stored: &Value, unprotect: &dyn Fn(&str, &str) -> String) -> ScriptSettings {
         let mut out = ScriptSettings::default();
         if let Value::Object(map) = stored {
             for (k, v) in map {
                 match v.get("$secret").and_then(Value::as_str) {
                     Some(enc) if v.as_object().is_some_and(|o| o.len() == 1) => {
                         out.secret.insert(k.clone());
-                        out.values.insert(k.clone(), Value::String(crate::secret::unprotect(enc)));
+                        out.values.insert(k.clone(), Value::String(unprotect(k, enc)));
                     }
                     _ => {
                         out.values.insert(k.clone(), v.clone());
@@ -411,6 +430,19 @@ impl RunContext {
     }
 }
 
+/// Programme qui démarre Python à la place de ComicRust (serveur web : il enferme le script). Lancé avec
+/// `arguments`, suivis de l'interpréteur et de ses propres arguments ; entrées et sorties sont transmises
+/// telles quelles. À charge pour lui :
+/// - d'écrire le module `comicrust.py` ([`write_module`]) dans [`RunOptions::module_dir`] ;
+/// - de tuer **tous** les processus du script quand Python se termine ou quand il reçoit `SIGTERM`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lanceur {
+    pub programme: PathBuf,
+    pub arguments: Vec<OsString>,
+    /// Environnement complet : rien n'est hérité de ComicRust.
+    pub environnement: Vec<(OsString, OsString)>,
+}
+
 /// Réglages de l'exécution.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
@@ -422,6 +454,10 @@ pub struct RunOptions {
     pub module_dir: Option<PathBuf>,
     /// Dossier des scripts : `<scripts>/lib` est ajouté à `sys.path`.
     pub scripts_dir: Option<PathBuf>,
+    /// Autres dossiers de modules partagés, avant `<scripts>/lib`.
+    pub lib_dirs: Vec<PathBuf>,
+    /// Programme qui démarre Python ; `None` = Python directement.
+    pub lanceur: Option<Lanceur>,
     /// Délai maximum (conseillé pour les automatismes) ; `None` = illimité.
     pub timeout: Option<Duration>,
     /// Délai pour que Python démarre et se présente.
@@ -442,6 +478,8 @@ impl Default for RunOptions {
             python: None,
             module_dir: None,
             scripts_dir: None,
+            lib_dirs: Vec::new(),
+            lanceur: None,
             timeout: None,
             start_timeout: Duration::from_secs(30),
             grace: Duration::from_secs(3),
@@ -553,7 +591,7 @@ impl ScriptRunner {
 
 /// Écrit `comicrust.py` dans `dir` s'il est absent ou différent (fichier temporaire puis
 /// renommage : plusieurs exécutions simultanées ne voient jamais un fichier à moitié écrit).
-pub(super) fn ensure_module(dir: &Path) -> std::io::Result<()> {
+pub fn write_module(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let target = dir.join("comicrust.py");
     if std::fs::read_to_string(&target).is_ok_and(|t| t == PYTHON_MODULE) {
@@ -593,6 +631,17 @@ enum Ev {
 }
 
 /// Lit une ligne d'au plus `max` octets. `Ok(None)` en fin de flux.
+/// Taille approximative en mémoire d'une valeur JSON.
+fn taille_json(v: &Value) -> usize {
+    std::mem::size_of::<Value>()
+        + match v {
+            Value::String(s) => s.len(),
+            Value::Array(a) => a.iter().map(taille_json).sum(),
+            Value::Object(o) => o.iter().map(|(k, v)| k.len() + taille_json(v)).sum(),
+            _ => 0,
+        }
+}
+
 /// Liste « ids » d'une demande de livres.
 fn id_list(p: &Map<String, Value>) -> Result<Vec<String>, String> {
     p.get("ids")
@@ -713,6 +762,8 @@ struct Session {
     journal: Arc<Mutex<Journal>>,
     changes: Vec<ScriptChange>,
     rejected: Vec<RejectedChange>,
+    /// Octets de `changes` et `rejected` (JSON reçu).
+    retenus: usize,
     applied_live: bool,
     empty_dir_candidates: Vec<String>,
     python_version: Option<String>,
@@ -776,10 +827,19 @@ fn run_inner(
         None => find_python(None).map_err(|e| e.to_string())?,
     };
     let module_dir = opts.module_dir.clone().unwrap_or_else(default_module_dir);
-    ensure_module(&module_dir)
-        .map_err(|e| format!("impossible d'écrire le module comicrust dans {} : {e}", module_dir.display()))?;
-
-    let mut cmd = Command::new(&python);
+    let mut cmd = match &opts.lanceur {
+        None => {
+            write_module(&module_dir)
+                .map_err(|e| format!("impossible d'écrire le module comicrust dans {} : {e}", module_dir.display()))?;
+            Command::new(&python)
+        }
+        Some(l) => {
+            let mut c = Command::new(&l.programme);
+            c.args(&l.arguments).arg(&python);
+            c.env_clear().envs(l.environnement.iter().map(|(n, v)| (n, v)));
+            c
+        }
+    };
     // -I : isolé (ni PYTHONPATH ni site utilisateur, comme l'embeddable) ; -X utf8 :
     // entrées/sorties en UTF-8 sous Windows ; -u : sans tampon ; -B : pas de __pycache__
     // dans le dossier des scripts.
@@ -797,22 +857,23 @@ fn run_inner(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("impossible de lancer Python ({}) : {e}", python.display()))?;
+    let child = cmd.spawn().map_err(|e| format!("impossible de lancer Python ({}) : {e}", python.display()))?;
     // Windows : Python (et les processus lancés par le script) dans un « Job Object » tué
     // à la fermeture de son dernier handle : à la fin de l'exécution, ou si ComicRust se
     // ferme ou plante, rien ne reste orphelin. Ailleurs : le module s'arrête de lui-même
     // quand stdin se ferme (voir `comicrust.py`, `_Channel.reader`).
     #[cfg(windows)]
     let _job = kill_on_close_job(&child);
-    let stdin = child.stdin.take();
-    let stdout = child.stdout.take().ok_or("sortie de Python indisponible")?;
-    let stderr = child.stderr.take().ok_or("erreurs de Python indisponibles")?;
+    let mut child = Processus { child, lanceur: opts.lanceur.is_some(), prie: None };
+    let stdin = child.child.stdin.take();
+    let stdout = child.child.stdout.take().ok_or("sortie de Python indisponible")?;
+    let stderr = child.child.stderr.take().ok_or("erreurs de Python indisponibles")?;
 
     let journal =
         Arc::new(Mutex::new(Journal { lines: Vec::new(), bytes: 0, max: opts.max_journal_bytes, truncated: false }));
 
     // Lecteur du protocole.
-    let (tx, rx) = mpsc::channel::<Ev>();
+    let (tx, rx) = mpsc::sync_channel::<Ev>(MESSAGES_EN_ATTENTE);
     let max = opts.max_message_bytes;
     let _ = std::thread::Builder::new().name("script stdout".into()).spawn(move || {
         let mut r = BufReader::with_capacity(64 * 1024, stdout);
@@ -869,6 +930,7 @@ fn run_inner(
         journal: journal.clone(),
         changes: Vec::new(),
         rejected: Vec::new(),
+        retenus: 0,
         applied_live: false,
         empty_dir_candidates: Vec::new(),
         python_version: None,
@@ -992,17 +1054,57 @@ fn kill_on_close_job(child: &Child) -> Option<KillOnCloseJob> {
     }
 }
 
+/// Le processus lancé : Python, ou le lanceur qui l'enferme.
+struct Processus {
+    child: Child,
+    lanceur: bool,
+    /// Fin demandée au lanceur (`SIGTERM`) à cet instant.
+    prie: Option<Instant>,
+}
+
+/// Temps laissé au lanceur pour tuer les processus du script.
+const DELAI_LANCEUR: Duration = Duration::from_secs(5);
+
+impl Processus {
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        self.child.try_wait()
+    }
+
+    /// Arrêt forcé, à rappeler tant que le processus vit. Un lanceur est d'abord prié de tuer lui-même tous
+    /// les processus du script : le tuer d'un coup les laisserait orphelins.
+    fn kill(&mut self) {
+        #[cfg(target_os = "linux")]
+        if self.lanceur {
+            match self.prie {
+                None => {
+                    self.prie = Some(Instant::now());
+                    // SAFETY : processus fils non encore récupéré (`try_wait`), son numéro n'a pas pu être
+                    // réattribué.
+                    unsafe { libc::kill(self.child.id() as libc::pid_t, libc::SIGTERM) };
+                    return;
+                }
+                Some(t) if t.elapsed() < DELAI_LANCEUR => return,
+                Some(_) => {}
+            }
+        }
+        let _ = (self.lanceur, self.prie, DELAI_LANCEUR);
+        let _ = self.child.kill();
+    }
+}
+
 /// Attend la fin du processus pendant `grace`, puis le tue. Code de sortie si connu.
-fn wait_or_kill(child: &mut Child, grace: Duration) -> Option<i32> {
+fn wait_or_kill(child: &mut Processus, grace: Duration) -> Option<i32> {
     let deadline = Instant::now() + grace;
     loop {
         match child.try_wait() {
             Ok(Some(st)) => return st.code(),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                return child.wait().ok().and_then(|s| s.code());
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    child.kill();
+                }
+                std::thread::sleep(Duration::from_millis(20));
             }
+            Err(_) => return None,
         }
     }
 }
@@ -1022,7 +1124,7 @@ impl Session {
     }
 
     /// Boucle principale ; renvoie la raison d'un arrêt imposé.
-    fn main_loop(&mut self, rx: &Receiver<Ev>, child: &mut Child, cancel: &AtomicBool) -> Option<Stop> {
+    fn main_loop(&mut self, rx: &Receiver<Ev>, child: &mut Processus, cancel: &AtomicBool) -> Option<Stop> {
         let started = Instant::now();
         let mut stop: Option<Stop> = None;
         let mut stop_at: Option<Instant> = None;
@@ -1043,7 +1145,7 @@ impl Session {
                 if let Some(st) = stop {
                     stop_at = Some(Instant::now());
                     if st == Stop::Protocol {
-                        let _ = child.kill();
+                        child.kill();
                     } else {
                         self.send(&json!({"t": "cancel"}));
                     }
@@ -1052,7 +1154,7 @@ impl Session {
             let forced = stop_at.is_some_and(|t| t.elapsed() > self.opts.grace)
                 || end_at.is_some_and(|t| t.elapsed() > self.opts.grace);
             if forced {
-                let _ = child.kill();
+                child.kill();
             }
             // Processus terminé (fin normale, plantage, arrêt forcé) mais canal jamais fermé : un
             // processus fils (créé par `os.fork()`, par exemple) en garde une copie. On
@@ -1069,9 +1171,15 @@ impl Session {
                     let debut = Instant::now();
                     let traite = self.handle(&line);
                     self.host_time += debut.elapsed();
+                    let traite = traite.and_then(|()| {
+                        if self.retenus > MAX_CHANGES_BYTES {
+                            return Err("trop de données demandées par le script : script arrêté".into());
+                        }
+                        Ok(())
+                    });
                     if let Err(e) = traite {
                         self.protocol_error = Some(e);
-                        let _ = child.kill();
+                        child.kill();
                         return Some(Stop::Protocol);
                     }
                     if self.end.is_some() && end_at.is_none() {
@@ -1085,7 +1193,7 @@ impl Session {
                         "message du script trop gros (plus de {} octets) : script arrêté",
                         self.opts.max_message_bytes
                     ));
-                    let _ = child.kill();
+                    child.kill();
                     return Some(Stop::Protocol);
                 }
                 Ok(Ev::Eof) | Err(RecvTimeoutError::Disconnected) => return stop,
@@ -1169,9 +1277,10 @@ impl Session {
                 let settings = self.host.load_settings(&self.entry.settings_key());
                 let lib_dirs: Vec<String> = self
                     .opts
-                    .scripts_dir
+                    .lib_dirs
                     .iter()
-                    .map(|d| d.join("lib"))
+                    .cloned()
+                    .chain(self.opts.scripts_dir.iter().map(|d| d.join("lib")))
                     .filter(|d| d.is_dir())
                     .map(|d| d.display().to_string())
                     .collect();
@@ -1387,6 +1496,7 @@ impl Session {
         let mut rejected = Vec::new();
         let mut traduits = 0usize;
         for (index, raw) in items.iter().enumerate() {
+            self.retenus += taille_json(raw);
             match self.check_change(raw).map(|c| self.traduire(c, &mut traduits)) {
                 Ok(c) if self.changes.len() + accepted.len() < MAX_CHANGES => accepted.push(c),
                 Ok(_) => rejected.push((index, "trop de modifications pour une exécution".to_string())),
@@ -1398,6 +1508,9 @@ impl Session {
         }
         for (index, reason) in &rejected {
             self.log(JournalKind::Warning, format!("modification refusée : {reason}"));
+            if self.rejected.len() >= MAX_REJECTED {
+                continue;
+            }
             self.rejected.push(RejectedChange { item: items[*index].clone(), reason: reason.clone() });
         }
         let mut live_error = Value::Null;

@@ -15,13 +15,14 @@
 
 use crate::bac::Bac;
 use crate::base_commune::Source;
+use crate::scripts::suivi::Suivi;
+use crate::scripts::ServiceScripts;
 use crate::Erreur;
 use comicrust_core::confinement::Perimetre;
 use comicrust_tauri::commandes::emetteur::Emetteur;
 use comicrust_tauri::commandes::services::Services;
 use comicrust_tauri::commune::CompteCommun;
 use comicrust_tauri::couvertures_communes::{CacheCommun, Limites};
-use comicrust_tauri::scripts::ConfigScripts;
 use comicrust_tauri::urls::BaseUrlImages;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -35,6 +36,11 @@ const FILE_EVENEMENTS: usize = 1024;
 const DELAI_ARRET: Duration = Duration::from_secs(15);
 /// Idem sur la base commune, où une commande peut attendre un serveur MySQL muet.
 const DELAI_ARRET_COMMUNE: Duration = Duration::from_secs(3);
+
+/// Arrêt du conteneur : attente des scripts, puis du livre en cours d'écriture. Le `stop_grace_period` du compose est plus
+/// long.
+const ARRET_SCRIPTS: Duration = Duration::from_secs(10);
+const ARRET_FICHIERS: Duration = Duration::from_secs(30);
 
 /// Événement prêt à envoyer : nom et charge JSON en texte.
 #[derive(Clone)]
@@ -62,6 +68,8 @@ pub struct Profil {
     /// bibliothèque personnelle ; tout autre changement remplace le profil.
     source: Mutex<Arc<Source>>,
     dossier: PathBuf,
+    /// Exécutions de scripts récentes, pour une page rechargée.
+    pub suivi: Arc<Suivi>,
     /// Tenue en lecture par chaque commande en cours.
     porte: RwLock<()>,
     /// Premier chargement de la base commune.
@@ -94,7 +102,10 @@ impl Profil {
             _ => None,
         };
         let (tx, perimetre) = (evenements.clone(), bac.perimetre().clone());
+        let suivi = Arc::new(Suivi::default());
+        let memoire = suivi.clone();
         let emetteur = Emetteur::nouveau(move |nom, charge| {
+            let Some(charge) = memoire.noter(nom, charge) else { return };
             if !perimetre.est_revoque() {
                 // Personne à l'écoute : sans importance.
                 let _ = tx.send(Evenement {
@@ -104,7 +115,7 @@ impl Profil {
                 });
             }
         });
-        let scripts = ConfigScripts::desactives(data.clone());
+        let scripts = ouverture.scripts.config_du_compte(data.clone(), &bac, ouverture.admin);
         let services = Services::assembler_avec(
             data.clone(),
             PathBuf::new(),
@@ -128,6 +139,7 @@ impl Profil {
             bac,
             source,
             dossier: data,
+            suivi,
             porte: RwLock::new(()),
             preparation: Once::new(),
         })
@@ -187,10 +199,12 @@ impl Profil {
         self.bac.perimetre().revoquer();
         self.fermer();
         let commune = matches!(&*self.source(), Source::Commune { .. });
-        let fin = Instant::now() + if commune { DELAI_ARRET_COMMUNE } else { DELAI_ARRET };
+        // Un script a le temps de s'arrêter, puis d'être tué.
+        let court = commune && !self.services.scripts.occupe();
+        let fin = Instant::now() + if court { DELAI_ARRET_COMMUNE } else { DELAI_ARRET };
         loop {
             let commandes_finies = !matches!(self.porte.try_write(), Err(TryLockError::WouldBlock));
-            if commandes_finies && !self.services.biblio.est_occupee() {
+            if commandes_finies && !self.services.biblio.est_occupee() && !self.services.scripts.occupe() {
                 break;
             }
             if Instant::now() >= fin {
@@ -209,6 +223,7 @@ impl Profil {
 pub struct Ouverture<'a> {
     pub bac: Bac,
     pub admin: bool,
+    pub scripts: Arc<ServiceScripts>,
     /// Bibliothèque choisie, d'après le dossier du profil.
     pub source: Box<dyn Fn(&Path) -> Source + 'a>,
 }
@@ -358,8 +373,15 @@ impl Profils {
 
     pub fn fermer_tout(&self) {
         let places: Vec<Arc<Place>> = self.verrou().values().cloned().collect();
-        for p in places.iter().filter_map(|p| p.verrou().clone()) {
+        let profils: Vec<Arc<Profil>> = places.iter().filter_map(|p| p.verrou().clone()).collect();
+        for p in &profils {
             p.fermer();
+        }
+        // Tous sont prévenus : l'attente est commune. Un fichier en cours de déplacement garde sa fiche à jour.
+        let fin = Instant::now() + ARRET_FICHIERS;
+        for p in &profils {
+            let reste = fin.saturating_duration_since(Instant::now());
+            p.services.scripts.fermer_borne(reste.min(ARRET_SCRIPTS), reste);
         }
     }
 }

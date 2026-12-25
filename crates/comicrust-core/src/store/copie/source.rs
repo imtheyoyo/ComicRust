@@ -68,7 +68,7 @@ pub(super) fn annexe(chemin: &Path, suffixe: &str) -> PathBuf {
 
 /// Connexion MySQL où le serveur refuse lui-même toute écriture, quel que soit le cadre de `cfg`.
 pub(super) fn mysql_lecture(cfg: &DbConfig) -> Result<Conn, Error> {
-    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, ..Cadre::default() });
     let mut conn = Conn::open_mysql(&cfg)?;
     conn.batch("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")?;
     Ok(conn)

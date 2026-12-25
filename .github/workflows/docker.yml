@@ -109,4 +109,4 @@ jobs:
           make_latest: "false"
           files: |
             recette/${{ env.TAG }}.md
-            docker/compose.yaml
+            docker/compose*.yaml

@@ -27,8 +27,16 @@ class EtatBaseCompte {
   get refus(): string | undefined {
     return this.commune && !this.infos!.modifiable ? (this.infos!.motif ?? LECTURE_SEULE) : undefined;
   }
+  /** Raison pour laquelle on ne retire ni ne déplace de livre (les fiches, elles, peuvent être modifiables). */
+  get refusLivres(): string | undefined {
+    return this.refus ?? (this.commune && this.infos!.fichesSeulement ? (this.infos!.motif ?? 'La base de ComicRack ne reçoit que des modifications de fiches.') : undefined);
+  }
   get refusListes(): string | undefined {
     return this.commune && !this.infos!.listesModifiables ? (this.refus ?? LISTES_LECTURE_SEULE) : undefined;
+  }
+  /** Les fiches modifiées par ce compte sont écrites dans la base de ComicRack. */
+  get ecritComicrack(): boolean {
+    return this.commune && this.infos!.cible === 'comicrack' && this.infos!.modifiable;
   }
   /** Le compte a des dossiers à surveiller et une analyse à lancer. */
   get analyse(): boolean {

@@ -9,7 +9,8 @@
 //! **Lecture seule par construction.** [`SourceCommune::config`] est le seul endroit qui donne une connexion
 //! à la base commune, et elle porte toujours un cadre avec la table de correspondance. Ce cadre est en
 //! lecture seule, sauf pour un administrateur sur une base de ComicRust. MySQL refuse alors lui-même toute
-//! écriture. En plus, le serveur appelle
+//! écriture. Sur une base de ComicRack, un administrateur peut choisir d'écrire les fiches, et rien d'autre
+//! ([`SourceCommune::config_fiches`]) : la session reste en lecture seule. En plus, le serveur appelle
 //! [`exiger_cadre`](comicrust_core::db::exiger_cadre) : une connexion sans cadre ne s'ouvre pas.
 
 pub use crate::biblio::copier_avancement;
@@ -17,7 +18,7 @@ use crate::lecture_compte::LectureCompte;
 use comicrust_core::chemins::Correspondances;
 use comicrust_core::comic_lists::{parse_comic_lists, ComicList, ListKind};
 use comicrust_core::confinement;
-use comicrust_core::db::{avec_delai, Cadre, ComicDatabase, DbConfig};
+use comicrust_core::db::{avec_delai, Cadre, ComicDatabase, DbConfig, EcritureFiches};
 use comicrust_core::library::{LibraryBook, PageInfo};
 use comicrust_core::store::{Store, StoreConfig};
 use std::collections::HashMap;
@@ -33,6 +34,10 @@ const LISTES_ILLISIBLES: &str = "Listes momentanément illisibles : la dernière
 /// Pourquoi les listes ne se modifient pas.
 pub const LISTES_LECTURE_SEULE: &str =
     "Les listes viennent d'une copie de la bibliothèque ComicRack : elles se modifient dans ComicRack.";
+/// Base de ComicRack en écriture : pourquoi le reste ne se modifie pas.
+pub const FICHES_SEULEMENT: &str =
+    "La base de ComicRack ne reçoit que des modifications de fiches : dossiers, analyse, \
+                                    listes, retrait et changement de fichier se font dans ComicRack.";
 /// Aucune copie de `ComicDb.xml` n'est réglée.
 pub const SANS_LISTES: &str = "Aucune liste : la copie de ComicDb.xml n'est pas réglée.";
 
@@ -66,7 +71,7 @@ fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CibleBase {
-    /// Base de ComicRack : jamais écrite, listes lues dans une copie de `ComicDb.xml`.
+    /// Base de ComicRack : jamais écrite, sauf les fiches sur choix d'un administrateur ; listes lues dans une copie de `ComicDb.xml`.
     Comicrack,
     /// Base de ComicRust : écrite par les administrateurs.
     Autonome,
@@ -241,6 +246,8 @@ pub struct SourceCommune {
     cible: CibleBase,
     connexion: Connexion,
     table: Correspondances,
+    /// Fiches de ComicRack modifiables par les administrateurs.
+    fiches: bool,
     listes: Option<ListesCommunes>,
     etat: Mutex<EtatSource>,
     dossiers: Mutex<SuiviDossiers>,
@@ -266,11 +273,24 @@ impl SourceCommune {
         table: Correspondances,
         comicdb: Option<PathBuf>,
     ) -> Arc<Self> {
+        Self::avec_fiches(cible, connexion, table, comicdb, false)
+    }
+
+    /// Comme [`SourceCommune::nouvelle`]. `fiches` : les administrateurs modifient les fiches de ComicRack, choix
+    /// explicite et confirmé ; sans effet pour une base de ComicRust.
+    pub fn avec_fiches(
+        cible: CibleBase,
+        connexion: Connexion,
+        table: Correspondances,
+        comicdb: Option<PathBuf>,
+        fiches: bool,
+    ) -> Arc<Self> {
         let comicdb = comicdb.filter(|_| cible == CibleBase::Comicrack);
         let source = SourceCommune {
             cible,
             connexion,
             table,
+            fiches: fiches && cible == CibleBase::Comicrack,
             listes: comicdb.map(ListesCommunes::nouvelles),
             etat: Mutex::default(),
             dossiers: Mutex::default(),
@@ -289,15 +309,39 @@ impl SourceCommune {
         self.cible
     }
 
-    /// Ce compte peut-il écrire dans la base ?
+    /// Ce compte peut-il tout écrire dans la base (livres, listes, dossiers) ?
     pub fn modifiable(&self, admin: bool) -> bool {
         admin && self.cible == CibleBase::Autonome
+    }
+
+    /// Ce compte peut-il modifier les fiches ? Dans une base de ComicRack, ce n'est jamais que cela.
+    pub fn fiches_modifiables(&self, admin: bool) -> bool {
+        self.modifiable(admin) || (admin && self.fiches)
+    }
+
+    /// Connexion pour modifier les fiches de ComicRack : celle de [`SourceCommune::config`], en lecture seule, avec le
+    /// droit d'écrire une fiche que le compte voit à jour. `version` : compteur de la fiche telle qu'il la voit.
+    pub(crate) fn config_fiches(
+        &self,
+        admin: bool,
+        version: impl Fn(&str) -> Option<i64> + Send + Sync + 'static,
+    ) -> Option<DbConfig> {
+        if self.cible != CibleBase::Comicrack || !self.fiches_modifiables(admin) {
+            return None;
+        }
+        let mut cfg = self.config(admin).ok()?;
+        cfg.cadre.fiches = Some(EcritureFiches::nouvelle(version));
+        Some(cfg)
     }
 
     /// Connexion à la base commune, toujours avec la table. En lecture seule, sauf pour un administrateur sur
     /// une base de ComicRust. Seul accès.
     pub fn config(&self, admin: bool) -> Result<DbConfig, String> {
-        let cadre = Cadre { lecture_seule: !self.modifiable(admin), correspondances: Some(self.table.clone()) };
+        let cadre = Cadre {
+            lecture_seule: !self.modifiable(admin),
+            correspondances: Some(self.table.clone()),
+            ..Cadre::default()
+        };
         (self.connexion)().map(|c| c.avec_cadre(cadre))
     }
 
@@ -495,6 +539,11 @@ impl CompteCommun {
     /// Ce compte peut-il écrire dans la base commune ?
     pub fn modifiable(&self) -> bool {
         self.source.modifiable(self.admin)
+    }
+
+    /// Ce compte peut-il modifier les fiches ? Voir [`SourceCommune::fiches_modifiables`].
+    pub fn fiches_modifiables(&self) -> bool {
+        self.source.fiches_modifiables(self.admin)
     }
 
     pub fn est_comicrack(&self) -> bool {

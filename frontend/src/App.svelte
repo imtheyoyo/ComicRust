@@ -23,8 +23,15 @@
   import { partages } from './lib/web/partages.svelte';
   import { baseCompte } from './lib/web/baseCompte.svelte';
   import { ecran } from './lib/web/ecran.svelte';
+  import { disposition } from './lib/web/disposition.svelte';
   // web:debut
   import BarreNavigation from './components/web/BarreNavigation.svelte';
+  import BarreIcones from './components/web/BarreIcones.svelte';
+  import EnteteEtageres from './components/web/EnteteEtageres.svelte';
+  import PanneauListes from './components/PanneauListes.svelte';
+  import { taches } from './lib/web/taches.svelte';
+  import AvisScript from './components/web/AvisScript.svelte';
+  import { demarrerScriptsWeb, resynchroniserScripts } from './lib/web/scriptsWeb.svelte';
   // web:fin
   import { toasts } from './lib/toast.svelte';
   import { EtatListes } from './lib/listes.svelte';
@@ -91,6 +98,9 @@
         listes.demarrer();
         // Scripts (tauri-v0.9.0) : liste et écoute des événements, jamais bloquant.
         if (scriptsActifs()) void scripts.demarrer();
+        // web:debut
+        if (scriptsActifs()) void scripts.demarrer().then(demarrerScriptsWeb);
+        // web:fin
         // Analyse des dossiers au démarrage (réglage « Analyse et suivi », activée par défaut).
         void scan.lancerAuto();
         void demarrerManquants(etat.mode);
@@ -120,6 +130,9 @@
     if (n) {
       listes.devoiler(n.id); // la ligne est visible dans l'arbre (dossiers parents dépliés)
       choisirListe(n.id);
+      // web:debut
+      disposition.accueil = true; // étagères : l'accueil d'abord, la liste reste prête dessous
+      // web:fin
     } else if (!listes.arbre.etat.erreur) enregistrerDerniereListe(null);
   }
 
@@ -130,6 +143,10 @@
         const prefs = await chargerPreferences();
         if (typeof prefs.largeurListes === 'number') largeurListes = borneListes(prefs.largeurListes);
         if (typeof prefs.listesVisibles === 'boolean') listesVisibles = prefs.listesVisibles;
+        // web:debut
+        disposition.poser(prefs.disposition);
+        taches.scan = scan;
+        // web:fin
         // Un thème inutilisable ne doit jamais empêcher le démarrage : on garde les replis d'app.css.
         try {
           const voulu = themeMemorise();
@@ -185,6 +202,9 @@
         arreterPartages = suivrePartages(({ ajout }) => {
           scan.enCours = false; // analyse arrêtée par le serveur ; la prochaine progression le rétablit
           scan.arretDemande = false;
+          // web:debut
+          if (scriptsActifs()) void resynchroniserScripts();
+          // web:fin
           rafraichir++;
           void listes.charger();
           void manquants.rafraichir();
@@ -293,6 +313,12 @@
       ecran.listes = !ecran.listes; // cet appareil seulement : la préférence du compte ne change pas
       return;
     }
+    // web:debut
+    if (!disposition.classique) {
+      disposition.listes = !disposition.listes; // cette page seulement
+      return;
+    }
+    // web:fin
     listesVisibles = !listesVisibles;
     enregistrerPreference({ listesVisibles });
   }
@@ -301,8 +327,9 @@
     // Téléphone et tablette : affichage propre à l'appareil ; l'ordinateur retrouve la préférence du compte.
     // `etat` : les préférences viennent d'être lues.
     $effect.pre(() => {
-      if (etat) listesVisibles = ecran.mobile ? ecran.telephone || ecran.listes : (preferences().listesVisibles ?? true);
+      if (etat) listesVisibles = ecran.mobile ? ecran.telephone || ecran.listes : disposition.classique ? (preferences().listesVisibles ?? true) : disposition.listes;
     });
+    $effect.pre(() => disposition.appliquer());
   }
 
   /** Ctrl+Maj+L (comme le bouton « 📂 Listes » d'egui) : pas dans une saisie ni sous une fenêtre ouverte. */
@@ -328,6 +355,9 @@
     void listes.charger();
     listes.demarrer();
     if (scriptsActifs()) void scripts.demarrer();
+    // web:debut
+    if (scriptsActifs()) void scripts.demarrer().then(demarrerScriptsWeb);
+    // web:fin
     void scan.lancerAuto();
     void demarrerManquants(e.mode);
   }
@@ -372,6 +402,7 @@
   async function bibliothequeRemplacee(ouverte?: EtatBiblio) {
     scan.enCours = scan.arretDemande = false; // travaux arrêtés par le serveur
     scan.resultat = scan.bilan = null;
+    if (scriptsActifs()) void resynchroniserScripts(); // le serveur a pu arrêter un script
     try {
       const e = ouverte ?? await ouvrirBibliotheque();
       void connexion.demarrer();
@@ -411,6 +442,9 @@
   }
 
   function choisirSection(s: Section) {
+    // web:debut
+    disposition.accueil = false;
+    // web:fin
     manquants.masquer();
     navigations++;
     section = s;
@@ -421,6 +455,9 @@
   }
 
   function choisirListe(id: string | null) {
+    // web:debut
+    disposition.accueil = false;
+    // web:fin
     navigations++;
     // Liste virtuelle « Livres manquants » : aucune liste de l'arbre n'est courante.
     if (id === ID_MANQUANTS) {
@@ -477,7 +514,24 @@
   {/if}
   <BandeauMaj />
   <BandeauBase />
+  <!-- web:debut -->
+  {#if disposition.etageres}
+    <EnteteEtageres surListe={section === 'listes'} onbibliotheque={() => choisirSection('bibliotheque')} onlistes={basculerListes}
+      ondossiers={() => dossiers?.ouvrir()} onreglages={() => void reglages?.ouvrir()} onaide={() => void apropos?.ouvrir()} />
+  {/if}
+  <!-- web:fin -->
   <div class="appli">
+    <!-- web:debut -->
+    {#if disposition.dense}
+      <BarreIcones {nbLivres} surListe={section === 'listes'} onbibliotheque={() => choisirSection('bibliotheque')} onlistes={basculerListes}
+        ondossiers={() => dossiers?.ouvrir()} onreglages={() => void reglages?.ouvrir()} onaide={() => void apropos?.ouvrir()} />
+    {/if}
+    {#if !disposition.classique}
+      {#if listesVisibles}
+        <aside class="listes-ancrees" aria-label="Listes" style:width="{largeurListes}px" data-testid="listes-ancrees"><PanneauListes {listes} onafficher={choisirListe} /></aside>
+      {/if}
+    {:else}
+    <!-- web:fin -->
     <BarreLaterale
       {section}
       {nbLivres}
@@ -492,6 +546,7 @@
       onbasculerlistes={basculerListes}
       onaide={() => void apropos?.ouvrir()}
     />
+    <!-- web:debut -->{/if}<!-- web:fin -->
     {#if listesVisibles}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
@@ -541,6 +596,7 @@
     <PastilleOperation />
     <PileToasts />
   </div>
+  <!-- web:debut --><AvisScript /><!-- web:fin -->
   {#if scripts.gestionOuverte}
     <DialogScripts />
   {/if}

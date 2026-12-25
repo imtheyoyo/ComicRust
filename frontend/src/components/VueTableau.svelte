@@ -12,6 +12,13 @@
   import { COLONNES, colonnesVisibles, largeurColonne, LARGEUR_MAX, LARGEUR_MIN, LARGEUR_MIN_FICHIER, type Colonne } from '../lib/colonnes';
   import { enregistrerTableau, reglagesTableau } from '../lib/prefs';
   import { ID_MANQUANTS } from '../lib/manquants.svelte';
+  // web:debut
+  import { disposition } from '../lib/web/disposition.svelte';
+  /** Tableau dense, tant que le compte n'a pas choisi ses colonnes : celles qui tiennent sans défiler. */
+  const COLONNES_DENSES = ['serie', 'numero', 'titre', 'editeur', 'parution', 'pages', 'lu'];
+  /** Largeurs de départ : la série et le titre prennent ensuite la place libre. */
+  const LARGEURS_DENSES = { serie: 150, numero: 56, titre: 160, lu: 84 };
+  // web:fin
 
   interface Props {
     bib: Bibliotheque;
@@ -41,13 +48,32 @@
   const reglages = reglagesTableau();
   let idsVisibles = $state<string[] | undefined>(reglages.colonnes);
   let largeurs = $state<Record<string, number>>(reglages.largeurs ?? {});
-  const colonnes = $derived(colonnesVisibles(idsVisibles));
-  const largeursPx = $derived(colonnes.map((c) => largeurColonne(c, largeurs)));
-  const gabarit = $derived([...(avecRang ? ['40px'] : []), '30px', ...largeursPx.map((w) => `${w}px`)].join(' '));
+  const colonnes = $derived(colonnesVisibles(idsVisibles
+    // web:debut
+    ?? (disposition.dense ? COLONNES_DENSES : undefined)
+    // web:fin
+  ));
+  const largeursPx = $derived(colonnes.map((c) => largeurColonne(c,
+    // web:debut
+    disposition.dense ? { ...LARGEURS_DENSES, ...largeurs } :
+    // web:fin
+    largeurs)));
+  const gabarit = $derived(
+    // web:debut
+    disposition.dense ? gabaritDense() :
+    // web:fin
+    [...(avecRang ? ['40px'] : []), '30px', ...largeursPx.map((w) => `${w}px`)].join(' '));
   /** Largeur du contenu : cellules, espaces de 10 px entre elles et marges de 12 px. */
   const largeurTotale = $derived(
     24 + (avecRang ? 40 : 0) + 30 + largeursPx.reduce((a, b) => a + b, 0) + 10 * (colonnes.length + (avecRang ? 1 : 0)),
   );
+  // web:debut
+  /** Tableau dense : la série et le titre se partagent la place libre. */
+  function gabaritDense(): string {
+    return [...(avecRang ? ['40px'] : []), '30px',
+      ...colonnes.map((c, k) => (c.id === 'serie' || c.id === 'titre' ? `minmax(${largeursPx[k]}px, 1fr)` : `${largeursPx[k]}px`))].join(' ');
+  }
+  // web:fin
   const sauver = () => enregistrerTableau({ colonnes: idsVisibles, largeurs });
 
   /** Redimensionnement : glisser la poignée à droite de l'en-tête (double-clic : largeur d'egui). */
@@ -87,10 +113,24 @@
     const suite = visibles.includes(c.id) ? visibles.filter((id) => id !== c.id) : [...visibles, c.id];
     if (suite.length === 0) return; // au moins une colonne
     const ordonnees = COLONNES.filter((x) => suite.includes(x.id)).map((x) => x.id);
+    // web:debut
+    if (disposition.dense) { // sans choix enregistré, ce sont ses propres colonnes : « toutes » s'écrit en toutes lettres
+      idsVisibles = ordonnees;
+      sauver();
+      return;
+    }
+    // web:fin
     idsVisibles = ordonnees.length === COLONNES.length ? undefined : ordonnees;
     sauver();
   }
   function toutAfficher() {
+    // web:debut
+    if (disposition.dense) {
+      idsVisibles = COLONNES.map((x) => x.id);
+      sauver();
+      return;
+    }
+    // web:fin
     idsVisibles = undefined;
     sauver();
   }
@@ -251,7 +291,7 @@
         {#if c.tri}
           {@const clef = c.tri}
           <button class="ch {c.num ? 'num' : ''}" onclick={() => ontri(clef)} title="Trier par {c.titre.toLowerCase()}"
-            >{c.titre}{@render fleche(c.tri)}</button
+            ><!-- web:debut -->{#if disposition.dense && c.id === 'lu'}Lecture{:else}<!-- web:fin -->{c.titre}<!-- web:debut -->{/if}<!-- web:fin -->{@render fleche(c.tri)}</button
           >
         {:else}
           <span class="ch {c.num ? 'num' : ''}">{c.titre}</span>
@@ -272,7 +312,11 @@
             onchange={() => basculer(c)} data-colonne={c.id} />{c.titre}
         </label>
       {/each}
-      <button type="button" onclick={toutAfficher} disabled={!idsVisibles}>Tout afficher</button>
+      <button type="button" onclick={toutAfficher} disabled={!idsVisibles
+        // web:debut
+        && !disposition.dense
+        // web:fin
+      }>Tout afficher</button>
     </div>
   {/if}
   <!-- La piste occupe au moins toute la hauteur visible : le vide sous les lignes en fait partie. -->
@@ -320,6 +364,10 @@
               <span class="cellule tete-groupe" role="gridcell" tabindex="-1" title="{bib.nomGroupe(l)} — cliquer pour sélectionner toute la série (Ctrl : l'ajouter)" data-groupe={i}
                 onpointerdown={(e) => { if (e.button !== 0) return; e.stopPropagation(); ongroupe?.(i, modificateurs(e)); onappui?.(e, i, true); }}
                 onclick={(e) => e.stopPropagation()}>▸ {bib.nomGroupe(l)}</span>
+            <!-- web:debut -->
+            {:else if disposition.dense && c.id === 'lu'}
+              <span class="cellule lecture-dense" role="gridcell" title="{l.avancement ?? 0} %"><span class="piste-lecture" role="img" aria-label="{l.avancement ?? 0} % lu"><span style:width="{l.avancement ?? 0}%"></span></span></span>
+            <!-- web:fin -->
             {:else}
               <span class="cellule {c.num ? 'num' : ''} {c.id === 'serie' || c.num ? '' : 'discret'}" role="gridcell" data-col={c.id} title={c.cellule(l)}>{c.cellule(l) || (c.num ? '' : '—')}</span>
             {/if}

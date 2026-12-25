@@ -159,9 +159,9 @@ retrait d'accès (`403` ou `404`).
 | `COMICRUST_ECOUTE` | `0.0.0.0:8080` | adresse d'écoute |
 | `COMICRUST_BIBLIOTHEQUES` | `/bd` | racines de bibliothèque, séparées par `:` (lecture seule) |
 | `COMICRUST_EXTRACTION` | `/extraction` | racine d'écriture des pages extraites |
-| `COMICRUST_ECRITURE_BIBLIOTHEQUE` | `0` | `1` autorise l'écriture dans les fichiers de la bibliothèque (non géré en v0.1.x) |
+| `COMICRUST_ECRITURE_BIBLIOTHEQUE` | `0` | `1` : les scripts peuvent modifier les fichiers des livres (section 12.8) |
 | `COMICRUST_URL_PUBLIQUE` | (vide) | URL publique, pour `Host`/`Origin` et le cookie `Secure` |
-| `COMICRUST_SCRIPTS_ACTIFS` | `0` | scripts Python (désactivés en v0.1.x) |
+| `COMICRUST_SCRIPTS_ACTIFS`, `COMICRUST_SCRIPTS_*`, `COMICRUST_PYTHON` | `0` | scripts Python (section 12.8) |
 | `COMICRUST_STATIQUE` | `/app/web` | dossier du front compilé |
 | `COMICRUST_MYSQL_*`, `COMICRUST_CLE_FICHIER` | (vide) | base commune (section 11.9) |
 
@@ -270,15 +270,14 @@ seule par serveur ; **forme de la base**, `\\SERVEUR\partage\Serie\a.cbz` ; **fo
 |---|---|---|---|
 | Base personnelle | SQLite du profil | le compte | par le compte |
 | Commune `comicrack`, lecture seule (**défaut**) | table `comics`, listes de `ComicDb.xml` | personne | non, ComicRack gère sa bibliothèque |
-| Commune `comicrack`, lecture et écriture : **non livré en 0.3.0** | les mêmes | administrateurs, fiches seulement | non |
+| Commune `comicrack`, lecture et écriture (`docker-v0.4.0`, 11.11) | les mêmes | administrateurs, fiches seulement | non |
 | Commune `autonome` (étape 2) | tables `comicrust_*` | administrateurs | administrateurs |
 
 Chaque compte utilise une source à la fois, `personnelle` ou `commune`, et peut en changer sans rien perdre. Une base injoignable n'est
 **jamais** remplacée d'office par l'autre.
 
-**Une base ComicRack ne se règle qu'en lecture seule dans la 0.3.0** (décision de Yoyo) : `base_definir` avec `ecriture: true` répond `501`, et
-`base_lire` rend `ecriturePossible: false`. Une base de ComicRust (`cible: "autonome"`) est toujours écrite par les administrateurs :
-`ecriture: true` obligatoire (`400` sinon), `ecriturePossible: true`. Ce qui suit sur « lecture et écriture » décrit une version ultérieure.
+**Une base ComicRack est en lecture seule, sauf choix explicite d'un administrateur** (depuis la 0.4.0, voir 11.11). Une base de ComicRust
+(`cible: "autonome"`) est toujours écrite par les administrateurs : `ecriture: true` obligatoire (`400` sinon).
 
 Repris de Windows tel quel : lecture de `comics` et `changes`, écriture par élément conditionnée par le compteur (`update_books`), `Watcher`,
 schéma `comicrust_*`, `StoreWatcher`, `Store::import_comicrack`, formes `ParametresMysql`, `ParametresMysqlPublic` et `CibleTest`, champs de
@@ -290,8 +289,7 @@ un seul compte, et le test y crée des tables. Les commandes ci-dessous les remp
 
 - En lecture seule, le serveur n'exécute que des `SELECT` : aucun effet sur ComicRack. Ses ajouts, modifications et suppressions arrivent
   par le sondage de 5 s, sans rechargement.
-- En lecture et écriture, une fiche changée par ComicRack entre la lecture et l'écriture est relue et l'écriture retentée ; après 4 essais, conflit
-  dans le bilan. ComicRack voit la modification à son actualisation suivante, puis réécrit lui-même la fiche : cet écho est normal.
+- En lecture et écriture, une fiche changée par ComicRack depuis son affichage n'est pas écrite (11.11). ComicRack voit la modification à son actualisation suivante, puis réécrit lui-même la fiche : cet écho est normal.
 - Les listes ne passent pas par MySQL : ComicRack les garde dans `ComicDb.xml`, qu'il réécrit à sa fermeture et de temps en temps. Elles sont
   **toujours en lecture seule** ici, car le serveur ne peut pas savoir si ComicRack est ouvert. `ComicDb.xml` est facultatif ; il se
   choisit dans une racine. Une simple copie n'est à jour qu'à sa date, que l'interface affiche (`etat_listes.modifie`, pour tous les comptes). Une copie
@@ -325,7 +323,7 @@ Correspondance        {"base": "\\\\SERVEUR\\partage","dossier": "/bd"}
 ```
 
 `motDePasse: "absent"` alors que `configuree` est vrai : clé perdue ou fichier absent, à ressaisir. `illisibles` : fiches au XML invalide, ignorées.
-`ecriturePossible` : faux pour une base ComicRack, le front ne propose alors pas « Lecture et écriture ». `cle` : clé qui sert, ou servirait, à chiffrer un
+`ecriturePossible` : voir 11.11. `cle` : clé qui sert, ou servirait, à chiffrer un
 mot de passe saisi ; `null` si le mot de passe vient du fichier secret. `serveurImpose` : `null` sans fichier secret déclaré. `comicdb.modifie` : date de la
 version affichée, la dernière valable ; `comicdb.erreur` : pourquoi le fichier actuel n'est pas lisible.
 
@@ -344,8 +342,8 @@ enregistrer. `403` hors des racines ; `400` si elle est absente, trop grosse, in
 "correspondances": [Correspondance]}` → forme de `base_lire`.
 
 - Ouvre et charge d'abord la base, puis enregistre. En cas d'échec, l'ancien réglage reste. Rien n'est créé dans une base ComicRack.
-- `ecriture: true` exige `"confirmerEcriture": true` pour `comicrack` (`400` sinon). Un autre serveur, une autre base ou une autre `cible`
-  demande une nouvelle confirmation.
+- `ecriture: true` exige `"confirmerEcriture": true` pour `comicrack` (`400` sinon), voir 11.11. Un autre serveur, une autre base ou une autre
+  `cible` demande une nouvelle confirmation.
 - `409` : `revision` dépassée (autre administrateur) ou migration en cours. `403` : dossier hors des racines de bibliothèque, `comicdb` hors des
   racines de bibliothèque et d'extraction. `400` : `ComicDb.xml` de plus de 512 Mio ou illisible.
 
@@ -506,8 +504,8 @@ seule pour ce compte. » Commandes refusées à un compte non administrateur en 
   `convertir_en_lecture`, `ajouter_livres_liste`, `retirer_livres_liste`, `decaler_livres_liste`, `deplacer_livres_liste`, `deplacer_groupes_liste`,
   `decaler_groupe_liste`, `deplacer_piles_liste`, `decaler_pile_liste`, `importer_cbl`, `enregistrer_criteres`, `lire_criteres`, `apercu_criteres`.
 
-Administrateur sur une base ComicRack : dossiers, analyse et listes toujours en `403` ; fiches, relocalisation et retrait en `403` sauf en lecture
-et écriture. Restent permis à tous : consultation, lecture, `marquer_lecture`, `annuler_derniere_action`, `exporter_cbl`, `extraire_pages`,
+Administrateur sur une base ComicRack : dossiers, analyse, listes, relocalisation et retrait toujours en `403` ; fiches en `403` sauf en lecture
+et écriture (11.11). Restent permis à tous : consultation, lecture, `marquer_lecture`, `annuler_derniere_action`, `exporter_cbl`, `extraire_pages`,
 préférences et récents. `lancer_scan_auto` rend `false` ; `sonder_livre` répond sans rien enregistrer. Un test classe chaque commande `ecrit: true`
 autorisée en « base » ou « compte » ; une commande non classée fait échouer la CI.
 
@@ -679,7 +677,7 @@ Avec un service MariaDB (étape 2), ajouter `COMICRUST_MYSQL_SERVEUR: "mariadb:3
 ```
 
 - Compte MySQL conseillé pour ComicRack en lecture seule : un utilisateur dédié, `SELECT` seulement sur cette base, autorisé depuis l'adresse du serveur
-  Docker. En écriture : plus `INSERT`, `UPDATE`, `DELETE`. Base ComicRust : plus `CREATE`, `ALTER`, `INDEX`, `DROP`.
+  Docker. En écriture : voir 11.11. Base ComicRust : plus `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `INDEX`, `DROP`.
 - Liaison MySQL non chiffrée (TLS non géré) : réseau local de confiance seulement.
 - `/data` ne contient pas la base commune : la sauvegarder à part.
 - Retour à la 0.2.0 : chaque compte retrouve sa base personnelle ; base commune et `lecture-commune.db` sont ignorés.
@@ -721,3 +719,204 @@ MariaDB en local), tables `comics` et `changes` fabriquées :
 18. Import et fusion depuis `comics` et `ComicDb.xml`, relancés sans doublon ; annulation, coupure et reprise à chaque étape.
 19. Base partagée en forme Windows : l'analyse depuis le conteneur reconnaît les livres sans doublon ; analyses concurrentes en `409`, verrou rendu après
     coupure ; conflit de listes en `409`.
+
+### 11.11 Écriture des fiches dans la base de ComicRack (`docker-v0.4.0`)
+
+Choix explicite d'un administrateur, jamais actif de lui-même : désactivé par défaut et sur un réglage venu de la 0.3.0. Cette section l'emporte
+sur ce qui est dit plus haut de la 0.3.0.
+
+**Ce qui est écrit.** Seulement des `UPDATE` d'une ligne existante de `comics` (`data`, `update_counter`) et du compteur de `changes`, comme le fait
+ComicRack. Dans `data`, seuls les éléments demandés changent ; tout le reste, éléments inconnus compris, est gardé à l'octet près et contrôlé avant
+l'écriture. Un champ de ComicInfo modifié met aussi `ComicInfoIsDirty` à vrai, comme ComicRack.
+
+| Écrit | Jamais écrit |
+|---|---|
+| champs de la fenêtre « Infos », valeurs personnalisées, pages | page courante, dernière page lue, date et nombre d'ouvertures |
+| chemin du fichier, seul, quand un script le déplace ; taille et date de modification, quand il le réécrit | date de création du fichier, ajout ou suppression de livre, tables, marque « manquant » |
+| | listes, `ComicDb.xml`, dossiers |
+
+Chemin déplacé : converti en forme de la base (11.4) **avant** de toucher au fichier. Aucune ligne ne convient, nom interdit sous Windows ou chemin
+Windows de plus de 259 caractères : ce livre est refusé, son fichier ne bouge pas.
+
+**Fiche changée entre-temps.** Une fiche n'est écrite que si elle a encore le compteur que le compte voyait, et si son texte n'a pas bougé depuis sa
+relecture : l'`UPDATE` porte ces deux conditions, dans sa transaction. Sinon rien n'est écrit pour ce livre, il est rendu en erreur, et la bibliothèque est relue. Le texte
+enregistré est relu avant validation : une base qui ne sait pas garder un caractère annule l'écriture.
+
+**Connexion.** Toutes les sessions restent `READ ONLY`. L'écriture d'une fiche ouvre une seule transaction `READ WRITE`, le temps de cette fiche.
+
+**`base_lire`** : `ecriture` dit si le mode est actif ; `ecriturePossible` vaut maintenant toujours `true` (`false` : serveur 0.3.0).
+
+**`base_tester`** avec `cible: "comicrack"` gagne `"ecriture": {"possible": bool, "motif": string|null}` : l'utilisateur MySQL peut-il modifier les fiches ?
+`motif` est le texte à montrer si `possible` est faux. Contrôlé par des `UPDATE` qui ne visent aucune ligne (`WHERE 1 = 0`), dans une transaction
+annulée : rien n'est écrit. Absent pour `autonome`.
+
+**`base_definir`** `{…,"ecriture": true,"confirmerEcriture": true}` :
+
+- `400` sans `confirmerEcriture: true` si le mode n'était pas actif, ou si le serveur, le port, la base ou la `cible` change. Réenregistrer le même réglage déjà
+  confirmé ne le redemande pas (l'envoyer quand même est permis).
+- `400` si l'utilisateur MySQL n'a pas les droits, si les tables ne sont pas en InnoDB, ou si `changes` n'a pas la ligne de ComicRack. `message` donne la
+  raison ; rien n'est enregistré, l'ancien réglage reste.
+- `ecriture: false` : retour immédiat à la lecture seule.
+
+**`capacites.base`** gagne `fichesSeulement: bool`. Administrateur, mode actif :
+
+```
+{"source": "commune", "cible": "comicrack", "modifiable": true, "fichesSeulement": true,
+ "listesModifiables": false, "analyse": false, "motif": "La base de ComicRack ne reçoit que des modifications de fiches : …"}
+```
+
+`fichesSeulement: true` : montrer « Modifier les infos », cacher retrait, relocalisation, dossiers, analyse et listes ; `motif` est le texte à montrer pour ces
+actions. Sinon `fichesSeulement` vaut `false`. Compte non administrateur : rien ne change (`modifiable: false`).
+
+**Commandes ouvertes** à l'administrateur dans ce mode : `appliquer_modifications`, et « Annuler » de ces modifications. `ajouter_dossier`, `retirer_dossier`,
+`lancer_scan`, `proposer_fichier`, `chercher_manquants`, `appliquer_relocalisations`, `preparer_retrait`, `retirer_livres` et les listes restent en `403`.
+
+**`lire_fiches`** rend en plus, dans ce mode, `"versions": {"<id>": number}`. Le front le garde tel quel et le renvoie dans la demande de
+**`appliquer_modifications`** : `{"demande": {"ids", "champs", "pages"?, "versions"?, …}}`. Une fiche changée dans ComicRack pendant que la fenêtre
+était ouverte est alors refusée. Sans `versions`, la comparaison part de la fiche affichée au moment d'enregistrer.
+
+La réponse garde sa forme (`BilanOperation`) : `200`, `complet: false`, et le livre refusé a `"statut": "erreur"` avec
+`"message": "Fiche modifiée dans ComicRack entre-temps : non écrite. La rouvrir, puis recommencer."` ; les autres livres sont écrits. Droit retiré après coup :
+même forme, avec le motif.
+
+**« Annuler la dernière action »** remet les champs modifiés, si la fiche est encore celle qui a été écrite. Sinon l'action est refusée et retirée de
+l'historique, sans rien écrire. Avec ComicRack ouvert c'est fréquent : il réécrit lui-même une fiche qu'il vient de recevoir.
+
+**Droits MySQL**, à la place de ceux de la lecture seule :
+
+```sql
+-- Remplacer comicrack (nom de la base), 192.0.2.10 (adresse du serveur Docker vue par MySQL) et le mot de passe.
+CREATE USER 'comicrust'@'192.0.2.10' IDENTIFIED BY 'mot-de-passe-a-choisir';
+GRANT SELECT, UPDATE (data, update_counter) ON comicrack.comics  TO 'comicrust'@'192.0.2.10';
+GRANT SELECT, UPDATE (update_counter)       ON comicrack.changes TO 'comicrust'@'192.0.2.10';
+```
+
+Ni `INSERT`, ni `DELETE`, ni `CREATE`, `ALTER` ou `DROP` : inutiles, et leur absence protège la base même en cas de défaut. En lecture seule :
+`GRANT SELECT` sur les deux tables.
+
+**Bilan des listes d'un compte limité.** Le nombre de livres noté par ComicRack ne lui est pas connu : `nbComicrack` est **absent** des nœuds de `arbre_listes`, et
+`bilan_listes` ne donne ni ce nombre ni « ≠ ». Le front n'affiche rien à sa place.
+
+**Ancien mot de passe.** Au démarrage, si `COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER` est lisible et déclaré pour le même serveur et le même port, le mot de passe
+chiffré est retiré de `base-commune.json` et de `migration.json` ; le reste ne change pas. Fichier illisible ou vide, ou autre serveur : rien n'est retiré.
+Revenir ensuite à un mot de passe saisi demande de le saisir de nouveau.
+
+## 12. Scripts Python (`docker-v0.4.0`)
+
+Commandes, types et événements : ceux de l'application ([ipc-scripts.md](../tauri/ipc-scripts.md)), avec les différences ci-dessous.
+Guide des scripts : [scripts.md](../scripts.md). Mise en service : [INSTALLATION.md](INSTALLATION.md), section 7.
+
+### 12.1 Qui et quand
+
+- `COMICRUST_SCRIPTS_ACTIFS=1` **et** compte administrateur **et** session web. Sinon, aucune commande `script_*` ou `scripts_*` ne répond.
+- Refus, dans cet ordre : `403` par MCP (toujours) ; `501` si les scripts ne sont pas activés ; `403` pour un compte non administrateur ;
+  `501` si le serveur ne peut pas les enfermer (12.5) ou n'a pas Python.
+- Un script interactif à la fois par compte, trois à la fois pour tout le serveur (`409` au-delà, avec le motif).
+- Script arrêté d'office : compte supprimé, droits ou bibliothèque du compte changés (`dossiers-partages-modifies` ou `bibliotheque-remplacee` ;
+  pas de `script:fin`), 30 minutes sans réponse à une question, délai maximal (`COMICRUST_SCRIPTS_DELAI`, temps d'attente des réponses non compté),
+  mémoire dépassée, arrêt du conteneur.
+- Fermer l'onglet n'arrête pas le script : il se retrouve avec `script_etat`.
+
+### 12.2 `capacites`
+
+```
+"scriptsActifs": bool,
+"scripts": null | {"motif"?: string, "ecritureFichiers": bool, "motifFichiers"?: string, "sansProtection": bool}
+```
+
+- `scriptsActifs` : tout ce qui suit est utilisable par ce compte. Toujours faux par MCP.
+- `scripts: null` : scripts non activés, compte non administrateur ou MCP ; l'interface ne montre rien.
+- `scripts.motif` (avec `scriptsActifs: false`) : pourquoi ils sont indisponibles alors qu'ils sont activés ; à montrer à l'administrateur.
+- `ecritureFichiers` : les scripts peuvent modifier, renommer et déplacer les fichiers des livres ; sinon `motifFichiers` dit pourquoi.
+- `indisponibles` ne cite `script_*` et `scripts_*` que si ce compte ne peut pas les employer (`scripts_auto` toujours).
+- `sansProtection` : scripts lancés sans enfermement (12.5) ; l'interface l'affiche.
+- `ecritureBibliotheque` reste `false` : il concerne les commandes de fichiers de l'interface, toujours indisponibles.
+
+### 12.3 Commandes
+
+| Commande | Différence avec l'application |
+|---|---|
+| `scripts_lister`, `scripts_recharger`, `scripts_activer` | champs en plus, voir dessous ; `python.chemin` et `auto` sans objet (`auto` toujours faux) |
+| `script_lancer` | `403` avant tout travail si le script ne sert qu'à modifier des fichiers et que `ecritureFichiers` est faux |
+| `script_repondre`, `script_vignettes_voulues`, `script_arreter`, `script_apercu` | aucune |
+| `script_appliquer` | `403` si les fiches ne sont pas modifiables ; chaque ligne interdite porte un `conflit` dès l'aperçu |
+| `script_dossiers_vides`, `script_hook_editeur`, `script_reglages_lire`, `script_reglages_ecrire` | aucune |
+| `scripts_auto`, `scripts_maj_chercher`, `scripts_maj_installer` | `501` : pas d'automatisme ; les scripts fournis suivent la version de l'image |
+
+`EtatScripts` gagne `ecritureFichiers: bool` et `motifFichiers?: string`. `ecritureAutorisee` et `motifLectureSeule` ne parlent que des **fiches** :
+s'il est faux, le script peut tourner, mais rien ne pourra être appliqué. L'interface l'annonce **avant** de lancer.
+
+`InfoScript` gagne `origine: "fourni"|"personnel"` et `modifieFichiers?: true` (script fourni dont c'est le seul rôle : à griser si
+`ecritureFichiers` est faux). `fichier` d'un script personnel commence par `perso/`. Un point d'entrée purement automatique (`NewBooks`…) n'est
+pas listé. Deux points d'entrée de même identifiant : le script fourni est gardé, l'autre est signalé dans `avertissements`.
+
+Commande propre au serveur :
+
+**`script_etat`** `{"runId"?: string}` → `null` ou `{"runId","evenements": [{"nom","charge"}]}`. Sans `runId` : l'exécution en cours, sinon `null`. Après un
+rechargement de page ou une reconnexion, le front remet à zéro sa fenêtre et rejoue `evenements` comme s'ils arrivaient : journal (500 dernières lignes),
+dernière progression, adresses à ouvrir et textes à copier (tous, 20 au plus), question, formulaire ou liste encore sans réponse (mêmes `reqId`, vignettes comprises), fin, bilan.
+
+**Choix d'un fichier ou d'un dossier** (contrôles `folder` et `file`) : `lister_repertoire` `{"chemin","pourScript": true}`. Racines rendues : celles de la
+bibliothèque (`ecriture` selon `ecritureFichiers`) et le dossier de travail des scripts du compte (`genre: "travail"`, `ecriture: true`). Avec `save: true`,
+ne proposer que les racines `ecriture: true`. `pourScript` est refusé comme les autres commandes de script. L'extraction n'est pas ouverte aux scripts.
+
+### 12.4 Événements
+
+Seul le compte qui a lancé le script les reçoit, dans tous ses onglets. En plus de ceux de l'application (sauf `scripts:auto`) :
+
+| Événement | Charge | Effet dans le front |
+|---|---|---|
+| `script:ouvrir-url` | `{"runId","url"}` | montrer un lien à cliquer (`target="_blank"`, `rel="noopener noreferrer"`) : un navigateur bloque une fenêtre ouverte sans clic. Adresse http(s) déjà vérifiée ; ne rien ouvrir d'autre |
+| `script:copier-texte` | `{"runId","texte"}` | copier, ou montrer le texte avec un bouton *Copier* (en HTTP, `navigator.clipboard` n'existe pas) |
+
+Pour le script, `open_url` et `clipboard_set` rendent « fait » dès que la demande est transmise ; au-delà de 20 par exécution, elles sont ignorées.
+Progressions limitées à 10 par seconde, leurs images à 2 par seconde et 512 Kio.
+
+### 12.5 Enfermement
+
+Un script est un programme quelconque, qui tourne sous le même utilisateur que le serveur. Il est lancé par un petit processus, le lanceur, qui l'enferme
+(Landlock et filtre d'appels système) avant de démarrer Python :
+
+| | Accès du script |
+|---|---|
+| Python, bibliothèques du système, certificats, `/app/scripts`, `/scripts` | lecture |
+| `/bd` et les autres racines de bibliothèque | lecture ; écriture seulement si `COMICRUST_ECRITURE_BIBLIOTHEQUE=1` |
+| dossier de travail du compte, `/data/profils/<profil>/travail-scripts`, temporaire compris | lecture et écriture |
+| reste de `/data`, `/run/secrets`, `/proc`, `/extraction`, `/tmp`, mémoire et signaux des autres processus | aucun |
+| réseau | **ouvert** |
+
+- Environnement neuf (ni variable du serveur, ni secret), aucun descripteur hérité, `no_new_privs`.
+- Limites : mémoire (`COMICRUST_SCRIPTS_MEMOIRE`, par processus et au total), 64 processus, fichier de 8 Gio au plus. Tous les processus du script sont tués à
+  sa fin, même détachés.
+- `os.chmod` sur un chemin est sans effet. Noyau antérieur à 6.12 : un script ne peut envoyer un signal qu'à son propre groupe (`os.kill(0, …)`).
+- Noyau sans Landlock (avant 5.13, ou désactivé), ou appels bloqués par Docker : scripts indisponibles, `scripts.motif` dit pourquoi.
+  `COMICRUST_SCRIPTS_SANS_PROTECTION=1` les lance quand même **sans aucun enfermement**, avec un avertissement dans le journal à chaque démarrage et à chaque lancement.
+
+### 12.6 Application des modifications
+
+- Fiches : service des sections 3 et 11, avec les droits de la bibliothèque du compte. Les renommages demandés sont faits par le serveur, pas par le script.
+- Chaque chemin, d'origine et d'arrivée, est vérifié à l'aperçu puis juste avant l'opération : dans une racine de bibliothèque, sans `..`, liens résolus, nom valable sous
+  Windows. Un dossier qui existe avec une autre casse est réutilisé ; un fichier qui existe, même avec une autre casse, n'est **jamais** remplacé.
+- Une valeur qui a changé depuis l'aperçu (ComicRack, autre administrateur) n'est pas écrasée : elle est laissée et citée dans le bilan.
+- Fichier et fiche changent ensemble : si la fiche ne peut pas être écrite, le fichier revient à sa place.
+- Un fichier que le script a réécrit lui-même (conversion en WebP) : à la fin du script, sa taille et sa date sont mises à jour dans la fiche,
+  si la bibliothèque est modifiable ; le journal du script le dit. Ce que le script écrit lui-même dans `/bd` ne passe pas par les contrôles ci-dessus.
+- Dossiers laissés vides : seulement sous une racine de bibliothèque, jamais la racine elle-même.
+
+### 12.7 Réglages et secrets
+
+Réglages et choix d'activation dans le profil du compte. Une valeur secrète (clé Comic Vine) est chiffrée avec la clé de la section 11.2 et liée au compte, au
+script et à son nom ; rendue `"••••"`, jamais dans une réponse, un événement ou le journal du serveur. Clé perdue : à ressaisir. Le script, lui, la reçoit en clair.
+
+### 12.8 Variables
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `COMICRUST_SCRIPTS_ACTIFS` | `0` | `1` : scripts ouverts aux administrateurs |
+| `COMICRUST_ECRITURE_BIBLIOTHEQUE` | `0` | `1` : les scripts peuvent modifier les fichiers des livres (monter aussi `/bd` en écriture) |
+| `COMICRUST_SCRIPTS` | `/scripts` | scripts personnels, facultatif, à monter en lecture seule ; modules partagés dans `lib/` |
+| `COMICRUST_SCRIPTS_DELAI` | `240` | durée maximale d'un script, en minutes |
+| `COMICRUST_SCRIPTS_MEMOIRE` | `2048` | mémoire maximale d'un script, en Mio |
+| `COMICRUST_SCRIPTS_SANS_PROTECTION` | `0` | `1` : lancer sans enfermement si le noyau ne le permet pas (déconseillé) |
+| `COMICRUST_PYTHON` | `python3` | interpréteur, sous `/usr` ou `/opt` |
+| `COMICRUST_SCRIPTS_FOURNIS` | `/app/scripts` | scripts de l'image |

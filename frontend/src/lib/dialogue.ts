@@ -24,6 +24,8 @@ export interface OptionsDialogue {
   filtres?: FiltreDialogue[];
   /** Version web : le chemin choisi sera écrit (seules les racines en écriture sont proposées). */
   ecriture?: boolean;
+  /** Version web : emplacements ouverts aux scripts (bibliothèque et dossier de travail). */
+  pourScript?: boolean;
 }
 
 export type GenreDialogue = 'fichier' | 'dossier' | 'enregistrer';

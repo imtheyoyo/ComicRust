@@ -1,0 +1,55 @@
+/* Dispositions « étagères » et « tableau dense » de la version web, sur ordinateur. Tout est sous
+   `:root[data-disposition]` (posé par disposition.svelte.ts) : la disposition classique n'en voit rien. Feuille
+   chargée par Racine.svelte seulement, donc absente du paquet Windows. Couleurs : variables --cr-* du thème. */
+
+:root[data-disposition] .vue { position: relative; }
+/* Panneau des listes ouvert à côté des livres (cible du glisser-déposer). */
+:root[data-disposition] .listes-ancrees { flex: none; min-height: 0; display: flex; flex-direction: column; padding: 4px 8px 10px; background: var(--cr-fond-panneau); border-right: 1px solid var(--cr-bordure); }
+:root[data-disposition] .listes-ancrees > .panneau { margin-top: 0; border-top: 0; }
+
+/* ───── Étagères ───── */
+
+/* La barre d'état reste visible sous l'accueil (compte de livres, scan en cours). */
+:root[data-disposition='etageres'] .vue > .etat { position: relative; z-index: 6; }
+
+:root[data-disposition='etageres'] .vue > .outils { padding: 14px 28px 6px; background: var(--cr-fond); border-bottom: 0; }
+:root[data-disposition='etageres'] .vue > .outils > :is(.recherche, [data-testid='annuler']) { display: none; } /* dans l'en-tête */
+:root[data-disposition='etageres'] .vue > .outils > .titre-liste { font-size: 20px; max-width: 420px; }
+:root[data-disposition='etageres'] .vue > .filtres { padding: 2px 28px 8px; background: var(--cr-fond); }
+:root[data-disposition='etageres'] .vue > .filtres .puce { padding: 4px 14px; }
+:root[data-disposition='etageres'] .vue .barre-pile { padding: 8px 28px; background: var(--cr-fond); }
+:root[data-disposition='etageres'] .vue :is([data-testid='grille'], [data-testid='grille-piles']) .piste { margin: 0 auto; }
+
+/* ───── Tableau dense ───── */
+
+/* Barre d'outils sur une ligne dès 1280 px : les listes « Tri » et « Groupe » se passent de leur étiquette. */
+:root[data-disposition='dense'] .vue > .outils :is(button, select, input[type='search']) { font-size: 13px; padding: 4px 9px; }
+:root[data-disposition='dense'] .vue > .outils .outil { font-size: 0; gap: 0; }
+:root[data-disposition='dense'] .vue .liste { position: relative; }
+:root[data-disposition='dense'] .vue .ligne { border-bottom-color: color-mix(in srgb, var(--cr-bordure) 40%, transparent); }
+/* Ligne choisie : fond léger et trait d'accent ; le texte garde sa couleur. */
+:root[data-disposition='dense'] .vue .ligne.selectionne { background: var(--cr-fond-selection); color: var(--cr-texte); box-shadow: inset 3px 0 0 var(--cr-accent); }
+
+:root[data-disposition='dense'] .vue > .outils { gap: 6px 8px; padding: 8px 16px; }
+:root[data-disposition='dense'] .vue > .outils > .titre-liste { font-size: 16px; }
+:root[data-disposition='dense'] .vue > .outils > .compte-dense { margin-right: auto; color: var(--cr-texte-discret); }
+:root[data-disposition='dense'] .vue > .outils > .recherche { width: clamp(150px, 17vw, 300px); }
+:root[data-disposition='dense'] .vue > .outils > .espace { display: none; }
+:root[data-disposition='dense'] .vue > .filtres { padding: 5px 16px; }
+:root[data-disposition='dense'] .vue [data-testid='tableau'] .entete { background: var(--cr-fond-entete); font-size: 12px; }
+/* Colonne « Lu » : une barre, comme dans les autres vues, à la place du pourcentage. */
+:root[data-disposition='dense'] .lecture-dense { display: flex; align-items: center; height: 100%; }
+:root[data-disposition='dense'] .piste-lecture { flex: 1; height: 6px; overflow: hidden; border-radius: 3px; background: var(--cr-lecture-piste); }
+:root[data-disposition='dense'] .piste-lecture > span { display: block; height: 100%; background: var(--cr-accent); }
+@media (forced-colors: active) {
+  :root[data-disposition='dense'] .piste-lecture { border: 1px solid CanvasText; }
+  :root[data-disposition='dense'] .piste-lecture > span { background: Highlight; }
+}
+@media (max-width: 1439px) {
+  :root[data-disposition='dense'] .vue > .outils { gap: 6px; padding-left: 14px; padding-right: 12px; }
+  :root[data-disposition='dense'] .vue > .outils .outil select { max-width: 112px; }
+  :root[data-disposition='dense'] .vue > .outils > .recherche { width: 160px; }
+}
+
+/* Infos du livre, avec un compte rendu d'erreur : le titre et le message ne sont plus écrasés dans une fenêtre basse. */
+dialog.infos[open] > :is(h2, p) { flex: none; }

@@ -414,7 +414,7 @@ fn refus() {
     let memes = demande(Source::Comicrust(base.cfg()), Cible::MySql(alias));
     invalide(copier(&memes, &suivi), "même base");
     conflit(copier(&Demande { id: "m3".into(), ..vers_mysql.clone() }, &suivi), "pas vide");
-    let cadre = Cadre { lecture_seule: true, correspondances: None };
+    let cadre = Cadre { lecture_seule: true, ..Cadre::default() };
     let seule = Cible::MySql(base.0.clone().avec_cadre(cadre));
     invalide(copier(&Demande { cible: seule, ..vers_mysql.clone() }, &suivi), "lecture seule");
 

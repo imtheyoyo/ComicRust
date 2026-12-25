@@ -8,7 +8,7 @@
 <fieldset data-testid="reglage-ecran">
   <legend>Affichage sur cet appareil</legend>
   <label>
-    Disposition
+    Type d'appareil
     <select value={ecran.choix} onchange={(e) => ecran.choisir(e.currentTarget.value as ChoixEcran)} data-testid="choix-ecran">
       <option value="auto">Automatique</option>
       {#each Object.entries(NOMS) as [id, nom] (id)}<option value={id}>{nom}</option>{/each}

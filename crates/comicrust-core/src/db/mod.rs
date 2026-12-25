@@ -22,6 +22,7 @@
 //! comparée à celle connue : un livre écrit sans que le compteur bouge est rattrapé.
 
 mod config;
+pub mod fiches;
 pub mod write;
 
 use std::collections::{HashMap, HashSet};
@@ -32,6 +33,7 @@ use mysql::prelude::Queryable;
 use mysql::{Conn, OptsBuilder};
 
 pub use config::{Cadre, DbConfig, LECTURE_SEULE};
+pub use fiches::{preparer_deplacement, verifier_droits_fiches, EcritureFiches};
 pub use write::{
     delete_books, net_datetime, net_datetime_utc, patch_comic_book_xml, update_books, BookEdit, Change, DeleteReport,
     FileState, Value, WriteReport, Written,
@@ -332,7 +334,7 @@ pub const BASE_DE_COMICRACK: &str = "Cette base est celle de ComicRack (table «
 
 /// La base contient-elle une table de ComicRack ? Toujours en lecture seule.
 pub fn est_comicrack(cfg: &DbConfig) -> Result<bool, Error> {
-    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, ..Cadre::default() });
     tables_de_comicrack(&mut connect(&cfg)?).map_err(|e| nettoyer(&cfg, e))
 }
 
@@ -398,7 +400,7 @@ pub struct ExamenBase {
 /// Lit la version du serveur et les chemins des livres. Toujours en lecture seule, quel que soit le cadre
 /// de `cfg` ; ne lit que le début de chaque fiche.
 pub fn examiner(cfg: &DbConfig) -> Result<ExamenBase, Error> {
-    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, ..Cadre::default() });
     let mut conn = connect(&cfg)?;
     let lire = |conn: &mut Conn| {
         let version: Option<String> = conn.query_first("SELECT VERSION()").map_err(db_err)?;
@@ -417,7 +419,7 @@ pub fn examiner(cfg: &DbConfig) -> Result<ExamenBase, Error> {
 
 /// Version annoncée par le serveur MySQL. Toujours en lecture seule.
 pub fn version_serveur(cfg: &DbConfig) -> Result<String, Error> {
-    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, correspondances: None });
+    let cfg = cfg.clone().avec_cadre(Cadre { lecture_seule: true, ..Cadre::default() });
     let version: Option<String> =
         connect(&cfg)?.query_first("SELECT VERSION()").map_err(|e| nettoyer(&cfg, db_err(e)))?;
     Ok(version.unwrap_or_default())

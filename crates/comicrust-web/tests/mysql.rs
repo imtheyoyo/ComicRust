@@ -8,12 +8,16 @@
 #[path = "mysql/autonome.rs"]
 mod autonome;
 mod commun;
+#[path = "mysql/ecriture.rs"]
+mod ecriture;
 #[path = "mysql/migration.rs"]
 mod migration;
 #[path = "mysql/muet.rs"]
 mod muet;
 #[path = "mysql/protection.rs"]
 mod protection;
+#[path = "mysql/scripts.rs"]
+mod scripts;
 
 use comicrust_core::db::{test_mysql_url, DbConfig};
 use comicrust_web::base_commune::secret::{Destinataire, Secrets};
@@ -587,7 +591,7 @@ fn reglage_test_apercu_et_proposition() {
         r.statut
     };
     std::fs::write(b.chemin("bd/tronque.xml"), &listes_de_base()[..400]).unwrap();
-    assert_eq!(avec("ecriture", json!(true)), 501);
+    assert_eq!(avec("ecriture", json!(true)), 400, "non confirmée");
     assert_eq!(avec("revision", json!(7)), 409);
     assert_eq!(avec("comicdb", json!(b.chemin("dehors/ComicDb.xml"))), 403);
     assert_eq!(avec("comicdb", json!(b.chemin("bd/absent.xml"))), 400);
@@ -608,7 +612,7 @@ fn reglage_test_apercu_et_proposition() {
     assert_eq!(refus, [400, 400, 403]);
 
     let l = d.regler();
-    assert_eq!(l["ecriturePossible"], json!(false));
+    assert_eq!(l["ecriturePossible"], json!(true));
     assert_eq!((&l["revision"], &l["motDePasse"], &l["ecriture"]), (&json!(1), &json!("saisi"), &json!(false)));
     assert_eq!((&l["etat"]["enLigne"], &l["etat"]["nbLivres"]), (&json!(true), &json!(6)));
     assert!(l["comicdb"]["modifie"].is_string() && l["comicdb"]["present"] == json!(true), "{l}");

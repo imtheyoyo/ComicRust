@@ -210,7 +210,8 @@ impl Biblio {
             if !delta.entrees.iter().any(|e| e.avant.id.eq_ignore_ascii_case(&m.book.id)) {
                 // Livre seulement renommé : on ne remet que l'emplacement du fichier.
                 let mut avant = m.book.clone();
-                avant.file = Some(m.moved.from.to_string_lossy().into_owned());
+                avant.file =
+                    Some(m.fichier_base.clone().unwrap_or_else(|| m.moved.from.to_string_lossy().into_owned()));
                 delta.entrees.push(EntreeFiche::nouvelle(avant, 0, RestoreScope::Location, false, pre));
             }
         }
@@ -220,7 +221,7 @@ impl Biblio {
         if !self.actualiser_compteurs(&mut delta) {
             return;
         }
-        self.empiler_fiches(format!("Appliquer le script {nom}"), delta);
+        self.empiler_fiches(format!("{LIBELLE_SCRIPT}{nom}"), delta);
     }
 }
 
@@ -238,6 +239,9 @@ impl EntreeFiche {
         EntreeFiche { avant, compteur, compteur_avant, portee, info_ecrit }
     }
 }
+
+/// Début du libellé d'une application de script dans l'historique.
+pub const LIBELLE_SCRIPT: &str = "Appliquer le script ";
 
 /// « Modifier 1 livre » / « Modifier 3 livres ».
 pub fn libelle_livres(verbe: &str, n: usize) -> String {

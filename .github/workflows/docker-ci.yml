@@ -15,6 +15,7 @@ on:
       - "crates/**"
       - "frontend/**"
       - "licences/**"
+      - "scripts-exemples/**"
       - ".github/workflows/docker-ci.yml"
   pull_request:
     paths: *chemins

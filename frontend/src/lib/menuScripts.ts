@@ -10,6 +10,7 @@
 import type { EntreeMenu } from '../components/MenuContextuel.svelte';
 import type { HookScript, InfoScript } from './api';
 import { scripts, type CommandeScript, type GroupeScript } from './scripts.svelte';
+import { lancerAvecAvis } from './web/scriptsWeb.svelte';
 
 export type GenreCommande = 'books' | 'lib' | 'both' | 'cfg';
 
@@ -20,6 +21,9 @@ function entreeCommande(c: CommandeScript, libelle: string, n: number, indispo: 
   const genre = genreDe(c);
   const desc = c.script.description;
   const base = { id: `${genre}:${c.script.id}`, libelle };
+  if (import.meta.env.MODE === 'web' && c.script.modifieFichiers && scripts.etat?.ecritureFichiers === false) {
+    indispo ??= scripts.etat.motifFichiers ?? 'Les fichiers des livres sont en lecture seule.';
+  }
   if (genre === 'books') {
     return { ...base, desactive: !!indispo || n === 0, aide: indispo ?? (n === 0 ? 'Sélectionner des livres d\'abord' : desc) };
   }
@@ -63,7 +67,8 @@ export function lancerCommande(id: string, ids: string[]): boolean {
   if (!s) return true;
   const hook: HookScript = genre === 'cfg' ? 'ConfigScript' : genre === 'lib' ? 'Library' : genre === 'books' ? 'Books' : ids.length > 0 ? 'Books' : 'Library';
   if (hook === 'Books' && ids.length === 0) return true;
-  void scripts.lancer(s, hook, hook === 'Books' ? ids : []);
+  if (import.meta.env.MODE === 'web') void lancerAvecAvis(s, hook, hook === 'Books' ? ids : []);
+  else void scripts.lancer(s, hook, hook === 'Books' ? ids : []);
   return true;
 }
 

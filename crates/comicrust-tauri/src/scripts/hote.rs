@@ -129,6 +129,10 @@ pub struct HoteTauri {
     /// Pourquoi les fichiers ne peuvent pas être modifiés (bibliothèque ComicRack liée en lecture
     /// seule…), `None` si c'est possible ; transmis aux scripts (`comicrust.read_only_reason()`).
     pub lecture_seule: Option<String>,
+    /// Serveur web : adresses et textes à copier sont transmis au navigateur.
+    pub distant: bool,
+    /// Attente maximale d'une réponse ; au-delà, le script est arrêté.
+    pub attente_max: Option<Duration>,
     pub ouvreur: Ouvreur,
     pub presse_papiers: Ouvreur,
     pub direct: Option<EnDirect>,
@@ -150,7 +154,15 @@ impl HoteTauri {
 
     /// Attend la réponse du front ; `None` si le script est arrêté.
     fn attendre(&self, id: u64, rx: mpsc::Receiver<Value>) -> Option<Value> {
+        let debut = std::time::Instant::now();
         let r = loop {
+            if self.attente_max.is_some_and(|m| debut.elapsed() >= m) && !self.stop.swap(true, Ordering::SeqCst) {
+                self.emettre(EvenementScript::Journal {
+                    run_id: self.run_id.clone(),
+                    genre: "systeme",
+                    texte: "Aucune réponse depuis trop longtemps : script arrêté.".into(),
+                });
+            }
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(v) => break Some(v),
                 Err(RecvTimeoutError::Timeout) if !self.stop.load(Ordering::SeqCst) => {}
@@ -302,12 +314,20 @@ impl ScriptHost for HoteTauri {
     fn open_url(&self, url: &str) -> bool {
         // Vérifiée par le cœur (`check_url`) ; revérifiée ici par prudence.
         match comicrust_core::scripting::forms::check_url(url) {
+            Ok(url) if self.distant => {
+                self.emettre(EvenementScript::OuvrirUrl { run_id: self.run_id.clone(), url });
+                true
+            }
             Ok(u) => (self.ouvreur)(&u),
             Err(_) => false,
         }
     }
 
     fn clipboard_set(&self, text: &str) -> bool {
+        if self.distant {
+            self.emettre(EvenementScript::CopierTexte { run_id: self.run_id.clone(), texte: text.to_string() });
+            return true;
+        }
         (self.presse_papiers)(text)
     }
 

@@ -885,15 +885,26 @@ def _corps_erreur(e):
         return ""
 
 
+def sous_docker():
+    """Version Docker de ComicRust ?"""
+    return bool(os.environ.get("COMICRUST_SCRIPTS_LIB"))
+
+
 def dossier_lib():
     """``scripts\\lib`` de ComicRust (ajouté à ``sys.path`` des scripts) : le module
-    comicrust est dans ``<ComicRust>\\data\\python``."""
+    comicrust est dans ``<ComicRust>\\data\\python``. La version Docker donne ce dossier dans
+    ``COMICRUST_SCRIPTS_LIB``."""
+    if sous_docker():
+        return os.environ["COMICRUST_SCRIPTS_LIB"]
     data = os.path.dirname(os.path.dirname(os.path.abspath(comicrust.__file__)))
     return os.path.join(os.path.dirname(data), "scripts", "lib")
 
 
 def commande_cloudscraper():
     """Commande d'installation de cloudscraper (et de ses dépendances) dans scripts\\lib."""
+    if sous_docker():
+        return ('docker run --rm --user "PUID:PGID" -e HOME=/tmp -v "DOSSIER_SCRIPTS/lib:/lib-scripts" '
+                "python:%s-slim pip install --target /lib-scripts cloudscraper" % PYTHON_CLOUDSCRAPER)
     return 'py -%s -m pip install cloudscraper --target "%s"' % (PYTHON_CLOUDSCRAPER, dossier_lib())
 
 
@@ -928,6 +939,13 @@ def signaler_blocage(avec_cloudscraper, detail):
                     "« Configurer BD2 », puis relancez.",
                     "The cloudscraper module is installed: tick the “cloudscraper” option in "
                     "“Configure BD2”, then run again.")
+    elif sous_docker():
+        etapes = _t("1. Sur le serveur Docker, exécutez, en remplaçant PUID, PGID et DOSSIER_SCRIPTS par les valeurs "
+                    "de votre fichier .env :\n    %s\n"
+                    "2. Cochez l'option « cloudscraper » dans « Configurer BD2 », puis relancez." % commande,
+                    "1. On the Docker server, run this, replacing PUID, PGID and DOSSIER_SCRIPTS with the values "
+                    "of your .env file:\n    %s\n"
+                    "2. Tick the “cloudscraper” option in “Configure BD2”, then run again." % commande)
     else:
         etapes = _t("1. Installez Python %s pour Windows (python.org, « Windows installer (64-bit) »).\n"
                     "2. Dans une invite de commandes, exécutez :\n    %s\n"
@@ -951,8 +969,9 @@ def signaler_blocage(avec_cloudscraper, detail):
         controles = [ui.label(texte), ui.separator(), ui.label(etapes)]
         if note:
             controles.append(ui.label(note, style="weak"))
+        boutons = (copier, fermer) if sous_docker() else (copier, ouvrir, fermer)
         rep = comicrust.form(_t("Site bloqué — cloudscraper", "Site blocked — cloudscraper"), controles,
-                             buttons=(copier, ouvrir, fermer), cancel=fermer, width=620)
+                             buttons=boutons, cancel=fermer, width=620)
         if rep is None or rep[0] == fermer:
             return
         if rep[0] == copier:

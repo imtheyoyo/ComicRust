@@ -1,5 +1,5 @@
-//! Base commune réglée par un administrateur : la base MySQL de ComicRack, toujours en lecture seule, ou celle
-//! de ComicRust, écrite par les administrateurs.
+//! Base commune réglée par un administrateur : la base MySQL de ComicRack, en lecture seule sauf ses fiches sur choix
+//! explicite, ou celle de ComicRust, écrite par les administrateurs.
 //! Contrat : `docs/docker/API.md`, section 11.
 //!
 //! - réglage dans `<data>/serveur/base-commune.json` (`0600`), mot de passe à part ([`secret`]) ;
@@ -72,6 +72,15 @@ pub fn est_commande(nom: &str) -> bool {
     COMMANDES.contains(&nom) || nom.starts_with("base_") || nom.starts_with(MIGRATION)
 }
 
+/// Ce que ce compte ne peut pas faire sur la base commune (`None` : tout lui est permis).
+pub fn refus_commune(source: &SourceCommune, admin: bool) -> Option<&'static str> {
+    match (source.modifiable(admin), source.fiches_modifiables(admin)) {
+        (true, _) => None,
+        (_, true) => Some(commune::FICHES_SEULEMENT),
+        _ => Some(db::LECTURE_SEULE),
+    }
+}
+
 pub fn injoignable(message: impl Into<String>) -> Erreur {
     Erreur { statut: 503, message: message.into(), attendre: Some(REESSAYER) }
 }
@@ -101,6 +110,9 @@ struct Reglage {
     #[serde(flatten)]
     connexion: ConnexionEnregistree,
     comicdb: Option<PathBuf>,
+    /// Base de ComicRack : les administrateurs modifient les fiches. Absent (0.3.0) : lecture seule.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    ecriture: bool,
     ouverte_aux_comptes: bool,
     correspondances: Vec<Correspondance>,
 }
@@ -116,6 +128,18 @@ impl ConnexionEnregistree {
         }
         let chiffre = self.chiffre.as_deref().ok_or("mot de passe absent : le saisir à nouveau")?;
         secrets.dechiffrer(chiffre, &self.destinataire())
+    }
+
+    /// Retire le mot de passe chiffré, si le fichier secret le remplace à coup sûr : lisible, non vide et déclaré pour ce
+    /// serveur. Vrai si quelque chose a été retiré.
+    fn oublier_ancien(&mut self, secrets: &Secrets) -> bool {
+        let remplace = self.chiffre.is_some()
+            && secrets.par_fichier()
+            && secrets.du_fichier(&self.destinataire()).is_ok_and(|m| !m.is_empty());
+        if remplace {
+            self.chiffre = None;
+        }
+        remplace
     }
 
     fn avec(&self, mot_de_passe: String) -> DbConfig {
@@ -138,13 +162,13 @@ fn connexion(pour: &Destinataire, base: &str, mot_de_passe: String) -> DbConfig 
         user: pour.utilisateur.to_string(),
         password: mot_de_passe,
         database: base.to_string(),
-        cadre: Cadre { lecture_seule: true, correspondances: None },
+        cadre: Cadre { lecture_seule: true, ..Cadre::default() },
     }
 }
 
 /// Base de ComicRust à créer ou à remplir. `table` : voir [`Cadre`].
 fn en_ecriture(cfg: DbConfig, table: Correspondances) -> DbConfig {
-    cfg.avec_cadre(Cadre { lecture_seule: false, correspondances: Some(table) })
+    cfg.avec_cadre(Cadre { lecture_seule: false, correspondances: Some(table), ..Cadre::default() })
 }
 
 /// Table sans ligne : la base a les chemins du conteneur.
@@ -351,13 +375,25 @@ impl BaseCommune {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Fichier::default(),
             Err(e) => return Err(format!("{} : {e}", chemin.display())),
         };
+        let mut fichier = fichier;
+        if let Some(r) = &mut fichier.reglage {
+            if r.connexion.oublier_ancien(&secrets) {
+                match ecrire_prive(&chemin, &fichier) {
+                    Ok(()) => {
+                        println!("Base commune : ancien mot de passe saisi retiré, le fichier secret le remplace.")
+                    }
+                    Err(e) => eprintln!("base commune : ancien mot de passe non retiré : {e}"),
+                }
+            }
+        }
+        let migration = migration::Migration::ouvrir(&dossier, &secrets);
         let base = BaseCommune {
             chemin,
             secrets,
             bibliotheques: config.bibliotheques.clone(),
             etat: Mutex::default(),
             travaux: Mutex::default(),
-            migration: migration::Migration::ouvrir(&dossier),
+            migration,
         };
         if let Some(r) = &fichier.reglage {
             if let Err(e) = r.connexion.mot_de_passe(&base.secrets) {
@@ -384,7 +420,8 @@ impl BaseCommune {
     fn source_de(&self, r: Reglage, table: Correspondances) -> Arc<SourceCommune> {
         let (secrets, comicdb) = (self.secrets.clone(), r.comicdb.clone());
         let connexion = r.connexion;
-        SourceCommune::nouvelle(r.cible, Box::new(move || connexion.config(&secrets)), table, comicdb)
+        let connexion = Box::new(move || connexion.config(&secrets));
+        SourceCommune::avec_fiches(r.cible, connexion, table, comicdb, r.ecriture)
     }
 
     /// Change le réglage d'un seul tenant : `f` part de l'état actuel, le fichier est écrit, puis l'état change.
@@ -443,12 +480,11 @@ impl BaseCommune {
                 let choisie = matches!(choix::lire(profil.dossier()), Choix::Personnelle(true));
                 (choisie.then_some("personnelle"), None)
             }
-            Source::Commune { source, .. } => {
-                (Some("commune"), (!source.modifiable(admin)).then(|| db::LECTURE_SEULE.to_string()))
-            }
+            Source::Commune { source, .. } => (Some("commune"), refus_commune(source, admin).map(str::to_string)),
             Source::Fermee(m) => (Some("commune"), Some(m.clone())),
             Source::AChoisir => (None, None),
         };
+        let fiches = matches!(&*source, Source::Commune { source, .. } if source.fiches_modifiables(admin));
         let (libre, cible) = match &*source {
             Source::Personnelle => (nom.is_some(), None),
             Source::Commune { source, .. } => (source.modifiable(admin), Some(source.cible())),
@@ -459,7 +495,8 @@ impl BaseCommune {
             "source": nom,
             "choix": choix,
             "cible": cible,
-            "modifiable": libre,
+            "modifiable": libre || fiches,
+            "fichesSeulement": fiches && !libre,
             "listesModifiables": libre,
             "analyse": libre,
             "suitComicrack": matches!(&*source, Source::Commune { suit_comicrack: true, .. }),
@@ -621,8 +658,8 @@ impl BaseCommune {
             })),
             "motDePasse": origine,
             "cle": cle,
-            "ecriture": r.is_some_and(|r| r.cible == CibleBase::Autonome),
-            "ecriturePossible": r.is_some_and(|r| r.cible == CibleBase::Autonome),
+            "ecriture": r.is_some_and(|r| r.cible == CibleBase::Autonome || r.ecriture),
+            "ecriturePossible": true,
             "comicdb": comicdb,
             "ouverteAuxComptes": r.is_some_and(|r| r.ouverte_aux_comptes),
             "correspondances": lignes,
@@ -688,14 +725,19 @@ impl BaseCommune {
         let s = Saisie::lire(m.get("connexion").unwrap_or(&Value::Null))?;
         let cfg = connexion(&s.destinataire(), &s.base, self.mot_de_passe(&s)?);
         let e = examiner(cible, &cfg).map_err(Erreur::invalide)?;
-        Ok(json!({
+        let mut v = json!({
             "description": cfg.describe(),
             "version": e.version,
             "nbLivres": e.chemins.len(),
             "schema": e.schema,
             "chemins": chemins::genre_chemins(&e.chemins),
             "prefixes": chemins::prefixes(&e.chemins),
-        }))
+        });
+        if cible == CibleBase::Comicrack {
+            let motif = db::verifier_droits_fiches(&cfg).err().map(|e| e.to_string());
+            v["ecriture"] = json!({ "possible": motif.is_none(), "motif": motif });
+        }
+        Ok(v)
     }
 
     fn verifier_revision(&self, m: &Map<String, Value>) -> Result<Fichier, Erreur> {
@@ -728,18 +770,12 @@ impl BaseCommune {
 
     fn definir(&self, d: &Dependances, m: &Map<String, Value>) -> Result<Value, Erreur> {
         let cible = lire_cible(m)?;
-        match (cible, booleen(m, "ecriture")?) {
-            (CibleBase::Comicrack, true) => {
-                return Err(Erreur::nouvelle(
-                    501,
-                    "La base de ComicRack s'utilise en lecture seule dans cette version.",
-                ));
-            }
-            (CibleBase::Autonome, false) => {
-                return Err(Erreur::invalide("La base de ComicRust est modifiable par les administrateurs."));
-            }
-            _ => {}
+        let ecriture = booleen(m, "ecriture")?;
+        if cible == CibleBase::Autonome && !ecriture {
+            return Err(Erreur::invalide("La base de ComicRust est modifiable par les administrateurs."));
         }
+        // Fiches de la base de ComicRack.
+        let fiches = ecriture && cible == CibleBase::Comicrack;
         let ouverte_aux_comptes = booleen(m, "ouverteAuxComptes")?;
         let saisie = Saisie::lire(m.get("connexion").unwrap_or(&Value::Null))?;
         let lignes = correspondances(m.get("correspondances").unwrap_or(&Value::Null))?;
@@ -748,6 +784,17 @@ impl BaseCommune {
         self.migration.refuser_pendant()?;
         let depart = self.verifier_revision(m)?;
         let ancien = depart.reglage;
+        let confirmee = matches!(m.get("confirmerEcriture"), Some(Value::Bool(true)))
+            || ancien.as_ref().is_some_and(|r| {
+                let c = &r.connexion;
+                // Vrai seulement pour une base de ComicRack.
+                r.ecriture && saisie.destinataire().est(&c.serveur, c.port) && c.base == saisie.base
+            });
+        if fiches && !confirmee {
+            return Err(Erreur::invalide(
+                "Modifier les fiches de la base de ComicRack demande une confirmation explicite.",
+            ));
+        }
         let deja = ancien.as_ref().map(|r| r.correspondances.as_slice()).unwrap_or_default();
         let table = Correspondances::valider(&lignes, &self.bibliotheques, deja).map_err(erreur_table)?;
         let comicdb = match m.get("comicdb") {
@@ -763,7 +810,8 @@ impl BaseCommune {
         };
         let connexion = self.a_enregistrer(saisie)?;
         let nouvelle_copie = comicdb.is_some() && comicdb != ancien.as_ref().and_then(|r| r.comicdb.clone());
-        let r = Reglage { cible, connexion, comicdb, ouverte_aux_comptes, correspondances: table.lignes().to_vec() };
+        let correspondances = table.lignes().to_vec();
+        let r = Reglage { cible, connexion, comicdb, ecriture: fiches, ouverte_aux_comptes, correspondances };
         let source = self.source_de(r.clone(), table);
         if cible == CibleBase::Autonome {
             // Tables créées ou mises à niveau. La base de ComicRack et une base qui reçoit une migration sont
@@ -776,6 +824,10 @@ impl BaseCommune {
                 comicrust_core::Error::Conflict(m) => Erreur::nouvelle(409, m),
                 e => Erreur::invalide(e.to_string()),
             })?;
+        }
+        if fiches {
+            let cfg = source.config(true).map_err(Erreur::invalide)?;
+            db::verifier_droits_fiches(&cfg).map_err(|e| Erreur::invalide(e.to_string()))?;
         }
         // Ouverte et chargée d'abord : un réglage qui échoue n'est pas enregistré.
         source.charger(true, true).map_err(Erreur::invalide)?;

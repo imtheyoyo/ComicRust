@@ -24,13 +24,14 @@
 <script lang="ts">
   import Icone from '../Icone.svelte';
   import { modale } from '../../lib/modale';
-  import { ecran } from '../../lib/web/ecran.svelte';
+  import { COLONNES, ecran, type Colonnes } from '../../lib/web/ecran.svelte';
 
   interface Props {
     reglages: ReglagesVue;
     onfermer: () => void;
   }
   let { reglages: r, onfermer }: Props = $props();
+  const TAILLES: Record<Colonnes, string> = { 2: 'Grandes', 3: 'Moyennes', 4: 'Petites', 5: 'Très petites' };
   const grille = $derived(ecran.telephone || r.vue === 'grille');
 </script>
 
@@ -80,11 +81,12 @@
       <div class="bloc" role="group" aria-labelledby="titre-colonnes">
         <h3 id="titre-colonnes">{ecran.portrait ? 'Colonnes' : 'Couvertures'}</h3>
         <div class="choix">
-          {#each [2, 3] as const as n (n)}
-            <button type="button" class:actif={ecran.colonnes === n} aria-pressed={ecran.colonnes === n} onclick={() => ecran.choisirColonnes(n)} data-testid="colonnes-{n}">
-              {ecran.portrait ? `${n} colonnes` : n === 2 ? 'Grandes' : 'Petites'}</button>
+          {#each COLONNES as n (n)}
+            <button type="button" class="nombre" class:actif={ecran.colonnes === n} aria-pressed={ecran.colonnes === n} aria-label={ecran.portrait ? `${n} colonnes` : undefined}
+              onclick={() => ecran.choisirColonnes(n)} data-testid="colonnes-{n}">{ecran.portrait ? n : TAILLES[n]}</button>
           {/each}
         </div>
+        {#if ecran.colonnes === 5}<p class="aide" role="status">Le titre est masqué : touchez une couverture pour ouvrir sa fiche.</p>{/if}
       </div>
     {:else}
       <label class="bloc">Taille des couvertures
@@ -101,8 +103,10 @@
   h3, .bloc > label { margin: 0; font-size: 13px; font-weight: 600; color: var(--cr-texte-discret); }
   .choix { display: flex; flex-wrap: wrap; gap: 8px; }
   .choix button { flex: 1 1 28%; }
+  .choix .nombre { flex: 1 1 20%; padding: 4px 6px; }
   .choix .actif { background: var(--cr-accent); color: var(--cr-accent-texte); border-color: var(--cr-accent); font-weight: 600; }
   .ligne { display: flex; gap: 8px; }
+  .aide { margin: 0; font-size: 12.5px; color: var(--cr-texte-discret); }
   select { flex: 1; min-width: 0; width: 100%; }
   .sens { flex: none; white-space: nowrap; }
   .case { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; }

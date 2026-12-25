@@ -45,6 +45,11 @@
   // web:debut
   import EnteteBibliotheque from './web/EnteteBibliotheque.svelte';
   import FicheMobile from './web/FicheMobile.svelte';
+  import AccueilEtageres from './web/AccueilEtageres.svelte';
+  import FicheDense from './web/FicheDense.svelte';
+  import TachesServeur from './web/TachesServeur.svelte';
+  import { disposition } from '../lib/web/disposition.svelte';
+  import { listerLivres } from '../lib/api';
   // web:fin
 
   interface Props {
@@ -101,6 +106,25 @@
   bib.empile = vueInitiale.empiler && vueInitiale.vue === 'grille';
   let vue = $state<'grille' | 'tableau'>(vueInitiale.vue);
   let empiler = $state(vueInitiale.empiler);
+  // web:debut
+  /** Tableau dense : `vue` suit `disposition.vueDense` ; le choix des autres dispositions est gardé ici. */
+  let vueAutres = untrack(() => vue);
+  let etaitDense = false;
+  function suivreDense() {
+    const d = disposition.dense;
+    const v = disposition.vueDense;
+    untrack(() => {
+      if (d) {
+        if (!etaitDense) vueAutres = vue;
+        vue = v;
+      } else if (etaitDense) vue = vueAutres;
+      etaitDense = d;
+    });
+  }
+  untrack(suivreDense);
+  bib.empile = untrack(() => empiler && vue === 'grille');
+  $effect.pre(suivreDense);
+  // web:fin
   let zoom = $state(prefs.zoom ?? 150);
   let details = $state(prefs.details ?? true);
   const LARGEUR_MIN = 220;
@@ -166,6 +190,9 @@
       { id: 'recharger', icone: 'relire' as const, libelle: 'Recharger les scripts' },
       { id: 'journal', libelle: 'Journal des automatismes…' },
     ];
+    // web:debut
+    entrees.splice(entrees.findIndex((x) => x.id === 'journal'), 1); // pas d'automatismes dans la version web
+    // web:fin
     menuScripts = { x: r.left, y: r.bottom + 2, entrees, ids: null };
   }
 
@@ -280,6 +307,9 @@
     // Téléphone ou tablette : taille et panneaux sont propres à l'appareil, pas au compte.
     if (!(import.meta.env.MODE === 'web' && ecran.mobile)) enregistrerPreference({ zoom, details, largeurDetails });
     const v: VueListeComplete = { tri: bib.params.tri, sensTri: bib.params.sensTri, groupe: bib.params.groupe ?? 'aucun', vue, empiler };
+    // web:debut
+    if (disposition.dense) v.vue = vueAutres;
+    // web:fin
     const id = bib.params.liste;
     untrack(() => {
       if (!id) {
@@ -297,6 +327,15 @@
     untrack(() => {
       if (id === bib.params.liste) return;
       const v = liste ? vueDe(liste) : biblio;
+      // web:debut
+      if (disposition.dense) {
+        vueAutres = v.vue;
+        empiler = v.empiler;
+        bib.regler(v.empiler && vue === 'grille');
+        void changer({ liste: liste?.id, tri: v.tri, sensTri: v.sensTri, groupe: v.groupe, serie: undefined, filtre: undefined });
+        return;
+      }
+      // web:fin
       vue = v.vue;
       empiler = v.empiler;
       bib.regler(v.empiler && v.vue === 'grille');
@@ -521,6 +560,9 @@
    *  changer l'ordre (tri par dernière lecture). */
   async function ouvrirVoisin(arriere: boolean): Promise<'ouvert' | 'fin' | 'aucune'> {
     const lu = livreLu;
+    // web:debut
+    if (rangLu === null && lu && 'id' in lu && serieAccueil) return voisinDeSerie(lu.id, serieAccueil, arriere);
+    // web:fin
     if (rangLu === null || !lu || !('id' in lu)) return 'aucune';
     let depart = rangLu;
     if (bib.livre(depart)?.id !== lu.id) {
@@ -613,6 +655,9 @@
     livreLu = null;
     await tick();
     zoneListe()?.focus();
+    // web:debut
+    if (accueilVisible) document.querySelector<HTMLElement>(luAccueil ? `[data-carte][data-id="${CSS.escape(luAccueil)}"]` : '[data-carte]')?.focus();
+    // web:fin
   }
 
   /** « Relire la bibliothèque » (menu « Plus ») : recharge tout depuis la source, puis la vue et les listes. */
@@ -628,6 +673,12 @@
   }
 
   function choisirVue(v: 'grille' | 'tableau') {
+    // web:debut
+    if (disposition.dense) {
+      disposition.choisirVueDense(v);
+      return;
+    }
+    // web:fin
     vue = v;
   }
 
@@ -693,6 +744,10 @@
 
   function clavierGlobal(e: KeyboardEvent) {
     if (livreLu) return; // le lecteur a son propre clavier
+    // web:debut
+    // Accueil des étagères : les livres sont dessous, seuls la recherche et « Annuler » gardent leur touche.
+    if (accueilVisible && e.key !== '/' && !((e.ctrlKey || e.metaKey) && ['f', 'z'].includes(e.key.toLowerCase()))) return;
+    // web:fin
     const saisieTexte = cibleDans(e, 'input, textarea, select');
     // Ctrl+I : infos de la sélection (comme ComicRack et la version egui).
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'i' && !fenetreOuverte()) {
@@ -761,6 +816,10 @@
       e.preventDefault();
       champRecherche?.focus();
       champRecherche?.select();
+      // web:debut
+      disposition.champ?.focus();
+      disposition.champ?.select();
+      // web:fin
     }
   }
 
@@ -797,7 +856,7 @@
   function entreePermise(e: EntreeMenu): boolean {
     // web:debut
     // Bibliothèque commune en lecture seule : ce qui la modifie est retiré (la raison est dans « Voir les infos »).
-    if (baseCompte.refus && ['retrouver', 'chercherDossier', 'retirerBib'].includes(e.id)) return false;
+    if (baseCompte.refusLivres && ['retrouver', 'chercherDossier', 'retirerBib'].includes(e.id)) return false;
     if (baseCompte.refusListes && /^(ajouter|retirer|(monter|descendre)(-serie|-pile)?)$/.test(e.id)) return false;
     // web:fin
     if (e.id === 'ecritureInfos' || e.id === 'conversion' || e.id === 'renommer') return ecritureBibliotheque();
@@ -1128,7 +1187,7 @@
       return;
     }
     if (id === 'retirerBib') {
-      if (MODE_WEB && baseCompte.refus) { signalerErreur(baseCompte.refus); return; }
+      if (MODE_WEB && baseCompte.refusLivres) { signalerErreur(baseCompte.refusLivres); return; }
       void manquants.demanderRetrait(ids);
       return;
     }
@@ -1469,6 +1528,118 @@
     });
   }
 
+  // ───── Dispositions « étagères » et « tableau dense » (version web, ordinateur) ─────
+
+  // web:debut
+  /** L'accueil couvre les livres, qui restent en place dessous (liste, recherche, sélection, défilement).
+   *  Bibliothèque vide : le message habituel, avec ses boutons, est plus utile. */
+  const accueilVisible = $derived(disposition.etageres && disposition.accueil
+    && !(bib.version > 0 && bib.total === 0 && !restreinte && !liste && bib.params.serie === undefined));
+  $effect(() => {
+    const inerte = accueilVisible;
+    const zones = document.querySelectorAll<HTMLElement>('.vue > :is(.outils, .filtres, .corps)');
+    zones.forEach((z) => (z.inert = inerte));
+  });
+
+  function montrer(quoi: 'livres' | 'series') {
+    if (quoi === 'livres') empiler = false;
+    else {
+      vue = 'grille';
+      empiler = true;
+      if (bib.params.serie !== undefined) void fermerPile();
+    }
+  }
+  disposition.vue = {
+    get saisie() { return saisie; },
+    rechercher: recherche,
+    valider(versLivres) {
+      clearTimeout(minuterie);
+      if (saisie.trim() !== bib.params.recherche) void changer({ recherche: saisie.trim() });
+      if (versLivres) zoneListe()?.focus();
+    },
+    get series() { return enPiles; },
+    montrer,
+    get surListe() { return !!liste; },
+    get occupee() { return restreinte || !!liste || bib.params.serie !== undefined || nbSel > 0 || nbPilesSel > 0; },
+    ouvrirChemin: (chemin) => void ouvrirChemin(chemin),
+  };
+  onMount(() => () => { disposition.vue = null; });
+
+  /** De l'accueil à la bibliothèque entière (la liste gardée dessous est quittée). */
+  async function quitterAccueil(quoi: 'livres' | 'series') {
+    listes.surSelection(null);
+    await tick();
+    montrer(quoi);
+    await tick();
+  }
+  async function toutVoir(quoi: 'en_cours' | 'ajout' | 'series') {
+    await quitterAccueil(quoi === 'series' ? 'series' : 'livres');
+    if (quoi !== 'series') void changer(quoi === 'ajout' ? { tri: 'ajout', sensTri: 'desc', filtre: undefined } : { filtre: 'en_cours' });
+    zoneListe()?.focus();
+  }
+  async function voirSerie(titre: string) {
+    await quitterAccueil('series');
+    await ouvrirPile(titre);
+  }
+
+  /** Livre ouvert depuis l'accueil, et sa série : elle tient lieu de vue pour le livre suivant. */
+  let luAccueil = '';
+  let serieAccueil: string | null = null;
+  async function lireDepuisAccueil(l: LivreResume) {
+    if (!l.fichier) return signalerSansFichier();
+    effacerMessages();
+    const n = ++ouverture;
+    if (!(await manquants.peutOuvrir(l.id)) || n !== ouverture) return;
+    if (livreLu && lecteur) await lecteur.terminer();
+    if (n !== ouverture) return;
+    rangLu = null;
+    luAccueil = l.id;
+    serieAccueil = l.serie ?? null;
+    livreLu = { id: l.id };
+  }
+  async function voisinDeSerie(id: string, serie: string, arriere: boolean): Promise<'ouvert' | 'fin' | 'aucune'> {
+    const r = await listerLivres({ tri: 'serie', sensTri: 'asc', groupe: 'aucun', serie, debut: 0, nombre: TAILLE_PAGE });
+    const k = r.livres.findIndex((l) => l.id === id);
+    if (k < 0) return 'aucune';
+    const v = await trouverVoisin(r.livres.length, k, arriere, async (i) => r.livres[i]);
+    if (!v) return 'fin';
+    await lireDepuisAccueil(v.livre);
+    return 'ouvert';
+  }
+
+  let menuAccueil = $state.raw<{ x: number; y: number; livre: LivreResume } | null>(null);
+  /** Livre visé, gardé hors de l'état : le menu se ferme avant d'appeler l'action. */
+  let viseAccueil: LivreResume | null = null;
+  function ouvrirMenuAccueil(livre: LivreResume, x: number, y: number) {
+    viseAccueil = livre;
+    menuAccueil = { x, y, livre };
+    if (scriptsActifs()) void scripts.charger();
+    void manquants.rafraichir();
+  }
+  const entreesAccueil = $derived.by<EntreeMenu[]>(() => {
+    const l = menuAccueil?.livre;
+    if (!l) return [];
+    const raison = listes.raison;
+    return [
+      { id: 'lire', libelle: 'Lire', desactive: !l.fichier, aide: l.fichier ? undefined : 'Fiche sans fichier : rien à lire' },
+      ...(l.serie ? [{ id: 'voir-serie', icone: 'bibliotheque' as const, libelle: 'Voir la série' }] : []),
+      ...entreesLecture(),
+      { id: 'infos', icone: 'modifier' as const, libelle: baseCompte.refus ? 'Voir les infos…' : 'Modifier les infos…', separe: true },
+      ...entreesScriptsMenu(1),
+      { id: 'ajouter', icone: 'plus' as const, libelle: 'Ajouter le livre à une liste…', separe: true, desactive: !!raison, aide: raison },
+    ].filter(entreePermise);
+  });
+  function actionAccueil(id: string, l: LivreResume | null = viseAccueil) {
+    if (!l) return;
+    if (id === 'lire') void lireDepuisAccueil(l);
+    else if (id === 'voir-serie') void voirSerie(l.serie!);
+    else {
+      void agirSurIds(id, [l.id]);
+      if (id === 'infos') infosCourant = { id: l.id, prec: null, suiv: null }; // pas de vue, donc pas de voisin
+    }
+  }
+  // web:fin
+
   const iconeTitre = $derived<NomIcone | null>(liste ? (liste.id === ID_MANQUANTS ? 'avertissement' : iconeListe(liste)) : null);
 
   async function fenetreFermee() {
@@ -1510,9 +1681,17 @@
     </EnteteBibliotheque>
   {/if}
   <!-- web:fin -->
+  <!-- web:debut -->
+  {#if accueilVisible}
+    <AccueilEtageres version={rafraichir + fichesModifiees + historique.annulations} {largeurDetails} onlire={(l) => void lireDepuisAccueil(l)} onmodifier={(l) => actionAccueil('infos', l)}
+      onmenu={ouvrirMenuAccueil} onserie={(t) => void voirSerie(t)} ontout={(q) => void toutVoir(q)} />
+  {/if}
+  <!-- web:fin -->
   <header class="outils" role="toolbar" aria-label="Outils de la bibliothèque">
+    <!-- web:debut -->{#if disposition.dense && !liste}<h1 class="titre-liste">Bibliothèque</h1>{/if}<!-- web:fin -->
     {#if liste}<h1 class="titre-liste" title={liste.description || liste.nom} data-testid="titre-liste">{#if iconeTitre}<Icone nom={iconeTitre} /> {/if}{liste.nom}</h1>
       <BoutonsRapport type="copier" requete={{ ...bib.params, debut: 0, nombre: 0 }} titre={liste.nom} />{/if}
+    <!-- web:debut -->{#if disposition.dense}<span class="compte-dense" data-testid="compte-dense">{compteMobile}</span>{/if}<!-- web:fin -->
     <input
       bind:this={champRecherche}
       class="recherche"
@@ -1649,6 +1828,7 @@
         <VueTableau {bib} {sel} onmenu={(_, x, y) => ouvrirMenu(x, y)} onouvrir={ouvrir} ontri={trier}
           onappui={(e, i, g) => glisser.appui(e, i, g)} ongroupe={cliquerGroupe} />
       {/if}
+      <!-- web:debut -->{#if disposition.dense}<TachesServeur />{/if}<!-- web:fin -->
     </div>
     {#if import.meta.env.MODE === 'web' && ecran.mobile ? false : details}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -1665,10 +1845,20 @@
         {@attach ecouteursPoignee}
         data-testid="poignee-details"
       ></div>
+      <!-- web:debut -->
+      {#if disposition.dense}
+        <FicheDense details={{
+          livre: pilesAffichees ? undefined : livreSelectionne, largeur: largeurDetails, nbSelection: pilesAffichees ? nbLivresPilesSel : nbSel, piles: resumePiles, rafraichir: fichesModifiees,
+          onouvrir: () => (pilesAffichees ? (pileSelectionnee !== null && void ouvrirPile(pileSelectionnee)) : ouvrir(sel.curseur)),
+          onmodifier: () => (pilesAffichees ? void agirSurIds('infos', idsPiles()) : void action('infos')),
+        }} />
+      {:else}
+      <!-- web:fin -->
       <PanneauDetails livre={pilesAffichees ? undefined : livreSelectionne} largeur={largeurDetails}
         onouvrir={() => (pilesAffichees ? (pileSelectionnee !== null && void ouvrirPile(pileSelectionnee)) : ouvrir(sel.curseur))}
         onmodifier={() => (pilesAffichees ? void agirSurIds('infos', idsPiles()) : void action('infos'))}
         nbSelection={pilesAffichees ? nbLivresPilesSel : nbSel} piles={resumePiles} rafraichir={fichesModifiees} />
+      <!-- web:debut -->{/if}<!-- web:fin -->
     {/if}
   </div>
 
@@ -1767,6 +1957,9 @@
     onfermer={() => { const m = menuScripts; queueMicrotask(() => { if (menuScripts === m) menuScripts = null; }); }} />
 {/if}
 <!-- web:debut -->
+{#if menuAccueil}
+  <MenuContextuel x={menuAccueil.x} y={menuAccueil.y} entrees={entreesAccueil} onchoix={(id) => actionAccueil(id)} onfermer={() => (menuAccueil = null)} />
+{/if}
 {#if ecran.mobile && ficheOuverte && livreSelectionne && !livreLu}
   <FicheMobile entrees={entreesMenu} onmenu={() => { pilesMenu = undefined; void manquants.rafraichir(); }} onchoix={choixMenu} onfermer={() => (ficheOuverte = false)}
     details={{

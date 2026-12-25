@@ -21,6 +21,11 @@
 
   type Portee = 'affichees' | 'toutes' | 'plage';
   let portee = $state<Portee>('affichees');
+  // web:debut
+  // Lancée hors du lecteur : aucune page affichée.
+  // svelte-ignore state_referenced_locally
+  if (affichees.length === 0) portee = 'toutes';
+  // web:fin
   let plage = $state('');
   let enCours = $state(false);
   let erreur = $state('');
@@ -70,7 +75,9 @@
     <p class="discret">Les images sont copiées telles qu'elles sont dans le livre. Aucun fichier existant n'est remplacé.</p>
     <fieldset disabled={enCours}>
       <legend>Pages à extraire</legend>
+      <!-- web:debut -->{#if affichees.length}<!-- web:fin -->
       <label><input type="radio" bind:group={portee} value="affichees" disabled={affichees.length === 0} /> {libelleAffichees}</label>
+      <!-- web:debut -->{/if}<!-- web:fin -->
       <label><input type="radio" bind:group={portee} value="toutes" /> Toutes les pages ({visibles.length})</label>
       <label>
         <input type="radio" bind:group={portee} value="plage" /> Plage :

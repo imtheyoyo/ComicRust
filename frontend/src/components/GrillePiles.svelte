@@ -33,9 +33,34 @@
   }
   let { piles, sel, version, zoom, onouvrir, onmenu, onappui, ondecaler }: Props = $props();
 
-  const MARGE = import.meta.env.MODE === 'web' && ecran.telephone ? 12 : 16;
-  const ESPACE = import.meta.env.MODE === 'web' && ecran.telephone ? 12 : 16;
-  const LEGENDE = 46;
+  // Téléphone (version web) : mesures selon le nombre de colonnes.
+  const MARGE =
+    // web:debut
+    $derived(ecran.marge ??
+    // web:fin
+    16
+    // web:debut
+    )
+    // web:fin
+    ;
+  const ESPACE =
+    // web:debut
+    $derived(ecran.espace ??
+    // web:fin
+    16
+    // web:debut
+    )
+    // web:fin
+    ;
+  const LEGENDE =
+    // web:debut
+    $derived(ecran.legende ??
+    // web:fin
+    46
+    // web:debut
+    )
+    // web:fin
+    ;
   const SURPLUS = 2; // lignes rendues hors écran
   /** Hauteur d'un en-tête de groupe (regroupement autre que série : `Row::Header` d'egui). */
   const HAUT_ENTETE = 34;

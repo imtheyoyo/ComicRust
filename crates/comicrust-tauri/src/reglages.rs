@@ -690,6 +690,8 @@ pub const LARGEUR_LISTES: (u32, u32) = (180, 500);
 pub const MODES_LECTURE: &[&str] = &["simple", "double", "defilement"];
 /// Ajustements de la page (`Ajustement` de `frontend/src/lib/api.ts`).
 pub const AJUSTEMENTS: &[&str] = &["meilleur", "largeur", "hauteur", "reelle"];
+/// Dispositions de l'interface web sur ordinateur (`Disposition` de `frontend/src/lib/web/disposition.svelte.ts`).
+pub const DISPOSITIONS: &[&str] = &["classique", "etageres", "dense"];
 /// Choix de la page de reprise quand la bibliothèque et ce poste diffèrent (`ChoixReprise`).
 pub const REPRISES: &[&str] = &["demander", "comicrack", "comicrust"];
 /// Bornes du grossissement de la loupe.
@@ -758,6 +760,10 @@ pub struct PreferencesVue {
     /// vide l'efface (retour à la bibliothèque) ; le fichier ne contient jamais de chaîne vide.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub derniere_liste: Option<String>,
+    /// Disposition de l'interface web sur ordinateur ([`DISPOSITIONS`] ; absent = classique). Sans effet
+    /// dans l'application Windows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disposition: Option<String>,
 }
 
 /// Colonnes du tableau (section `vue.tableau`) : colonnes visibles et largeurs choisies par
@@ -963,6 +969,7 @@ impl PreferencesVue {
                 .and_then(Value::as_str)
                 .filter(|s| s.is_empty() || id_liste_valide(s))
                 .map(str::to_string),
+            disposition: parmi("disposition", DISPOSITIONS),
         }
     }
 
@@ -985,7 +992,8 @@ impl PreferencesVue {
             listes_visibles,
             jauges_listes,
             lecteur,
-            rouvrir_derniere_liste
+            rouvrir_derniere_liste,
+            disposition
         );
         // Dernière liste : une chaîne vide efface (retour à la bibliothèque entière).
         if let Some(id) = m.derniere_liste {
@@ -1759,6 +1767,7 @@ mod tests {
             tableau: None,
             rouvrir_derniere_liste: Some(false),
             derniere_liste: Some("{1f4c-AB}".into()),
+            disposition: Some("dense".into()),
         };
         assert_eq!(enregistrer_preferences_vue(d.path(), p.clone()).unwrap(), p);
         assert_eq!(lire_preferences_vue(d.path()).unwrap(), p);

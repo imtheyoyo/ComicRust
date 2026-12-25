@@ -299,6 +299,7 @@ fn demande(id: &str) -> DemandeModification {
         ids: vec![id.into()],
         champs: vec![ChampModifie { nom: "Series".into(), valeur: "Nouvelle série".into() }],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     }

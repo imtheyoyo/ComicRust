@@ -1224,6 +1224,9 @@ def _importer(depuis_comicrack, travail, courant, derniers):
                      "%APPDATA%\\cYo\\ComicRack\\Scripts\\Library Organizer\\losettingsx.dat\n"
                      "(ou un profil exporté .lop)", style="small"),
         ]
+        if os.environ.get("COMICRUST_SCRIPTS_LIB"):  # version Docker
+            aide.append(ui.label("Ce fichier est sur votre PC : copiez-le d'abord dans un dossier de la bibliothèque, "
+                                 "puis choisissez-le ici.", style="small"))
         if trouves:
             aide.append(ui.label("Trouvé : " + " ; ".join(trouves), style="small"))
     else:

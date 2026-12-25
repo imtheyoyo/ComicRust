@@ -29,11 +29,13 @@ export const libelleType = (n: NoeudListe): string => libelles[n.type] ?? n.type
 /** Infobulle d'une liste (comme egui) : description, comptes ComicRust et ComicRack. */
 export function infobulleListe(n: NoeudListe): string {
   const s = (k: number) => (k > 1 ? 's' : '');
+  // Compte limité de la version web : le nombre de ComicRack ne lui est pas connu.
+  if (import.meta.env.MODE === 'web' && n.nbComicrack === undefined) return infobulleListe({ ...n, nbComicrack: 0 }).split('\nComicRack (')[0];
   return [
     `${libelleType(n)} « ${n.nom} »`,
     n.description,
     n.nbLivres !== undefined ? `ComicRust : ${n.nbLivres} livre${s(n.nbLivres)}` : `ComicRust : pas encore calculable${n.inconnu ? ` (${n.inconnu})` : ''}`,
-    n.type !== 'dossier' ? `ComicRack (dernier enregistrement) : ${n.nbComicrack} livre${s(n.nbComicrack)}` : '',
+    n.type !== 'dossier' ? `ComicRack (dernier enregistrement) : ${n.nbComicrack!} livre${s(n.nbComicrack!)}` : '',
   ].filter(Boolean).join('\n');
 }
 

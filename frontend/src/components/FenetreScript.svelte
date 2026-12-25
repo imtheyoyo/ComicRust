@@ -15,10 +15,18 @@
   import ChoixScript from './ChoixScript.svelte';
   import FormulaireScript from './FormulaireScript.svelte';
   import QuestionScript from './QuestionScript.svelte';
+  // web:debut
+  import DemandesScript from './web/DemandesScript.svelte';
+  import { memoriserExecution } from '../lib/web/scriptsWeb.svelte';
+  // web:fin
 
   interface Props { execution: ExecutionScript }
   let { execution: e }: Props = $props();
 
+  // web:debut
+  // Gardée d'un chargement de la page à l'autre ; ses demandes (liens, textes) partent avec la fenêtre.
+  $effect(() => memoriserExecution(e));
+  // web:fin
   let journalEl = $state<HTMLDivElement>();
   let suivreJournal = true;
   /** Lignes de l'aperçu cochées (clés). */
@@ -113,6 +121,9 @@
     </div>
   {/if}
 
+  <!-- web:debut -->
+  <DemandesScript />
+  <!-- web:fin -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (journal défilable au clavier) -->
   <div class="journal" bind:this={journalEl} onscroll={defilement} role="log" aria-label="Journal du script" tabindex="0" data-testid="journal-script">
     {#each e.journal as l (l.n)}<div class="genre-{l.genre}">{l.texte}</div>{:else}<div class="discret">Journal vide pour l'instant.</div>{/each}

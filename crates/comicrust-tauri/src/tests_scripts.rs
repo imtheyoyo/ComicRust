@@ -148,6 +148,7 @@ fn service(data: &Path, dossier: &Path, b: &Biblio, sortie: Sortie) -> (Scripts,
         dossier: dossier.to_path_buf(),
         dossier_exe: PathBuf::from("/nulle-part"),
         python: python(),
+        encadrement: None,
     };
     let ouvertes: Arc<Mutex<Vec<String>>> = Arc::default();
     let (o2, o3) = (ouvertes.clone(), ouvertes.clone());

@@ -22,7 +22,9 @@
   const { genre, options, repondre } = demande;
   /** Écriture voulue : seules les racines en écriture sont proposées. */
   const ecriture = genre === 'enregistrer' || !!options.ecriture;
-  const racines = (capacites()?.racines ?? []).filter((r) => !ecriture || r.ecriture);
+  let racines = $state.raw((capacites()?.racines ?? []).filter((r) => !ecriture || r.ecriture));
+  /** Champ d'un script : ses emplacements ne sont pas ceux du compte. */
+  const pourScript = options.pourScript ? { pourScript: true } : {};
   const extensions = (options.filtres ?? []).flatMap((f) => f.extensions).map((e) => e.replace(/^\./, '').toLowerCase());
 
   let dialogue = $state<HTMLDialogElement>();
@@ -66,7 +68,7 @@
     }
     chargement = true;
     try {
-      const r = await appelerWeb<Repertoire>('lister_repertoire', { chemin: cible });
+      const r = await appelerWeb<Repertoire>('lister_repertoire', { chemin: cible, ...pourScript });
       if (numero !== demandes) return false;
       chemin = r.chemin ?? cible;
       parent = r.parent;
@@ -93,6 +95,18 @@
 
   onMount(() => {
     void (async () => {
+      if (options.pourScript) {
+        racines = [];
+        chargement = true;
+        try {
+          racines = (await appelerWeb<Repertoire>('lister_repertoire', { chemin: null, ...pourScript })).racines.filter((r) => !ecriture || r.ecriture);
+        } catch (e) {
+          erreur = String(e);
+          return;
+        } finally {
+          chargement = false;
+        }
+      }
       const initial = options.cheminInitial?.trim() ?? '';
       let depart = initial;
       if (genre === 'enregistrer' && initial) {

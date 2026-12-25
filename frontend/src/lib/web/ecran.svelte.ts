@@ -11,6 +11,12 @@ import { lireAppareil, noterAppareil } from './stockage';
 
 export type TypeEcran = 'ordinateur' | 'tablette' | 'telephone';
 export type ChoixEcran = 'auto' | TypeEcran;
+/** Colonnes de couvertures sur un téléphone tenu droit. */
+export type Colonnes = 2 | 3 | 4 | 5;
+export const COLONNES: Colonnes[] = [2, 3, 4, 5];
+
+/** Largeur visée des couvertures en paysage, pour chaque choix de colonnes. */
+const VISEES: Record<Colonnes, number> = { 2: 150, 3: 110, 4: 84, 5: 66 };
 
 /** Sous cette largeur (petit côté de l'écran, ou fenêtre en écran partagé) : téléphone. */
 export const LIMITE_TELEPHONE = 600;
@@ -72,8 +78,14 @@ class Ecran {
   /** Champ de recherche du téléphone affiché. */
   recherche = $state(false);
   /** Colonnes de la grille (téléphone) et largeur visée des couvertures (tablette). */
-  colonnes = $state<2 | 3>(3);
+  colonnes = $state<Colonnes>(3);
   taille = $state(170);
+
+  /** Mesures de la grille du téléphone (`undefined` : celles de l'ordinateur) : plus il y a de colonnes, plus les
+   *  marges et la légende se réduisent. À 5 colonnes, un titre ne se lit plus : il ne reste que le numéro. */
+  marge = $derived(!this.telephone ? undefined : this.colonnes >= 4 ? 8 : 12);
+  espace = $derived(!this.telephone ? undefined : this.colonnes === 5 ? 6 : this.colonnes === 4 ? 8 : 12);
+  legende = $derived(!this.telephone ? undefined : this.colonnes === 5 ? 22 : this.colonnes === 4 ? 38 : 46);
 
   /** Listes côte à côte avec la grille (tablette large) plutôt que par-dessus. */
   listesACote = $derived(this.type === 'tablette' && !this.portrait && this.largeur >= 960);
@@ -83,7 +95,7 @@ class Ecran {
     const c = lireAppareil<ChoixEcran>('ecran');
     if (c && CHOIX.includes(c)) this.choix = c;
     const n = lireAppareil<number>('colonnes');
-    this.colonnes = n === 2 || n === 3 ? n : screen.width < 380 ? 2 : 3;
+    this.colonnes = COLONNES.includes(n as Colonnes) ? (n as Colonnes) : screen.width < 380 ? 2 : 3;
     const t = lireAppareil<number>('taille');
     if (typeof t === 'number' && t >= 120 && t <= 260) this.taille = t;
     this.mesurer();
@@ -109,6 +121,8 @@ class Ecran {
     if (this.mobile) r.dataset.ecran = this.type;
     else delete r.dataset.ecran;
     r.toggleAttribute('data-paysage', this.mobile && !this.portrait);
+    if (this.telephone) r.dataset.colonnes = String(this.colonnes);
+    else delete r.dataset.colonnes;
     // `data-listes` : panneau des listes ouvert, `dessus` s'il couvre la grille.
     if (this.mobile && this.listes) r.dataset.listes = this.listesACote ? 'a-cote' : 'dessus';
     else delete r.dataset.listes;
@@ -125,9 +139,10 @@ class Ecran {
     this.appliquer();
   }
 
-  choisirColonnes(n: 2 | 3): void {
+  choisirColonnes(n: Colonnes): void {
     this.colonnes = n;
     noterAppareil('colonnes', n);
+    this.appliquer();
   }
 
   choisirTaille(n: number): void {
@@ -135,10 +150,10 @@ class Ecran {
     noterAppareil('taille', n);
   }
 
-  /** Colonnes de la grille : 2 ou 3 sur un téléphone droit, sinon selon la taille voulue des couvertures. */
+  /** Colonnes de la grille : 2 à 5 sur un téléphone droit, sinon selon la taille voulue des couvertures. */
   colonnesPour(largeur: number, marge: number, espace: number): number {
     if (this.telephone && this.portrait) return this.colonnes;
-    const visee = !this.telephone ? this.taille : this.colonnes === 2 ? 150 : 110;
+    const visee = !this.telephone ? this.taille : VISEES[this.colonnes];
     return Math.max(1, Math.floor((largeur - 2 * marge + espace) / (visee + espace)));
   }
 

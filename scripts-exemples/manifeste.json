@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.12.21.2",
+  "version": "2026.12.25",
   "versionMinimaleApplication": "1.0.14",
   "fichiers": [
     {
@@ -40,8 +40,8 @@
     },
     {
       "chemin": "exemples/bedetheque_scraper2.py",
-      "sha256": "6bdd0b87d739bb645516618cd9943d6494481c8b064a8483cef4b290686b95ea",
-      "taille": 169847
+      "sha256": "fc18a9b7f7c2396b6dfd87d3307ffa58be7b9864684dcd3b9e594b6a906c6d3e",
+      "taille": 170997
     },
     {
       "chemin": "exemples/comic_vine.py",
@@ -55,13 +55,13 @@
     },
     {
       "chemin": "exemples/convertir_webp_moteur.py",
-      "sha256": "d5725fbfa4ae0583cfb0b80f7cb1f363a7964dd36b955c4e6e0fe0619b46c06c",
-      "taille": 13678
+      "sha256": "d18bc0d319b4e7c61f40216e6bf131a4dc917539e18a789ea5b2e5e2ecc51101",
+      "taille": 14141
     },
     {
       "chemin": "exemples/library_organizer.py",
-      "sha256": "1bcd7f129eaa2acd5611644fd4d395b4c11af53eb79a77620ec960139388bb70",
-      "taille": 71516
+      "sha256": "5ba51004a48fc93cd06e8b92c4e807efc0fe2c829a08cdc0a98ac21938ff7ae0",
+      "taille": 71783
     },
     {
       "chemin": "exemples/library_organizer_moteur.py",

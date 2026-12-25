@@ -25,7 +25,7 @@ export interface BaseServeur {
   motDePasse: 'fichier' | 'saisi' | 'absent';
   cle: 'fichier' | 'data' | null;
   ecriture: boolean;
-  /** Faux : la base ne se règle qu'en lecture seule (toujours pour ComicRack). */
+  /** Faux (serveur 0.3.0) : une base de ComicRack ne se règle qu'en lecture seule. */
   ecriturePossible: boolean;
   comicdb: { chemin: string; present: boolean; modifie: string | null } | null;
   ouverteAuxComptes: boolean;
@@ -44,6 +44,8 @@ export interface ResultatTest {
   schema: 'present' | 'absent' | 'ancien' | 'recent' | 'comicrack';
   chemins: 'windows' | 'conteneur' | 'mixtes' | 'aucun';
   prefixes: Array<{ base: string; livres: number }>;
+  /** Base de ComicRack : cet utilisateur MySQL peut-il modifier les fiches ? Absent d'un serveur 0.3.0. */
+  ecriture?: { possible: boolean; motif: string | null };
 }
 
 export interface Reste {

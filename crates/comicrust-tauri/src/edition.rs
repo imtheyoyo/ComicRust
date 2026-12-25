@@ -232,6 +232,10 @@ pub struct FicheEdition {
     pub champs: Vec<ChampFiche>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lecture_seule: Option<String>,
+    /// Fiches de la base de ComicRack modifiées par le serveur : version de chacune, à renvoyer avec les
+    /// modifications ([`DemandeModification::versions`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub versions: Option<HashMap<String, i64>>,
     pub ecrire_dans_fichier_possible: bool,
     pub ecrire_dans_fichier: bool,
     pub seuil_confirmation: usize,
@@ -265,6 +269,9 @@ pub struct DemandeModification {
     /// (`docs/tauri/ipc-pages.md`).
     #[serde(default)]
     pub pages: Option<Vec<PageModifiee>>,
+    /// [`FicheEdition::versions`] : une fiche qui a changé depuis n'est pas écrite.
+    #[serde(default)]
+    pub versions: HashMap<String, i64>,
     #[serde(default)]
     pub ecrire_dans_fichier: bool,
     #[serde(default)]
@@ -847,6 +854,14 @@ pub(crate) fn cible_de(biblio: &Biblio) -> Cible {
     }
 }
 
+/// Fiche refusée parce que ComicRack l'a changée ([`ecriture_serveur`]).
+pub const FICHE_CHANGEE: &str = "Fiche modifiée dans ComicRack entre-temps : non écrite. La rouvrir, puis recommencer.";
+
+/// Base de ComicRack dont le serveur modifie les fiches ?
+fn ecriture_serveur(cible: &Cible) -> bool {
+    matches!(cible, Cible::Comicrack(cfg) if cfg.cadre.fiches.is_some())
+}
+
 /// Écriture dans une base (ComicRust ou ComicRack) : refusée, avec un message lisible, quand la
 /// base est injoignable (surveillance) ou que la configuration MySQL saisie à la main est
 /// incomplète. Rien n'est tenté ni écrit : aucune perte (fichiers et fiches restent d'accord).
@@ -1251,13 +1266,19 @@ impl Edition {
             })
             .collect();
         let possible = livres_edites.iter().any(|l| l.cbz);
+        let cible = self.cible();
+        let versions = ecriture_serveur(&cible).then(|| {
+            let version = |b: &LibraryBook| Some((b.id.clone(), *base.rows.get(&b.id.to_ascii_lowercase())?));
+            livres.iter().filter_map(version).collect()
+        });
         Ok(FicheEdition {
             ids: livres.iter().map(|b| b.id.clone()).collect(),
             multiple: livres.len() > 1,
             livres: livres_edites,
             onglets,
             champs,
-            lecture_seule: self.raison_lecture_seule(&self.cible()),
+            lecture_seule: self.raison_lecture_seule(&cible),
+            versions,
             ecrire_dans_fichier_possible: possible,
             ecrire_dans_fichier: self.reglages_edition().ecrire_dans_fichier.unwrap_or(false),
             seuil_confirmation: SEUIL_CONFIRMATION,
@@ -1321,6 +1342,11 @@ impl Edition {
         if livres.len() > SEUIL_CONFIRMATION && !d.confirme {
             return Ok(confirmation(Operation::Modification, livres.len()));
         }
+        let mut res = Resultats::default();
+        let livres = self.ecarter_changees(&cible, &base, livres, &d.versions, &mut res);
+        if livres.is_empty() {
+            return Ok(bilan(Operation::Modification, res.livres(), false, None));
+        }
         // Onglet « Pages » : nouvelle liste vérifiée avant toute écriture (rien d'écrit si refusée).
         let pages_a_ecrire = match &d.pages {
             None => None,
@@ -1335,7 +1361,6 @@ impl Edition {
             champs.retain(|(n, _)| !n.eq_ignore_ascii_case(&nom));
             champs.push((nom, c.valeur.clone()));
         }
-        let mut res = Resultats::default();
         let mut modifies: Vec<String> = Vec::new();
         // Fiches d'avant (historique : « Annuler la dernière action »), et compteurs des lignes avant l'écriture.
         let mut avant: Vec<(LibraryBook, i64)> = Vec::new();
@@ -1362,7 +1387,7 @@ impl Edition {
             // Pages changées : la couverture avant a pu changer.
             let couv = pages_a_ecrire.is_some() || champs.iter().any(|(n, _)| n == "PreferredFrontCover");
             modifies.extend(self.biblio.remplacer_fiches(&rapport.changed, couv));
-            noter_rapport_fiches(&mut res, &livres, &rapport);
+            noter_rapport_fiches(&mut res, &livres, &rapport, ecriture_serveur(&cible));
             avant = rapport.before;
         }
         let mut interrompu = false;
@@ -1389,6 +1414,30 @@ impl Edition {
         self.empiler_modification(avant, &infos_ecrites, &compteurs_avant);
         self.signaler(sortie, modifies);
         Ok(bilan(Operation::Modification, res.livres(), interrompu, None))
+    }
+
+    /// Serveur, base de ComicRack : retire les livres dont la fiche a changé depuis `versions` (celles que la fenêtre a
+    /// reçues), et les note en erreur.
+    fn ecarter_changees(
+        &self,
+        cible: &Cible,
+        base: &ComicDatabase,
+        livres: Vec<LibraryBook>,
+        versions: &HashMap<String, i64>,
+        res: &mut Resultats,
+    ) -> Vec<LibraryBook> {
+        if !ecriture_serveur(cible) || versions.is_empty() {
+            return livres;
+        }
+        let vues: HashMap<String, i64> = versions.iter().map(|(id, v)| (id.to_ascii_lowercase(), *v)).collect();
+        let (gardes, changees): (Vec<_>, Vec<_>) = livres.into_iter().partition(|b| {
+            let id = b.id.to_ascii_lowercase();
+            vues.get(&id).is_none_or(|v| base.rows.get(&id) == Some(v))
+        });
+        for b in &changees {
+            res.noter(resultat(b, Statut::Erreur, Some(FICHE_CHANGEE.into())));
+        }
+        gardes
     }
 
     /// Historique : empile « Modifier N livre(s) » (rien si aucune fiche n'a changé). Les ComicInfo.xml
@@ -2241,7 +2290,8 @@ fn ajouter_erreur(out: &mut [ResultatLivre], ids: &[String], message: &str) {
 }
 
 /// Résultats par livre du bilan des fiches (`EditReport`).
-fn noter_rapport_fiches(res: &mut Resultats, livres: &[LibraryBook], r: &EditReport) {
+/// `serveur` : voir [`ecriture_serveur`].
+fn noter_rapport_fiches(res: &mut Resultats, livres: &[LibraryBook], r: &EditReport, serveur: bool) {
     let a = |ids: &[String], id: &str| ids.iter().any(|i| i.eq_ignore_ascii_case(id));
     for b in livres {
         let erreurs: Vec<String> = r
@@ -2256,7 +2306,9 @@ fn noter_rapport_fiches(res: &mut Resultats, livres: &[LibraryBook], r: &EditRep
         let x = if !erreurs.is_empty() {
             resultat(b, Statut::Erreur, Some(erreurs.join(" ; ")))
         } else if a(&r.conflicts, &b.id) {
-            resultat(b, Statut::Erreur, Some("fiche modifiée ailleurs entre-temps (ComicRack) : non écrite".into()))
+            let motif =
+                if serveur { FICHE_CHANGEE } else { "fiche modifiée ailleurs entre-temps (ComicRack) : non écrite" };
+            resultat(b, Statut::Erreur, Some(motif.into()))
         } else if a(&r.missing, &b.id) {
             resultat(b, Statut::Erreur, Some("livre absent de la base".into()))
         } else if r.changed.iter().any(|c| c.id.eq_ignore_ascii_case(&b.id)) {

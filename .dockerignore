@@ -25,6 +25,7 @@
 
 # Fichiers livrés dans l'image
 !/licences
+!/scripts-exemples
 
 # Jamais dans l'image, où qu'ils soient
 **/.git

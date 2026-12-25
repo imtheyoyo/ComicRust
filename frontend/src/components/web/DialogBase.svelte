@@ -44,6 +44,10 @@
   let ecriture = $state(false);
   let ouverte = $state(false);
   let demandeEcriture = $state(false);
+  /** Cases à cocher avant d'autoriser l'écriture. */
+  let sauvegardeFaite = $state(false);
+  let effetCompris = $state(false);
+  let droitsAffiches = $state(false);
   let ecritureAnnulee = $state(false);
   let retraitDemande = $state(false);
 
@@ -66,6 +70,8 @@
     base?.motDePasse === 'saisi' && !!base.connexion?.motDePasseDefini && base.connexion.serveur === valeurs.serveur.trim()
       && String(base.connexion.port) === valeurs.port.trim() && base.connexion.utilisateur === valeurs.utilisateur.trim(),
   );
+  /** Ce que MySQL a répondu pour cette connexion : l'utilisateur peut-il modifier les fiches ? */
+  const droitEcriture = $derived(test?.clef === clefConnexion ? test.resultat.ecriture : undefined);
   const testAJour = $derived(test?.clef === clefConnexion ? test.resultat : null);
   const apercuAJour = $derived(apercu?.clef === clefChemins ? apercu.resultat : null);
   /** Base de ComicRust encore vide : aucun chemin à vérifier. */
@@ -217,14 +223,22 @@
   /** « Lecture et écriture » n'est coché qu'une fois confirmé. */
   function demanderEcriture(form: HTMLFormElement) {
     form.querySelector<HTMLInputElement>('[data-testid="lecture-seule"]')!.checked = true;
-    ecritureAnnulee = false;
+    ecritureAnnulee = sauvegardeFaite = effetCompris = droitsAffiches = false;
     demandeEcriture = true;
+    if (!droitEcriture) void agir('test', faireTest); // les droits se lisent sans rien écrire
   }
   function accepterEcriture() {
     confirmePour = [serveurDe()];
     ecriture = true;
     demandeEcriture = ecritureAnnulee = false;
   }
+
+  /** Droits juste suffisants (docs/docker/API.md, section 11.11). */
+  const droitsSql = $derived.by(() => {
+    const u = `'${valeurs.utilisateur.trim() || 'utilisateur'}'@'adresse-du-serveur'`;
+    const b = valeurs.base.trim() || 'comicrack';
+    return `GRANT SELECT, UPDATE (data, update_counter)\n  ON \`${b}\`.comics TO ${u};\nGRANT SELECT, UPDATE (update_counter)\n  ON \`${b}\`.changes TO ${u};`;
+  });
 
   onMount(async () => {
     await relire();
@@ -275,7 +289,7 @@
         <fieldset class="cartes" disabled={!!occupe}>
           <legend class="cache-legende">Genre de base</legend>
           <label class="carte" class:actif={cible === 'comicrack'}><input type="radio" name="cible" value="comicrack" bind:group={cible} />
-            <span><strong>Celle de ComicRack</strong><small>La base existante, lue telle quelle. ComicRack continue de s'en servir.</small></span></label>
+            <span><strong>Celle de ComicRack</strong><small>La base existante. ComicRack continue de s'en servir.</small></span></label>
           <label class="carte" class:actif={cible === 'autonome'}><input type="radio" name="cible" value="autonome" bind:group={cible} />
             <span><strong>Celle de ComicRust</strong><small>Ses tables sont créées si elles n'existent pas. Les administrateurs la modifient.</small></span></label>
         </fieldset>
@@ -290,7 +304,7 @@
             <div>
               <p><strong>{testRefuse ? 'Base refusée' : 'Connexion réussie'}</strong> : {testAJour.description} ({testAJour.version}){testAJour.nbLivres !== null ? `, ${compter(testAJour.nbLivres, 'livre')}` : ''}.</p>
               {#if testComicrack}
-                <p>C'est la base de ComicRack. ComicRust n'y crée jamais ses tables : choisissez une autre base, vide, ou utilisez celle-ci en lecture seule.</p>
+                <p>C'est la base de ComicRack. ComicRust n'y crée jamais ses tables : choisissez une autre base, vide, ou utilisez celle-ci telle quelle.</p>
                 <p><button type="button" onclick={() => (cible = 'comicrack')} data-testid="choisir-comicrack">Choisir « Celle de ComicRack »</button></p>
               {:else if testRefuse}<p>Cette base a été créée par une version plus récente de ComicRust. Mettez d'abord le serveur à jour.</p>
               {:else if cible === 'autonome' && testAJour.schema !== 'present'}<p>{testAJour.schema === 'ancien' ? 'Ses tables seront complétées à l\'enregistrement.' : 'Ses tables seront créées à l\'enregistrement.'}</p>{/if}
@@ -346,19 +360,34 @@
               <span><strong>Lecture seule</strong><small>Conseillé. ComicRust n'écrit rien dans la base.</small></span></label>
             <label class="carte" class:actif={ecriture}><input type="radio" name="ecriture" checked={ecriture} data-testid="lecture-ecriture"
               onchange={(e) => demanderEcriture(e.currentTarget.form!)} />
-              <span><strong>Lecture et écriture</strong><small>Les administrateurs modifient les fiches. Les listes restent en lecture seule.</small></span></label>
+              <span><strong>Lecture et écriture des fiches</strong><small>Les administrateurs modifient les fiches, ici ou par un script. Rien d'autre n'est écrit : ni listes, ni avancement, ni livre ajouté ou retiré.</small></span></label>
           </fieldset>
+          {#if ecriture && base.ecriture && !modifie}<p class="info" role="status" data-testid="ecriture-en-service">L'écriture est active : ComicRack voit les fiches modifiées ici.</p>{/if}
+          {#if ecriture && droitEcriture?.possible === false}<p class="alerte" role="alert">{droitEcriture.motif ?? 'Cet utilisateur MySQL ne peut pas modifier les fiches.'}</p>{/if}
           {#if ecritureAnnulee}<p class="info" role="status">Autre base : le mode est revenu à « Lecture seule ». Confirmez de nouveau pour écrire dans celle-ci.</p>{/if}
           {#if demandeEcriture}
             <div class="bloc hors" role="alertdialog" aria-labelledby="t-ecriture" aria-describedby="d-ecriture" data-testid="confirmer-ecriture">
               <Icone nom="avertissement" />
               <div>
                 <p id="t-ecriture"><strong>Autoriser ComicRust à écrire dans la base de ComicRack ?</strong></p>
-                <p id="d-ecriture">Faites d'abord une sauvegarde de la base. Une fiche modifiée en même temps dans ComicRack n'est pas écrasée : le conflit est signalé.</p>
+                <p id="d-ecriture">Une fiche modifiée ici, ou par un script, remplace celle de ComicRack, qui verra le changement. « Annuler » ne suffit pas toujours à revenir en arrière. Une fiche changée entre-temps dans ComicRack n'est pas écrasée : elle est signalée.</p>
+                <div class="droits" data-testid="droits-ecriture" role="status">
+                  {#if occupe === 'test'}<p class="discret">Lecture des droits de l'utilisateur MySQL…</p>
+                  {:else if droitEcriture?.possible}<p><Icone nom="coche" /> L'utilisateur MySQL peut modifier les fiches.</p>
+                  {:else if droitEcriture}<p class="alerte">{droitEcriture.motif ?? 'L\'utilisateur MySQL ne peut pas modifier les fiches.'}</p>
+                  {:else}{#if erreur}<p class="alerte">{erreur}</p>{/if}<p class="discret">Droits de l'utilisateur MySQL inconnus : <button type="button" onclick={() => void agir('test', faireTest)} disabled={!!occupe}>Vérifier</button></p>{/if}
+                  {#if droitEcriture && !droitEcriture.possible}
+                    <button type="button" aria-expanded={droitsAffiches} onclick={() => (droitsAffiches = !droitsAffiches)}>{droitsAffiches ? 'Masquer' : 'Voir'} les droits à donner</button>
+                    {#if droitsAffiches}<p class="discret">À exécuter dans MySQL par son administrateur, avec l'adresse de ce serveur vue par MySQL :</p><pre data-testid="droits-sql">{droitsSql}</pre>{/if}
+                  {/if}
+                </div>
+                <label class="case"><input type="checkbox" bind:checked={sauvegardeFaite} data-testid="sauvegarde-faite" /> <span>J'ai une sauvegarde récente de la base de ComicRack.</span></label>
+                <label class="case"><input type="checkbox" bind:checked={effetCompris} data-testid="effet-compris" /> <span>Je comprends que ComicRack verra les fiches modifiées ici.</span></label>
                 <div class="ligne">
                   <button type="button" use:prendreFocus onclick={() => (demandeEcriture = false)}>Garder la lecture seule</button>
-                  <button type="button" class="danger" onclick={accepterEcriture} data-testid="accepter-ecriture">Autoriser l'écriture</button>
+                  <button type="button" class="danger" onclick={accepterEcriture} disabled={!sauvegardeFaite || !effetCompris || !droitEcriture?.possible || !!occupe} data-testid="accepter-ecriture">Autoriser l'écriture</button>
                 </div>
+                <p class="discret">Le choix ne prend effet qu'avec « Enregistrer ».</p>
               </div>
             </div>
           {/if}
@@ -406,7 +435,7 @@
     {#if modifie}<span class="discret" role="status">Modifications non enregistrées</span>{/if}
     <button type="button" onclick={fermer} disabled={occupe === 'enregistrement'}>{modifie ? 'Annuler' : 'Fermer'}</button>
     {#if base}
-      <button type="submit" form="form-base" class="primaire" disabled={!!occupe || !modifie || testRefuse || demandeEcriture} data-testid="enregistrer-base">
+      <button type="submit" form="form-base" class="primaire" disabled={!!occupe || !modifie || testRefuse || demandeEcriture || (ecriture && cible === 'comicrack' && droitEcriture?.possible === false)} data-testid="enregistrer-base">
         {occupe === 'enregistrement' ? 'Enregistrement…' : occupe === 'verification' ? 'Vérification…' : aVerifier ? 'Vérifier avant d\'enregistrer' : 'Enregistrer'}</button>
     {/if}
   </div>
@@ -440,6 +469,9 @@
   small { font-size: 12.5px; font-weight: 400; }
   .info, .alerte { color: var(--cr-avertissement); }
   code { overflow-wrap: anywhere; }
+  .droits { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+  .droits pre { width: 100%; }
+  pre { margin: 0; padding: 8px; overflow-x: auto; font-size: 12px; border: 1px solid var(--cr-bordure); border-radius: var(--cr-rayon); background: var(--cr-fond-panneau); user-select: all; }
   .comptes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .comptes li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
   .pied {

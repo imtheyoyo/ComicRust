@@ -1011,7 +1011,7 @@ fn fermeture_de_stdin_arrete_python() {
     let py = need_python!();
     let fx = Fixture::new(py.clone());
     let module = fx.dir.path().join("module");
-    super::runner::ensure_module(&module).unwrap();
+    super::runner::write_module(&module).unwrap();
     for (code, max) in [
         // Boucle ordinaire : interrompue tout de suite (le lanceur revérifie l'annulation après le démarrage,
         // donc même une fermeture de stdin très précoce est prise en compte). Marge large pour une machine chargée.
@@ -1140,4 +1140,62 @@ fn dossiers_candidats_a_la_suppression_transmis_a_l_hote() {
     assert_eq!(r.state, RunState::Finished, "{:?}", r.failure);
     assert_eq!(r.return_value, json!([2, 0, true]));
     assert_eq!(r.empty_dir_candidates, ["/a/b", "/a"]);
+}
+
+// ---------------------------------------------------------------------------------------
+// Lanceur (serveur web)
+// ---------------------------------------------------------------------------------------
+
+/// Le lanceur reçoit l'interpréteur et ses arguments, un environnement neuf, et une demande d'arrêt polie
+/// (`SIGTERM`) avant d'être tué.
+#[cfg(target_os = "linux")]
+#[test]
+fn lanceur_environnement_et_arret() {
+    let py = need_python!();
+    let fx = Fixture::new(py.clone());
+    let module = fx.dir.path().join("module-lanceur");
+    write_module(&module).unwrap();
+    let trace = fx.dir.path().join("trace");
+    let sh = format!("trap 'echo prie > {}; kill -9 $p' TERM; \"$@\" <&3 & p=$!; wait $p; wait", trace.display());
+    let lanceur = Lanceur {
+        programme: "/bin/sh".into(),
+        arguments: ["-c", &format!("exec 3<&0; {sh}"), "sh"].iter().map(Into::into).collect(),
+        environnement: vec![("SEULE".into(), "oui".into())],
+    };
+    let options = RunOptions {
+        python: Some(py),
+        module_dir: Some(module),
+        lanceur: Some(lanceur),
+        grace: Duration::from_millis(1500),
+        ..Default::default()
+    };
+    let code = "import os, time\ndef env():\n    return sorted(os.environ)\n\
+def sourd():\n    while True:\n        try:\n            time.sleep(0.05)\n        except BaseException:\n            pass\n";
+    let lancer = |f: &str| {
+        let entree = fx.script(code, f, Hook::Library);
+        ScriptRunner::new(options.clone()).start(&entree, RunContext::new(Hook::Library, vec![]), Arc::new(library(0)))
+    };
+    let r = lancer("env").wait();
+    assert_eq!(r.state, RunState::Finished, "{:?}\n{}", r.failure, r.journal_text());
+    let noms: Vec<&str> = r.return_value.as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(noms.contains(&"SEULE") && !noms.contains(&"PATH") && !noms.contains(&"HOME"), "{noms:?}");
+    assert!(!trace.exists());
+
+    let h = lancer("sourd");
+    std::thread::sleep(Duration::from_millis(1500));
+    h.cancel();
+    assert_eq!(h.wait().state, RunState::Cancelled);
+    assert!(trace.exists(), "le lanceur est prié avant d'être tué");
+}
+
+/// Un script qui demande des modifications sans fin est arrêté, sans que la mémoire de l'hôte suive.
+#[test]
+fn demandes_sans_fin_arretees() {
+    let py = need_python!();
+    let fx = Fixture::new(py);
+    let code = "import comicrust\ndef f(books):\n    t = 'x' * (8 * 1024 * 1024)\n    while True:\n        \
+books[0].summary = t\n        comicrust.flush()\n";
+    let r = fx.run(code, "f", RunContext::new(Hook::Books, ids(1)), Arc::new(library(1)));
+    assert_eq!(r.state, RunState::Failed);
+    assert!(r.failure.unwrap().message.contains("trop de données"));
 }

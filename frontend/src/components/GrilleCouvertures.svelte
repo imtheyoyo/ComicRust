@@ -31,9 +31,34 @@
   }
   let { bib, sel, zoom, onmenu, onouvrir, onappui, ongroupe, onzoom }: Props = $props();
 
-  const MARGE = import.meta.env.MODE === 'web' && ecran.telephone ? 12 : 16;
-  const ESPACE = import.meta.env.MODE === 'web' && ecran.telephone ? 12 : 16;
-  const LEGENDE = 46;
+  // Téléphone (version web) : mesures selon le nombre de colonnes.
+  const MARGE =
+    // web:debut
+    $derived(ecran.marge ??
+    // web:fin
+    16
+    // web:debut
+    )
+    // web:fin
+    ;
+  const ESPACE =
+    // web:debut
+    $derived(ecran.espace ??
+    // web:fin
+    16
+    // web:debut
+    )
+    // web:fin
+    ;
+  const LEGENDE =
+    // web:debut
+    $derived(ecran.legende ??
+    // web:fin
+    46
+    // web:debut
+    )
+    // web:fin
+    ;
   const SURPLUS = 2; // lignes rendues hors écran
 
   let zone = $state<HTMLDivElement>();
@@ -234,6 +259,7 @@
             <div class="titre" title={l.titre}>{l.titre}</div>
             {@const valeur = valeurTri(l)}
             <div class="sous">{l.serie ?? '—'}{l.numero ? ` · n° ${l.numero}` : ''}{#if valeur}{' '}<span class="valeur-tri" data-testid="valeur-tri">· {valeur}</span>{/if}</div>
+            <!-- web:debut -->{#if ecran.telephone}<div class="sous numero-seul">{l.numero ? `n° ${l.numero}` : l.titre}</div>{/if}<!-- web:fin -->
           {:else}
             <div class="squelette"></div>
           {/if}

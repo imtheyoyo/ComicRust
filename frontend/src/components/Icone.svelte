@@ -11,7 +11,7 @@
     | 'triangle-haut' | 'triangle-bas' | 'cadenas' | 'arret' | 'annuler'
     | 'debut' | 'fin' | 'fleche-gauche' | 'page' | 'double-page' | 'defilement'
     | 'oeil' | 'oeil-barre' | 'horloge' | 'interdit'
-    | 'points' | 'reglettes'; // version web seulement
+    | 'points' | 'reglettes' | 'telecharger'; // version web seulement
 
   interface Dessin {
     /** Tracés (attribut `d`), dans un repère 24 × 24. */
@@ -74,6 +74,7 @@
     interdit: { d: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M5.6 5.6l12.8 12.8'] },
     // web:debut
     points: { d: ['M12 5v.01', 'M12 12v.01', 'M12 19v.01'] },
+    telecharger: { d: ['M12 4v11', 'M7 10.5l5 5 5-5', 'M4.5 20h15'] },
     reglettes: { d: ['M4 7h9', 'M19 7h1', 'M16 4.5v5', 'M4 17h1', 'M11 17h9', 'M8 14.5v5'] },
     // web:fin
   };

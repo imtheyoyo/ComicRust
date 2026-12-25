@@ -29,6 +29,7 @@
 
 pub mod catalog;
 pub mod files;
+pub mod relecture;
 pub mod restore;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -40,6 +41,7 @@ pub use catalog::{
     READ_ONLY_FIELDS,
 };
 pub use files::{rename_or_move, MoveReport};
+pub use relecture::{relire_fichier, FichierRelu};
 pub use restore::{restore_books, RestoreItem, RestoreReport, RestoreScope};
 
 use crate::db::{BookEdit, DbConfig, Value, WriteReport};

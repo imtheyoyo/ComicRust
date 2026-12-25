@@ -23,6 +23,8 @@
   // web:debut
   import ReglageBase from './web/ReglageBase.svelte';
   import ReglageEcran from './web/ReglageEcran.svelte';
+  import ReglageDisposition from './web/ReglageDisposition.svelte';
+  import ReglageScripts from './web/ReglageScripts.svelte';
   import { baseCompte } from '../lib/web/baseCompte.svelte';
   // web:fin
 
@@ -99,6 +101,9 @@
   const cleDefinie = $derived(traduction.service === 'deepl' ? traduction.deeplDefinie : traduction.googleDefinie);
   const nomService = $derived(traduction.service === 'deepl' ? 'DeepL' : traduction.service === 'google' ? 'Google' : 'Google Traduction (gratuit)');
   async function chargerTraduction() {
+    // web:debut
+    if (!disponible('lire_reglages_traduction')) return;
+    // web:fin
     erreurTraduction = '';
     try {
       traduction = await lireReglagesTraduction();
@@ -438,6 +443,7 @@
     <p class="discret petit">Survolez ou parcourez la liste aux flèches pour voir le thème ; « OK » l'enregistre, « Annuler » rétablit l'ancien.</p>
   </fieldset>
   <!-- web:debut -->
+  <ReglageDisposition />
   <ReglageEcran />
   <ReglageBase {lecteurOuvert} onchange={() => fermerModale(dialogue)} />
   <!-- web:fin -->
@@ -514,6 +520,10 @@
     <p class="discret petit">Quand la bibliothèque et ce poste n'ont pas retenu la même page : demander à chaque fois, ou toujours reprendre à la page de ComicRack ou de ComicRust.</p>
     {#if erreurAnalyse}<p class="erreur" role="alert">{erreurAnalyse}</p>{/if}
   </fieldset>
+  <!-- web:debut -->
+  <ReglageScripts onouvrir={() => fermerModale(dialogue)} />
+  {#if disponible('lire_reglages_traduction')}
+  <!-- web:fin -->
   {#if scriptsActifs()}
   <fieldset class="comicrack" data-testid="reglage-traduction">
     <legend>Traduction automatique des textes des scripts</legend>
@@ -553,6 +563,7 @@
     {#if erreurTraduction}<p class="erreur" role="alert">{erreurTraduction}</p>{/if}
   </fieldset>
   {/if}
+  <!-- web:debut -->{/if}<!-- web:fin -->
   <!-- web:debut -->{#if !MODE_WEB}<!-- web:fin -->
   {#if onassistant}
     <fieldset class="comicrack" data-testid="reglage-assistant">

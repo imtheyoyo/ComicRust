@@ -250,3 +250,89 @@ fn disque_revenu_et_veille() {
     sondeur.sonder();
     assert_eq!(b.livre(id).unwrap().series.as_deref(), Some("Deux"));
 }
+
+/// Script appliqué à la base de ComicRack par un administrateur : fiche modifiée et fichier déplacé, puis annulés
+/// ensemble. Une fiche que ComicRack change ensuite n'est plus annulable, et son fichier ne bouge pas.
+#[test]
+fn script_sur_la_base_de_comicrack_puis_annulation() {
+    use crate::scripts::apercu::{Applicateur, Plan};
+    use comicrust_core::edit::FieldEdit;
+    let Some(url) = test_mysql_url("COMICRUST_TEST_MYSQL absent : test MySQL ignoré") else { return };
+    let mut cfg = DbConfig::from_connection_string(&url).unwrap();
+    cfg.database = format!("comicrust_test_script_{}", std::process::id());
+    let opts = mysql::OptsBuilder::new()
+        .ip_or_hostname(Some(cfg.host.clone()))
+        .tcp_port(cfg.port)
+        .user(Some(cfg.user.clone()))
+        .pass(Some(cfg.password.clone()))
+        .prefer_socket(false);
+    let mut conn = mysql::Conn::new(opts).unwrap();
+    if conn.query_drop(format!("CREATE DATABASE {} CHARACTER SET utf8mb4", cfg.database)).is_err() {
+        return;
+    }
+    let mut j = Jetable(conn, cfg.database.clone());
+    let id = "aaaaaaaa-0000-0000-0000-000000000001";
+    let fiche = format!(
+        r#"<ComicBook Id="{id}" File="\\serveur\Partage\A.cbz"><Series>Un</Series><FileSize>1</FileSize><Neuf/></ComicBook>"#
+    );
+    for sql in [
+        format!("USE {}", cfg.database),
+        "CREATE TABLE changes (id varchar(40) primary key, update_counter bigint, delete_counter bigint)".into(),
+        "CREATE TABLE comics (id varchar(40) primary key, update_counter bigint, data mediumtext)".into(),
+        "INSERT INTO changes VALUES ('00000000-0000-0000-0000-000000000000', 1, 0)".into(),
+        format!("INSERT INTO comics VALUES ('{id}', 1, '{}')", fiche.replace('\\', "\\\\")),
+    ] {
+        j.0.query_drop(sql).unwrap();
+    }
+    let lire = |j: &mut Jetable| -> String { j.0.query_first("SELECT data FROM comics").unwrap().unwrap() };
+
+    let t = tempfile::tempdir().unwrap();
+    let racine = t.path().canonicalize().unwrap();
+    let bd = racine.join("bd");
+    std::fs::create_dir(&bd).unwrap();
+    std::fs::write(bd.join("a.cbz"), "contenu").unwrap();
+    // Le premier nom du partage est celui que prendrait un chemin reconverti.
+    let ligne = |b: &str| Correspondance { base: b.into(), dossier: bd.clone() };
+    let table = Correspondances::enregistrees(&[ligne(r"\\AUTRE\nom"), ligne(r"\\SERVEUR\partage")]).unwrap();
+    let s = SourceCommune::avec_fiches(CibleBase::Comicrack, Box::new(move || Ok(cfg.clone())), table, None, true);
+    assert!(s.config_fiches(false, |_| None).is_none(), "jamais pour un compte ordinaire");
+    assert!(s.config(true).unwrap().cadre.lecture_seule, "le reste est en lecture seule");
+    let compte = CompteCommun::nouveau(s, &racine, true, false, Box::new(|| true));
+    let biblio = Biblio::nouvelle(racine.clone()).avec_commune(Some(compte));
+    biblio.ouvrir().unwrap();
+    let lecteur = crate::lecteur::Lecteur::nouveau(racine.clone(), biblio.clone());
+    biblio.brancher_lecteur(lecteur.clone());
+    let edition = crate::edition::Edition::nouvelle(biblio.clone(), lecteur.clone());
+    let applicateur = Applicateur { biblio: biblio.clone(), edition, lecteur };
+    let appliquer = |serie: &str| {
+        let plan = Plan {
+            edits: vec![FieldEdit::set(id, "Series", serie)],
+            renames: vec![(biblio.livre(id).unwrap(), bd.join("Deux/Tome 2.cbz"))],
+            ..Default::default()
+        };
+        let r = applicateur.appliquer(&plan, &AtomicBool::new(false), &|_| {});
+        assert!(r.fatal.is_none() && r.moves.len() == 1 && r.rename_errors.is_empty(), "{r:?}");
+        biblio.empiler_script("Ranger", &r, &Default::default());
+    };
+
+    appliquer("Deux");
+    let dirty = "<ComicInfoIsDirty>true</ComicInfoIsDirty><FileSize>";
+    let attendue = fiche
+        .replace("Un<", "Deux<")
+        .replace("<FileSize>", dirty)
+        .replace(r"\\serveur\Partage\A.cbz", r"\\AUTRE\nom\Deux\Tome 2.cbz");
+    assert_eq!(lire(&mut j), attendue);
+    assert_eq!(biblio.livre(id).unwrap().file.as_deref(), bd.join("Deux/Tome 2.cbz").to_str());
+    let r = biblio.annuler_derniere_action().unwrap();
+    assert!(r.ok, "{r:?}");
+    assert_eq!(lire(&mut j), fiche.replace("<FileSize>", dirty), "chemin d'avant, au caractère près");
+    assert!(bd.join("a.cbz").is_file() && !bd.join("Deux").exists());
+
+    appliquer("Trois");
+    j.0.query_drop("UPDATE changes SET update_counter = update_counter + 1").unwrap();
+    j.0.query_drop("UPDATE comics SET update_counter = (SELECT update_counter FROM changes)").unwrap();
+    let avant = lire(&mut j);
+    assert!(!biblio.annuler_derniere_action().unwrap().ok);
+    assert_eq!(lire(&mut j), avant);
+    assert!(bd.join("Deux/Tome 2.cbz").is_file(), "le fichier reste où la fiche le dit");
+}

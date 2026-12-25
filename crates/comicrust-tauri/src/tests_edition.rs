@@ -157,6 +157,7 @@ fn modifier_ecrit_la_base_et_le_comicinfo_des_champs_touches_seulement() {
         ids: vec![t1.clone(), t2.clone()],
         champs: vec![modif("writer", "Jim Stelling, Ron Linck"), modif("Rating", "4,5")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         confirme: false,
     };
@@ -208,6 +209,7 @@ fn modifier_ecrit_la_base_et_le_comicinfo_des_champs_touches_seulement() {
         ids: vec![t1.clone()],
         champs: vec![modif("Rating", "")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -239,6 +241,7 @@ fn valeurs_refusees_et_valeurs_perso() {
         ids: vec![t1.clone()],
         champs: vec![modif("Series", "Autre"), modif("Year", "deux mille")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -256,6 +259,7 @@ fn valeurs_refusees_et_valeurs_perso() {
         ids: vec![t1.clone()],
         champs: vec![modif(&c.nom, "2025"), modif("Released", "17/05/2024")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -276,6 +280,7 @@ fn suggestions_depuis_la_bibliotheque() {
         ids: vec![t2],
         champs: vec![modif("Writer", "Jim Stelling, Ron Linck")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -307,6 +312,7 @@ fn suggestions_suivent_une_modification() {
         ids: vec![id_par_fichier(&b, "Thalor 02.cbz")],
         champs: vec![modif("Writer", "Zorro Nouveau")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -339,6 +345,7 @@ fn garde_fou_au_dela_du_seuil() {
         ids: ids.clone(),
         champs: vec![modif("Series", "Autre")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -466,6 +473,7 @@ fn conversion_cbr_et_cb7_en_cbz() {
         ids: vec![ss.clone()],
         champs: vec![modif("Series", "Silver Sailor"), modif("Number", "4")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         confirme: false,
     };
@@ -528,6 +536,7 @@ fn comicdb_xml_lecture_seule_pour_les_fiches() {
         ids: vec![id.clone()],
         champs: vec![modif("Series", "X")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -591,6 +600,7 @@ fn valeurs_multiples_jamais_ecrites_litteralement() {
         ids: ids.clone(),
         champs: vec![modif("Series", VALEURS_MULTIPLES)],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         confirme: false,
     };
@@ -663,6 +673,7 @@ fn arret_du_lot_entre_deux_livres() {
         ids: ids.clone(),
         champs: vec![modif("Genre", "Cosmique")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         confirme: false,
     };
@@ -805,6 +816,7 @@ fn onglet_pages_enregistre_base_puis_fichier_seulement_si_demande() {
         ids: vec![t1.clone()],
         champs: vec![],
         pages: Some(modifiees(&l)),
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };
@@ -846,6 +858,7 @@ fn onglet_pages_enregistre_base_puis_fichier_seulement_si_demande() {
     let dm2 = DemandeModification {
         champs: vec![modif("Series", "Thalor Quest")],
         pages: Some(modifiees(&l2)),
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         ..dm.clone()
     };
@@ -927,6 +940,7 @@ fn onglet_pages_lecture_seule_comicdb() {
         ids: vec!["ro".into()],
         champs: vec![],
         pages: Some(modifiees(&p.pages)),
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         confirme: false,
     };
@@ -998,6 +1012,7 @@ fn mysql_comicrack_lecture_et_ecriture() {
         ids: vec![id.to_string()],
         champs: vec![modif("Series", "Thalor Quest"), modif("Writer", "Jim Stelling")],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: true,
         confirme: false,
     };
@@ -1153,6 +1168,7 @@ fn changer_serie(e: &Edition, ids: &[String], serie: &str) {
         ids: ids.to_vec(),
         champs: vec![modif("Series", serie)],
         pages: None,
+        versions: Default::default(),
         ecrire_dans_fichier: false,
         confirme: false,
     };

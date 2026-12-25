@@ -5,6 +5,7 @@
 //! - [`bac`] : bac à sable de chemins (tout chemin reçu du réseau y passe) ;
 //! - [`base_commune`] : base MySQL de ComicRack partagée par les comptes, son mot de passe, le choix de chacun ;
 //! - [`comptes`] : comptes, jetons MCP, sessions, limitation des essais ;
+//! - [`scripts`] : scripts Python des administrateurs, enfermés ;
 //! - [`profils`] : un jeu de services par compte, sous `<data>/profils/<nom aléatoire>/` ;
 //! - [`commandes`] : politique et exécution des commandes (communes à l'API et à MCP) ;
 //! - [`flux`] : délai d'écriture et plafonds de connexions ;
@@ -27,6 +28,7 @@ pub mod http;
 pub mod mcp;
 pub mod migration;
 pub mod profils;
+pub mod scripts;
 
 use std::fmt;
 

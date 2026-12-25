@@ -56,7 +56,7 @@ impl Essai {
         let lignes = [r"\\SERVEUR\partage", r"\\192.168.1.9\partage"]
             .map(|b| Correspondance { base: b.into(), dossier: bd.clone() });
         let table = Correspondances::enregistrees(&lignes).unwrap();
-        let cadre = |lecture_seule| Cadre { lecture_seule, correspondances: Some(table.clone()) };
+        let cadre = |lecture_seule| Cadre { lecture_seule, correspondances: Some(table.clone()), ..Cadre::default() };
         let avec = |c| StoreConfig::MySql(base.0.clone().avec_cadre(c));
         let e = Essai {
             admin: avec(cadre(false)),
@@ -214,7 +214,7 @@ fn fiches_modifiees_sans_toucher_au_chemin() {
         base: r"\\SERVEUR\partage".into(),
         dossier: PathBuf::from(&e.bd),
     }]);
-    let cadre = Cadre { lecture_seule: false, correspondances: Some(table.unwrap()) };
+    let cadre = Cadre { lecture_seule: false, correspondances: Some(table.unwrap()), ..Cadre::default() };
     let mut s2 = Store::open(&StoreConfig::MySql(e.base.0.clone().avec_cadre(cadre))).unwrap();
     let db = s2.load(None).unwrap();
     assert_eq!(db.chemin(UN).unwrap().etat, EtatChemin::Inconnu);
@@ -331,7 +331,11 @@ fn concurrence() {
 #[test]
 fn table_vide() {
     let Some(e) = Essai::nouveau() else { return };
-    let cadre = Cadre { lecture_seule: false, correspondances: Some(Correspondances::enregistrees(&[]).unwrap()) };
+    let cadre = Cadre {
+        lecture_seule: false,
+        correspondances: Some(Correspondances::enregistrees(&[]).unwrap()),
+        ..Cadre::default()
+    };
     let mut s = Store::open(&StoreConfig::MySql(e.base.0.clone().avec_cadre(cadre))).unwrap();
     let b = LibraryBook { file: Some(e.ici("Serie/un.cbz")), ..simple(1) };
     s.upsert(std::slice::from_ref(&b)).unwrap();

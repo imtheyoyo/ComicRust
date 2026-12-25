@@ -312,9 +312,13 @@ pub fn cible_ecriture(biblio: &Biblio) -> Cible {
             Cible::LectureSeule(db::LECTURE_SEULE.into())
         }
         SourceBiblio::Autonome(c) => Cible::Store(c),
+        // Serveur : au mieux les fiches de ComicRack, jamais ces opérations.
+        SourceBiblio::ComicrackMysql(_) if biblio.commune().is_some() => {
+            let fiches = biblio.commune().is_some_and(|c| c.fiches_modifiables());
+            Cible::LectureSeule(if fiches { crate::commune::FICHES_SEULEMENT } else { db::LECTURE_SEULE }.into())
+        }
         SourceBiblio::ComicrackMysql(_) => match biblio.config_comicrack_ecriture() {
             Some(c) => Cible::Comicrack(c),
-            None if biblio.commune().is_some() => Cible::LectureSeule(db::LECTURE_SEULE.into()),
             None => Cible::LectureSeule(LECTURE_SEULE_MYSQL.into()),
         },
         SourceBiblio::ComicrackXml => Cible::LectureSeule(LECTURE_SEULE_XML.into()),

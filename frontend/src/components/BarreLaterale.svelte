@@ -11,6 +11,7 @@
   import { etatWeb } from '../lib/web/etat.svelte';
   // web:debut
   import { baseCompte } from '../lib/web/baseCompte.svelte';
+  import IndicateurEcriture from './web/IndicateurEcriture.svelte';
   // web:fin
 
   /** Version web : ferme la session puis revient à l'écran de connexion. */
@@ -58,7 +59,7 @@
       title="Bibliothèque ({nbLivres.toLocaleString('fr-FR')} livres)" aria-label="Bibliothèque"><span class="glyphe"><Icone nom="bibliotheque" taille={18} /></span></button>
     <button class="entree" onclick={() => onbasculerlistes?.()} title="Afficher les listes (Ctrl+Maj+L)" aria-label="Afficher les listes" data-testid="afficher-listes"><span class="glyphe"><Icone nom="dossier-ouvert" taille={18} /></span></button>
     <div class="bas">
-      <!-- web:debut -->{#if baseCompte.analyse}<!-- web:fin -->
+      <!-- web:debut --><IndicateurEcriture court />{#if baseCompte.analyse}<!-- web:fin -->
       <button class="entree" onclick={ondossiers} title="Dossiers surveillés" aria-label="Dossiers surveillés"><span class="glyphe"><Icone nom="dossier" taille={18} /></span></button>
       <!-- web:debut -->{/if}<!-- web:fin -->
       <button class="entree" onclick={onreglages} title="Réglages" aria-label="Réglages"><span class="glyphe"><Icone nom="reglages" taille={18} /></span></button>
@@ -100,6 +101,7 @@
     <!-- web:debut -->
     {#if baseCompte.commune}
       <div class="mode" title={baseCompte.refus ?? baseCompte.refusListes} data-testid="mode-commune">{#if baseCompte.refus}<Icone nom="cadenas" />{/if} Bibliothèque commune{baseCompte.refus ? ', lecture seule' : ''}</div>
+      {#if baseCompte.ecritComicrack}<div class="mode"><IndicateurEcriture /></div>{/if}
     {:else}
     <!-- web:fin -->
     <div class="mode" title="Mode de la bibliothèque">{mode === 'comicrack' ? 'Lié à ComicRack' : 'Autonome'}</div>

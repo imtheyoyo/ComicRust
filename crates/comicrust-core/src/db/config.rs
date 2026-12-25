@@ -14,6 +14,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::fiches::EcritureFiches;
 use crate::chemins::Correspondances;
 use crate::Error;
 
@@ -28,6 +29,9 @@ pub struct Cadre {
     pub lecture_seule: bool,
     /// Table des chemins d'une base ComicRack. `None` : chemins laissés tels quels, sans accès au disque.
     pub correspondances: Option<Correspondances>,
+    /// Base de ComicRack : fiches modifiables ([`update_books`](super::update_books)), le reste restant soumis à
+    /// `lecture_seule`.
+    pub fiches: Option<EcritureFiches>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -63,6 +63,14 @@
     const actuel = texteValeur(valeurs[c.key!]).trim();
     const titre = c.label || undefined;
     let choisi: string | null;
+    // web:debut
+    // Emplacements du serveur ouverts aux scripts : bibliothèque et dossier de travail du compte.
+    const o = { titre, pourScript: true, filtres: c.type === 'folder' ? undefined : filtresChamp(c) };
+    choisi = c.type === 'folder' ? await choisirDossier({ ...o, cheminInitial: actuel })
+      : c.save ? await enregistrerSous({ ...o, cheminInitial: actuel }) : await choisirFichier({ ...o, cheminInitial: dossierDe(actuel) || actuel });
+    if (choisi) fixer(c.key, choisi);
+    if (import.meta.env.MODE === 'web') return;
+    // web:fin
     if (c.type === 'folder') choisi = await choisirDossier({ titre, cheminInitial: actuel });
     else if (c.save) choisi = await enregistrerSous({ titre, cheminInitial: actuel, filtres: filtresChamp(c) });
     else choisi = await choisirFichier({ titre, cheminInitial: dossierDe(actuel) || actuel, filtres: filtresChamp(c) });

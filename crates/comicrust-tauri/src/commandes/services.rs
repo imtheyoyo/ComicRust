@@ -129,6 +129,7 @@ impl Services {
     /// Remplace ces services (serveur web : droits du compte changés, compte supprimé) : demande l'arrêt des
     /// travaux et ferme les livres ouverts, lecture enregistrée. Rappelable.
     pub fn arreter(&self) {
+        self.scripts.annuler_tout();
         self.biblio.arreter_scan();
         self.manquants.arreter();
         self.edition.annuler();

@@ -23,7 +23,7 @@
     <button type="button" onclick={() => manquants.retourBibliotheque()} data-testid="manquants-toute"><Icone nom="fermer" /> Toute la bibliothèque</button>
     <!-- web:debut -->{#if !baseCompte.commune || baseCompte.admin}<!-- web:fin -->
     <button type="button" onclick={() => void manquants.verifier()} disabled={!!v} data-testid="manquants-verifier"><Icone nom="relire" /> Vérifier à nouveau</button>
-    <!-- web:debut -->{/if}{#if !baseCompte.refus}<!-- web:fin -->
+    <!-- web:debut -->{/if}{#if !baseCompte.refusLivres}<!-- web:fin -->
     <button type="button" onclick={() => manquants.demanderDossier([])} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison} data-testid="manquants-dossier"><Icone nom="recherche" /> Rechercher dans un dossier…</button>
     <button type="button" onclick={onretirer} disabled={!!manquants.raison || manquants.nombre === 0} title={manquants.raison ?? 'Retire les fiches (jamais les fichiers) : la sélection, ou tous les livres affichés'} data-testid="manquants-retirer"><Icone nom="corbeille" /> Retirer…</button>
     <!-- web:debut -->{/if}<!-- web:fin -->

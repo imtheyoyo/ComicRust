@@ -9,6 +9,7 @@ use crate::comptes::{aleatoire_hexa, empreinte_jeton, Droits, Magasin, Utilisate
 use crate::config::{Config, Delais};
 use crate::flux::{Compteur, EcritureBornee};
 use crate::profils::{avec_profil, Ouverture, Profil, Profils};
+use crate::scripts::{self, ServiceScripts};
 use crate::Erreur;
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{DefaultBodyLimit, Path, RawQuery, Request, State};
@@ -46,6 +47,8 @@ const COMMANDES_SIMULTANEES: usize = 64;
 const COMMANDES_PAR_COMPTE: usize = 4;
 /// Places réservées à la gestion des comptes (retirer un accès ne doit rien attendre).
 const ADMINISTRATIONS_SIMULTANEES: usize = 4;
+/// Commandes de scripts courtes : répondre à un script ou l'arrêter n'attend pas les autres commandes.
+const SCRIPTS_COMMANDES: usize = 8;
 const HACHAGES_SIMULTANES: usize = 2;
 const ATTENTE_PLACE: Duration = Duration::from_secs(30);
 const BATTEMENT: Duration = Duration::from_secs(15);
@@ -60,6 +63,8 @@ pub struct Serveur {
     pub sessions: Sessions,
     pub profils: Profils,
     pub base: BaseCommune,
+    pub scripts: Arc<ServiceScripts>,
+    places_scripts: Arc<Semaphore>,
     limite: Limite,
     flux: Compteur<String>,
     /// Code exigé pour créer le premier compte ; `None` dès qu'un compte existe.
@@ -87,6 +92,8 @@ impl Serveur {
         comicrust_tauri::hote::definir(crate::NOM, env!("CARGO_PKG_VERSION"));
         let magasin = Magasin::ouvrir(data.join("comptes.json"))?;
         let base = BaseCommune::ouvrir(&data, &config)?;
+        let service =
+            ServiceScripts::nouveau(&config.scripts, &config.bibliotheques, &data, config.cle_fichier.as_deref());
         let retires = crate::migration::nettoyer_profils(&data);
         if retires > 0 {
             println!("Profils allégés : {retires} fichiers devenus inutiles supprimés (couvertures, thèmes livrés).");
@@ -96,6 +103,8 @@ impl Serveur {
             bac,
             magasin,
             base,
+            scripts: Arc::new(service),
+            places_scripts: Arc::new(Semaphore::new(SCRIPTS_COMMANDES)),
             sessions: Sessions::default(),
             profils: Profils::nouveaux(data),
             limite: Limite::default(),
@@ -176,7 +185,7 @@ impl Serveur {
             };
             let source =
                 Box::new(move |dossier: &std::path::Path| self.base.source_du_compte(dossier, &u.profil, admin));
-            Some(Ouverture { bac, admin, source })
+            Some(Ouverture { bac, admin, scripts: self.scripts.clone(), source })
         })
     }
 
@@ -234,11 +243,25 @@ impl Serveur {
             avec_profil(
                 || s.profil(&u),
                 |profil| match nom.as_str() {
-                    "capacites" => Ok(commandes::capacites(profil, &u, &s.base)),
+                    "capacites" => Ok(commandes::capacites(profil, &u, &s.base, &s.scripts)),
+                    n if scripts::est_choix_de_chemin(n, &args) => {
+                        Err(Erreur::refus("Choix réservé aux formulaires des scripts."))
+                    }
                     "lister_repertoire" => commandes::lister_repertoire(&profil.bac, &args),
                     _ => commandes::executer(profil, &s, &nom, args),
                 },
             )
+        })
+        .await
+    }
+
+    /// Commandes de scripts (session web d'un administrateur seulement).
+    async fn commande_script(self: &Arc<Self>, u: Utilisateur, nom: String, args: Value) -> Result<Value, Erreur> {
+        scripts::verifier_acces(&self.scripts, &u)?;
+        let places =
+            if scripts::modifie(&nom) { self.places_du_compte(&u).to_vec() } else { vec![self.places_scripts.clone()] };
+        self.bloquant(&places, move |s| {
+            avec_profil(|| s.profil(&u), |profil| scripts::executer(profil, &s, &nom, args))
         })
         .await
     }
@@ -664,6 +687,8 @@ async fn commande(
         s.commande_compte(u, cookie, pair.ip(), nom, args).await?
     } else if base_commune::est_commande(&nom) {
         s.commande_base(u, nom, args).await?
+    } else if scripts::est_commande(&nom) || scripts::est_choix_de_chemin(&nom, &args) {
+        s.commande_script(u, nom, args).await?
     } else {
         s.commande(u, nom, args).await?
     };

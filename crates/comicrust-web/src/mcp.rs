@@ -90,8 +90,28 @@ async fn appel(s: &Arc<Serveur>, u: Utilisateur, params: &Value) -> Result<Value
             if crate::base_commune::est_commande(&nom) {
                 return Ok(contenu("403 : la base commune ne se règle pas par MCP.".into(), true));
             }
+            if crate::scripts::est_commande(&nom) {
+                return Ok(contenu("403 : les scripts ne sont pas accessibles par MCP.".into(), true));
+            }
             let a = args.get("arguments").cloned().unwrap_or(Value::Null);
+            let capacites = nom == "capacites";
+            if nom == "annuler_derniere_action" {
+                // Annuler un script remettrait des fichiers de livres à leur place.
+                let etat = s.commande(u.clone(), "etat_historique".into(), Value::Null).await;
+                let libelle = etat.ok().and_then(|e| Some(e.get("libelle")?.as_str()?.to_string()));
+                if libelle.is_some_and(|l| l.starts_with(comicrust_tauri::historique_fiches::LIBELLE_SCRIPT)) {
+                    return Ok(contenu("403 : l'application d'un script ne s'annule pas par MCP.".into(), true));
+                }
+            }
             Ok(match s.commande(u, nom, a).await {
+                Ok(mut v) if capacites => {
+                    v["scriptsActifs"] = json!(false);
+                    v["scripts"] = Value::Null;
+                    v["indisponibles"] = json!(commandes::noms_application()
+                        .filter(|n| commandes::autorisee(n).is_none())
+                        .collect::<Vec<_>>());
+                    contenu(v.to_string(), false)
+                }
                 Ok(v) => contenu(v.to_string(), false),
                 Err(e) => contenu(format!("{} : {}", e.statut, e.message), true),
             })

@@ -57,11 +57,16 @@ def charger_pillow():
     try:
         from PIL import Image, features
     except ImportError:
+        if os.environ.get("COMICRUST_SCRIPTS_LIB"):  # version Docker : fourni par l'image
+            raise DependanceManquante("Pillow manque dans cette image Docker de ComicRust : signalez-le.")
         raise DependanceManquante(
             "Pillow n'est pas installé. Il n'est pas fourni avec ComicRust : installez Python 3.13 "
             "pour Windows puis, dans une invite de commandes, exécutez :\n  %s\n(ou copiez le "
             "dossier « PIL » d'un Pillow pour Python 3.13 dans scripts\\lib)." % COMMANDE_PILLOW)
     if not features.check("webp"):
+        if os.environ.get("COMICRUST_SCRIPTS_LIB"):
+            raise DependanceManquante("Le Pillow employé ne sait pas écrire du WebP : retirez le vôtre du dossier "
+                                      "« lib » des scripts, l'image Docker en fournit un.")
         raise DependanceManquante(
             "Cette version de Pillow ne sait pas écrire du WebP. Réinstallez-la avec :\n  %s" % COMMANDE_PILLOW)
     return Image

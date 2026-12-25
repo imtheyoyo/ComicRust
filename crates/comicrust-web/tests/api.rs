@@ -380,7 +380,7 @@ fn mcp_avec_jetons() {
         let (erreur, texte) = appel(nom, json!({ "libelle": "x" }));
         assert!(erreur && texte.starts_with("403"), "{nom} : {texte}");
     }
-    assert!(appel("script_lancer", json!({})).1.starts_with("501"));
+    assert!(appel("script_lancer", json!({})).1.starts_with("403"));
     assert!(appel("convertir_cbr_cbz", json!({})).1.starts_with("403"));
 
     b.ok(&c, "jeton_supprimer", json!({ "id": id }));
@@ -400,6 +400,7 @@ fn donnees_dans_une_racine_refusees() {
         mysql_mot_de_passe_fichier: None,
         mysql_serveur: None,
         cle_fichier: None,
+        scripts: Default::default(),
         statique: r.join("web"),
         delais: Delais::default(),
     };

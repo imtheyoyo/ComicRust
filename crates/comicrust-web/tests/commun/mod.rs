@@ -1,6 +1,8 @@
 //! Banc d'essai commun aux tests d'intégration.
 #![allow(dead_code)]
 
+pub mod fournis;
+
 use comicrust_web::config::{Config, Delais};
 use comicrust_web::http::{self, Serveur};
 use serde_json::{json, Value};
@@ -134,6 +136,7 @@ impl Banc {
             mysql_mot_de_passe_fichier: None,
             mysql_serveur: None,
             cle_fichier: None,
+            scripts: Default::default(),
             statique: r.join("web"),
             delais,
         };

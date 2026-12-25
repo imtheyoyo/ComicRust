@@ -164,8 +164,11 @@ jobs:
           echo "PDFIUM_DYNAMIC_LIB_PATH=$PWD/pdfium/lib" >> "$GITHUB_ENV"
 
       - name: Python du runner
-        # Tests des scripts obligatoires (pas ignorés faute de Python) avec python3.
-        run: echo "COMICRUST_EXIGER_PYTHON=1" >> "$GITHUB_ENV"
+        # Tests des scripts obligatoires (pas ignorés faute de Python) avec python3. Pillow : conversion en WebP par
+        # le serveur web (paquet Debian, comme dans l'image Docker).
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+          printf 'COMICRUST_EXIGER_PYTHON=1\nCOMICRUST_EXIGER_PILLOW=1\n' >> "$GITHUB_ENV"
 
       - name: MySQL de test
         run: |
@@ -178,6 +181,8 @@ jobs:
           CREATE DATABASE comicrust_test;
           CREATE USER 'testeur'@'localhost' IDENTIFIED BY 'T3st;pw';
           GRANT ALL ON `comicrust\_test%`.* TO 'testeur'@'localhost';
+          -- Machine jetable : des tests créent un utilisateur limité et ouvrent le journal général.
+          GRANT ALL ON *.* TO 'testeur'@'localhost' WITH GRANT OPTION;
           SQL
           echo "COMICRUST_TEST_MYSQL=Server=127.0.0.1; Port=3306; Uid=testeur; Pwd='T3st;pw'; Database=comicrust_test" >> "$GITHUB_ENV"
 
