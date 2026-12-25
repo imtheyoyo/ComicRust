@@ -1,0 +1,44 @@
+# ComicRust, version Docker : exemple complet pour le réseau local, HTTP direct, sans proxy inverse.
+# Bibliothèque, base MySQL (fichier secret) et scripts Python dans un seul fichier. Tout se règle dans .env.
+# Copier ce fichier et .env.example (renommé .env) dans un même dossier, remplir .env, puis :
+#   docker compose up -d
+# Voir docs/docker/INSTALLATION.md.
+services:
+  comicrust:
+    # Étiquette figée : la changer ici pour mettre à jour
+    image: ghcr.io/imtheyoyo/comicrust:0.4.0
+    container_name: comicrust
+    restart: unless-stopped
+    # Compte de l'hôte propriétaire des volumes (commande `id`). À saisir dans .env.
+    user: "${PUID:?saisir PUID dans .env}:${PGID:?saisir PGID dans .env}"
+    ports:
+      - "${COMICRUST_PORT:-8080}:8080"
+    environment:
+      TZ: "${TZ:-Europe/Paris}"
+      # Adresse utilisée par les navigateurs, ex. http://serveur.local:8080 (facultatif).
+      COMICRUST_URL_PUBLIQUE: "${COMICRUST_URL_PUBLIQUE:-}"
+      # MySQL : adresse du serveur dans le fichier .env
+      COMICRUST_MYSQL_SERVEUR: "${MYSQL_SERVEUR:?saisir MYSQL_SERVEUR dans .env}"
+      COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER: /run/secrets/mysql_comicrust
+      # Scripts Python (administrateurs seulement)
+      COMICRUST_SCRIPTS_ACTIFS: "${SCRIPTS_ACTIFS:-0}"
+      COMICRUST_ECRITURE_BIBLIOTHEQUE: "${ECRITURE_LIVRES:-0}"
+    volumes:
+      # Comptes, profils et bases : à sauvegarder.
+      - "${DOSSIER_DATA:?saisir DOSSIER_DATA dans .env}:/data"
+      # Bibliothèque de BD, en lecture seule sauf si ACCES_BD=rw dans .env.
+      - "${DOSSIER_BD:?saisir DOSSIER_BD dans .env}:/bd:${ACCES_BD:-ro}"
+      # Destination des pages extraites.
+      - "${DOSSIER_EXTRACTION:?saisir DOSSIER_EXTRACTION dans .env}:/extraction"
+      # Fichier du mot de passe MySQL : le créer AVANT le premier lancement, sinon Docker crée un dossier à sa place.
+      - "${SECRET_MYSQL:?saisir SECRET_MYSQL dans .env}:/run/secrets/mysql_comicrust:ro"
+      # Vos scripts : le dossier doit exister, même vide.
+      - "${DOSSIER_SCRIPTS:?saisir DOSSIER_SCRIPTS dans .env}:/scripts:ro"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Garde-fou contre un script qui créerait des processus sans fin.
+    pids_limit: 512
+    # Laisse finir le déplacement d'un fichier par un script.
+    stop_grace_period: 45s

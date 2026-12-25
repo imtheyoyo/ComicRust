@@ -46,6 +46,7 @@ jobs:
           crate=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/comicrust-web/Cargo.toml | head -1)
           test "$crate" = "$version" || { echo "::error::crates/comicrust-web/Cargo.toml est en $crate, le tag est $tag"; exit 1; }
           grep -qF "image: $IMAGE:$version" docker/compose.yaml || { echo "::error::docker/compose.yaml ne pointe pas sur $IMAGE:$version"; exit 1; }
+          grep -qF "image: $IMAGE:$version" docker/exemple-complet/compose.yaml || { echo "::error::docker/exemple-complet/compose.yaml ne pointe pas sur $IMAGE:$version"; exit 1; }
           # Échoue si CHANGELOG.md n'a pas de section « ## [docker-vX.Y.Z] ».
           scripts/notes_de_version.sh "$tag" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"

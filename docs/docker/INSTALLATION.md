@@ -56,6 +56,35 @@ docker compose logs comicrust | grep "Code d'installation"
 
 Dans Portainer (*Stacks*), coller `compose.yaml` et saisir les variables de `.env.example` dans *Environment variables*.
 
+### Exemple complet en un seul fichier
+
+Le dossier [`docker/exemple-complet`](../../docker/exemple-complet) réunit la bibliothèque, MySQL (section 6) et les scripts Python (section 7)
+dans un seul `compose.yaml`. Il remplace `docker/compose.yaml` et ses compléments `compose.mysql.yaml`, `compose.scripts.yaml` et
+`compose.ecriture.yaml` : ne pas les mélanger, et ne pas mettre `COMPOSE_FILE` dans `.env`. Il convient aussi à Portainer.
+
+1. Copier `compose.yaml` et `.env.example` (renommé `.env`) dans le dossier de la pile, puis remplir `.env`.
+2. Créer les dossiers et le fichier du mot de passe **avant** le premier lancement, avec vos chemins, votre `PUID` et votre `PGID` :
+
+```sh
+sudo install -d -m 755 -o 1000 -g 1000 /opt/comicrust/data /opt/comicrust/extraction /opt/comicrust/scripts
+sudo install -d -m 700 -o 1000 -g 1000 /opt/comicrust/secrets
+sudo install -m 400 -o 1000 -g 1000 /dev/null /opt/comicrust/secrets/mysql
+sudo nano /opt/comicrust/secrets/mysql        # le mot de passe MySQL, rien d'autre
+```
+
+3. Démarrer : `docker compose up -d`, puis reprendre au point 5 ci-dessus.
+
+> La dernière commande `install` **vide** le fichier du mot de passe s'il existe déjà : ne pas la relancer sur une installation en service.
+
+| Réglage dans `.env` | Effet |
+|---|---|
+| `SCRIPTS_ACTIFS=1` | scripts Python pour les administrateurs ; lire d'abord la section 7 |
+| `ECRITURE_LIVRES=1` **et** `ACCES_BD=rw` | les scripts peuvent modifier les fichiers des livres ; sauvegarder la bibliothèque avant |
+
+MySQL est obligatoire dans cet exemple. Sans MySQL, retirer de `compose.yaml` les deux lignes `COMICRUST_MYSQL_…` et la ligne `SECRET_MYSQL`.
+Si le fichier du mot de passe manque au démarrage, Docker crée un **dossier** à sa place : arrêter le conteneur, supprimer ce dossier vide avec `sudo rmdir`, puis créer le
+fichier.
+
 ### Volumes
 
 | Dans le conteneur | Contenu | Accès |
