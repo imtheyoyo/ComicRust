@@ -4,7 +4,7 @@
 |---|---|
 | Version | docker-v0.4.0 (dispositions B et C, scripts Python, trois corrections) |
 | Image | `ghcr.io/imtheyoyo/comicrust:0.4.0` (publique, `linux/amd64`) |
-| Empreinte | (à confirmer) |
+| Empreinte | `sha256:8b83c5d85bbe38a8388e5d9acf41150cc18007bc1bb3d40ed0629295ec577e12` |
 | Contenu | Trois dispositions au choix de chaque compte ; scripts Python pour les administrateurs ; écriture facultative des fiches ComicRack ; 2 à 5 colonnes sur téléphone |
 | Origine | Demandes et décisions de Yoyo du 25/12/2026 |
 
