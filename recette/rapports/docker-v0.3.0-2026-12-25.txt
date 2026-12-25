@@ -14,3 +14,8 @@ CONTRÔLÉS PAR MCP LE 24/12/2026, avec un compte limité à un dossier
 DEMANDES ET REMARQUES POUR LA PROCHAINE VERSION
 - T-01 : sur téléphone, permettre jusqu'à 5 colonnes de couvertures au lieu de 3.
 - Bilan des listes : pour un compte limité, le nombre de ComicRack affiché est toujours 0, avec un signe d'écart.
+- Une fois le fichier secret déclaré, effacer de /data l'ancien mot de passe chiffré, sans attendre le prochain enregistrement.
+
+COMPLÉMENT DU 25/12/2026 09:04
+- C-02 et C-06 : OK.
+- C-01 : documentation pas assez précise ; section « Mot de passe » de la notice réécrite avec un exemple complet. Test à refaire.

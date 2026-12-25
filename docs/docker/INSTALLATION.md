@@ -229,30 +229,133 @@ l'autre : ouverts ensemble, le dernier attend quelques secondes. Un profil ouver
 
 ### Mot de passe
 
-**Conseillé : fichier secret Docker.** Le mot de passe ne passe alors ni par le navigateur, ni par `/data`.
+**Conseillé : fichier secret Docker.** Un petit fichier du serveur Docker contient le mot de passe MySQL, et rien d'autre. Le conteneur le
+lit à chaque connexion. Le mot de passe ne passe alors ni par le navigateur, ni par `/data`, ni par le fichier compose.
+
+#### Exemple complet
+
+Toutes les valeurs sont fictives : les remplacer par les vôtres, partout où elles reviennent.
+
+| Élément | Valeur de l'exemple | Où la trouver |
+|---|---|---|
+| Dossier de la pile (`compose.yaml` et `.env`) | `/opt/comicrust` | dossier créé à l'installation |
+| `PUID` et `PGID` | `1000` et `1000` | déjà dans `.env` |
+| Serveur MySQL | `192.168.0.50`, port `3306` | adresse de la machine où tourne MySQL ; jamais `localhost` |
+| Utilisateur MySQL | `comicrust_lecture` | créé plus haut, « Utilisateur MySQL » |
+| Mot de passe de cet utilisateur | `Exemple-A-Remplacer` | celui choisi dans `CREATE USER` |
+| Base de ComicRack | `comicrack` | nom de la base dans MySQL |
+
+**Étape 1. Créer le fichier du mot de passe**, sur le serveur Docker, en SSH :
 
 ```sh
-sudo install -d -m 700 -o <PUID> -g <PGID> /opt/comicrust/secrets
-sudo install -m 400 -o <PUID> -g <PGID> /dev/null /opt/comicrust/secrets/mysql
-sudo nano /opt/comicrust/secrets/mysql      # le mot de passe, seul, sur une ligne
+sudo install -d -m 700 -o 1000 -g 1000 /opt/comicrust/secrets
+sudo install -m 400 -o 1000 -g 1000 /dev/null /opt/comicrust/secrets/mysql
+sudo nano /opt/comicrust/secrets/mysql
 ```
 
-Copier `docker/compose.mysql.yaml` à côté de `compose.yaml`, remplir `MYSQL_SERVEUR` et `SECRET_MYSQL` dans `.env`, puis :
+Les deux premières commandes créent un dossier et un fichier vide que seul le compte `1000` (votre `PUID`) peut lire. Dans `nano`, taper le mot
+de passe et rien d'autre, puis `Ctrl+O`, `Entrée` pour enregistrer et `Ctrl+X` pour quitter. Le fichier contient une seule ligne :
+
+```
+Exemple-A-Remplacer
+```
+
+Ni guillemets, ni espace, ni `motdepasse=` devant. Les caractères spéciaux (`$`, `#`, `;`…) s'écrivent tels quels.
+
+Contrôler, sans afficher le mot de passe :
 
 ```sh
-docker compose -f compose.yaml -f compose.mysql.yaml up -d
+sudo ls -ln /opt/comicrust/secrets/mysql
 ```
 
-Livres répartis dans **deux partages** seulement : copier aussi `docker/compose.partage2.yaml`, remplir `DOSSIER_BD2` et ajouter
-`-f compose.partage2.yaml` à la commande.
+La ligne doit commencer par `-r--------` et montrer deux fois `1000` : `-r-------- 1 1000 1000 20 … /opt/comicrust/secrets/mysql`. La taille
+(ici `20`) est le nombre de caractères du mot de passe, plus un pour la fin de ligne ; une lettre accentuée compte double.
 
-Employer ensuite les mêmes fichiers dans **toutes** les commandes `docker compose`, ou les ajouter à `.env`, par exemple
-`COMPOSE_FILE=compose.yaml:compose.mysql.yaml`. Un seul secret par serveur : si ComicRust passe de la base de ComicRack à la sienne sur
-le même serveur MySQL, changer le contenu du fichier, ou donner aux deux utilisateurs le même mot de passe. Une migration entre ces deux bases emploie aussi
-ce seul mot de passe.
+**Étape 2. Déclarer ce fichier.** Suivre **A** ou **B**, pas les deux.
 
-**Sinon : saisie dans l'interface.** Le mot de passe est chiffré dans `/data/serveur`, à côté de sa clé : qui copie tout `/data` peut le
-déchiffrer. `COMICRUST_CLE_FICHIER` permet de ranger la clé ailleurs ([API.md](API.md), section 11.9).
+**A. Pile gérée en ligne de commande.** Copier `docker/compose.mysql.yaml` dans `/opt/comicrust`, à côté de `compose.yaml`. Ne pas le modifier.
+Ajouter à la fin de `/opt/comicrust/.env` :
+
+```sh
+MYSQL_SERVEUR=192.168.0.50:3306
+SECRET_MYSQL=/opt/comicrust/secrets/mysql
+COMPOSE_FILE=compose.yaml:compose.mysql.yaml
+```
+
+- `SECRET_MYSQL` est le **chemin** du fichier, pas le mot de passe.
+- `COMPOSE_FILE` évite de répéter `-f compose.yaml -f compose.mysql.yaml` à chaque commande. Avec un deuxième partage, y ajouter
+  `:compose.partage2.yaml` (section 3).
+
+**B. Pile gérée dans Portainer, ou un seul fichier compose.** Ajouter les lignes marquées `# ajout` au service `comicrust`, sous les
+rubriques `environment` et `volumes` qui existent déjà :
+
+```yaml
+services:
+  comicrust:
+    # … lignes existantes …
+    environment:
+      # … lignes existantes …
+      COMICRUST_MYSQL_SERVEUR: "192.168.0.50:3306"                               # ajout
+      COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER: /run/secrets/mysql_comicrust         # ajout, ne pas changer
+    volumes:
+      # … lignes existantes …
+      - type: bind                                                               # ajout
+        source: /opt/comicrust/secrets/mysql      # fichier de l'étape 1         # ajout
+        target: /run/secrets/mysql_comicrust      # ne pas changer               # ajout
+        read_only: true                                                          # ajout
+        bind:                                                                    # ajout
+          create_host_path: false                                                # ajout
+```
+
+Ne pas écrire une deuxième fois `environment:` ou `volumes:`.
+
+**Étape 3. Recréer le conteneur.** Un simple redémarrage ne suffit pas la première fois.
+
+- **A**, dans `/opt/comicrust` : `docker compose up -d`, puis `docker compose ps` (état attendu : `healthy`).
+- **B** : *Update the stack*.
+
+**Étape 4. Vérifier.** Dans ComicRust, compte administrateur : *Réglages*, « Bibliothèque de mon compte », *Bibliothèque commune du serveur…*
+
+- La fenêtre affiche « **Mot de passe : fichier secret Docker** » et `192.168.0.50:3306`. Le champ du mot de passe a disparu.
+- Saisir l'utilisateur `comicrust_lecture` et la base `comicrack` si les champs sont vides, puis *Tester la connexion*.
+
+#### Le mot de passe était déjà saisi dans l'interface
+
+Suivre les mêmes étapes, avec dans `MYSQL_SERVEUR` la même adresse que dans le champ « Serveur ». Les autres réglages sont gardés et le fichier
+passe aussitôt avant le mot de passe saisi.
+
+L'ancien mot de passe reste toutefois, chiffré, dans `/data` et dans ses sauvegardes. Pour qu'il ne serve plus à rien, le changer dans
+MySQL, puis écrire le nouveau dans le fichier secret seulement :
+
+```sql
+ALTER USER 'comicrust_lecture'@'<adresse>' IDENTIFIED BY '<nouveau mot de passe>';
+```
+
+#### Changer le mot de passe plus tard
+
+Le changer dans MySQL, puis dans le fichier avec `sudo nano`, et relancer le conteneur : `docker compose restart comicrust`, ou *Restart* dans
+Portainer.
+
+#### En cas d'erreur
+
+| Message ou symptôme | Cause et correction |
+|---|---|
+| La fenêtre propose encore de saisir un mot de passe | le fichier n'est pas déclaré : étape 2, puis **recréer** le conteneur (étape 3) |
+| `saisir MYSQL_SERVEUR dans .env` ou `saisir SECRET_MYSQL dans .env` | variable absente de `.env`, ou commande lancée depuis un autre dossier |
+| Le conteneur ne démarre pas, `bind source path does not exist` | chemin du fichier inexact, ou fichier non créé (étape 1) |
+| « Le fichier est déclaré, mais le serveur ne peut pas le lire » | propriétaire différent de `PUID` et `PGID` : refaire le contrôle de l'étape 1 |
+| « n'est envoyé qu'au serveur … » | le serveur choisi n'est pas celui de `MYSQL_SERVEUR` : écrire la même adresse aux deux endroits |
+| `Access denied for user` | mot de passe inexact dans le fichier, ou adresse non autorisée dans MySQL (« Utilisateur MySQL » plus haut) |
+
+#### Un seul mot de passe à la fois
+
+Il n'y a qu'un fichier secret. Si ComicRust passe de la base de ComicRack à la sienne sur le même serveur MySQL, changer le contenu du fichier, ou
+donner aux deux utilisateurs le même mot de passe. Une migration entre ces deux bases emploie aussi ce seul mot de passe.
+
+#### Sinon : saisie dans l'interface
+
+Le mot de passe est chiffré dans `/data/serveur`, à côté de sa clé : qui copie tout `/data` peut le déchiffrer.
+`COMICRUST_CLE_FICHIER` permet de ranger la clé ailleurs ([API.md](API.md), section 11.9).
 
 ### Réglage
 
