@@ -11,3 +11,8 @@ PAR MCP, avec un compte limité à un dossier
 - En plus : modification d'une fiche puis annulation dans une bibliothèque personnelle, fiche revenue à l'identique.
 
 Décision GO / NO-GO : en attente.
+
+ANOMALIE SIGNALÉE LE 25/12/2026 22:50
+- D-01, disposition « Étagères » : sur la page d'accueil, la séparation entre les livres et le détail du livre ne se saisit pas,
+  donc le détail ne se redimensionne pas. Cause : l'accueil affiche le panneau à la largeur enregistrée, sans la poignée
+  présente dans « Livres » et dans les deux autres dispositions. Correctif prévu.
