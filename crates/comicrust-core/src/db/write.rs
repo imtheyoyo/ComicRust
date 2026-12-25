@@ -562,8 +562,9 @@ const PAGE_TYPES: &[&str] = &[
 ];
 
 /// `<Page …/>` dans l'ordre des attributs de `ComicPageInfo` (Image, Bookmark, ImageSize,
-/// ImageWidth, ImageHeight, Rotation, PagePosition, Key, Type), valeurs par défaut omises.
-fn render_page(p: &PageInfo) -> Result<String, Error> {
+/// ImageWidth, ImageHeight, Rotation, PagePosition, Key, Type), valeurs par défaut omises. `ancienne` : ce que la page
+/// avait d'inconnu, recopié tel quel.
+fn render_page(p: &PageInfo, ancienne: Option<&PageBrute>) -> Result<String, Error> {
     let mut s = format!("<Page Image=\"{}\"", p.image);
     let mut attr = |name: &str, v: &str| {
         s.push_str(&format!(" {name}=\"{}\"", escape_attr(v)));
@@ -605,25 +606,99 @@ fn render_page(p: &PageInfo) -> Result<String, Error> {
             attr("Type", t);
         }
     }
-    s.push_str(" />");
+    match ancienne {
+        Some(a) if !a.contenu.is_empty() => s.push_str(&format!("{}>{}</Page>", a.attributs, a.contenu)),
+        a => s.push_str(&format!("{} />", a.map_or("", |a| &a.attributs))),
+    }
     Ok(s)
+}
+
+/// Attributs de `<Page>` que ComicRust connaît ([`PageInfo`]).
+const PAGE_ATTRIBUTES: &[&str] =
+    &["Image", "Bookmark", "ImageSize", "ImageWidth", "ImageHeight", "Rotation", "PagePosition", "Key", "Type"];
+
+/// Ce qu'une `<Page>` a d'inconnu de ComicRust, en texte brut.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct PageBrute {
+    pub image: i32,
+    /// Attributs inconnus, chacun précédé d'une espace.
+    pub attributs: String,
+    /// Contenu de l'élément (vide : `<Page … />`).
+    pub contenu: String,
+}
+
+/// Lit `<Pages>…</Pages>` en texte brut. Le booléen dit s'il y a là autre chose que des `<Page>` (attribut de `<Pages>`,
+/// autre élément, texte).
+pub(super) fn pages_brutes(xml: &str) -> Result<(Vec<PageBrute>, bool), Error> {
+    let mut reader = Reader::from_str(xml);
+    let (mut pages, mut autre, mut depth) = (Vec::new(), false, 0usize);
+    // Page ouverte : début de son contenu.
+    let mut ouverte: Option<usize> = None;
+    loop {
+        let pos = reader.buffer_position() as usize;
+        let ev = reader.read_event().map_err(|e| bad(format!("XML illisible : {e}")))?;
+        let end = reader.buffer_position() as usize;
+        match ev {
+            Event::Start(ref e) | Event::Empty(ref e) => {
+                let empty = matches!(ev, Event::Empty(_));
+                let (_, attrs) = if depth <= 1 { tag_attrs(xml, (pos, end))? } else { (0, Vec::new()) };
+                if depth == 0 {
+                    autre |= !attrs.is_empty();
+                } else if depth == 1 && e.name().as_ref() == b"Page" {
+                    let mut p = PageBrute { image: 0, attributs: String::new(), contenu: String::new() };
+                    for a in &attrs {
+                        let brut = &xml[a.start..a.end];
+                        if a.name == "Image" {
+                            let v = brut.split_once('=').map_or("", |x| x.1).trim();
+                            p.image = v.trim_matches(['"', '\'']).trim().parse().unwrap_or(0);
+                        } else if !PAGE_ATTRIBUTES.contains(&a.name.as_str()) {
+                            p.attributs.push(' ');
+                            p.attributs.push_str(brut);
+                        }
+                    }
+                    pages.push(p);
+                    ouverte = (!empty).then_some(end);
+                } else if depth == 1 {
+                    autre = true;
+                }
+                if !empty {
+                    depth += 1;
+                }
+            }
+            Event::End(_) => {
+                depth = depth.saturating_sub(1);
+                if depth == 1 {
+                    if let (Some(debut), Some(p)) = (ouverte.take(), pages.last_mut()) {
+                        p.contenu = xml[debut..pos].to_string();
+                    }
+                }
+            }
+            Event::Eof => return Ok((pages, autre)),
+            Event::Text(ref t) if t.iter().all(u8::is_ascii_whitespace) => {}
+            _ => autre |= depth == 1,
+        }
+    }
 }
 
 /// `<Pages>…</Pages>` (vide : `<Pages />`, comme `XmlSerializer` pour une collection
 /// vide). `ws` : espace qui précède l'élément ; s'il contient un saut de ligne, la fiche
 /// est indentée et les `<Page>` le sont d'un cran de plus.
-fn render_pages(pages: &[PageInfo], ws: &str) -> Result<String, Error> {
+///
+/// `ancien` : l'élément remplacé ; ce que ses pages ont d'inconnu suit l'image de chacune.
+fn render_pages(pages: &[PageInfo], ws: &str, ancien: &str) -> Result<String, Error> {
     if pages.is_empty() {
         return Ok("<Pages />".into());
     }
     let indented = ws.contains('\n');
+    let mut brutes = pages_brutes(ancien)?.0;
     let mut s = String::from("<Pages>");
     for p in pages {
+        let ancienne = brutes.iter().position(|b| b.image == p.image).map(|i| brutes.remove(i));
         if indented {
             s.push_str(ws);
             s.push_str("  ");
         }
-        s.push_str(&render_page(p)?);
+        s.push_str(&render_page(p, ancienne.as_ref())?);
     }
     if indented {
         s.push_str(ws);
@@ -856,7 +931,9 @@ fn apply_one(xml: &str, change: &Change) -> Result<String, Error> {
 
     let new_elem = match (&change.value, kind) {
         (None, _) => None,
-        (Some(Value::Pages(p)), Kind::Pages) => Some(render_pages(p, ws)?),
+        (Some(Value::Pages(p)), Kind::Pages) => {
+            Some(render_pages(p, ws, existing.first().map_or("", |c| &xml[c.start..c.end]))?)
+        }
         (Some(v), Kind::Pages) => return Err(type_mismatch(name, v)),
         (Some(v), _) => {
             let current = existing.first().and_then(|c| c.inner).map(|(s, e)| &xml[s..e]);

@@ -444,6 +444,34 @@ fn copy_between_volumes() {
     assert!(src.is_file() && !dst.exists());
 }
 
+/// Droits gardés, et jamais de fichier incomplet sous le nom final : une copie interrompue ne bloque pas la suivante.
+#[cfg(unix)]
+#[test]
+fn copie_entre_volumes_droits_et_coupure() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = tempfile::tempdir().unwrap();
+    let (src, dst) = (t.path().join("a.cbz"), t.path().join("loin/a.cbz"));
+    std::fs::create_dir(t.path().join("loin")).unwrap();
+    write_file(&src, b"contenu");
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+    for m in [0o664, 0o600, 0o444] {
+        std::fs::set_permissions(&src, std::fs::Permissions::from_mode(m)).unwrap();
+        // Reste d'une copie coupée : toujours sous le nom provisoire.
+        let reste = files::provisoire(&dst);
+        std::fs::write(&reste, b"con").unwrap();
+        files::copy_then_delete(&src, &dst).unwrap();
+        assert_eq!((mode(&dst), std::fs::read(&dst).unwrap().as_slice()), (m, &b"contenu"[..]));
+        assert!(!reste.exists() && !src.exists());
+        files::copy_then_delete(&dst, &src).unwrap();
+        assert_eq!(mode(&src), m);
+    }
+    // Échec en cours de route : rien ne reste à l'arrivée.
+    write_file(&dst, b"autre");
+    assert!(files::copy_then_delete(&src, &dst).is_err());
+    assert_eq!(std::fs::read_dir(t.path().join("loin")).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&dst).unwrap(), b"autre");
+}
+
 // ---------------------------------------------------------------------------------------
 // Base MySQL de ComicRack
 // ---------------------------------------------------------------------------------------

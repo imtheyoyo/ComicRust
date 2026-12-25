@@ -2115,7 +2115,7 @@ impl Edition {
             };
             let deplacement = {
                 let _libere = self.lecteur.liberer(&[PathBuf::from(&l.de)]);
-                edit::rename_or_move(cible_ecriture, b, Path::new(&l.vers))
+                crate::deplacements::deplacer(self.biblio.data(), cible_ecriture, b, Path::new(&l.vers))
             };
             match deplacement {
                 Ok(m) => {

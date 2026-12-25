@@ -173,6 +173,8 @@ const ARCHITECTURE: u32 = 0xC000_00B7;
 enum Si {
     /// L'argument diffère de cette valeur.
     Differe(u32, u32),
+    /// L'argument est cette valeur.
+    Egale(u32, u32),
     /// Au moins un de ces bits est levé.
     Bits(u32, u32),
     /// Aucun de ces bits n'est levé.
@@ -207,6 +209,7 @@ impl Filtre {
             let sortie = (2 * (conditions.len() - 1 - i) + 1) as u8;
             let (arg, test) = match c {
                 Si::Differe(a, v) => (a, instruction(SI_EGAL, sortie, 0, *v)),
+                Si::Egale(a, v) => (a, instruction(SI_EGAL, 0, sortie, *v)),
                 Si::Bits(a, v) => (a, instruction(SI_BITS, 0, sortie, *v)),
                 Si::SansBits(a, v) => (a, instruction(SI_BITS, sortie, 0, *v)),
             };
@@ -230,8 +233,9 @@ impl Filtre {
 }
 
 /// Interdit ce que Landlock laisse passer : droits et attributs des fichiers par leur chemin, réglages des autres
-/// processus du même utilisateur, et, sur un noyau ancien, signaux et troncature.
-pub fn filtrer_appels(version: i32) -> io::Result<()> {
+/// processus du même utilisateur, signaux indirects, mémoire qui échappe à la surveillance, et, sur un noyau ancien, signaux
+/// et troncature. `modifier` : le script peut écrire dans la bibliothèque.
+pub fn filtrer_appels(version: i32, modifier: bool) -> io::Result<()> {
     const SETXATTRAT: libc::c_long = 463;
     let mut f = Filtre::nouveau();
     let non = libc::EPERM;
@@ -261,6 +265,18 @@ pub fn filtrer_appels(version: i32) -> io::Result<()> {
         libc::SYS_ioprio_set,
         libc::SYS_migrate_pages,
         libc::SYS_move_pages,
+        libc::SYS_process_mrelease,
+        // Mémoire et objets qui n'appartiennent à aucun processus, et peuvent lui survivre.
+        libc::SYS_memfd_create,
+        libc::SYS_memfd_secret,
+        libc::SYS_shmget,
+        libc::SYS_semget,
+        libc::SYS_msgget,
+        libc::SYS_mq_open,
+        // Noms et activité de dossiers interdits.
+        libc::SYS_inotify_add_watch,
+        libc::SYS_fanotify_init,
+        libc::SYS_fanotify_mark,
     ] {
         f.refuser(appel, non, &[]);
     }
@@ -279,6 +295,33 @@ pub fn filtrer_appels(version: i32) -> io::Result<()> {
         libc::SYS_sched_setattr,
     ] {
         f.refuser(appel, non, &[Si::Differe(0, 0)]);
+    }
+    // Signal envoyé par le noyau à un processus choisi (Landlock n'en contrôle le destinataire qu'à la version 6).
+    const F_SETSIG: i32 = 10;
+    const F_SETOWN_EX: i32 = 15;
+    for commande in [libc::F_SETOWN, F_SETSIG, F_SETOWN_EX, libc::F_NOTIFY] {
+        f.refuser(libc::SYS_fcntl, non, &[Si::Egale(1, commande as u32)]);
+    }
+    const FIOSETOWN: u32 = 0x8901;
+    const SIOCSPGRP: u32 = 0x8902;
+    for commande in [FIOSETOWN, SIOCSPGRP] {
+        f.refuser(libc::SYS_ioctl, non, &[Si::Egale(1, commande)]);
+    }
+    // Mémoire partagée anonyme : libérée de la vue d'un processus, elle resterait occupée.
+    const PARTAGEE: u32 = libc::MAP_SHARED as u32;
+    f.refuser(libc::SYS_mmap, non, &[Si::Bits(3, PARTAGEE), Si::Bits(3, libc::MAP_ANONYMOUS as u32)]);
+    if !modifier {
+        // Un fichier ouvert en lecture suffit pour ces appels. Droits et dates : sans effet, sans erreur.
+        for appel in [libc::SYS_fchmod, libc::SYS_utimensat] {
+            f.refuser(appel, 0, &[]);
+        }
+        #[cfg(target_arch = "x86_64")]
+        for appel in [libc::SYS_utime, libc::SYS_utimes, libc::SYS_futimesat] {
+            f.refuser(appel, 0, &[]);
+        }
+        for appel in [libc::SYS_fsetxattr, libc::SYS_fremovexattr, libc::SYS_fchown] {
+            f.refuser(appel, non, &[]);
+        }
     }
     // Ouvrir en lecture en tronquant : avant la version 3, Landlock n'y voit qu'une lecture.
     let tronque = |arg| [Si::Bits(arg, libc::O_TRUNC as u32), Si::SansBits(arg, libc::O_ACCMODE as u32)];

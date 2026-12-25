@@ -5,6 +5,29 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [docker-v0.4.0] — 2026-12-25
+
+### Nouveautés
+- **Trois dispositions** sur ordinateur, au choix de chaque compte : Classique, Étagères (accueil, reprise de lecture, séries) et
+  Tableau dense (tableau, fiche à onglets, tâches du serveur).
+- **Scripts Python** pour les administrateurs : Bedetheque, Comic Vine, nettoyage, Library Organizer, conversion en WebP, et vos propres
+  scripts déposés sur le serveur. Désactivés par défaut. Un script ne peut lire ni les comptes, ni les mots de passe.
+- **Fichiers des livres** modifiables par les scripts, seulement si vous l'activez dans le compose.
+- **Fiches de la base ComicRack** modifiables par un administrateur, sur choix explicite. Seuls les champs changés sont écrits ; une fiche
+  modifiée entre-temps par ComicRack n'est pas écrasée. L'avancement et les listes n'y sont jamais écrits.
+- **Téléphone** : de 2 à 5 colonnes de couvertures.
+
+### Corrections
+- L'ancien mot de passe MySQL saisi dans l'interface est effacé des données après une première connexion réussie avec le fichier secret.
+- Bilan des listes d'un compte limité : plus de faux écart avec ComicRack.
+
+### À savoir pour la mise à jour
+- Rien ne change d'office : disposition Classique, scripts désactivés, base ComicRack en lecture seule.
+- Sauvegarder la bibliothèque et la base ComicRack avant d'autoriser une écriture.
+
+### Recette
+- [recette/docker-v0.4.0.md](recette/docker-v0.4.0.md)
+
 ## [docker-v0.3.0] — 2026-12-24
 
 ### Nouveautés

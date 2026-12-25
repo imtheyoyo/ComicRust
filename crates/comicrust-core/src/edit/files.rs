@@ -499,8 +499,13 @@ fn is_cross_device(e: &std::io::Error) -> bool {
     }
 }
 
+/// Un seul et même fichier (lien dur, autre casse) ?
+pub fn meme_fichier(a: &Path, b: &Path) -> bool {
+    same_file::is_same_file(a, b).unwrap_or(false)
+}
+
 /// Mêmes octets ?
-fn same_content(a: &Path, b: &Path) -> std::io::Result<bool> {
+pub fn meme_contenu(a: &Path, b: &Path) -> std::io::Result<bool> {
     use std::io::Read;
     let (mut fa, mut fb) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
     if fa.metadata()?.len() != fb.metadata()?.len() {
@@ -519,37 +524,70 @@ fn same_content(a: &Path, b: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// Copie `from` vers `to` (qui ne doit pas exister), vérifie le contenu, garde la date de
-/// modification, puis supprime `from`. En cas d'échec, la copie est supprimée.
+/// Nom provisoire de la copie de `to`, dans le même dossier. Toujours le même pour une destination : une copie
+/// interrompue par une coupure est remplacée à la tentative suivante.
+pub fn provisoire(to: &Path) -> PathBuf {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    to.file_name().hash(&mut h);
+    to.with_file_name(format!(".comicrust-{:016x}.tmp", h.finish()))
+}
+
+/// Déplace entre deux volumes : copie `from` sous un nom provisoire dans le dossier de `to` (qui ne doit pas exister),
+/// reprend ses droits et sa date, la vérifie, lui donne son nom sans rien remplacer, puis seulement supprime `from`.
+///
+/// Une coupure laisse donc l'original intact, avec au pire un fichier provisoire ou une copie complète ; jamais un
+/// fichier tronqué sous le nom final. En cas d'échec, ce qui a été créé ici est supprimé.
 pub(crate) fn copy_then_delete(from: &Path, to: &Path) -> Result<(), Error> {
-    let mut created = false;
-    let res = (|| -> Result<(), Error> {
-        {
-            let mut src = std::fs::File::open(from)?;
-            let mut dst = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
-            created = true;
-            std::io::copy(&mut src, &mut dst)?;
-            dst.sync_all()?;
-            if let Ok(t) = src.metadata().and_then(|m| m.modified()) {
-                let _ = dst.set_modified(t);
-            }
+    let tmp = provisoire(to);
+    let _ = std::fs::remove_file(&tmp);
+    let copie = (|| -> Result<(), Error> {
+        let mut src = std::fs::File::open(from)?;
+        let meta = src.metadata()?;
+        let mut dst = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        std::io::copy(&mut src, &mut dst)?;
+        // Windows : `Permissions` n'est que l'attribut « lecture seule », qui gênerait la suite.
+        #[cfg(unix)]
+        dst.set_permissions(meta.permissions())?;
+        if let Ok(t) = meta.modified() {
+            let _ = dst.set_modified(t);
         }
-        if !same_content(from, to)? {
+        dst.sync_all()?;
+        drop(dst);
+        if !meme_contenu(from, &tmp)? {
             return Err(Error::Io(std::io::Error::other(format!(
                 "copie de {} vers {} différente de l'original",
                 from.display(),
                 to.display()
             ))));
         }
-        std::fs::remove_file(from)?;
+        rename_no_replace(&tmp, to)?;
         Ok(())
     })();
-    // Copie ratée : on ne supprime que le fichier créé ici (jamais une destination qui
-    // existait déjà), et seulement si l'original est toujours là.
-    if res.is_err() && created && from.exists() {
-        let _ = std::fs::remove_file(to);
+    if let Err(e) = copie {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
     }
-    res
+    synchroniser_dossier(to);
+    if let Err(e) = std::fs::remove_file(from) {
+        // L'original reste : la copie complète, créée ici, est retirée.
+        if from.exists() {
+            let _ = std::fs::remove_file(to);
+        }
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// Le nouveau nom de `fichier` survit à une coupure de courant (sans effet sous Windows, ni si le système de fichiers
+/// ne le permet pas).
+fn synchroniser_dossier(fichier: &Path) {
+    #[cfg(unix)]
+    if let Some(d) = fichier.parent().and_then(|d| std::fs::File::open(d).ok()) {
+        let _ = d.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = fichier;
 }
 
 /// Renomme `from` en `to` **sans jamais remplacer** un fichier `to` qui existerait
@@ -698,7 +736,11 @@ pub fn undo_move(m: &MovedFile) -> Result<(), Error> {
     } else if same {
         std::fs::rename(&m.to, &m.from).map_err(Error::from)
     } else {
-        rename_no_replace(&m.to, &m.from).map_err(Error::from)
+        match rename_no_replace(&m.to, &m.from) {
+            // Plusieurs disques réunis (mergerfs) : l'aller et le retour ne se font pas forcément pareil.
+            Err(e) if is_cross_device(&e) => copy_then_delete(&m.to, &m.from),
+            r => r.map_err(Error::from),
+        }
     };
     if res.is_ok() {
         for d in m.created_dirs.iter().rev() {

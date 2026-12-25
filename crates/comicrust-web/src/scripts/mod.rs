@@ -80,6 +80,9 @@ pub struct ServiceScripts {
     pub sans_protection: bool,
     pub ecriture: bool,
     pub python: PathBuf,
+    /// Dossier qui ne contient que `comicrust.py`, écrit par le serveur et seulement lu par les scripts : il passe avant la
+    /// bibliothèque standard de Python.
+    pub module: PathBuf,
     pub fournis: PathBuf,
     pub personnels: PathBuf,
     /// Racines de bibliothèque, telles que déclarées.
@@ -102,6 +105,7 @@ impl ServiceScripts {
             sans_protection: false,
             ecriture: c.ecriture,
             python: PathBuf::from("python3"),
+            module: data.join("serveur").join("scripts-python"),
             fournis: c.fournis.clone(),
             personnels: c.personnels.clone(),
             bibliotheques: bibliotheques.to_vec(),
@@ -138,6 +142,10 @@ impl ServiceScripts {
 
     fn preparer(&mut self, c: &ConfigServeurScripts, data: &Path) -> Result<(), String> {
         self.python = trouver_python(&c.python)?;
+        // Rien d'autre que ce module, même si une version précédente ou une panne y a laissé un fichier.
+        let _ = std::fs::remove_dir_all(&self.module);
+        comicrust_core::scripting::write_module(&self.module)
+            .map_err(|e| format!("module comicrust non écrit ({}) : {e}", self.module.display()))?;
         let landlock =
             if c.sans_landlock { Err("protection Landlock absente".into()) } else { noyau::version_landlock() };
         if let Err(m) = landlock {
@@ -167,14 +175,15 @@ impl ServiceScripts {
             livres: Vec::new(),
             ecrire_livres: false,
             travail: travail.to_path_buf(),
-            module: travail.join("python"),
+            module: self.module.clone(),
             memoire: self.memoire,
             version_max: None,
         };
         let sortie = std::process::Command::new(&self.programme)
             .args(p.arguments()?)
             .arg(&self.python)
-            .args(["-I", "-c", "import json, ssl, sys, threading; print('pret', sys.version_info[0])"])
+            .args(["-I", "-c", "import json, ssl, sys, threading; sys.path.insert(0, sys.argv[1]); import comicrust; print('pret', sys.version_info[0])"])
+            .arg(&self.module)
             .env_clear()
             .envs(regles::environnement(&p, &self.personnels))
             .stdin(std::process::Stdio::null())

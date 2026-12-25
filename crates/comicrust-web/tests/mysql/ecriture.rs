@@ -337,28 +337,57 @@ fn bilan_des_listes_d_un_compte_limite() {
     assert!(d.b.ok(&d.admin, "arbre_listes", json!({})).to_string().contains("nbComicrack"));
 }
 
-// ───────────────────────────── Ancien mot de passe (sans serveur MySQL) ─────────────────────────────
-
-/// Fichier secret déclaré pour le même serveur : l'ancien mot de passe chiffré quitte `/data` au démarrage.
+/// Un jeton MCP, même d'administrateur, ne modifie pas la base de ComicRack ; il garde le reste.
 #[test]
-fn ancien_mot_de_passe_retire_quand_le_fichier_le_remplace() {
+fn mcp_ne_modifie_pas_les_fiches_de_comicrack() {
+    let Some(mut d) = en_ecriture() else { return };
+    let jeton = jeton(&d.b, &d.admin);
+    let avant = d.cr.tout();
+    let dm = json!({ "demande": { "ids": [A], "champs": [{ "nom": "Rating", "valeur": "4" }] } });
+    let refus = mcp(&d.b, &jeton, "appliquer_modifications", dm);
+    assert!(refus.starts_with("403 : ") && refus.contains("ne se modifient pas par MCP"), "{refus}");
+    assert_eq!(d.cr.tout(), avant);
+    // Ce que l'interface a écrit ne s'annule pas non plus par MCP.
+    modifier(&d, A, "Rating", "4", None);
+    let ecrit = d.cr.tout();
+    assert_eq!(mcp(&d.b, &jeton, "annuler_derniere_action", json!({})), refus);
+    assert_eq!(d.cr.tout(), ecrit);
+    let c: Value = serde_json::from_str(&mcp(&d.b, &jeton, "capacites", json!({}))).unwrap();
+    assert_eq!((&c["base"]["modifiable"], &c["base"]["fichesSeulement"]), (&json!(false), &json!(false)));
+    // L'avancement est au compte.
+    let marquer = json!({ "ids": [A], "lu": true });
+    assert!(!mcp(&d.b, &jeton, "marquer_lecture", marquer).starts_with("403"));
+    assert!(mcp(&d.b, &jeton, "annuler_derniere_action", json!({})).contains("\"ok\":true"));
+    assert_eq!(d.cr.tout(), ecrit);
+    assert_eq!(annuler(&d)["ok"], json!(true), "toujours annulable dans l'interface");
+}
+
+// ───────────────────────────── Ancien mot de passe ─────────────────────────────
+
+/// L'ancien mot de passe chiffré quitte `/data` quand MySQL a accepté celui du fichier secret, pas avant.
+#[test]
+fn ancien_mot_de_passe_retire_apres_une_connexion_reussie() {
     use std::os::unix::fs::PermissionsExt;
+    let Some(cr) = Comicrack::nouveau() else { return };
     let b = Banc::regle(Delais::default(), |r, c| {
         let serveur = std::fs::read_to_string(r.join("serveur-mysql")).ok();
         c.mysql_mot_de_passe_fichier = serveur.is_some().then(|| r.join("secret-mysql"));
         c.mysql_serveur = serveur;
     });
+    let (port, utilisateur) = (cr.relais.port, cr.utilisateur.clone());
     let serveur = Path::new(&b.chemin("data/serveur")).to_path_buf();
     let secrets = Secrets { cle_data: serveur.join("cle"), ..Default::default() };
-    let pour = Destinataire { serveur: "127.0.0.1", port: 1, utilisateur: "lecteur" };
+    let pour = Destinataire { serveur: "127.0.0.1", port, utilisateur: &utilisateur };
     let chiffre = || json!(secrets.chiffrer(&SECRET, &pour).unwrap());
     let mut reglage = json!({ "revision": 3, "reglage": { "cible": "comicrack",
-        "serveur": "127.0.0.1", "port": 1, "utilisateur": "lecteur", "base": "comics_test", "chiffre": chiffre(),
+        "serveur": "127.0.0.1", "port": port, "utilisateur": utilisateur, "base": cr.base, "chiffre": chiffre(),
         "comicdb": null, "ecriture": true, "ouverte_aux_comptes": true,
         "correspondances": [{ "base": r"\\SERVEUR\partage", "dossier": b.chemin("bd") }] } });
-    let cote = |base: &str| json!({ "serveur": "127.0.0.1", "port": 1, "utilisateur": "lecteur", "base": base, "chiffre": chiffre() });
+    let cote = |base: &str| json!({ "serveur": "127.0.0.1", "port": port, "utilisateur": utilisateur, "base": base, "chiffre": chiffre() });
     let mut migration = json!({ "id": "m1", "compte": "x", "lancee_par": "alice", "source_commune": true,
-        "source": { "comicrack": { "connexion": cote("a"), "comicdb": null } }, "cible": { "comicrust": cote("b") },
+        "source": { "comicrack": { "connexion": cote(&cr.base), "comicdb": null } },
+        // Base disparue depuis : c'est le même utilisateur, donc le même mot de passe.
+        "cible": { "comicrust": cote("comicrust_test_disparue") },
         "genre_cible": "mysql", "nature": "import", "correspondances": null,
         "options": { "listes": true, "dossiers": true, "moi": false }, "etape": "echec", "fait": 1, "total": 2,
         "source_texte": "a", "cible_texte": "b", "debut": "x", "fin": null, "message": null, "bilan": null,
@@ -368,27 +397,38 @@ fn ancien_mot_de_passe_retire_quand_le_fichier_le_remplace() {
     std::fs::write(&f2, migration.to_string()).unwrap();
     let lire = |f: &Path| -> Value { serde_json::from_slice(&std::fs::read(f).unwrap()).unwrap() };
 
-    // Pas de fichier déclaré, fichier absent, vide, ou pour un autre serveur : rien n'est retiré.
+    // Fichier non déclaré, absent, vide, au contenu faux, pour un autre serveur, ou MySQL arrêté : rien n'est retiré.
     let mut b = b.relancer();
     let (secret, declare) = (b.chemin("secret-mysql"), b.chemin("serveur-mysql"));
+    let ici = format!("127.0.0.1:{port}");
     let intact = |quand: &str| {
+        std::thread::sleep(Duration::from_millis(600));
         assert_eq!(lire(&f1), reglage, "{quand}");
         assert_eq!(lire(&f2), migration, "{quand}");
     };
-    intact("sans fichier");
-    std::fs::write(&declare, "127.0.0.1:1").unwrap();
-    b = b.relancer();
-    intact("fichier absent");
-    std::fs::write(&secret, "\n").unwrap();
-    b = b.relancer();
-    intact("fichier vide");
-    std::fs::write(&secret, "autre-mot").unwrap();
+    intact("non déclaré");
+    std::fs::write(&declare, &ici).unwrap();
+    for (quand, contenu) in [("absent", None), ("vide", Some("\n")), ("faux", Some("MauvaisMotDePasse43"))] {
+        if let Some(c) = contenu {
+            std::fs::write(&secret, c).unwrap();
+        }
+        b = b.relancer();
+        intact(quand);
+    }
+    std::fs::write(&secret, SECRET.as_str()).unwrap();
     std::fs::write(&declare, "127.0.0.1:2").unwrap();
     b = b.relancer();
     intact("autre serveur");
+    std::fs::write(&declare, &ici).unwrap();
+    cr.relais.couper();
+    b = b.relancer();
+    intact("MySQL arrêté");
+    cr.relais.retablir();
 
-    std::fs::write(&declare, "127.0.0.1:1").unwrap();
     let _b = b.relancer();
+    attendre_que("ancien mot de passe retiré", || {
+        ![&f1, &f2].iter().any(|f| std::fs::read_to_string(f).unwrap().contains("chiffre"))
+    });
     reglage["reglage"].as_object_mut().unwrap().remove("chiffre");
     migration["source"]["comicrack"]["connexion"].as_object_mut().unwrap().remove("chiffre");
     migration["cible"]["comicrust"].as_object_mut().unwrap().remove("chiffre");

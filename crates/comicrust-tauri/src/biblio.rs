@@ -825,6 +825,7 @@ impl Biblio {
         }
         self.negatif.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.synchroniser_historique();
+        self.reprendre_deplacements();
         true
     }
 

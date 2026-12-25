@@ -16,9 +16,13 @@
 //!   (`undo_move_blocker`). `undo_move` ne remplace jamais un fichier et ne supprime que ce que
 //!   l'action a créé : la copie faite pour un déplacement entre volumes (une fois l'original
 //!   recopié et vérifié) et les dossiers créés, **s'ils sont vides**.
-//! - Les fiches sont écrites **après** les fichiers, en une seule écriture contrôlée
-//!   (`comicrust_core::edit::restore_books`). Si cette écriture est refusée (conflit de dernière
-//!   minute, base injoignable), les fichiers sont remis où l'action les avait mis.
+//! - Les fiches sont écrites **après** les fichiers (`comicrust_core::edit::restore_books`).
+//!   - Base de ComicRust : une seule transaction pour toutes. Si elle est refusée (conflit de dernière minute, base
+//!     injoignable), tous les fichiers sont remis où l'action les avait mis.
+//!   - Base de ComicRack : une transaction par fiche, donc aussi **un livre à la fois**, fichier et fiche ensemble. Un
+//!     refus ne touche que ce livre, dont le fichier est remis ; les autres sont annulés et le message le nomme.
+//! - Chaque déplacement est noté le temps de l'opération ([`crate::deplacements`]) : une coupure se répare à l'ouverture
+//!   suivante.
 //!
 //! # Verrous et affichage
 //!
@@ -38,9 +42,11 @@
 
 use crate::avancement::Avancement;
 use crate::biblio::Biblio;
-use crate::edition::{cible_de, refus_ecriture_base, Cible};
+use crate::deplacements::Suivi;
+use crate::edition::{cible_de, compteur_deplacement, refus_ecriture_base, Cible};
 use crate::historique::{ErreurAnnulation, Inverse};
 use crate::lecteur::Lecteur;
+use comicrust_core::db::{DbConfig, WriteReport};
 use comicrust_core::edit::files::{move_file, undo_move, undo_move_blocker, MovedFile};
 use comicrust_core::edit::{restore_books, EditTarget, RestoreItem, RestoreReport, RestoreScope};
 use comicrust_core::library::LibraryBook;
@@ -78,6 +84,12 @@ pub struct EntreeFiche {
 pub struct Deplacement {
     pub livre: String,
     pub fichier: MovedFile,
+}
+
+impl Deplacement {
+    fn concerne(&self, e: &EntreeFiche) -> bool {
+        self.livre.eq_ignore_ascii_case(&e.avant.id)
+    }
 }
 
 /// Fiches et fichiers à remettre (« Modifier N livres », script, renommage / déplacement).
@@ -192,8 +204,8 @@ impl Biblio {
     /// Historique d'un script appliqué (`script_appliquer`) : fiches d'avant des livres modifiés
     /// (`EditReport::before`) et fichiers renommés (`Resultat::moves`). Rien n'est empilé si rien
     /// n'a changé, ni si l'application a échoué (`fatal`). Les ComicInfo.xml écrits ne sont pas
-    /// restaurés ([`NOTE_COMICINFO`]) ; les compteurs sont relus à la fin, car l'écriture des
-    /// ComicInfo.xml et les renommages ont encore écrit les fiches.
+    /// restaurés ([`NOTE_COMICINFO`]). Les compteurs sont ceux que l'application a elle-même écrits : une fiche que
+    /// ComicRack change aussitôt après n'est plus annulable. Relus seulement si des ComicInfo.xml ont été écrits.
     pub(crate) fn empiler_script(&self, nom: &str, r: &crate::scripts::apercu::Resultat, pre: &HashMap<String, i64>) {
         if r.fatal.is_some() {
             return;
@@ -206,19 +218,29 @@ impl Biblio {
             }
         }
         for m in &r.moves {
+            let compteur = compteur_deplacement(m);
             delta.deplacements.push(Deplacement { livre: m.book.id.clone(), fichier: m.moved.clone() });
-            if !delta.entrees.iter().any(|e| e.avant.id.eq_ignore_ascii_case(&m.book.id)) {
+            if let Some(e) = delta.entrees.iter_mut().find(|e| e.avant.id.eq_ignore_ascii_case(&m.book.id)) {
+                e.compteur = compteur.unwrap_or(e.compteur);
+            } else {
                 // Livre seulement renommé : on ne remet que l'emplacement du fichier.
                 let mut avant = m.book.clone();
                 avant.file =
                     Some(m.fichier_base.clone().unwrap_or_else(|| m.moved.from.to_string_lossy().into_owned()));
-                delta.entrees.push(EntreeFiche::nouvelle(avant, 0, RestoreScope::Location, false, pre));
+                delta.entrees.push(EntreeFiche::nouvelle(
+                    avant,
+                    // Fiche inchangée (casse seule) : elle a toujours le compteur d'avant.
+                    compteur.or_else(|| pre.get(&m.book.id.to_ascii_lowercase()).copied()).unwrap_or(0),
+                    RestoreScope::Location,
+                    false,
+                    pre,
+                ));
             }
         }
         if delta.entrees.is_empty() {
             return;
         }
-        if !self.actualiser_compteurs(&mut delta) {
+        if r.infos_demandees && !self.actualiser_compteurs(&mut delta) {
             return;
         }
         self.empiler_fiches(format!("{LIBELLE_SCRIPT}{nom}"), delta);
@@ -237,6 +259,15 @@ impl EntreeFiche {
     ) -> Self {
         let compteur_avant = compteurs_avant.get(&avant.id.to_ascii_lowercase()).copied();
         EntreeFiche { avant, compteur, compteur_avant, portee, info_ecrit }
+    }
+
+    fn a_remettre(&self, book: LibraryBook) -> RestoreItem {
+        RestoreItem {
+            book,
+            counter: self.compteur,
+            scope: self.portee,
+            mark_info_dirty: self.info_ecrit && self.portee == RestoreScope::Full,
+        }
     }
 }
 
@@ -307,8 +338,16 @@ impl DeltaFiches {
                 "{m} : annulation impossible (l'action est retirée de l'historique)."
             )));
         }
-        // 3. Fichiers remis, en ordre inverse.
         let lecteur = biblio.lecteur_branche();
+        if let Cible::Comicrack(cfg) = &cible {
+            return self.annuler_par_livre(biblio, cfg, lecteur.as_ref());
+        }
+        // 3. Fichiers remis, en ordre inverse.
+        let suivis: Vec<(&Deplacement, Suivi)> = self
+            .deplacements
+            .iter()
+            .map(|d| (d, Suivi::noter(biblio.data(), &d.livre, &d.fichier.to, &d.fichier.from)))
+            .collect();
         let mut defaits: Vec<&Deplacement> = Vec::new();
         let mut echecs: Vec<(&Deplacement, String)> = Vec::new();
         for d in self.deplacements.iter().rev() {
@@ -334,25 +373,23 @@ impl DeltaFiches {
                     _ => continue,
                 }
             }
-            items.push(RestoreItem {
-                book: avant,
-                counter: e.compteur,
-                scope: e.portee,
-                mark_info_dirty: e.info_ecrit && e.portee == RestoreScope::Full,
-            });
+            items.push(e.a_remettre(avant));
         }
         let rapport = {
             let ecrire = |cible: EditTarget<'_>| restore_books(cible, &items);
             match &cible {
                 Cible::Store(cfg) => Store::open_existing(cfg).and_then(|mut st| ecrire(EditTarget::Store(&mut st))),
-                Cible::Comicrack(cfg) => ecrire(EditTarget::ComicRack(cfg)),
-                Cible::LectureSeule(m) => return Err(ErreurAnnulation::Impossible(m.clone())),
+                // Déjà traitées : base de ComicRack plus haut, lecture seule par `raison_refus`.
+                Cible::Comicrack(_) | Cible::LectureSeule(_) => {
+                    return Err(ErreurAnnulation::Impossible(crate::edition::AUCUNE_BIBLIOTHEQUE.into()))
+                }
             }
         };
         let rapport = match rapport {
             Ok(r) => r,
             Err(e) => {
                 let rollback = refaire(&defaits);
+                rayer(suivis);
                 return Err(ErreurAnnulation::Impossible(format!(
                     "base inaccessible, rien n'a été annulé : {e}{rollback}"
                 )));
@@ -361,17 +398,18 @@ impl DeltaFiches {
         if !rapport.missing.is_empty() || !rapport.conflicts.is_empty() {
             // Modification de dernière minute : fichiers remis là où l'action les avait mis.
             let rollback = refaire(&defaits);
+            rayer(suivis);
             return Err(ErreurAnnulation::Conflit(format!(
                 "Un livre a été modifié pendant l'annulation : annulation impossible (l'action est retirée de l'historique).{rollback}"
             )));
         }
+        rayer(suivis);
         // 5. Affichage et surveillance.
         publier(biblio, &rapport, lecteur.as_ref(), &defaits, items.iter().any(|i| i.scope == RestoreScope::Full));
         // Les actions précédentes sur ces livres doivent retrouver le nouveau compteur des lignes.
-        let nouveaux: HashMap<String, i64> = match (&rapport.comicrack, rapport.store_counter) {
-            (Some(w), _) => w.written.iter().map(|x| (x.id.to_ascii_lowercase(), x.record.counter)).collect(),
-            (None, Some(c)) => rapport.written.iter().map(|b| (b.id.to_ascii_lowercase(), c)).collect(),
-            _ => HashMap::new(),
+        let nouveaux: HashMap<String, i64> = match rapport.store_counter {
+            Some(c) => rapport.written.iter().map(|b| (b.id.to_ascii_lowercase(), c)).collect(),
+            None => HashMap::new(),
         };
         let chaine: Vec<(String, i64, i64)> = self
             .entrees
@@ -393,6 +431,228 @@ impl DeltaFiches {
         }
         Ok(())
     }
+}
+
+/// Raye les déplacements terminés. Un fichier qui n'est ni remis ni resté en place (son échec est dans le message) reste
+/// noté.
+fn rayer(suivis: Vec<(&Deplacement, Suivi)>) {
+    for (d, s) in suivis {
+        if d.fichier.from.is_file() || d.fichier.to.is_file() {
+            s.fini();
+        }
+    }
+}
+
+/// Au-delà, la base ne répond plus aux écritures : les livres suivants ne sont pas essayés.
+const ECHECS_DE_SUITE: usize = 3;
+
+/// Sort d'un livre dans une annulation livre par livre.
+enum Issue {
+    Fait(Box<RestoreReport>),
+    /// Fiche changée ou supprimée entre-temps : ce livre ne s'annulera plus.
+    Perdu,
+    /// Pas annulé, peut l'être plus tard. `fiche_seule` : son fichier est déjà revenu et n'a pas pu repartir.
+    Reste {
+        motif: String,
+        fiche_seule: bool,
+    },
+}
+
+impl DeltaFiches {
+    /// Base de ComicRack : fichier et fiche défaits ensemble, un livre à la fois (dernier déplacé d'abord).
+    fn annuler_par_livre(
+        &self,
+        biblio: &Biblio,
+        cfg: &DbConfig,
+        lecteur: Option<&Lecteur>,
+    ) -> Result<(), ErreurAnnulation> {
+        let mut ordre: Vec<&EntreeFiche> = Vec::new();
+        for d in self.deplacements.iter().rev() {
+            let e = self.entrees.iter().find(|e| e.avant.id.eq_ignore_ascii_case(&d.livre));
+            ordre.extend(e.filter(|e| !ordre.iter().any(|o| std::ptr::eq(*o, *e))));
+        }
+        let deplaces = ordre.len();
+        ordre.extend(self.entrees.iter().filter(|e| !self.deplacements.iter().any(|d| d.concerne(e))));
+        let mut issues: Vec<(&EntreeFiche, Issue)> = Vec::new();
+        // Sans fichier, rien ne peut se désaccorder : ces fiches partent ensemble.
+        let (avec, sans) = ordre.split_at(deplaces);
+        let mut echecs = 0;
+        for e in avec {
+            let issue = if echecs >= ECHECS_DE_SUITE {
+                Issue::Reste { motif: "pas essayé, la base refuse les écritures".into(), fiche_seule: false }
+            } else {
+                let siens: Vec<&Deplacement> = self.deplacements.iter().rev().filter(|d| d.concerne(e)).collect();
+                self.annuler_un_livre(biblio, cfg, lecteur, e, &siens)
+            };
+            echecs = if matches!(issue, Issue::Reste { .. }) { echecs + 1 } else { 0 };
+            issues.push((e, issue));
+        }
+        if !sans.is_empty() {
+            issues.extend(remettre_fiches(cfg, sans));
+        }
+        self.conclure(biblio, lecteur, issues)
+    }
+
+    fn annuler_un_livre(
+        &self,
+        biblio: &Biblio,
+        cfg: &DbConfig,
+        lecteur: Option<&Lecteur>,
+        e: &EntreeFiche,
+        siens: &[&Deplacement],
+    ) -> Issue {
+        let suivis: Vec<(&Deplacement, Suivi)> =
+            siens.iter().map(|d| (*d, Suivi::noter(biblio.data(), &d.livre, &d.fichier.to, &d.fichier.from))).collect();
+        let chemins: Vec<PathBuf> = siens.iter().map(|d| d.fichier.to.clone()).collect();
+        let _libere = lecteur.map(|l| l.liberer(&chemins));
+        let mut defaits: Vec<&Deplacement> = Vec::new();
+        let mut echec = None;
+        for d in siens {
+            match undo_move(&d.fichier) {
+                Ok(()) => defaits.push(d),
+                Err(m) => {
+                    echec = Some(Issue::Reste { motif: m.to_string(), fiche_seule: false });
+                    break;
+                }
+            }
+        }
+        let issue = echec.unwrap_or_else(|| {
+            let mut v = remettre_fiches(cfg, &[e]);
+            v.pop().map_or(Issue::Perdu, |(_, i)| i)
+        });
+        if matches!(issue, Issue::Fait(_)) {
+            rayer(suivis);
+            return issue;
+        }
+        // La fiche n'a pas suivi : le fichier repart où elle le dit.
+        let rollback = refaire(&defaits);
+        if rollback.is_empty() {
+            rayer(suivis);
+            return issue;
+        }
+        // Resté noté : l'ouverture suivante de la bibliothèque réessaiera.
+        let motif = match issue {
+            Issue::Reste { motif, .. } => motif,
+            _ => "fiche modifiée entre-temps".into(),
+        };
+        Issue::Reste { motif: format!("{motif}.{rollback}"), fiche_seule: true }
+    }
+
+    /// Affichage, historique et message d'une annulation livre par livre.
+    fn conclure(
+        &self,
+        biblio: &Biblio,
+        lecteur: Option<&Lecteur>,
+        issues: Vec<(&EntreeFiche, Issue)>,
+    ) -> Result<(), ErreurAnnulation> {
+        let (mut faits, mut perdus, mut restes) = (0, Vec::new(), Vec::new());
+        let mut reste = DeltaFiches::default();
+        let mut chaine = Vec::new();
+        for (e, issue) in issues {
+            let siens = self.deplacements.iter().filter(|d| d.concerne(e));
+            match issue {
+                Issue::Fait(r) => {
+                    faits += 1;
+                    publier(biblio, &r, lecteur, &siens.collect::<Vec<_>>(), e.portee == RestoreScope::Full);
+                    let ecrite = r.comicrack.as_ref().and_then(|w| w.written.first()).map(|w| w.record.counter);
+                    if let Some(avant) = e.compteur_avant {
+                        chaine.push((e.avant.id.to_ascii_lowercase(), avant, ecrite.unwrap_or(e.compteur)));
+                    }
+                }
+                Issue::Perdu => perdus.push(e.avant.caption()),
+                Issue::Reste { motif, fiche_seule } => {
+                    restes.push((e.avant.caption(), motif));
+                    reste.entrees.push(e.clone());
+                    if !fiche_seule {
+                        reste.deplacements.extend(siens.cloned());
+                    }
+                }
+            }
+        }
+        biblio.historique().rechainer(&chaine);
+        if perdus.is_empty() && restes.is_empty() {
+            return Ok(());
+        }
+        // Dossiers créés par l'action et encore là : au dernier livre remis de les retirer.
+        let mut dossiers: Vec<PathBuf> =
+            self.deplacements.iter().flat_map(|d| d.fichier.created_dirs.clone()).collect();
+        dossiers.retain(|d| d.is_dir());
+        dossiers.sort_by_key(|d| d.components().count());
+        dossiers.dedup();
+        if let Some(d) = reste.deplacements.first_mut() {
+            d.fichier.created_dirs = dossiers;
+        }
+        let mut m = if faits > 0 {
+            format!(
+                "Annulation partielle : {} annulé{}.",
+                libelle_livres("", faits).trim(),
+                if faits > 1 { "s" } else { "" }
+            )
+        } else {
+            "Rien n'a été annulé.".to_string()
+        };
+        if !perdus.is_empty() {
+            m.push_str(&format!(" Modifiés entre-temps, laissés tels quels : {}.", citer(&perdus)));
+        }
+        if let Some((_, motif)) = restes.first() {
+            let titres: Vec<String> = restes.iter().map(|r| r.0.clone()).collect();
+            m.push_str(&format!(" Pas encore annulés, « Annuler » peut être relancé : {} ({motif}).", citer(&titres)));
+        }
+        biblio.historique().garder_reste((!reste.entrees.is_empty()).then_some(Inverse::Fiches(reste)));
+        Err(ErreurAnnulation::Partielle(m))
+    }
+}
+
+/// « A », « B », « C » et 4 autres.
+fn citer(titres: &[String]) -> String {
+    const MAX: usize = 5;
+    let cites: Vec<String> = titres.iter().take(MAX).map(|t| format!("« {t} »")).collect();
+    let suite = titres.len().saturating_sub(MAX);
+    let autres = if suite > 0 { format!(" et {suite} autre(s)") } else { String::new() };
+    format!("{}{autres}", cites.join(", "))
+}
+
+/// Remet des fiches dans la base de ComicRack ; le sort de chacune.
+fn remettre_fiches<'a>(cfg: &DbConfig, entrees: &[&'a EntreeFiche]) -> Vec<(&'a EntreeFiche, Issue)> {
+    let items: Vec<RestoreItem> = entrees.iter().map(|e| e.a_remettre(e.avant.clone())).collect();
+    let r = match restore_books(EditTarget::ComicRack(cfg), &items) {
+        Ok(r) => r,
+        Err(m) => {
+            let reste = || Issue::Reste { motif: m.to_string(), fiche_seule: false };
+            return entrees.iter().map(|e| (*e, reste())).collect();
+        }
+    };
+    entrees
+        .iter()
+        .map(|e| {
+            let a = |l: &[String]| l.iter().any(|i| i.eq_ignore_ascii_case(&e.avant.id));
+            let ecrite = r.written.iter().find(|b| b.id.eq_ignore_ascii_case(&e.avant.id));
+            let issue = if ecrite.is_some() || a(&r.unchanged) {
+                // Ce qui concerne ce livre seul.
+                let comicrack = r.comicrack.as_ref().map(|w| WriteReport {
+                    written: w.written.iter().filter(|x| x.id.eq_ignore_ascii_case(&e.avant.id)).cloned().collect(),
+                    chemins: w
+                        .chemins
+                        .iter()
+                        .filter(|(i, _)| i.eq_ignore_ascii_case(&e.avant.id))
+                        .map(|(i, c)| (i.clone(), c.clone()))
+                        .collect(),
+                    ..Default::default()
+                });
+                Issue::Fait(Box::new(RestoreReport {
+                    written: ecrite.cloned().into_iter().collect(),
+                    comicrack,
+                    ..Default::default()
+                }))
+            } else if a(&r.conflicts) || a(&r.missing) {
+                Issue::Perdu
+            } else {
+                let motif = r.failed.iter().find(|(i, _)| i.eq_ignore_ascii_case(&e.avant.id)).map(|(_, m)| m.clone());
+                Issue::Reste { motif: motif.unwrap_or_else(|| "pas essayé".into()), fiche_seule: false }
+            };
+            (*e, issue)
+        })
+        .collect()
 }
 
 /// Remet les déplacements `defaits` là où l'action les avait mis (échec de l'écriture des fiches).
@@ -441,7 +701,13 @@ impl DeltaLecture {
                 return Err(ErreurAnnulation::Impossible("Un de ces livres est ouvert dans le lecteur.".into()));
             }
         }
-        self.fiches.annuler_tenu(biblio)?;
+        if let Err(e) = self.fiches.annuler_tenu(biblio) {
+            if let Some(Inverse::Fiches(fiches)) = biblio.historique().prendre_reste() {
+                let avancements = self.avancements.clone();
+                biblio.historique().garder_reste(Some(Inverse::Lecture(DeltaLecture { fiches, avancements })));
+            }
+            return Err(e);
+        }
         remettre_avancements(lecteur.as_ref(), &self.avancements);
         Ok(())
     }

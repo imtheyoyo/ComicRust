@@ -582,3 +582,16 @@ fn mysql_relocate_and_delete() {
     assert_eq!(counters(&mut conn), (0, 1));
     assert!(delete_books(&cfg, &[]).unwrap().deleted.is_empty());
 }
+
+/// Ce qu'une version future de ComicRack mettrait dans une page suit cette page, même déplacée.
+#[test]
+fn page_unknown_content_kept() {
+    let xml = "<ComicBook Id=\"1\"><Pages><Page Image=\"0\" Futur='a &amp; b' Type=\"FrontCover\" />\
+               <Page Image=\"1\" Key=\"k\" Neuf=\"1\"><Sous a=\"2\">x</Sous></Page><Page Image=\"2\"/></Pages></ComicBook>";
+    let pages = vec![page(2, None), page(1, Some("Letters")), page(0, None)];
+    let out = patch(xml, BookEdit::new("1").set("Pages", Value::Pages(pages)));
+    let attendu = "<ComicBook Id=\"1\"><Pages><Page Image=\"2\" />\
+                   <Page Image=\"1\" Type=\"Letters\" Neuf=\"1\"><Sous a=\"2\">x</Sous></Page>\
+                   <Page Image=\"0\" Futur='a &amp; b' /></Pages></ComicBook>";
+    assert_eq!(out, attendu);
+}

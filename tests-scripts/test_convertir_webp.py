@@ -139,6 +139,35 @@ class ConvertirWebp(unittest.TestCase):
         self.assertEqual(open(r["sauvegarde"], "rb").read(), avant)
         self.assertEqual(os.path.dirname(r["sauvegarde"]), os.path.join(self.tmp, "Originaux"))
 
+    @unittest.skipIf(os.name == "nt", "droits Unix")
+    def test_droits_de_l_original_gardes_par_descripteur(self):
+        chemin = self.standard()
+        os.chmod(chemin, 0o664)
+        os.chmod(self.tmp, 0o775)
+        etapes = []
+        vrais = os.fsync, os.replace
+
+        def suivi(nom, f):
+            return lambda *a: (etapes.append(nom), f(*a))[1]
+        # Version Docker : ``os.chmod`` sur un chemin ne fait rien.
+        with mock.patch.object(os, "chmod", lambda *a, **k: None), \
+                mock.patch.object(os, "fsync", suivi("fsync", vrais[0])), \
+                mock.patch.object(os, "replace", suivi("replace", vrais[1])):
+            r = m.convertir_cbz(chemin, sauvegarde="Originaux")
+        self.assertTrue(r["ecrit"])
+        self.assertEqual(etapes, ["fsync", "replace"])
+        self.assertEqual(os.stat(chemin).st_mode & 0o777, 0o664)
+        self.assertEqual(os.stat(r["sauvegarde"]).st_mode & 0o777, 0o664)
+        self.assertEqual(os.stat(os.path.dirname(r["sauvegarde"])).st_mode & 0o777, 0o775)
+
+    def test_prefixe_provisoire_donne_par_le_serveur(self):
+        chemin = self.standard()
+        with mock.patch.dict(os.environ, {"COMICRUST_PROVISOIRE": ".comicrust-provisoire-ab-"}), \
+                mock.patch.object(tempfile, "mkstemp", wraps=tempfile.mkstemp) as faux:
+            m.convertir_cbz(chemin)
+        self.assertEqual(faux.call_args.kwargs["prefix"], ".comicrust-provisoire-ab-")
+        self.assertEqual(faux.call_args.kwargs["suffix"], ".tmp")
+
     def test_conflit_de_nom_garde_l_original(self):
         c = self.cbz([("01.png", image("PNG")), ("01.webp", image("PNG"))])
         r = m.convertir_cbz(c)

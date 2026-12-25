@@ -33,6 +33,7 @@ import io
 import os
 import re
 import shutil
+import stat
 import tempfile
 import zipfile
 
@@ -158,6 +159,34 @@ def _maj_comicinfo(octets, pages):
     return (b"\xef\xbb\xbf" if bom else b"") + neuf.encode("utf-8")
 
 
+def _comme(fd, modele):
+    """Donne au fichier ou dossier ouvert ``fd`` les droits et le groupe de ``modele`` (``os.stat``). Par le
+    descripteur : la version Docker rend ``os.chmod`` sur un chemin sans effet. Sans objet sous Windows."""
+    if os.name == "nt":
+        return
+    try:
+        os.fchown(fd, -1, modele.st_gid)
+    except OSError:
+        pass  # groupe dont le compte n'est pas membre : le groupe par défaut reste
+    try:
+        os.fchmod(fd, stat.S_IMODE(modele.st_mode) & 0o777)
+    except OSError:
+        pass  # partage réseau sans droits Unix
+
+
+def _comme_chemin(chemin, modele):
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(chemin, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        _comme(fd, modele)
+    finally:
+        os.close(fd)
+
+
 def _nom_libre(dossier, nom):
     base, ext = os.path.splitext(nom)
     chemin = os.path.join(dossier, nom)
@@ -237,7 +266,9 @@ def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde
                 sortie.append((info, nom, donnees))
             if not bilan["convertis"]:
                 return bilan  # rien à gagner : fichier non réécrit
-            fd, tmp = tempfile.mkstemp(prefix=".webp-", suffix=".tmp", dir=dossier)
+            # Version Docker : préfixe propre à cette exécution, que le serveur nettoie si le script est tué.
+            fd, tmp = tempfile.mkstemp(prefix=os.environ.get("COMICRUST_PROVISOIRE") or ".webp-", suffix=".tmp",
+                                       dir=dossier)
             with os.fdopen(fd, "wb") as brut, zipfile.ZipFile(brut, "w") as zout:
                 for info, nom, donnees in sortie:
                     if os.path.basename(nom).casefold() == "comicinfo.xml":
@@ -247,20 +278,24 @@ def convertir_cbz(source, qualite=80, sans_perte=False, taille_max=0, sauvegarde
                     neuf.compress_type = (zipfile.ZIP_STORED if _extension(nom) in (".webp", ".jpg", ".jpeg", ".png")
                                           else zipfile.ZIP_DEFLATED)
                     zout.writestr(neuf, donnees)
+            # Sur le disque, avec les droits de l'original, avant de le remplacer (``mkstemp`` crée un fichier que
+            # seul son propriétaire peut lire).
+            with open(tmp, "rb+") as f:
+                os.fsync(f.fileno())
+                _comme(f.fileno(), os.stat(source))
         # Vérification de la nouvelle archive avant tout remplacement.
         with zipfile.ZipFile(tmp) as z:
             if z.testzip() is not None or len(z.namelist()) != len(sortie):
                 raise ConversionImpossible("nouvelle archive invalide ; fichier d'origine intact")
         if sauvegarde:
             dossier_sauvegarde = os.path.join(dossier, sauvegarde)
-            os.makedirs(dossier_sauvegarde, exist_ok=True)
+            if not os.path.isdir(dossier_sauvegarde):
+                os.makedirs(dossier_sauvegarde, exist_ok=True)
+                _comme_chemin(dossier_sauvegarde, os.stat(dossier))
             copie = _nom_libre(dossier_sauvegarde, os.path.basename(source))
             shutil.copy2(source, copie)
+            _comme_chemin(copie, os.stat(source))
             bilan["sauvegarde"] = copie
-        try:
-            shutil.copymode(source, tmp)
-        except OSError:
-            pass
         os.replace(tmp, source)  # atomique : l'original est remplacé d'un coup
         tmp = None
         bilan["apres"] = os.path.getsize(source)

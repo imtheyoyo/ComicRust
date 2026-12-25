@@ -19,7 +19,10 @@ use std::sync::Arc;
 use mysql::prelude::Queryable;
 use mysql::{AccessMode, Conn, TxOpts};
 
-use super::write::{canonical, chemins_en_base, parse_doc, patch_comic_book_xml, tag_attrs, Outcome, STORAGE_GUID};
+use super::write::{
+    canonical, chemins_en_base, pages_brutes, parse_doc, patch_comic_book_xml, tag_attrs, Outcome, PageBrute,
+    STORAGE_GUID,
+};
 use super::{connect, db_err, fichier_de, nettoyer, Cadre, Change, DbConfig, Record};
 use crate::chemins::Conversion;
 use crate::Error;
@@ -135,7 +138,22 @@ fn verifier_intact(avant: &str, apres: &str, changes: &[Change]) -> Result<(), E
         v.push(&xml[doc.root_close + fin.unwrap_or(0)..]);
         Ok(v)
     }
-    if garde(avant, &vises)? != garde(apres, &vises)? {
+    /// Ce que les pages ont d'inconnu, si la fiche a une liste de pages.
+    fn pages(xml: &str) -> Result<(Vec<PageBrute>, bool), Error> {
+        let doc = parse_doc(xml)?;
+        let c = doc.children.iter().find(|c| c.name == "Pages");
+        c.map_or(Ok(Default::default()), |c| pages_brutes(&xml[c.start..c.end]))
+    }
+    let pages_gardees = !vises.contains(&"Pages") || {
+        let ((anciennes, autre), (nouvelles, _)) = (pages(avant)?, pages(apres)?);
+        // Une page retirée de la liste emporte ce qu'elle avait ; pour les autres, tout doit y être.
+        let mut perdues = anciennes.iter().filter(|a| {
+            let meme = |b: &&PageBrute| b.image == a.image;
+            nouvelles.iter().any(|b| meme(&b)) && !nouvelles.contains(a)
+        });
+        !autre && perdues.next().is_none()
+    };
+    if !pages_gardees || garde(avant, &vises)? != garde(apres, &vises)? {
         return Err(Error::Database("la fiche préparée change plus que les champs demandés : rien n'est écrit".into()));
     }
     Ok(())
@@ -149,6 +167,8 @@ fn erreur_ecriture(e: mysql::Error) -> Error {
     };
     Error::Database(match code {
         1044 | 1142 | 1143 | 1227 => format!("{SANS_DROIT} ({e})"),
+        // MySQL 8 refuse de lui-même un caractère que la table ne sait pas garder ; en mode strict, MariaDB aussi.
+        1366 | 3988 => format!("{TEXTE_PERDU} ({e})"),
         1290 | 1836 => format!("Le serveur MySQL est en lecture seule ({e})"),
         1205 | 1213 => format!("fiche occupée par une autre connexion (ComicRack ?) : réessayer ({e})"),
         _ => e.to_string(),
@@ -223,10 +243,7 @@ pub(super) fn ecrire(
         tx.exec_first("SELECT update_counter, data FROM comics WHERE id = ?", (id,)).map_err(db_err)?;
     let attendue = Some((Some(numero), Some(neuve)));
     if relue != attendue {
-        return Err(Error::Database(
-            "la base ne garde pas ce texte à l'identique (jeu de caractères de la table « comics ») : rien n'est écrit"
-                .into(),
-        ));
+        return Err(Error::Database(TEXTE_PERDU.into()));
     }
     if let Err(e) = tx.commit() {
         // Coupure pendant la validation : la base dit ce qu'il en est.
@@ -245,6 +262,8 @@ pub(super) fn ecrire(
     Ok(Outcome::Written(Record { data, counter: numero }, 0))
 }
 
+const TEXTE_PERDU: &str =
+    "la base ne garde pas ce texte à l'identique (jeu de caractères de la table « comics ») : rien n'est écrit";
 const SANS_COMPTEUR: &str = "La table « changes » n'a pas la ligne attendue de ComicRack : rien n'est écrit";
 
 /// Les fiches de cette base peuvent-elles être modifiées avec cette connexion ? `Err` : le motif, à montrer à

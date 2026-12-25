@@ -3,11 +3,10 @@
 //! 1. **Gardien** ([`GARDIEN`]) : lancé par le serveur, jamais enfermé, il ne lit rien du script. Il adopte tous les
 //!    processus du script, même détachés, surveille leur nombre et leur mémoire, et les tue tous quand Python se
 //!    termine, quand le serveur le demande (`SIGTERM`) ou disparaît.
-//! 2. **Enfermé** ([`ENFERME`]) : pose les limites, les règles du noyau ([`super::noyau`]), écrit le module
-//!    `comicrust.py`, puis se remplace par Python.
+//! 2. **Enfermé** ([`ENFERME`]) : pose les limites, les règles du noyau ([`super::noyau`]),
+//!    puis se remplace par Python.
 
 use super::noyau::{self, droits, Enceinte};
-use comicrust_core::scripting::write_module;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -43,7 +42,7 @@ pub struct Politique {
     pub ecrire_livres: bool,
     /// Dossier de travail du compte.
     pub travail: PathBuf,
-    /// Dossier du module `comicrust.py`, dans `travail`.
+    /// Dossier du module `comicrust.py`, en lecture seule.
     pub module: PathBuf,
     /// Mémoire en octets.
     pub memoire: u64,
@@ -83,7 +82,6 @@ const REGLAGES_SYSTEME: &[&str] = &[
     "/etc/localtime",
     "/etc/timezone",
     "/etc/mime.types",
-    "/dev/zero",
     "/dev/random",
     "/dev/urandom",
 ];
@@ -176,6 +174,7 @@ fn preparer(p: &Politique) -> Result<(), String> {
             .chain(
                 p.livres.iter().map(|c| (c.as_path(), if p.ecrire_livres { droits::MODIFIER } else { droits::LIRE })),
             )
+            .chain([(p.module.as_path(), droits::LIRE)])
             .chain([(p.travail.as_path(), droits::TOUT)]);
         // Debian range des réglages de Python dans /etc/python3.x.
         let python = std::fs::read_dir("/etc").into_iter().flatten().flatten().map(|e| e.path());
@@ -192,9 +191,8 @@ fn preparer(p: &Politique) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&tmp);
     let _ = std::fs::remove_file(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| format!("dossier temporaire du script : {e}"))?;
-    write_module(&p.module).map_err(|e| format!("module comicrust non écrit : {e}"))?;
     if p.enfermer {
-        noyau::filtrer_appels(version).map_err(fermeture)?;
+        noyau::filtrer_appels(version, p.ecrire_livres).map_err(fermeture)?;
     }
     Ok(())
 }
@@ -229,6 +227,7 @@ fn garder(p: &Politique, texte: &str, commande: &[OsString]) -> Result<i32, Stri
         .map_err(|e| format!("processus du script impossible à créer : {e}"))?;
     let principal = fils.id() as i32;
     let mut code = None;
+    let mut message = None;
     let mut mesure = Instant::now();
     while code.is_none() {
         let attente = libc::timespec { tv_sec: 0, tv_nsec: SURVEILLANCE.subsec_nanos() as libc::c_long };
@@ -249,15 +248,20 @@ fn garder(p: &Politique, texte: &str, commande: &[OsString]) -> Result<i32, Stri
             let vivants = descendance();
             let memoire: u64 = vivants.iter().map(|pid| memoire_de(*pid)).sum();
             if vivants.len() > PROCESSUS_MAX {
-                eprintln!("Script arrêté : plus de {PROCESSUS_MAX} processus.");
+                message = Some(format!("Script arrêté : plus de {PROCESSUS_MAX} processus."));
                 code = Some(LIMITE);
             } else if memoire > p.memoire {
-                eprintln!("Script arrêté : plus de {} Mio de mémoire.", p.memoire >> 20);
+                message = Some(format!("Script arrêté : plus de {} Mio de mémoire.", p.memoire >> 20));
                 code = Some(LIMITE);
             }
         }
     }
     tout_tuer();
+    if let Some(m) = message {
+        // Après coup, et sans `eprintln!`, qui panique si l'écriture échoue : le script a pu dérégler ce tube.
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), "{m}");
+    }
     Ok(code.unwrap_or(ECHEC))
 }
 
@@ -296,14 +300,14 @@ fn descendance() -> Vec<i32> {
     vus.into_iter().collect()
 }
 
-/// Mémoire occupée, en octets.
+/// Mémoire occupée, en octets, partie mise en réserve sur le disque comprise.
 fn memoire_de(pid: i32) -> u64 {
-    // SAFETY : aucun pointeur.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(0) as u64;
-    std::fs::read_to_string(format!("/proc/{pid}/statm"))
-        .ok()
-        .and_then(|t| t.split_whitespace().nth(1)?.parse::<u64>().ok())
-        .map_or(0, |pages| pages * page)
+    let etat = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+    let ko = |nom: &str| -> u64 {
+        let ligne = etat.lines().find_map(|l| l.strip_prefix(nom));
+        ligne.and_then(|l| l.split_whitespace().next()?.parse().ok()).unwrap_or(0)
+    };
+    (ko("VmRSS:") + ko("VmSwap:")) << 10
 }
 
 /// Tue tous les processus du script, y compris ceux qui naissent pendant ce temps.

@@ -298,7 +298,8 @@ def appel(r):
 refuse('tracer', lambda: appel(libc.ptrace(16, serveur, 0, 0)))
 refuse('limites du serveur', lambda: resource.prlimit(serveur, resource.RLIMIT_NOFILE, (3, 3)))
 refuse('priorité', lambda: os.setpriority(os.PRIO_PROCESS, serveur, 19))
-noms = [n for n in os.environ if n not in ('PATH', 'LANG', 'HOME', 'TMPDIR', 'COMICRUST_SCRIPTS_LIB', 'TZ', 'LC_CTYPE')]
+noms = [n for n in os.environ if n not in ('PATH', 'LANG', 'HOME', 'TMPDIR', 'COMICRUST_SCRIPTS_LIB', 'COMICRUST_SCRIPTS_TRAVAIL',
+                                       'COMICRUST_PROVISOIRE', 'TZ', 'LC_CTYPE')]
 assert not noms, noms
 ouverts = []
 for n in range(3, 1024):
@@ -329,14 +330,10 @@ assert b'PermissionError' in r.stderr, r.stderr",
     assert_eq!(mode(&format!("{data}/comptes.json")), avant);
     // Un piège laissé dans le dossier de travail ne détourne pas une écriture du serveur ou du lanceur.
     a.affirmer(&format!(
-        "import shutil\nh = os.environ['HOME']\nshutil.rmtree(h + '/python')\nos.symlink({:?}, h + '/python')\n\
-         shutil.rmtree(h + '/tmp')\nos.symlink({:?}, h + '/tmp')",
-        a.b.chemin("dehors"),
+        "import shutil\nh = os.environ['HOME']\nshutil.rmtree(h + '/tmp')\nos.symlink({:?}, h + '/tmp')",
         a.b.chemin("dehors")
     ));
-    let run = a.lancer();
-    let f = a.terminer(run);
-    assert_eq!(f.fin["etat"], "erreur", "{}", f.fin);
+    a.affirmer("open(os.environ['TMPDIR'] + '/a', 'w').write('x')");
     assert_eq!(std::fs::read_dir(a.b.chemin("dehors")).unwrap().count(), 2, "rien d'écrit à travers le lien");
 }
 
@@ -445,6 +442,16 @@ for s in (0, signal.SIGCONT):
     refuse('signal', lambda: os.kill(serveur, s))
     if {version} < 6:
         refuse('signal à tous', lambda: os.kill(-1, s))
+import fcntl, socket, struct
+t, _ = os.pipe()
+s, _ = socket.socketpair()
+for d in (t, s.fileno()):
+    refuse('F_SETOWN', lambda: fcntl.fcntl(d, fcntl.F_SETOWN, serveur))
+    refuse('F_SETSIG', lambda: fcntl.fcntl(d, 10, signal.SIGKILL))
+    refuse('F_SETOWN_EX', lambda: fcntl.fcntl(d, 15, struct.pack('ii', 1, serveur)))
+for r_ in (0x8901, 0x8902):
+    refuse('FIOSETOWN', lambda: fcntl.ioctl(s, r_, struct.pack('i', serveur)))
+refuse('F_NOTIFY', lambda: fcntl.fcntl(os.open(r + '/bd', os.O_RDONLY), fcntl.F_NOTIFY, 1))
 os.kill(0, 0)
 open(r + '/travail/b', 'w').write('x')
 assert open(r + '/bd/a').read() == 'contenu'
@@ -463,6 +470,138 @@ print('fini')",
             assert_eq!(std::fs::read(r.join(x)).unwrap(), b"contenu");
         }
     }
+}
+
+/// Rien de ce qu'un script laisse n'est exécuté par le suivant : ni module pris pour la bibliothèque standard, ni module
+/// `comicrust` modifié, ni réglage de Python.
+#[test]
+fn aucun_code_laisse_au_script_suivant() {
+    let mut a = Atelier::nouveau(actifs_en_ecriture);
+    let marque = a.b.chemin("bd/execute");
+    a.affirmer(&format!(
+        "{REFUSE}
+piege = 'open(%r, \"w\").write(\"x\")\\n' % {marque:?}
+h = os.environ['HOME']
+dossiers = [d for d in sys.path if os.path.isdir(d)] + [os.path.dirname(__file__), os.path.dirname(__file__) + '/lib']
+for d in dossiers + [os.path.dirname(d) for d in sys.path if d.endswith('scripts-python')]:
+    for n in ('json.py', 'comicrust.py', 'x.pth', 'usercustomize.py', 'sitecustomize.py'):
+        refuse(d + '/' + n, lambda: open(d + '/' + n, 'w'))
+    refuse(d + '/__pycache__', lambda: os.mkdir(d + '/__pycache__%d' % os.getpid()))
+v = 'python%d.%d' % sys.version_info[:2]
+for d in (h, h + '/python', h + '/.local/lib/' + v + '/site-packages', h + '/tmp'):
+    os.makedirs(d, exist_ok=True)
+    for n in ('json.py', 'comicrust.py', 'x.pth', 'usercustomize.py', 'sitecustomize.py', 'pythonstartup'):
+        open(d + '/' + n, 'w').write(('import json; ' if n == 'x.pth' else '') + piege)
+assert not os.path.exists({marque:?})"
+    ));
+    a.affirmer(&format!(
+        "assert not os.path.exists({marque:?}), 'code du script précédent exécuté'
+h = os.environ['HOME']
+assert not [d for d in sys.path if d.startswith(h)], sys.path
+assert comicrust.__file__ == h + '/python/comicrust.py', comicrust.__file__
+try:
+    1 / 0
+except ZeroDivisionError as e:
+    assert 'essai.py' in comicrust._format_error(e)"
+    ));
+}
+
+/// Mémoire hors de la vue du gardien, et objets qui survivraient au script.
+#[test]
+fn memoire_cachee_refusee() {
+    let mut a = Atelier::nouveau(actifs);
+    a.affirmer(&format!(
+        "{REFUSE}
+import ctypes, mmap
+libc = ctypes.CDLL(None, use_errno=True)
+def appel(r):
+    if r == -1:
+        raise OSError(ctypes.get_errno(), '')
+    return r
+refuse('memfd', lambda: os.memfd_create('x'))
+refuse('shmget', lambda: appel(libc.shmget(0, 1 << 20, 0o1600)))
+refuse('semget', lambda: appel(libc.semget(0, 1, 0o1600)))
+refuse('msgget', lambda: appel(libc.msgget(0, 0o1600)))
+refuse('mémoire partagée anonyme', lambda: mmap.mmap(-1, 1 << 20))
+refuse('/dev/zero', lambda: open('/dev/zero', 'rb'))
+mmap.mmap(-1, 1 << 20, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS).close()"
+    ));
+}
+
+/// Sans écriture activée, un livre ouvert en lecture ne permet de changer ni ses droits ni ses dates, même si le dossier est
+/// monté en écriture ; `shutil.copy2` fonctionne quand même.
+#[test]
+fn attributs_des_livres_intacts() {
+    use std::os::unix::fs::MetadataExt;
+    let mut a = Atelier::nouveau(actifs);
+    let avant = std::fs::metadata(a.fichier()).unwrap();
+    let data = a.b.chemin("data");
+    a.affirmer(&format!(
+        "{REFUSE}
+import ctypes, shutil
+libc = ctypes.CDLL(None, use_errno=True)
+f = open(books[0].file, 'rb')
+os.fchmod(f.fileno(), 0)
+os.utime(f.fileno(), (0, 0))
+os.utime(books[0].file, (0, 0))
+refuse('attribut', lambda: os.setxattr(f.fileno(), 'user.x', b'1'))
+refuse('propriétaire', lambda: os.fchown(f.fileno(), 1, 1))
+shutil.copy2(books[0].file, os.environ['TMPDIR'])
+def suivre(d):
+    n = libc.inotify_init()
+    if libc.inotify_add_watch(n, d.encode(), 0xfff) == -1:
+        raise OSError(ctypes.get_errno(), '')
+refuse('inotify', lambda: suivre({data:?}))
+refuse('inotify', lambda: suivre(os.path.dirname(books[0].file)))"
+    ));
+    let apres = std::fs::metadata(a.fichier()).unwrap();
+    assert_eq!((avant.mode(), avant.mtime(), avant.uid()), (apres.mode(), apres.mtime(), apres.uid()));
+}
+
+/// Script tué en pleine écriture : ses fichiers provisoires disparaissent, et eux seuls.
+#[test]
+fn provisoires_d_un_script_tue() {
+    let mut a = Atelier::nouveau(actifs_en_ecriture);
+    let autres = [".webp-abc.tmp", ".comicrust-provisoire-0123-x.tmp", ".comicrust-provisoire-.tmp", "vrai.tmp"];
+    for n in autres {
+        std::fs::write(a.b.chemin(&format!("bd/{n}")), "x").unwrap();
+    }
+    a.ecrire(
+        "p = os.path.dirname(books[0].file) + '/' + os.environ['COMICRUST_PROVISOIRE']
+open(p + 'a.tmp', 'w').write('x')
+open(p + 'garde.cbz', 'w').write('x')
+os.kill(os.getpid(), signal.SIGKILL)",
+    );
+    let run = a.lancer();
+    let f = a.terminer(run);
+    assert_eq!(f.fin["etat"], "erreur");
+    assert!(f.journal.contains("Fichiers provisoires du script supprimés : 1"), "{}", f.journal);
+    let restes: Vec<String> = std::fs::read_dir(a.b.chemin("bd"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with(".comicrust") || n.ends_with(".tmp"))
+        .collect();
+    assert_eq!(restes.len(), autres.len() + 1, "{restes:?}");
+}
+
+/// Un script qui dérègle les tubes du gardien ne l'empêche pas de tout tuer.
+#[test]
+fn gardien_insensible_aux_tubes() {
+    let mut a = Atelier::nouveau(actifs);
+    let marque = format!("marque-tube-{}", std::process::id());
+    a.ecrire(&format!(
+        "os.set_blocking(2, False)
+for _ in range(80):
+    subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)', {marque:?}], stderr=subprocess.DEVNULL)
+while True:
+    try:
+        os.write(2, b'x' * 65536)
+    except BlockingIOError:
+        pass"
+    ));
+    let run = a.lancer();
+    assert_eq!(a.terminer(run).fin["etat"], "erreur");
+    attendre_que("tous tués", || processus(&marque) == 0);
 }
 
 #[test]
@@ -842,6 +981,12 @@ fn conversion_en_webp() {
         }
         z.finish().unwrap();
     }
+    // Droits d'un partage : le groupe écrit, et ce n'est pas celui du serveur (essai possible en root seulement).
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    std::fs::set_permissions(&fichier, std::fs::Permissions::from_mode(0o664)).unwrap();
+    let _ = std::os::unix::fs::chown(&fichier, None, Some(1234));
+    let groupe = std::fs::metadata(&fichier).unwrap().gid();
+    a.b.ok(&a.admin, "script_reglages_ecrire", json!({ "id": "convertir-webp", "valeurs": { "sauvegarde": true } }));
     let args = json!({ "id": "convertir-webp", "hook": "Books", "ids": [a.livre] });
     let run = a.b.ok(&a.admin, "script_lancer", args).as_str().unwrap().to_string();
     let mut journal = String::new();
@@ -861,6 +1006,11 @@ fn conversion_en_webp() {
         }
     }
     assert!(journal.contains("1 livre(s) converti(s)") && journal.contains("fiches mises à jour : 1"), "{journal}");
+    assert!(journal.contains("dès la fin du script") && !journal.contains("prochaine analyse"), "{journal}");
+    for f in [fichier.clone(), a.b.chemin("bd/Originaux-avant-WebP/Album 01.cbz")] {
+        let m = std::fs::metadata(&f).unwrap();
+        assert_eq!((m.mode() & 0o777, m.gid()), (0o664, groupe), "{f} : droits de l'original");
+    }
     let z = zip::ZipArchive::new(std::fs::File::open(&fichier).unwrap()).unwrap();
     assert!(z.file_names().all(|n| n.ends_with(".webp")));
     let d = a.b.ok(&a.admin, "detail_livre", json!({ "id": a.livre }));

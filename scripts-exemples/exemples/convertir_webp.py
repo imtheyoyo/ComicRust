@@ -187,7 +187,10 @@ def convertir_webp(books):
     resume = "%d livre(s) converti(s) sur %d" % (nb, len(cbz))
     if nb:
         resume += " : %s → %s." % (_taille(avant), _taille(apres))
-        resume += ("\n\nLa fiche (taille, pages) sera mise à jour à la prochaine analyse des dossiers.")
+        if os.environ.get("COMICRUST_SCRIPTS_LIB"):  # version Docker
+            resume += "\n\nLa taille et la date du fichier sont mises à jour dans la fiche dès la fin du script."
+        else:
+            resume += "\n\nLa fiche (taille, pages) sera mise à jour à la prochaine analyse des dossiers."
     if deja:
         resume += "\n\nIgnorés, déjà en WebP (%d) :\n" % len(deja)
         resume += "\n".join(os.path.basename(c) for c in deja[:10])

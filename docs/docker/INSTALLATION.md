@@ -334,8 +334,9 @@ Ne pas écrire une deuxième fois `environment:` ou `volumes:`.
 Suivre les mêmes étapes, avec dans `MYSQL_SERVEUR` la même adresse que dans le champ « Serveur ». Les autres réglages sont gardés et le fichier
 passe aussitôt avant le mot de passe saisi.
 
-L'ancien mot de passe reste toutefois, chiffré, dans `/data` et dans ses sauvegardes. Pour qu'il ne serve plus à rien, le changer dans
-MySQL, puis écrire le nouveau dans le fichier secret seulement :
+L'ancien mot de passe, gardé chiffré dans `/data`, en est effacé seulement après une connexion réussie avec celui du fichier secret, pour le même serveur, le même port et
+le même utilisateur. Tant que le fichier est vide ou inexact, ou MySQL arrêté, il est conservé. Il reste aussi dans vos sauvegardes de `/data` : pour qu'il
+ne serve plus à rien, le changer dans MySQL, puis écrire le nouveau dans le fichier secret seulement :
 
 ```sql
 ALTER USER 'comicrust_lecture'@'<adresse>' IDENTIFIED BY '<nouveau mot de passe>';
@@ -402,7 +403,14 @@ script (section 7). Les autres comptes restent en lecture seule.
 | les champs que vous modifiez, les pages, les valeurs personnalisées | l'avancement de lecture |
 | le chemin d'un fichier déplacé par un script, la taille et la date d'un fichier réécrit | les listes, les livres ajoutés ou retirés, la structure des tables |
 
-ComicRack peut rester ouvert. Une fiche qu'il a changée entre-temps n'est pas écrasée : ComicRust la signale et la laisse telle quelle.
+Une fiche que ComicRack a changée entre-temps n'est pas écrasée : ComicRust la signale et la laisse telle quelle. L'inverse n'est pas garanti : ComicRack ouvert garde
+les fiches en mémoire et peut réenregistrer sa copie par-dessus une modification de ComicRust. Pour quelques fiches, il peut rester ouvert ; **le fermer avant un
+script qui modifie ou déplace beaucoup de livres**.
+
+Une IA reliée par MCP (section 8) ne peut pas modifier ces fiches, même avec le jeton d'un administrateur : elles se modifient seulement dans l'interface.
+
+Si le serveur s'arrête pendant le déplacement d'un fichier, ce déplacement est noté dans `/data/profils/<profil>/deplacements-en-cours.json`. À l'ouverture suivante de la
+bibliothèque, ComicRust remet le fichier là où sa fiche le dit. S'il n'y arrive pas, le journal du conteneur donne les deux chemins. Ne pas supprimer ce fichier.
 
 #### Exemple complet
 
@@ -689,14 +697,16 @@ chemin `C:\…`, ni programme Windows. Les scripts IronPython de ComicRack, eux,
 ### Modules Python supplémentaires
 
 Pillow est fourni. Pour un autre module (`cloudscraper`, proposé par Bedetheque quand le site bloque le script), l'installer dans le sous-dossier `lib` de vos scripts, depuis l'hôte,
-avec la même version de Python que l'image (3.13) :
+avec la même version de Python que l'image (3.13). Créer d'abord le dossier, sinon Docker le crée au nom de `root` et l'installation échoue ; `1000` est à remplacer par vos
+`PUID` et `PGID` :
 
 ```sh
+sudo install -d -o 1000 -g 1000 /opt/comicrust/scripts/lib
 docker run --rm --user 1000:1000 -e HOME=/tmp -v /opt/comicrust/scripts/lib:/lib-scripts \
   python:3.13-slim pip install --target /lib-scripts cloudscraper
 ```
 
-Créer d'abord le dossier : `sudo install -d -o 1000 -g 1000 /opt/comicrust/scripts/lib`. Un module est aussi un programme : même prudence que pour un script.
+Un module est aussi un programme : même prudence que pour un script.
 
 ### En cas d'erreur
 

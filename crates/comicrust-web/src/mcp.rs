@@ -9,8 +9,13 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use comicrust_tauri::lecture_etat::LIBELLE_LECTURE;
 use serde_json::{json, Value};
 use std::sync::Arc;
+
+/// Refus d'écrire dans la base de ComicRack.
+const FICHES_COMICRACK: &str =
+    "403 : les fiches de la base de ComicRack ne se modifient pas par MCP, seulement dans l'interface.";
 
 const VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -95,10 +100,25 @@ async fn appel(s: &Arc<Serveur>, u: Utilisateur, params: &Value) -> Result<Value
             }
             let a = args.get("arguments").cloned().unwrap_or(Value::Null);
             let capacites = nom == "capacites";
+            // Base de ComicRack : ce que le jeton d'un administrateur ne doit pas pouvoir modifier.
+            let ecrit = ["appliquer_modifications", "annuler_derniere_action"].contains(&nom.as_str());
+            let fiches = ecrit && {
+                match s.commande(u.clone(), "capacites".into(), Value::Null).await {
+                    Ok(c) => c["base"]["fichesSeulement"] == json!(true),
+                    Err(e) => return Ok(contenu(format!("{} : {}", e.statut, e.message), true)),
+                }
+            };
+            if fiches && nom == "appliquer_modifications" {
+                return Ok(contenu(FICHES_COMICRACK.into(), true));
+            }
             if nom == "annuler_derniere_action" {
                 // Annuler un script remettrait des fichiers de livres à leur place.
                 let etat = s.commande(u.clone(), "etat_historique".into(), Value::Null).await;
                 let libelle = etat.ok().and_then(|e| Some(e.get("libelle")?.as_str()?.to_string()));
+                // Seul l'avancement du compte n'est pas dans la base de ComicRack.
+                if fiches && libelle.as_ref().is_some_and(|l| !l.starts_with(LIBELLE_LECTURE)) {
+                    return Ok(contenu(FICHES_COMICRACK.into(), true));
+                }
                 if libelle.is_some_and(|l| l.starts_with(comicrust_tauri::historique_fiches::LIBELLE_SCRIPT)) {
                     return Ok(contenu("403 : l'application d'un script ne s'annule pas par MCP.".into(), true));
                 }
@@ -107,6 +127,11 @@ async fn appel(s: &Arc<Serveur>, u: Utilisateur, params: &Value) -> Result<Value
                 Ok(mut v) if capacites => {
                     v["scriptsActifs"] = json!(false);
                     v["scripts"] = Value::Null;
+                    if v["base"]["fichesSeulement"] == json!(true) {
+                        v["base"]["modifiable"] = json!(false);
+                        v["base"]["fichesSeulement"] = json!(false);
+                        v["base"]["motif"] = json!(FICHES_COMICRACK.trim_start_matches("403 : "));
+                    }
                     v["indisponibles"] = json!(commandes::noms_application()
                         .filter(|n| commandes::autorisee(n).is_none())
                         .collect::<Vec<_>>());

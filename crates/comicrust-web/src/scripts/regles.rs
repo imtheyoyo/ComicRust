@@ -25,6 +25,9 @@ pub const MODIFIENT_DES_FICHIERS: &[&str] = &[
     "ranger-fichiers",
 ];
 
+/// Début du nom des fichiers provisoires des scripts, suivi d'un nombre aléatoire propre à l'exécution.
+const PROVISOIRE: &str = ".comicrust-provisoire-";
+
 /// Attente d'une réponse dans l'interface.
 const ATTENTE_REPONSE: Duration = Duration::from_secs(30 * 60);
 
@@ -139,6 +142,7 @@ impl Encadrement for ReglesCompte {
             return Err(super::SERVEUR_OCCUPE.into());
         }
         let place = Box::new(Place(s.clone()));
+        let provisoires = format!("{PROVISOIRE}{}-", crate::comptes::aleatoire_hexa(16));
         let travail = self.travail();
         std::fs::create_dir_all(&travail).map_err(|e| format!("dossier de travail des scripts : {e}"))?;
         let politique = Politique {
@@ -146,7 +150,7 @@ impl Encadrement for ReglesCompte {
             lecture: vec![s.fournis.clone(), s.personnels.clone()],
             livres: self.racines(),
             ecrire_livres: ecriture,
-            module: travail.join("python"),
+            module: s.module.clone(),
             travail,
             memoire: s.memoire,
             version_max: None,
@@ -161,12 +165,31 @@ impl Encadrement for ReglesCompte {
             lanceur: Lanceur {
                 programme: s.programme.clone(),
                 arguments: politique.arguments()?,
-                environnement: environnement(&politique, &s.personnels),
+                environnement: environnement(&politique, &s.personnels)
+                    .into_iter()
+                    .chain([("COMICRUST_PROVISOIRE".into(), provisoires.clone().into())])
+                    .collect(),
             },
             module_dir: politique.module,
             delai: s.delai,
             place,
+            provisoires,
         })
+    }
+
+    fn retirer_provisoires(&self, dossier: &Path, prefixe: &str) -> usize {
+        if !prefixe.starts_with(PROVISOIRE) || prefixe.len() <= PROVISOIRE.len() {
+            return 0;
+        }
+        let mut n = 0;
+        for e in std::fs::read_dir(dossier).into_iter().flatten().flatten() {
+            let a_nous = e.file_name().to_str().is_some_and(|n| n.starts_with(prefixe) && n.ends_with(".tmp"));
+            // Un fichier ordinaire, dans la bibliothèque ; jamais un lien.
+            if a_nous && self.verifier_fichier(&e.path()).is_ok() && std::fs::remove_file(e.path()).is_ok() {
+                n += 1;
+            }
+        }
+        n
     }
 
     fn motif_fichiers(&self) -> Option<String> {
@@ -282,6 +305,7 @@ pub fn environnement(p: &Politique, personnels: &Path) -> Vec<(OsString, OsStrin
         ("LANG".into(), "C.UTF-8".into()),
         ("HOME".into(), p.travail.clone().into()),
         ("TMPDIR".into(), p.temporaire().into()),
+        ("COMICRUST_SCRIPTS_TRAVAIL".into(), p.travail.clone().into()),
         // Lu par les scripts fournis pour adapter leurs messages.
         ("COMICRUST_SCRIPTS_LIB".into(), personnels.join("lib").into()),
     ];
@@ -412,14 +436,21 @@ mod tests {
             livres: vec![],
             ecrire_livres: false,
             travail: d.regles.travail(),
-            module: d.regles.travail().join("python"),
+            module: d.p("data/serveur/scripts-python"),
             memoire: 1,
             version_max: None,
         };
         let noms: Vec<String> =
             environnement(&p, Path::new("/scripts")).into_iter().map(|(n, _)| n.into_string().unwrap()).collect();
-        assert!(noms
-            .iter()
-            .all(|n| ["PATH", "LANG", "HOME", "TMPDIR", "COMICRUST_SCRIPTS_LIB", "TZ"].contains(&n.as_str())));
+        assert!(noms.iter().all(|n| [
+            "PATH",
+            "LANG",
+            "HOME",
+            "TMPDIR",
+            "COMICRUST_SCRIPTS_TRAVAIL",
+            "COMICRUST_SCRIPTS_LIB",
+            "TZ"
+        ]
+        .contains(&n.as_str())));
     }
 }

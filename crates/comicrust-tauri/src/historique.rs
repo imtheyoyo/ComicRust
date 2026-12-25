@@ -20,6 +20,8 @@
 //!   sur une action impossible.
 //! - **Refus passager** (lecture seule, ComicRack lancé, enregistrement déjà en cours, base
 //!   injoignable) : `ok = false` avec la raison, l'entrée **reste** (réessayer plus tard).
+//! - **Annulation partielle** (fiches de la base de ComicRack, écrites une par une) : `ok = false`, le message nomme
+//!   les livres non annulés, et l'entrée ne garde que ceux qui peuvent encore l'être.
 //! - Une opération qui ne change rien, ou dont l'écriture échoue, n'empile rien.
 //! - Au-delà de [`LIGNES_MAX`] lignes modifiées, rien n'est empilé **et la pile est vidée** : une
 //!   action plus récente non annulable rendrait trompeuse l'annulation de celles d'avant.
@@ -92,6 +94,9 @@ pub enum ErreurAnnulation {
     Conflit(String),
     /// Refus passager (lecture seule, opération en cours, erreur d'écriture…) : l'entrée reste.
     Impossible(String),
+    /// Une partie seulement est annulée. L'entrée ne garde que ce qui peut encore l'être
+    /// ([`Historique::garder_reste`]) ; sans reste, elle est retirée.
+    Partielle(String),
 }
 
 // ───────────────────────────── Delta des listes ─────────────────────────────
@@ -250,6 +255,8 @@ struct Interne {
     lignes_max: Option<usize>,
     /// Livres touchés par l'annulation en cours (voir [`Historique::noter_livres`]).
     livres_touches: Vec<String>,
+    /// Ce qu'une annulation partielle laisse à annuler (voir [`Historique::garder_reste`]).
+    reste: Option<Inverse>,
     notification: Option<Arc<dyn Fn(usize) + Send + Sync>>,
 }
 
@@ -297,6 +304,22 @@ impl Historique {
         let mut vus = std::collections::HashSet::new();
         v.retain(|i| vus.insert(i.to_ascii_lowercase()));
         v
+    }
+
+    /// Annulation partielle en cours : ce qui remplacera l'action dans la pile.
+    pub(crate) fn garder_reste(&self, reste: Option<Inverse>) {
+        self.verrou().reste = reste;
+    }
+
+    pub(crate) fn prendre_reste(&self) -> Option<Inverse> {
+        self.verrou().reste.take()
+    }
+
+    fn remplacer(&self, numero: u64, inverse: Inverse) {
+        if let Some(a) = self.verrou().pile.iter_mut().find(|a| a.numero == numero) {
+            a.inverse = inverse;
+        }
+        self.notifier();
     }
 
     /// Branche la fonction appelée (avec la taille de la pile) après chaque empilement,
@@ -496,6 +519,13 @@ impl Biblio {
                 Ok(refus(m, livres))
             }
             Err(ErreurAnnulation::Impossible(m)) => Ok(refus(m, livres)),
+            Err(ErreurAnnulation::Partielle(m)) => {
+                match self.historique.prendre_reste() {
+                    Some(reste) => self.historique.remplacer(action.numero, reste),
+                    None => drop(self.historique.retirer(action.numero)),
+                }
+                Ok(refus(m, livres))
+            }
         }
     }
 }

@@ -294,6 +294,10 @@ fn nettoyage_sur_base_sqlite_apercu_puis_application() {
     assert!(ap.lignes.iter().all(|l| l.livre_id == a.id));
     // Tout sauf le numéro.
     let cles: Vec<String> = ap.lignes.iter().filter(|l| l.champ != "Number").map(|l| l.cle.clone()).collect();
+    // Bibliothèque occupée : rien n'est fait, et l'aperçu reste applicable.
+    let garde = b.prendre_edition().unwrap();
+    assert!(s.appliquer(&run, &cles).unwrap_err().contains("non appliquées"));
+    drop(garde);
     let bilan = s.appliquer(&run, &cles).unwrap();
     assert_eq!((bilan.fiches, bilan.renommages, bilan.comicinfo), (1, 0, 0), "{bilan:?}");
     assert!(bilan.erreurs.is_empty() && !bilan.arrete, "{bilan:?}");

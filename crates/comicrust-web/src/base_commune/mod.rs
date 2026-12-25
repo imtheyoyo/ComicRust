@@ -11,6 +11,7 @@
 //! réglage. Verrous, dans l'ordre : `travaux`, place d'un compte, `etat` (bref, jamais tenu pendant un accès
 //! au disque des livres ou à MySQL).
 
+mod ancien;
 pub mod choix;
 pub mod migration;
 pub mod secret;
@@ -130,16 +131,9 @@ impl ConnexionEnregistree {
         secrets.dechiffrer(chiffre, &self.destinataire())
     }
 
-    /// Retire le mot de passe chiffré, si le fichier secret le remplace à coup sûr : lisible, non vide et déclaré pour ce
-    /// serveur. Vrai si quelque chose a été retiré.
-    fn oublier_ancien(&mut self, secrets: &Secrets) -> bool {
-        let remplace = self.chiffre.is_some()
-            && secrets.par_fichier()
-            && secrets.du_fichier(&self.destinataire()).is_ok_and(|m| !m.is_empty());
-        if remplace {
-            self.chiffre = None;
-        }
-        remplace
+    /// Même base, même utilisateur ; d'où vient le mot de passe ne compte pas.
+    fn meme_base(&self, autre: &Self) -> bool {
+        self.destinataire() == autre.destinataire() && self.base == autre.base
     }
 
     fn avec(&self, mot_de_passe: String) -> DbConfig {
@@ -300,10 +294,10 @@ pub struct BaseCommune {
     secrets: Secrets,
     /// Racines de bibliothèque déclarées.
     bibliotheques: Vec<PathBuf>,
-    etat: Mutex<Etat>,
+    etat: Arc<Mutex<Etat>>,
     /// Un réglage, un retrait ou un choix de compte à la fois.
     travaux: Mutex<()>,
-    migration: migration::Migration,
+    migration: Arc<migration::Migration>,
 }
 
 /// Ce que contient une base, sans rien y écrire.
@@ -375,25 +369,13 @@ impl BaseCommune {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Fichier::default(),
             Err(e) => return Err(format!("{} : {e}", chemin.display())),
         };
-        let mut fichier = fichier;
-        if let Some(r) = &mut fichier.reglage {
-            if r.connexion.oublier_ancien(&secrets) {
-                match ecrire_prive(&chemin, &fichier) {
-                    Ok(()) => {
-                        println!("Base commune : ancien mot de passe saisi retiré, le fichier secret le remplace.")
-                    }
-                    Err(e) => eprintln!("base commune : ancien mot de passe non retiré : {e}"),
-                }
-            }
-        }
-        let migration = migration::Migration::ouvrir(&dossier, &secrets);
         let base = BaseCommune {
             chemin,
             secrets,
             bibliotheques: config.bibliotheques.clone(),
-            etat: Mutex::default(),
+            etat: Arc::default(),
             travaux: Mutex::default(),
-            migration,
+            migration: Arc::new(migration::Migration::ouvrir(&dossier)),
         };
         if let Some(r) = &fichier.reglage {
             if let Err(e) = r.connexion.mot_de_passe(&base.secrets) {
@@ -406,6 +388,9 @@ impl BaseCommune {
             Some(base.source_de(r.clone(), table.ok()?))
         });
         *base.verrou() = Etat { fichier, source };
+        if base.secrets.par_fichier() {
+            ancien::surveiller(&base);
+        }
         Ok(base)
     }
 

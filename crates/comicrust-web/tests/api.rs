@@ -25,6 +25,21 @@ fn rien_sans_session() {
     assert!(b.get("/", "").texte().contains("accueil ComicRust"));
     assert!(b.get("/une/page/du/front", "").texte().contains("accueil ComicRust"));
     assert_eq!(b.get("/api/inconnu", "").statut, 404);
+    // Politique de contenu : aucun script en ligne, rien d'une autre adresse, ni cadre ni formulaire.
+    for chemin in ["/", "/une/page/du/front", "/api/etat-initial"] {
+        let csp = b.get(chemin, "").entete("content-security-policy").unwrap_or_default().to_string();
+        let regles: Vec<&str> = csp.split(';').map(str::trim).collect();
+        for regle in [
+            "default-src 'none'",
+            "script-src 'self'",
+            "connect-src 'self'",
+            "frame-ancestors 'none'",
+            "form-action 'none'",
+        ] {
+            assert!(regles.contains(&regle), "{chemin} : « {regle} » absent de « {csp} »");
+        }
+        assert!(!csp.contains("unsafe-eval") && !csp.contains('*') && !csp.contains("http"), "{csp}");
+    }
     for chemin in ["/api/session", "/api/evenements", "/api/couverture/x", "/api/page/x/0"] {
         assert_eq!(b.get(chemin, "").statut, 401, "{chemin}");
         assert_eq!(b.get(chemin, "comicrust_session=invente").statut, 401, "{chemin}");

@@ -22,12 +22,14 @@ pub struct DossierScripts {
 /// De quoi lancer un script.
 pub struct Lancement {
     pub lanceur: Lanceur,
-    /// Dossier du module `comicrust.py`, écrit par le lanceur.
+    /// Dossier du module `comicrust.py`, déjà écrit, que le script ne peut pas modifier.
     pub module_dir: PathBuf,
     /// Durée maximale, attente des réponses non comprise.
     pub delai: Duration,
     /// Place occupée tant que le script tourne ; rendue à sa fin.
     pub place: Box<dyn Any + Send + Sync>,
+    /// Début du nom des fichiers provisoires de cette exécution, unique.
+    pub provisoires: String,
 }
 
 pub trait Encadrement: Send + Sync {
@@ -49,6 +51,9 @@ pub trait Encadrement: Send + Sync {
 
     /// Écriture dans le fichier `chemin`.
     fn verifier_fichier(&self, chemin: &Path) -> Result<(), String>;
+
+    /// Supprime les fichiers provisoires `<prefixe>….tmp` laissés dans `dossier` par un script tué. Rend leur nombre.
+    fn retirer_provisoires(&self, dossier: &Path, prefixe: &str) -> usize;
 
     /// Ce dossier vide peut-il être supprimé ?
     fn dossier_supprimable(&self, dossier: &Path) -> bool;

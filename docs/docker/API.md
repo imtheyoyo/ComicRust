@@ -628,6 +628,10 @@ par le compte qui l'a lancée (`403`).
 Toutes les commandes `base_*` et `migration_*` (`base_choisir` comprise) répondent `403 : la base commune ne se règle pas par MCP.`, même avec le jeton
 d'un administrateur, et sont absentes de `lister_commandes`. Les autres suivent la source et les droits du compte.
 
+Exception : quand l'écriture des fiches de la base de ComicRack est activée (11.11), `appliquer_modifications` et l'annulation d'une modification de
+fiches répondent aussi `403` par MCP, même avec le jeton d'un administrateur : elles se font dans l'interface. `capacites` y rend donc
+`modifiable: false`. L'avancement du compte (`marquer_lecture` et son annulation) reste permis.
+
 ### 11.9 Variables et exemple compose
 
 | Variable | Défaut | Rôle |
@@ -770,6 +774,7 @@ actions. Sinon `fichesSeulement` vaut `false`. Compte non administrateur : rien 
 
 **Commandes ouvertes** à l'administrateur dans ce mode : `appliquer_modifications`, et « Annuler » de ces modifications. `ajouter_dossier`, `retirer_dossier`,
 `lancer_scan`, `proposer_fichier`, `chercher_manquants`, `appliquer_relocalisations`, `preparer_retrait`, `retirer_livres` et les listes restent en `403`.
+Par MCP, aucune fiche ne se modifie dans ce mode (11.8).
 
 **`lire_fiches`** rend en plus, dans ce mode, `"versions": {"<id>": number}`. Le front le garde tel quel et le renvoie dans la demande de
 **`appliquer_modifications`** : `{"demande": {"ids", "champs", "pages"?, "versions"?, …}}`. Une fiche changée dans ComicRack pendant que la fenêtre
@@ -779,8 +784,17 @@ La réponse garde sa forme (`BilanOperation`) : `200`, `complet: false`, et le l
 `"message": "Fiche modifiée dans ComicRack entre-temps : non écrite. La rouvrir, puis recommencer."` ; les autres livres sont écrits. Droit retiré après coup :
 même forme, avec le motif.
 
-**« Annuler la dernière action »** remet les champs modifiés, si la fiche est encore celle qui a été écrite. Sinon l'action est refusée et retirée de
-l'historique, sans rien écrire. Avec ComicRack ouvert c'est fréquent : il réécrit lui-même une fiche qu'il vient de recevoir.
+**« Annuler la dernière action »** remet les champs modifiés, si chaque fiche est encore celle qui a été écrite. Sinon l'action est refusée et
+retirée de l'historique, sans rien écrire. Avec ComicRack ouvert c'est fréquent : il réécrit lui-même une fiche qu'il vient de recevoir.
+
+Les fiches s'écrivent une par une : fichier et fiche d'un livre sont annulés **ensemble**, livre par livre. Si l'un d'eux est refusé en cours de route,
+son fichier est remis où la fiche le dit, et les autres livres sont annulés. La réponse est alors `ok: false`, `livres` donne les livres annulés, et
+`message` nomme les autres : changés entre-temps, ils ne s'annuleront plus ; momentanément refusés (fiche occupée, base arrêtée), ils restent dans
+l'historique, « Annuler » peut être relancé pour eux seuls.
+
+**Serveur coupé pendant un déplacement**, entre le fichier et sa fiche : le déplacement en cours est noté dans le profil
+(`deplacements-en-cours.json`). À l'ouverture suivante de la bibliothèque, le fichier est remis où la fiche le dit, sans écrire la fiche ni remplacer un
+fichier. Si c'est impossible, il reste noté, le journal du serveur donne les deux chemins et le livre apparaît absent.
 
 **Droits MySQL**, à la place de ceux de la lecture seule :
 
@@ -797,9 +811,10 @@ Ni `INSERT`, ni `DELETE`, ni `CREATE`, `ALTER` ou `DROP` : inutiles, et leur abs
 **Bilan des listes d'un compte limité.** Le nombre de livres noté par ComicRack ne lui est pas connu : `nbComicrack` est **absent** des nœuds de `arbre_listes`, et
 `bilan_listes` ne donne ni ce nombre ni « ≠ ». Le front n'affiche rien à sa place.
 
-**Ancien mot de passe.** Au démarrage, si `COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER` est lisible et déclaré pour le même serveur et le même port, le mot de passe
-chiffré est retiré de `base-commune.json` et de `migration.json` ; le reste ne change pas. Fichier illisible ou vide, ou autre serveur : rien n'est retiré.
-Revenir ensuite à un mot de passe saisi demande de le saisir de nouveau.
+**Ancien mot de passe.** Le mot de passe chiffré est retiré de `base-commune.json` et de `migration.json` une fois que MySQL a **accepté** celui de
+`COMICRUST_MYSQL_MOT_DE_PASSE_FICHIER` pour le même serveur, le même port et le même utilisateur. Essai au démarrage, puis chaque minute ; le reste du
+réglage ne change pas. Fichier illisible, vide ou au contenu faux, autre serveur, MySQL arrêté : rien n'est retiré. Revenir ensuite à un mot de passe
+saisi demande de le saisir de nouveau.
 
 ## 12. Scripts Python (`docker-v0.4.0`)
 
@@ -888,7 +903,15 @@ Un script est un programme quelconque, qui tourne sous le même utilisateur que 
 - Environnement neuf (ni variable du serveur, ni secret), aucun descripteur hérité, `no_new_privs`.
 - Limites : mémoire (`COMICRUST_SCRIPTS_MEMOIRE`, par processus et au total), 64 processus, fichier de 8 Gio au plus. Tous les processus du script sont tués à
   sa fin, même détachés.
-- `os.chmod` sur un chemin est sans effet. Noyau antérieur à 6.12 : un script ne peut envoyer un signal qu'à son propre groupe (`os.kill(0, …)`).
+- Le module `comicrust.py` est écrit au démarrage du serveur dans `/data/serveur/scripts-python`, que les scripts ne peuvent que lire. Python n'importe rien du dossier de
+  travail : un script n'y laisse pas de code pour le suivant.
+- `os.chmod` sur un chemin est sans effet. Sans `COMICRUST_ECRITURE_BIBLIOTHEQUE=1`, droits, dates, propriétaire et attributs étendus ne changent pas non plus par un
+  fichier ouvert (sans erreur).
+- Refusés : mémoire partagée, sémaphores et files System V ou POSIX, `memfd_create`, `mmap` partagé anonyme (sans fichier), surveillance de dossiers (`inotify`,
+  `fanotify`). Les verrous, files et `Pool` de `multiprocessing` ne fonctionnent donc pas ; employer `threading`.
+- Un script fourni qui réécrit un livre passe par un fichier provisoire `.comicrust-provisoire-…` voisin, qui reprend droits et groupe de l'original. Script
+  arrêté ou tué : le serveur retire les siens, et eux seuls. Arrêt brutal du serveur : il peut en rester un, à supprimer à la main.
+- Noyau antérieur à 6.12 : un script ne peut envoyer un signal qu'à son propre groupe (`os.kill(0, …)`).
 - Noyau sans Landlock (avant 5.13, ou désactivé), ou appels bloqués par Docker : scripts indisponibles, `scripts.motif` dit pourquoi.
   `COMICRUST_SCRIPTS_SANS_PROTECTION=1` les lance quand même **sans aucun enfermement**, avec un avertissement dans le journal à chaque démarrage et à chaque lancement.
 

@@ -33,6 +33,11 @@ use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
 pub const COOKIE: &str = "comicrust_session";
+/// Le front ne charge rien d'ailleurs. Styles en ligne : attributs `style` de l'interface et thèmes CSS. Images `data:` :
+/// vignettes des scripts.
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+                   font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; \
+                   object-src 'none'; frame-ancestors 'none'";
 const CORPS_MAX: usize = 4 * 1024 * 1024;
 /// Corps d'une requête sans session ni jeton (connexion, premier compte).
 const CORPS_ANONYME_MAX: usize = 16 * 1024;
@@ -574,7 +579,7 @@ async fn gardes(State(s): State<Arc<Serveur>>, mut requete: Request, suite: Next
     e.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     e.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     e.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    e.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'none'"));
+    e.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
     if api && !image {
         e.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }

@@ -182,7 +182,7 @@ fn deux_ecritures_du_meme_livre_dans_un_appel() {
 #[test]
 fn base_qui_perd_un_caractere_rien_n_est_ecrit() {
     let Some(mut b) = base("DEFAULT CHARSET=latin1") else { return };
-    // Sans mode strict, MySQL remplacerait le caractère par « ? » sans erreur.
+    // Sans mode strict, MariaDB remplacerait le caractère par « ? » sans erreur ; MySQL 8 refuse toujours.
     let avant = b.tout();
     let strict: String = b.conn.query_first("SELECT @@GLOBAL.sql_mode").unwrap().unwrap();
     let relache = b.conn.query_drop("SET GLOBAL sql_mode = ''").is_ok();
@@ -192,10 +192,15 @@ fn base_qui_perd_un_caractere_rien_n_est_ecrit() {
     }
     let r = r.unwrap();
     assert_eq!((r.changed.len(), r.errors.len()), (0, 1), "{r:?}");
-    if relache {
-        assert!(r.errors[0].message.contains("à l'identique"), "{r:?}");
-    }
+    assert!(r.errors[0].message.contains("à l'identique"), "{r:?}");
     assert_eq!(b.tout(), avant);
+    // Un texte que cette table sait garder s'écrit normalement, accents compris.
+    let r = apply_edits(EditTarget::ComicRack(&b.serveur()), &[FieldEdit::set(A, "Writer", "Aur\u{e9}lie")]).unwrap();
+    assert!(r.is_complete() && r.changed.len() == 1, "{r:?}");
+    let attendu = RICHE
+        .replace("  <Neuf", "  <Writer>Aur\u{e9}lie</Writer>\r\n  <Neuf")
+        .replace("  <FileSize", "  <ComicInfoIsDirty>true</ComicInfoIsDirty>\r\n  <FileSize");
+    assert_eq!(b.tout().0[0].2.as_ref(), Some(&attendu));
 }
 
 #[test]
@@ -342,4 +347,20 @@ fn texte_non_demande_modifie_reconnu() {
     ] {
         assert!(verifier_intact(avant, apres, &c("Title")).is_err(), "{apres}");
     }
+}
+
+/// Un attribut inconnu d'une page ne peut pas se perdre en silence.
+#[test]
+fn contenu_inconnu_des_pages_surveille() {
+    let c = [Change::remove("Pages")];
+    let fiche = |pages: &str| format!("<ComicBook Id=\"1\"><Pages>{pages}</Pages></ComicBook>");
+    let avant = fiche("<Page Image=\"0\" Futur=\"a\"/><Page Image=\"1\"/>");
+    for apres in ["<Page Image=\"1\"/><Page Image=\"0\" Type=\"Other\" Futur=\"a\" />", "<Page Image=\"1\"/>"] {
+        verifier_intact(&avant, &fiche(apres), &c).unwrap();
+    }
+    for apres in ["<Page Image=\"0\"/><Page Image=\"1\"/>", "<Page Image=\"0\" Futur=\"b\"/>"] {
+        assert!(verifier_intact(&avant, &fiche(apres), &c).is_err(), "{apres}");
+    }
+    let autre = fiche("<Page Image=\"0\"/><Inconnu/>");
+    assert!(verifier_intact(&autre, &fiche("<Page Image=\"0\"/>"), &c).is_err());
 }

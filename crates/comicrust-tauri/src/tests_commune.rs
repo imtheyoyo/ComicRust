@@ -336,3 +336,198 @@ fn script_sur_la_base_de_comicrack_puis_annulation() {
     assert_eq!(lire(&mut j), avant);
     assert!(bd.join("Deux/Tome 2.cbz").is_file(), "le fichier reste où la fiche le dit");
 }
+
+/// Trois livres de `Serie/` rangés dans `Neuf/Serie/` par un script, dans une base ComicRack jetable.
+struct Rangement {
+    j: Jetable,
+    cfg: DbConfig,
+    _t: tempfile::TempDir,
+    racine: PathBuf,
+    biblio: Biblio,
+}
+
+const RANGES: [&str; 3] = [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000002",
+    "aaaaaaaa-0000-0000-0000-000000000003",
+];
+
+impl Rangement {
+    fn nouveau(nom: &str) -> Option<Rangement> {
+        use crate::scripts::apercu::{Applicateur, Plan};
+        let url = test_mysql_url("COMICRUST_TEST_MYSQL absent : test MySQL ignoré")?;
+        let mut cfg = DbConfig::from_connection_string(&url).unwrap();
+        let mut conn = connexion_nue(&cfg);
+        cfg.database = format!("comicrust_test_{nom}_{}", std::process::id());
+        conn.query_drop(format!("CREATE DATABASE {} CHARACTER SET utf8mb4", cfg.database)).ok()?;
+        let mut j = Jetable(conn, cfg.database.clone());
+        for sql in [
+            format!("USE {}", cfg.database),
+            "CREATE TABLE changes (id varchar(40) primary key, update_counter bigint, delete_counter bigint)".into(),
+            "CREATE TABLE comics (id varchar(40) primary key, update_counter bigint, data mediumtext)".into(),
+            "INSERT INTO changes VALUES ('00000000-0000-0000-0000-000000000000', 1, 0)".into(),
+        ] {
+            j.0.query_drop(sql).unwrap();
+        }
+        let t = tempfile::tempdir().unwrap();
+        let racine = t.path().canonicalize().unwrap();
+        std::fs::create_dir_all(racine.join("bd/Serie")).unwrap();
+        for (n, id) in RANGES.iter().enumerate() {
+            std::fs::write(racine.join(format!("bd/Serie/{n}.cbz")), format!("contenu {n}")).unwrap();
+            let xml = format!(
+                r#"<ComicBook Id="{id}" File="\\SERVEUR\partage\Serie\{n}.cbz"><Series>S</Series><Number>{n}</Number></ComicBook>"#
+            );
+            j.0.exec_drop("INSERT INTO comics VALUES (?, 1, ?)", (id, xml)).unwrap();
+        }
+        let biblio = Self::ouvrir(&cfg, &racine);
+        let lecteur = crate::lecteur::Lecteur::nouveau(racine.clone(), biblio.clone());
+        let edition = crate::edition::Edition::nouvelle(biblio.clone(), lecteur.clone());
+        let applicateur = Applicateur { biblio: biblio.clone(), edition, lecteur };
+        let vers = |n: usize| racine.join(format!("bd/Neuf/Serie/{n}.cbz"));
+        let renames = RANGES.iter().enumerate().map(|(n, id)| (biblio.livre(id).unwrap(), vers(n))).collect();
+        let plan = Plan { renames, ..Default::default() };
+        let r = applicateur.appliquer(&plan, &AtomicBool::new(false), &|_| {});
+        assert_eq!(r.moves.len(), 3, "{r:?}");
+        biblio.empiler_script("Ranger", &r, &Default::default());
+        let s = Rangement { j, cfg, _t: t, racine, biblio };
+        Some(s)
+    }
+
+    fn ouvrir(cfg: &DbConfig, racine: &Path) -> Biblio {
+        let cfg = cfg.clone();
+        let table = table(&racine.join("bd"));
+        let source =
+            SourceCommune::avec_fiches(CibleBase::Comicrack, Box::new(move || Ok(cfg.clone())), table, None, true);
+        let compte = CompteCommun::nouveau(source, racine, true, false, Box::new(|| true));
+        let biblio = Biblio::nouvelle(racine.to_path_buf()).avec_commune(Some(compte));
+        biblio.ouvrir().unwrap();
+        biblio
+    }
+
+    /// Pour chaque livre : dossier de la fiche, dossier du fichier. Ils doivent toujours être le même.
+    fn places(&mut self) -> Vec<(String, String)> {
+        let fiches: Vec<String> = self.j.0.query("SELECT data FROM comics ORDER BY id").unwrap();
+        let ou = |b: bool| if b { "Neuf" } else { "Serie" }.to_string();
+        (0..3)
+            .map(|n| {
+                let (ici, la) = (format!("bd/Serie/{n}.cbz"), format!("bd/Neuf/Serie/{n}.cbz"));
+                let (ici, la) = (self.racine.join(ici).is_file(), self.racine.join(la).is_file());
+                assert!(ici != la, "livre {n} en double ou perdu");
+                (ou(fiches[n].contains(r"partage\Neuf\Serie")), ou(la))
+            })
+            .collect()
+    }
+
+    fn verifier(&mut self, attendu: [&str; 3]) {
+        let attendu: Vec<(String, String)> = attendu.iter().map(|d| (d.to_string(), d.to_string())).collect();
+        assert_eq!(self.places(), attendu, "fiche et fichier ensemble");
+    }
+
+    /// ComicRack tient la fiche `id`, puis l'enregistre (`Some`) ou l'abandonne quand `fini` est vrai.
+    fn pendant_que_comicrack_tient<T>(&self, id: &str, enregistre: bool, f: impl FnOnce() -> T) -> T {
+        let mut autre = connexion_nue(&self.cfg);
+        autre.query_drop(format!("USE {}", self.cfg.database)).unwrap();
+        autre.query_drop("START TRANSACTION").unwrap();
+        autre
+            .exec_drop(
+                "UPDATE comics SET data = REPLACE(data, '<Number>', '<Title>ComicRack</Title><Number>'), \
+                 update_counter = 99 WHERE id = ?",
+                (id,),
+            )
+            .unwrap();
+        let journal = self.racine.join(crate::deplacements::FICHIER);
+        std::thread::scope(|s| {
+            let r = s.spawn(move || {
+                if enregistre {
+                    // Les deux autres livres sont déjà revenus, le troisième attend la fiche.
+                    let debut = Instant::now();
+                    let serie = self.racine.join("bd/Serie");
+                    while std::fs::read_dir(&serie).map_or(0, |d| d.count()) < 3 {
+                        assert!(debut.elapsed() < Duration::from_secs(20));
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    std::thread::sleep(Duration::from_millis(300));
+                    assert!(journal.is_file(), "déplacement noté tant que la fiche n'est pas écrite");
+                    autre.query_drop("COMMIT").unwrap();
+                }
+                autre
+            });
+            let v = f();
+            drop(r.join().unwrap());
+            v
+        })
+    }
+}
+
+fn connexion_nue(cfg: &DbConfig) -> mysql::Conn {
+    let opts = mysql::OptsBuilder::new()
+        .ip_or_hostname(Some(cfg.host.clone()))
+        .tcp_port(cfg.port)
+        .user(Some(cfg.user.clone()))
+        .pass(Some(cfg.password.clone()))
+        .prefer_socket(false);
+    mysql::Conn::new(opts).unwrap()
+}
+
+/// ComicRack enregistre une des trois fiches pendant l'annulation : elle seule reste où elle est, fichier compris.
+#[test]
+fn annulation_livre_par_livre_fiche_enregistree_par_comicrack() {
+    let Some(mut r) = Rangement::nouveau("annul_a") else { return };
+    r.verifier(["Neuf"; 3]);
+    let res = r.pendant_que_comicrack_tient(RANGES[0], true, || r.biblio.annuler_derniere_action().unwrap());
+    let m = res.message.unwrap();
+    assert!(!res.ok && m.contains("2 livres annulés") && m.contains("laissés tels quels : « S #0"), "{m}");
+    r.verifier(["Neuf", "Serie", "Serie"]);
+    assert_eq!(r.biblio.etat_historique().taille, 0, "plus rien d'annulable");
+    assert!(!r.racine.join(crate::deplacements::FICHIER).exists());
+    let livre = r.biblio.livre(RANGES[1]).unwrap();
+    assert_eq!(livre.file.as_deref(), r.racine.join("bd/Serie/1.cbz").to_str());
+}
+
+/// Une fiche verrouillée trop longtemps : ce livre reste annulable, et l'est ensuite.
+#[test]
+fn annulation_livre_par_livre_fiche_verrouillee() {
+    let Some(mut r) = Rangement::nouveau("annul_b") else { return };
+    let res = r.pendant_que_comicrack_tient(RANGES[0], false, || r.biblio.annuler_derniere_action().unwrap());
+    let m = res.message.unwrap();
+    assert!(!res.ok && m.contains("2 livres annulés") && m.contains("« S #0") && m.contains("occupée"), "{m}");
+    r.verifier(["Neuf", "Serie", "Serie"]);
+    assert_eq!(r.biblio.etat_historique().taille, 1);
+    let res = r.biblio.annuler_derniere_action().unwrap();
+    assert!(res.ok, "{res:?}");
+    r.verifier(["Serie"; 3]);
+    assert!(!r.racine.join("bd/Neuf").exists(), "dossiers créés par le script retirés");
+    assert_eq!(r.biblio.etat_historique().taille, 0);
+}
+
+/// Serveur coupé entre le fichier et la fiche : remis d'accord à l'ouverture suivante, la fiche fait foi.
+#[test]
+fn coupure_entre_fichier_et_fiche_reparee_a_l_ouverture() {
+    let Some(mut r) = Rangement::nouveau("coupure") else { return };
+    let (neuf, serie) = (r.racine.join("bd/Neuf/Serie/1.cbz"), r.racine.join("bd/Serie/1.cbz"));
+    let journal = r.racine.join(crate::deplacements::FICHIER);
+    let note = serde_json::json!([{ "livre": RANGES[1], "de": neuf, "vers": serie }]);
+    std::fs::rename(&neuf, &serie).unwrap();
+    std::fs::write(&journal, note.to_string()).unwrap();
+    let b = Rangement::ouvrir(&r.cfg, &r.racine);
+    r.verifier(["Neuf"; 3]);
+    assert!(!journal.exists());
+    assert_eq!(b.etat_fichier(RANGES[1]), Some(EtatChemin::Present));
+    assert!(b.livre(RANGES[1]).unwrap().missing.is_none(), "vu présent sans rien relire à la main");
+}
+
+/// Une fiche que ComicRack change juste après l'action n'est pas annulée par-dessus lui.
+#[test]
+fn compteur_garde_celui_de_l_action() {
+    use crate::scripts::apercu::Resultat;
+    use comicrust_core::edit::{apply_edits, EditTarget, FieldEdit};
+    let Some(mut r) = Rangement::nouveau("compteur") else { return };
+    r.biblio.historique().vider();
+    let cfg = r.biblio.config_comicrack_ecriture().unwrap();
+    let edit = apply_edits(EditTarget::ComicRack(&cfg), &[FieldEdit::set(RANGES[0], "Series", "Deux")]).unwrap();
+    r.biblio.signaler_rapport_comicrack(edit.comicrack.as_ref().unwrap());
+    r.j.0.exec_drop("UPDATE comics SET update_counter = 99 WHERE id = ?", (RANGES[0],)).unwrap();
+    r.biblio.empiler_script("X", &Resultat { edit: Some(edit), ..Default::default() }, &Default::default());
+    let res = r.biblio.annuler_derniere_action().unwrap();
+    assert!(!res.ok && res.message.unwrap().contains("modifié depuis"));
+}

@@ -39,6 +39,7 @@ pub mod connexion;
 pub mod couvertures;
 /// Cache de couvertures commun aux comptes du serveur web.
 pub mod couvertures_communes;
+pub mod deplacements;
 pub mod diagnostic;
 pub mod edition;
 pub mod extraction;

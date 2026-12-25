@@ -239,8 +239,11 @@ pub fn marquer_lecture(
     Ok(bilan)
 }
 
+/// Début du libellé de ces actions dans l'historique.
+pub const LIBELLE_LECTURE: &str = "Marquer comme ";
+
 fn libelle(lu: bool) -> String {
-    if lu { "Marquer comme lu" } else { "Marquer comme non lu" }.into()
+    format!("{LIBELLE_LECTURE}{}", if lu { "lu" } else { "non lu" })
 }
 
 /// Base commune du serveur : seul l'avancement du compte change, la base n'est ni écrite ni interrogée

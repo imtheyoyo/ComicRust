@@ -433,7 +433,7 @@ impl RunContext {
 /// Programme qui démarre Python à la place de ComicRust (serveur web : il enferme le script). Lancé avec
 /// `arguments`, suivis de l'interpréteur et de ses propres arguments ; entrées et sorties sont transmises
 /// telles quelles. À charge pour lui :
-/// - d'écrire le module `comicrust.py` ([`write_module`]) dans [`RunOptions::module_dir`] ;
+/// - de rendre lisible [`RunOptions::module_dir`], où l'hôte a déjà écrit `comicrust.py` ([`write_module`]) ;
 /// - de tuer **tous** les processus du script quand Python se termine ou quand il reçoit `SIGTERM`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lanceur {

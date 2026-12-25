@@ -11,7 +11,8 @@
 //! affichée est mise à jour (`Biblio::remplacer_fiches`, événement `bibliotheque-modifiee`).
 
 use super::encadrement::Encadrement;
-use crate::biblio::Biblio;
+use crate::biblio::{Biblio, GardeEdition};
+use crate::deplacements::deplacer;
 use crate::edition::{self, Cible, Edition, EvenementEdition, Statut};
 use crate::lecteur::Lecteur;
 use comicrust_core::db::ComicDatabase;
@@ -456,6 +457,8 @@ pub struct Resultat {
     /// Livres dont le ComicInfo.xml a été écrit dans le fichier (non restauré par l'annulation).
     pub comicinfo_ids: Vec<String>,
     pub comicinfo_errors: Vec<String>,
+    /// Des ComicInfo.xml étaient à écrire : les fiches ont pu être encore écrites après coup.
+    pub infos_demandees: bool,
     /// [`Plan::ecartes`].
     pub ecartes: Vec<String>,
     /// Lecture seule, base inaccessible… : rien (ou pas tout) n'a été appliqué.
@@ -602,19 +605,29 @@ impl Applicateur {
     /// Applique `plan`. `stop` est vérifié **entre deux livres**, jamais au milieu d'un
     /// renommage ; `progression` reçoit l'avancement de l'écriture des ComicInfo.xml.
     pub fn appliquer(&self, plan: &Plan, stop: &AtomicBool, progression: &(dyn Fn(String) + Sync)) -> Resultat {
-        self.appliquer_avec(plan, stop, progression, None)
+        match self.biblio.prendre_edition() {
+            Ok(garde) => self.appliquer_avec(garde, plan, stop, progression, None),
+            Err(_) if plan.est_vide() => Resultat::default(),
+            Err(e) => Resultat { fatal: Some(format!("Modifications non appliquées : {e}")), ..Default::default() },
+        }
     }
 
     /// Comme [`Applicateur::appliquer`], chaque fichier étant de plus vérifié par les règles du serveur web juste avant
-    /// d'être touché.
+    /// d'être touché. `garde` : la bibliothèque est réservée depuis que le plan a été établi (une opération d'édition à la
+    /// fois, jamais pendant une analyse des dossiers).
     pub fn appliquer_avec(
         &self,
+        garde: GardeEdition,
         plan: &Plan,
         stop: &AtomicBool,
         progression: &(dyn Fn(String) + Sync),
         regles: Option<&Regles>,
     ) -> Resultat {
-        let mut out = Resultat { ecartes: plan.ecartes.clone(), ..Default::default() };
+        let mut out = Resultat {
+            ecartes: plan.ecartes.clone(),
+            infos_demandees: !plan.write_info.is_empty(),
+            ..Default::default()
+        };
         if plan.est_vide() {
             return out;
         }
@@ -628,14 +641,7 @@ impl Applicateur {
         }
         let cible = self.edition.cible();
         {
-            // Une opération d'édition à la fois, jamais pendant une analyse des dossiers.
-            let _garde = match self.biblio.prendre_edition() {
-                Ok(g) => g,
-                Err(e) => {
-                    out.fatal = Some(format!("Modifications non appliquées : {e}"));
-                    return out;
-                }
-            };
+            let _garde = garde;
             let mut store = match &cible {
                 Cible::Store(cfg) => match Store::open_existing(cfg) {
                     Ok(s) => Some(s),
@@ -683,7 +689,7 @@ impl Applicateur {
                 };
                 let deplacement = {
                     let _libere = self.lecteur.liberer(std::slice::from_ref(&de));
-                    edit::rename_or_move(cible_ecriture(&mut store, &cible), &current, to)
+                    deplacer(self.biblio.data(), cible_ecriture(&mut store, &cible), &current, to)
                 };
                 match deplacement {
                     Ok(m) => {

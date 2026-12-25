@@ -66,6 +66,13 @@ INTERRUPT_DELAY = 1.0
 EXIT_DELAY = 5.0
 
 
+# Ce fichier. Dans la version Docker il est hors d'atteinte des scripts, en lecture seule ; ``__file__`` reste rangé
+# dans le dossier de travail du compte, car les scripts en déduisent où écrire (``<travail>/python/comicrust.py``).
+_ICI = os.path.abspath(__file__)
+if os.environ.get("COMICRUST_SCRIPTS_TRAVAIL"):
+    __file__ = os.path.join(os.environ["COMICRUST_SCRIPTS_TRAVAIL"], "python", "comicrust.py")
+
+
 class Cancelled(KeyboardInterrupt):
     """Levée par :func:`check_cancelled` quand l'utilisateur a demandé l'arrêt.
 
@@ -1235,7 +1242,7 @@ def _result_value(v):
 def _format_error(e):
     """Traceback sans les cadres du module comicrust."""
     tb = e.__traceback__
-    here = os.path.abspath(__file__)
+    here = _ICI
     while tb is not None and os.path.abspath(tb.tb_frame.f_code.co_filename) == here:
         tb = tb.tb_next
     return "".join(traceback.format_exception(type(e), e, tb))

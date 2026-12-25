@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026.12.25",
+  "version": "2026.12.25.1",
   "versionMinimaleApplication": "1.0.14",
   "fichiers": [
     {
@@ -50,13 +50,13 @@
     },
     {
       "chemin": "exemples/convertir_webp.py",
-      "sha256": "60e7adffa3604b6e4644cb2300b8bd29e96579194a12df7d278949c1fffb0f6b",
-      "taille": 9988
+      "sha256": "f938f4c621acd78edd240f68c09e0279e808446db58705a833a1c9b2a7acb75c",
+      "taille": 10190
     },
     {
       "chemin": "exemples/convertir_webp_moteur.py",
-      "sha256": "d18bc0d319b4e7c61f40216e6bf131a4dc917539e18a789ea5b2e5e2ecc51101",
-      "taille": 14141
+      "sha256": "11b52cfae40f4f17fb15f99b89f7db5073491fa2fddf722fe7f9dbdd995bfa78",
+      "taille": 15530
     },
     {
       "chemin": "exemples/library_organizer.py",

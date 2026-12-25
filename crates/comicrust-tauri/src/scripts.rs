@@ -425,6 +425,8 @@ struct Execution {
     place: Mutex<Option<Box<dyn std::any::Any + Send + Sync>>>,
     /// Serveur web, script qui peut écrire dans les fichiers : leur état au lancement.
     fichiers_avant: Mutex<Vec<(String, PathBuf, Empreinte)>>,
+    /// Serveur web : début du nom des fichiers provisoires de cette exécution.
+    provisoires: Mutex<String>,
 }
 
 /// Taille et date d'un fichier (`None` : absent).
@@ -1002,6 +1004,7 @@ impl Scripts {
             editeur,
             place: Mutex::new(None),
             fichiers_avant: Mutex::new(Vec::new()),
+            provisoires: Mutex::default(),
         })
     }
 
@@ -1070,6 +1073,7 @@ impl Scripts {
             options.timeout = Some(l.delai);
             options.lanceur = Some(l.lanceur);
             *verrou(&x.place) = Some(l.place);
+            *verrou(&x.provisoires) = l.provisoires;
         }
         let handle = ScriptRunner::new(options).start(&x.entree, contexte, hote);
         *verrou(&x.handle) = Some(handle);
@@ -1156,6 +1160,14 @@ impl Scripts {
     /// reprennent la nouvelle taille et la nouvelle date.
     fn relire_fichiers(&self, x: &Execution) {
         let avant = std::mem::take(&mut *verrou(&x.fichiers_avant));
+        let prefixe = std::mem::take(&mut *verrou(&x.provisoires));
+        if let Some(e) = self.encadrement() {
+            let dossiers: BTreeSet<&Path> = avant.iter().filter_map(|(_, f, _)| f.parent()).collect();
+            let n: usize = dossiers.into_iter().map(|d| e.retirer_provisoires(d, &prefixe)).sum();
+            if n > 0 {
+                self.systeme(&x.run_id, format!("Fichiers provisoires du script supprimés : {n}"));
+            }
+        }
         let changes: Vec<String> =
             avant.into_iter().filter(|(_, f, e)| f.is_file() && empreinte(f) != *e).map(|(id, ..)| id).collect();
         if changes.is_empty() {
@@ -1247,6 +1259,9 @@ impl Scripts {
         if self.0.fermeture.load(Ordering::SeqCst) {
             return Err("ComicRust se ferme : modifications non appliquées".into());
         }
+        // Réservée avant d'établir le plan : la fiche comparée à l'aperçu est celle qui sera écrite.
+        let garde =
+            self.0.applicateur.biblio.prendre_edition().map_err(|e| format!("Modifications non appliquées : {e}"))?;
         let plan = {
             let a = verrou(&x.apercu);
             let Some(a) = a.as_ref() else { return Err("rien à appliquer".into()) };
@@ -1272,7 +1287,7 @@ impl Scripts {
         };
         let motif = self.motif_fichiers();
         let regles = self.encadrement().map(|e| apercu::Regles { encadrement: e, motif });
-        let r = self.0.applicateur.appliquer_avec(&plan, &x.stop_application, &progression, regles.as_ref());
+        let r = self.0.applicateur.appliquer_avec(garde, &plan, &x.stop_application, &progression, regles.as_ref());
         let biblio = &self.0.applicateur.biblio;
         // Historique : « Appliquer le script <nom> » (fiches modifiées et fichiers renommés).
         biblio.empiler_script(&x.entree.name, &r, &pre);
