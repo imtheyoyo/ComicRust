@@ -613,3 +613,13 @@ commandes, mêmes thèmes de couleurs. Téléphone et tablette gardent leur disp
 | 2 scripts | exécution, enfermement, droits, dossiers, écriture des fichiers, image | `scripts*`, cœur `scripting/`, `commandes.rs`, `http.rs`, `mcp.rs`, `docker/`, `API.md` section 12, `INSTALLATION.md` |
 | 3 interface | dispositions B et C, 5 colonnes, écrans des scripts, choix de l'écriture ComicRack | `frontend/` |
 | 4 relecture | sécurité et sûreté des données | aucun |
+
+### Prévu après la `docker-v0.4.0` (demandes de Yoyo)
+
+- **Mise à jour des scripts fournis depuis GitHub (25/12/2026).** Un bouton dans « Gérer les scripts… », réservé aux administrateurs, comme dans
+  l'application Windows. Aujourd'hui les scripts fournis suivent la version de l'image. Points à respecter :
+  - vérification et installation seulement à la demande d'un administrateur, jamais automatiques, et refusées par MCP ;
+  - scripts mis à jour rangés dans `/data/serveur`, hors de portée en écriture des scripts eux-mêmes ; l'image reste intacte ;
+  - même contrôle d'intégrité que sous Windows (manifeste et empreintes), dépôt officiel seulement ;
+  - la version la plus récente l'emporte entre l'image et la mise à jour, pour qu'une nouvelle image ne soit pas masquée par d'anciens fichiers ;
+  - réglages gardés ; retour possible aux scripts de l'image.
