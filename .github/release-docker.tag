@@ -1,1 +1,1 @@
-docker-v0.4.0
+docker-v0.5.0

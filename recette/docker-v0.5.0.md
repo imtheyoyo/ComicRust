@@ -21,14 +21,14 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Vérification | Où | Résultat |
 |---|---|---|
-| rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local et CI | (à confirmer) |
-| Tests MySQL : MariaDB 10.11 en local, MySQL 8 en CI | local et CI | (à confirmer) |
+| rustfmt, clippy (deux configurations), `cargo test --all`, `cargo deny`, `svelte-check`, builds Tauri et web | local et CI | OK |
+| Tests MySQL : MariaDB 10.11 en local, MySQL 8 en CI | local et CI | OK |
 | Analyse automatique : disque absent, dossier vide, disparition massive, changement d'heure, redémarrage, passage manqué | local | OK |
 | Mise à jour des scripts : lots altérés, coupures, nouvelle image, deux administrateurs, script en cours (faux dépôt) | local | OK |
 | Traduction : aperçu, pannes, quota, arrêt, clés jamais renvoyées (faux services) | local | OK |
 | Paquet Windows de l'interface identique à l'octet près | local | OK |
 | Revue de sécurité indépendante : aucune fuite, base ComicRack et fichiers jamais touchés ; quatre défauts trouvés puis corrigés | local | OK |
-| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | (à confirmer) |
+| Image : construction, démarrage, état de santé, arrêt propre ; compilation et tests Windows | CI | OK |
 
 ## 1. Mise à jour depuis la 0.4.0
 
@@ -80,6 +80,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - L'analyse automatique ne marque pas une série supprimée d'un coup (5 livres ou plus) : par prudence, elle le signale. Lancer le scan à la main pour confirmer.
 - Elle ne s'applique pas à la bibliothèque de ComicRack, où ComicRack ajoute les livres.
+- Livre retiré puis remplacé par un autre fichier au même endroit et sous le même nom : l'analyse automatique l'ignore ; un scan lancé à la main l'ajoute.
 - Un scan lancé à la main ajoute de nouveau les livres retirés dont le fichier est toujours là, sans leurs notes ni leur avancement. Il marque aussi manquants les livres d'un
   disque absent.
 - La traduction ne porte que sur les textes écrits par les scripts. Ces textes partent vers le service choisi.
