@@ -566,3 +566,50 @@ section 11.
   relit d'elle-même quand le fichier est remplacé.
 - Mot de passe : fichier secret Docker présenté en premier dans la notice ; la saisie dans l'interface reste possible.
 - Contenu : les deux étapes sortent dans la `docker-v0.3.0`, base MySQL de ComicRust et migration comprises.
+
+### `docker-v0.4.0` : dispositions B et C, scripts Python, trois corrections (Yoyo, 25/12/2026)
+
+**Corrections issues de la recette de la 0.3.0.**
+
+- Téléphone : de 2 à 5 colonnes de couvertures (3 au plus auparavant).
+- Bilan des listes d'un compte limité : le nombre de ComicRack n'est pas connu de ce compte ; ne plus l'afficher comme `0`, ni signaler un écart.
+- Fichier secret déclaré : l'ancien mot de passe MySQL chiffré est retiré de `/data` au démarrage, dès que le fichier est lisible et
+  déclaré pour le même serveur. Le reste du réglage ne change pas.
+
+**Dispositions.** Chaque compte choisit A (classique), B (étagères) ou C (tableau dense et tâches), sur ordinateur. Mêmes composants, mêmes
+commandes, mêmes thèmes de couleurs. Téléphone et tablette gardent leur disposition. A reste le choix par défaut. Le paquet Windows ne change pas.
+
+**Décisions de Yoyo pour les scripts (25/12/2026).**
+
+- Lancement et réglage réservés aux **administrateurs**.
+- Écriture dans les **fichiers des livres** par les scripts (Library Organizer, conversion WebP) : possible, désactivée par défaut, à activer
+  dans le compose, avec `/bd` monté en écriture.
+- **Fiches de la base ComicRack** : écriture possible sur choix explicite d'un administrateur, avec un utilisateur MySQL qui en a le droit.
+- Scripts disponibles : ceux qui sont **fournis** avec l'image et ceux que Yoyo **dépose dans un dossier du serveur**, jamais envoyés par le
+  navigateur.
+
+**Choix faits pour appliquer ces décisions.**
+
+- `COMICRUST_SCRIPTS_ACTIFS=0` par défaut. Les scripts personnels sont dans `/scripts`, monté en lecture seule ; les scripts fournis sont dans
+  l'image et suivent sa version (pas de mise à jour depuis GitHub).
+- Un script tourne sous le même utilisateur que le serveur. Sans protection, il pourrait lire `/data` (comptes, clé, jetons) et le
+  fichier secret MySQL. Il est donc enfermé par **Landlock** : lecture de Python, des scripts et de la bibliothèque ; écriture dans un
+  dossier de travail propre au compte, et dans la bibliothèque seulement si elle est ouverte en écriture. Environnement vidé des variables du
+  serveur. Noyau sans Landlock : lancement refusé avec un message clair, sauf variable explicite.
+- Le réseau reste ouvert aux scripts (Bedetheque, Comic Vine) : la notice le dit.
+- MCP ne lance et ne règle aucun script, et n'ouvre pas l'écriture.
+- Automatismes (`Startup`, `NewBooks`, `BookOpened`, `BookClosed`) : hors de cette version.
+- `COMICRUST_ECRITURE_BIBLIOTHEQUE=1` n'ouvre que les scripts : les commandes de fichiers de l'interface (écrire les infos, renommer,
+  convertir) restent indisponibles.
+- Écriture dans la base ComicRack : fiches seulement (`UPDATE` des champs modifiés, et chemin du fichier déplacé par un script). Jamais de création
+  ou de changement de table, d'ajout ou de suppression de livre, ni d'écriture des listes. L'avancement lu dans Docker n'y est toujours
+  jamais reporté. Une fiche changée entre-temps par ComicRack n'est pas écrasée. Comptes non administrateurs : lecture seule, comme avant.
+
+**Découpage.**
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| 1 base | écriture des fiches ComicRack, retrait de l'ancien mot de passe, bilan des listes | cœur `db/`, `base_commune/`, services de fiches, `API.md` section 11 |
+| 2 scripts | exécution, enfermement, droits, dossiers, écriture des fichiers, image | `scripts*`, cœur `scripting/`, `commandes.rs`, `http.rs`, `mcp.rs`, `docker/`, `API.md` section 12, `INSTALLATION.md` |
+| 3 interface | dispositions B et C, 5 colonnes, écrans des scripts, choix de l'écriture ComicRack | `frontend/` |
+| 4 relecture | sécurité et sûreté des données | aucun |
