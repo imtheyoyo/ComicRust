@@ -1,0 +1,16 @@
+Rapport de recette ComicRust docker-v0.3.0 — 25/12/2026 09:00
+Résultat de la page : 23 OK, 0 échec, 10 non testés sur 33.
+Décision proposée par la page : incomplète (7 bloquants non testés).
+
+NON TESTÉS À LA MAIN (10) : E-01, E-02, E-03, C-01, C-02, C-04, C-06, C-10, P-01, M-01
+
+CONTRÔLÉS PAR MCP LE 24/12/2026, avec un compte limité à un dossier
+- OK : E-01, E-02, E-03, C-04, P-01, M-01.
+- OK en partie : C-02 (chemins convertis et fichiers trouvés ; boutons de l'interface non essayés),
+  C-06 (refus vérifiés pour un compte ordinaire, pas pour un administrateur),
+  C-10 (réponses rapides sur le dossier partagé, pas sur toute la bibliothèque).
+- Non testé : C-01 (mot de passe MySQL dans un fichier secret).
+
+DEMANDES ET REMARQUES POUR LA PROCHAINE VERSION
+- T-01 : sur téléphone, permettre jusqu'à 5 colonnes de couvertures au lieu de 3.
+- Bilan des listes : pour un compte limité, le nombre de ComicRack affiché est toujours 0, avec un signe d'écart.
