@@ -1,0 +1,9 @@
+Rapport de recette ComicRust docker-v0.5.0 — 26/12/2026 07:20
+Résultat : 22 OK, 0 échec, 0 non testé sur 22.
+Décision proposée par la page : GO pour la docker-v0.5.0 (bloquants tous OK).
+
+CONTRÔLÉS AUSSI PAR MCP LE 26/12/2026, avec un compte limité à un dossier
+- M-01 : OK, analyse automatique, traduction et mise à jour des scripts refusées.
+- N-01 : OK sur la bibliothèque commune (recherche, listes, marquage de lecture, extraction, refus d'écriture).
+
+Décision GO / NO-GO de Yoyo : en attente.
