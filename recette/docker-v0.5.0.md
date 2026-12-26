@@ -4,7 +4,7 @@
 |---|---|
 | Version | docker-v0.5.0 (analyse périodique, traduction, mise à jour des scripts, accueil « Étagères ») |
 | Image | `ghcr.io/imtheyoyo/comicrust:0.5.0` (publique, `linux/amd64`) |
-| Empreinte | (à confirmer) |
+| Empreinte | `sha256:3fa709059f2c42b7d05990a46cf36a733430f2c439691c125deed52542643044` |
 | Contenu | Analyse automatique des dossiers ; traduction en français des textes écrits par les scripts ; mise à jour des scripts fournis depuis GitHub ; accueil « Étagères » corrigé et complété |
 | Origine | Demandes de Yoyo du 25/12/2026 |
 
