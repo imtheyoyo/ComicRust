@@ -548,7 +548,10 @@ fn texte_temoin(from: &Path, to: &Path) -> std::io::Result<String> {
 /// Pose le [`temoin`] de la copie de `from` vers `to`.
 pub fn poser_temoin(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::io::Write;
-    let mut f = std::fs::File::create(temoin(from))?;
+    let chemin = temoin(from);
+    // Jamais à travers un lien posé sous ce nom.
+    let _ = std::fs::remove_file(&chemin);
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(chemin)?;
     f.write_all(texte_temoin(from, to)?.as_bytes())?;
     f.sync_all()
 }

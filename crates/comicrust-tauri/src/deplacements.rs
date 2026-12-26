@@ -10,8 +10,8 @@
 //! avoir les mêmes identifiants), ne crée aucun dossier, et attend que le disque de destination soit monté. Ce qu'elle ne
 //! peut pas faire reste noté, avec un message au journal, et sera réessayé à l'ouverture suivante.
 //!
-//! Un échec ordinaire garde aussi la note, dès que l'état du fichier ou de la fiche n'est pas certain (partage perdu, réponse
-//! de la base perdue). Une note peut donc être périmée quand elle est relue : un fichier qui appartient à une autre fiche
+//! Un échec garde aussi la note quand l'état du fichier ou de la fiche n'est pas certain (partage perdu, réponse de la base
+//! perdue) ; un refus net, fichier revenu, la raye. Une note peut donc être périmée quand elle est relue : un fichier qui appartient à une autre fiche
 //! n'est pas touché, et une copie en double n'est supprimée que si une copie coupée l'a laissée (`files::copie_a_finir`).
 //!
 //! Application Windows : un partage ou un lecteur qui ne répond pas est essayé une seule fois, avec un délai, pour ne pas
@@ -25,7 +25,8 @@
 use crate::biblio::{Biblio, SourceBiblio};
 use crate::edition::cible_de;
 use crate::fichier::dossier_existe;
-use comicrust_core::db::DbConfig;
+use comicrust_core::confinement::resoudre;
+use comicrust_core::db::{DbConfig, ECRITURE_INTERROMPUE};
 use comicrust_core::edit::files::{
     copie_a_finir, meme_contenu, meme_fichier, move_file, normalize_rename, provisoire, temoin,
 };
@@ -146,10 +147,10 @@ impl Lot {
         self.notes.extend(neuves);
     }
 
-    /// Un déplacement de `de` vers `vers` a échoué. Certain seulement si les deux fichiers sont là : la destination était
-    /// occupée, rien n'a bougé. Sinon (partage perdu compris) la note reste.
-    pub fn echec(&mut self, livre: &str, de: &Path, vers: &Path) {
-        if !(de.exists() && vers.exists()) {
+    /// Un déplacement a échoué avec `erreur`. La note ne reste que si l'état est incertain : le fichier n'est pas à `de`
+    /// (partage perdu compris), ou la base a peut-être enregistré.
+    pub fn echec(&mut self, livre: &str, de: &Path, erreur: &str) {
+        if erreur.contains(ECRITURE_INTERROMPUE) || !de.exists() {
             self.desaccord(livre);
         }
     }
@@ -162,10 +163,10 @@ impl Lot {
     /// [`rename_or_move`]. La note est faite ici si la destination n'est pas celle qui était prévue.
     pub fn deplacer(&mut self, cible: EditTarget<'_>, livre: &LibraryBook, vers: &Path) -> Result<MoveReport, Error> {
         let (de, vise) = trajet(livre, vers);
-        self.ajouter(vec![(livre.id.clone(), de.clone(), vise.clone())]);
+        self.ajouter(vec![(livre.id.clone(), de.clone(), vise)]);
         let r = rename_or_move(cible, livre, vers);
-        if r.is_err() {
-            self.echec(&livre.id, &de, &vise);
+        if let Err(e) = &r {
+            self.echec(&livre.id, &de, &e.to_string());
         }
         r
     }
@@ -235,12 +236,13 @@ fn disque_present(fichier: &Path, racines: &[PathBuf]) -> Result<(), String> {
 }
 
 /// Met le fichier de `n` là où la fiche le dit. `Ok(None)` : rien à faire. `pris` : ce fichier est-il celui d'un autre
-/// livre ? `interdit` : pourquoi aucun fichier ne doit être touché.
+/// livre ? `permis` : le compte a-t-il droit à ce chemin ? `interdit` : pourquoi aucun fichier ne doit être touché.
 fn reprendre(
     n: &EnCours,
     fiche: &str,
     racines: &[PathBuf],
     pris: impl FnOnce(&Path) -> bool,
+    permis: impl Fn(&Path) -> bool,
     interdit: impl FnOnce() -> Option<String>,
 ) -> Result<Option<String>, String> {
     let (attendu, autre) = match (meme_chemin(&n.de, fiche), meme_chemin(&n.vers, fiche)) {
@@ -253,11 +255,18 @@ fn reprendre(
         // Note périmée : l'emplacement a servi à un autre livre depuis.
         return Ok(None);
     }
+    if !permis(attendu) || !permis(autre) {
+        return Err("chemin hors des dossiers autorisés".into());
+    }
     let en_place = attendu.is_file();
-    // Coupure entre la copie et la suppression de l'original (deux volumes) : une seule des deux suffit. Une copie remise là
-    // par l'utilisateur n'est jamais supprimée.
-    let double = en_place && autre.is_file() && copie_a_finir(attendu, autre) && !meme_fichier(attendu, autre);
-    let double = double && meme_contenu(attendu, autre).map_err(|e| e.to_string())?;
+    // Coupure entre la copie et la suppression de l'original (deux volumes), à l'aller ou au retour : une seule des deux
+    // suffit. Une copie remise là par l'utilisateur n'est jamais supprimée.
+    let deux = en_place && autre.is_file() && !meme_fichier(attendu, autre);
+    let prouve = deux && (copie_a_finir(attendu, autre) || copie_a_finir(autre, attendu));
+    let double = prouve && meme_contenu(attendu, autre).map_err(|e| e.to_string())?;
+    if deux && !double {
+        eprintln!("Déplacement interrompu : deux fichiers laissés, {} et {}", attendu.display(), autre.display());
+    }
     let restes = [provisoire(attendu), provisoire(autre), temoin(attendu), temoin(autre)];
     let restes: Vec<PathBuf> = restes.into_iter().filter(|p| p.is_file()).collect();
     if en_place && !double && restes.is_empty() {
@@ -319,6 +328,12 @@ impl Biblio {
             .or_else(|| self.commune().is_none().then(|| cible_de(self).lecture_seule().map(String::from)).flatten())
     }
 
+    /// Le compte a-t-il droit à ce chemin, qui peut ne pas exister ? Toujours vrai dans l'application Windows.
+    fn chemin_permis(&self, chemin: &Path) -> bool {
+        let p = self.perimetre();
+        p.permis(chemin) || (!chemin.exists() && resoudre(chemin).is_some_and(|reel| p.admet(chemin, &reel)))
+    }
+
     /// Termine les déplacements qu'un arrêt brutal a coupés, d'après la bibliothèque qui vient d'être chargée. Ce qui ne
     /// peut pas l'être reste noté, et le journal le dit.
     pub(crate) fn reprendre_deplacements(&self) {
@@ -366,7 +381,7 @@ impl Biblio {
                 let livres = fichiers.get(&path_key(&f.to_string_lossy()));
                 livres.is_some_and(|l| l.iter().any(|id| !id.eq_ignore_ascii_case(&n.livre)))
             };
-            match reprendre(&n, &fiche, &racines, pris, || self.motif_sans_reparation()) {
+            match reprendre(&n, &fiche, &racines, pris, |f| self.chemin_permis(f), || self.motif_sans_reparation()) {
                 Ok(None) => {}
                 Ok(Some(m)) => {
                     eprintln!("Déplacement interrompu par un arrêt, terminé : {m}");
@@ -395,7 +410,7 @@ mod tests {
         racines: &[PathBuf],
         interdit: impl FnOnce() -> Option<String>,
     ) -> Result<Option<String>, String> {
-        super::reprendre(n, fiche, racines, |_| false, interdit)
+        super::reprendre(n, fiche, racines, |_| false, |_| true, interdit)
     }
 
     #[test]
@@ -429,6 +444,11 @@ mod tests {
         poser_temoin(&de, &vers).unwrap();
         assert!(reprendre(&n, &fde, &racines, || None).unwrap().unwrap().contains("double"));
         assert!(de.is_file() && !vers.exists() && !provisoire(&vers).exists() && !temoin(&de).exists());
+        // Copie de retour coupée : l'original est du côté que la fiche ne dit pas.
+        vide(true, true);
+        poser_temoin(&vers, &de).unwrap();
+        assert!(reprendre(&n, &fde, &racines, || None).unwrap().unwrap().contains("double"));
+        assert!(de.is_file() && !vers.exists() && !temoin(&vers).exists());
         // Même contenu sans preuve que la copie vient d'ici (remise à la main) : gardée.
         vide(true, true);
         assert!(reprendre(&n, &fde, &racines, || None).unwrap().is_none() && de.is_file() && vers.is_file());
@@ -519,6 +539,36 @@ mod tests {
         let n = EnCours { source: None, livre: "x".into(), de: de.clone(), vers: vers.clone() };
         assert!(reprendre(&n, de.to_str().unwrap(), &[], || None).unwrap().is_some());
         assert!(de.is_file() && !vers.exists());
+    }
+
+    /// Compte limité à un dossier (serveur) : rien n'est pris ni posé ailleurs, la note reste.
+    #[cfg(unix)]
+    #[test]
+    fn rien_hors_des_dossiers_du_compte() {
+        use comicrust_core::confinement::Perimetre;
+        use comicrust_core::store::{Store, SQLITE_FILE_NAME};
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path().canonicalize().unwrap();
+        let (a_lui, ailleurs, data) = (r.join("a_lui"), r.join("ailleurs"), r.join("data"));
+        for d in [&a_lui, &ailleurs, &data] {
+            std::fs::create_dir(d).unwrap();
+        }
+        std::fs::write(a_lui.join("autre.txt"), "").unwrap();
+        let de = a_lui.join("a.cbz");
+        let fiche = LibraryBook { id: "x".into(), file: Some(de.display().to_string()), ..Default::default() };
+        Store::open(&StoreConfig::Sqlite(data.join(SQLITE_FILE_NAME))).unwrap().upsert(&[fiche]).unwrap();
+        crate::reglages::modifier(&data, |r| r.mode = Some(crate::reglages::Mode::Autonome)).unwrap();
+        for (vers, repare) in [(ailleurs.join("a.cbz"), false), (a_lui.join("b.cbz"), true)] {
+            std::fs::write(&vers, "contenu").unwrap();
+            let perimetre = Perimetre::restreint(vec![a_lui.clone()], None, Vec::new());
+            let b = Biblio::nouvelle(data.clone()).avec_perimetre(perimetre);
+            let n =
+                EnCours { source: Some("personnelle".into()), livre: "x".into(), de: de.clone(), vers: vers.clone() };
+            ecrire(&data, &[n]);
+            b.ouvrir().unwrap();
+            assert_eq!((de.is_file(), vers.is_file()), (repare, !repare));
+            assert_eq!(lire(&data).unwrap().is_empty(), repare);
+        }
     }
 
     /// Journal abîmé : mis de côté. Journal qui ne se lit pas : laissé tel quel.

@@ -5,6 +5,28 @@ publiée telle quelle comme notes de la release GitHub correspondante (et affich
 ComicRust par « Nouveautés… » lors d'une mise à jour). Chaque version a sa recette dans
 [`recette/`](recette).
 
+## [tauri-v1.1.1] — 2026-12-26
+
+### Corrections
+- **Coupure pendant un déplacement ou un renommage** (plantage, courant) : à l'ouverture suivante, chaque fichier est remis là où la
+  bibliothèque l'indique, sans rien remplacer. Un disque ou un partage absent ne bloque pas l'ouverture : la réparation attend.
+  Dans une bibliothèque ComicRack en lecture seule, aucun fichier n'est touché.
+- **Déplacement entre deux disques ou partages** : la copie est vérifiée avant que l'original soit supprimé, et une coupure ne laisse
+  plus de livre incomplet sous son nom définitif. L'annulation fonctionne aussi entre deux disques.
+- **« Annuler » avec la base ComicRack** : chaque livre est annulé avec son fichier. En cas d'échec, le message nomme les livres
+  concernés et « Annuler » peut être relancé pour eux. Une fiche changée entre-temps dans ComicRack n'est pas écrasée ; si le script
+  a aussi écrit dans les fichiers, ce contrôle reste celui de la 1.1.0.
+- **Pages d'une fiche ComicRack** : les informations que ComicRust ne connaît pas sont conservées.
+- **Traduction Google** : le message donne la vraie cause d'un refus (clé, facturation, quota, restriction…).
+- Un script qui produit trop de modifications est arrêté avant de remplir la mémoire.
+- Le mot de passe MySQL est masqué s'il figure dans un message d'erreur.
+
+### À savoir pour la mise à jour
+- Aucune fonction nouvelle, aucun réglage à changer.
+
+### Recette
+- [recette/tauri-v1.1.1.md](recette/tauri-v1.1.1.md)
+
 ## [docker-v0.5.0] — 2026-12-26
 
 ### Nouveautés

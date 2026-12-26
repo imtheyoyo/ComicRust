@@ -870,12 +870,46 @@ fn partage_perdu_pendant_un_deplacement() {
                 assert_eq!((r.moves.len(), r.rename_errors.len()), (0, 1));
             }
         };
-        base_refusee_pendant(d.path(), action, || attendu.is_file(), || std::fs::rename(&bd, &loin).unwrap());
+        base_refusee_pendant(
+            d.path(),
+            action,
+            || attendu.is_file(),
+            || {
+                // Windows : refusé tant que l'autre fil a encore le fichier ouvert.
+                let debut = std::time::Instant::now();
+                while std::fs::rename(&bd, &loin).is_err() {
+                    assert!(debut.elapsed() < Duration::from_secs(5));
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            },
+        );
         // Rouverte sans le partage : rien ne se perd.
         Biblio::nouvelle(d.path().join("data")).ouvrir().unwrap();
         assert!(d.path().join("data").join(crate::deplacements::FICHIER).is_file(), "retour {retour}");
         std::fs::rename(&loin, &bd).unwrap();
         rouvrir_et_verifier(d.path());
+    }
+}
+
+/// La base refuse net et le fichier est revenu : rien ne reste noté, un déplacement refait à la main ne sera pas défait.
+#[test]
+fn refus_net_ne_laisse_pas_de_note() {
+    for retour in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (b, a, plan) = a_ranger(d.path(), 1);
+        if retour {
+            ranger(&b, &a, &plan);
+        }
+        let ou = b.livre("id-0").unwrap().file.unwrap();
+        sqlite(d.path()).execute_batch(REFUS).unwrap();
+        if retour {
+            assert!(!b.annuler_derniere_action().unwrap().ok);
+        } else {
+            let r = a.appliquer(&plan, &AtomicBool::new(false), &|_| {});
+            assert_eq!((r.moves.len(), r.rename_errors.len()), (0, 1));
+        }
+        assert!(Path::new(&ou).is_file());
+        assert!(!d.path().join("data").join(crate::deplacements::FICHIER).exists(), "retour {retour}");
     }
 }
 
@@ -935,7 +969,7 @@ fn note_perimee_fichier_d_un_autre_livre() {
         let (b, a, plan) = a_ranger(d.path(), 1);
         let bd = d.path().join("BD");
         let journal = d.path().join("data").join(crate::deplacements::FICHIER);
-        let (de, vers) = (bd.join("0.cbz"), bd.join("Neuf/0.cbz"));
+        let (de, vers) = (bd.join("0.cbz"), bd.join("Neuf").join("0.cbz"));
         let note = serde_json::json!([{ "source": b.source_des_notes(), "livre": "id-0", "de": &de, "vers": &vers }]);
         ranger(&b, &a, &plan);
         std::fs::write(&de, contenu).unwrap();

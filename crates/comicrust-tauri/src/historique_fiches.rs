@@ -46,7 +46,7 @@ use crate::deplacements::Lot;
 use crate::edition::{cible_de, compteur_deplacement, refus_ecriture_base, Cible};
 use crate::historique::{ErreurAnnulation, Inverse};
 use crate::lecteur::Lecteur;
-use comicrust_core::db::{DbConfig, WriteReport};
+use comicrust_core::db::{DbConfig, WriteReport, ECRITURE_INTERROMPUE};
 use comicrust_core::edit::files::{move_file, remettre_fichier, retirer_dossiers, undo_move_blocker, MovedFile};
 use comicrust_core::edit::{restore_books, EditTarget, RestoreItem, RestoreReport, RestoreScope};
 use comicrust_core::library::LibraryBook;
@@ -357,7 +357,7 @@ impl DeltaFiches {
             match remettre_fichier(&d.fichier) {
                 Ok(()) => defaits.push(d),
                 Err(e) => {
-                    lot.echec(&d.livre, &d.fichier.to, &d.fichier.from);
+                    lot.echec(&d.livre, &d.fichier.to, &e.to_string());
                     echecs.push((d, e.to_string()));
                 }
             }
@@ -395,7 +395,9 @@ impl DeltaFiches {
             Err(e) => {
                 let rollback = refaire(&defaits, &mut lot);
                 // La base a pu enregistrer sans que sa réponse arrive : l'ouverture suivante tranchera.
-                defaits.iter().for_each(|d| lot.desaccord(&d.livre));
+                if e.to_string().contains(ECRITURE_INTERROMPUE) {
+                    defaits.iter().for_each(|d| lot.desaccord(&d.livre));
+                }
                 lot.fini();
                 return Err(ErreurAnnulation::Impossible(format!(
                     "base inaccessible, rien n'a été annulé : {e}{rollback}"
@@ -510,7 +512,7 @@ impl DeltaFiches {
             match remettre_fichier(&d.fichier) {
                 Ok(()) => defaits.push(d),
                 Err(m) => {
-                    lot.echec(&d.livre, &d.fichier.to, &d.fichier.from);
+                    lot.echec(&d.livre, &d.fichier.to, &m.to_string());
                     echec = Some(Issue::Reste { motif: m.to_string(), fiche_seule: false });
                     break;
                 }
@@ -524,7 +526,7 @@ impl DeltaFiches {
             siens.iter().for_each(|d| retirer_dossiers(&d.fichier));
             return issue;
         }
-        if matches!(issue, Issue::Reste { .. }) {
+        if matches!(&issue, Issue::Reste { motif, .. } if motif.contains(ECRITURE_INTERROMPUE)) {
             // La base a pu enregistrer sans que sa réponse arrive : l'ouverture suivante tranchera.
             defaits.iter().for_each(|d| lot.desaccord(&d.livre));
         }

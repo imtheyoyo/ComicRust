@@ -426,7 +426,7 @@ fn sqlite_rename_or_move() {
 #[test]
 fn validation_coupee_garde_les_dossiers() {
     let (dir, cfg) = temp_store();
-    let (de, vers) = (dir.path().join("BD/a.cbz"), dir.path().join("Neuf/a.cbz"));
+    let (de, vers) = (dir.path().join("BD").join("a.cbz"), dir.path().join("Neuf").join("a.cbz"));
     write_file(&de, b"12345");
     let mut s = Store::open(&cfg).unwrap();
     let b = LibraryBook { id: A.into(), file: Some(de.to_string_lossy().into()), ..Default::default() };
@@ -491,6 +491,20 @@ fn copie_entre_volumes_dans_un_dossier_au_chemin_long() {
     files::copy_then_delete(&src, &dst).unwrap();
     assert!(!src.exists() && std::fs::read(&dst).unwrap() == b"contenu");
     assert_eq!(std::fs::read_dir(&loin).unwrap().count(), 1);
+}
+
+/// Un lien posé sous le nom du témoin n'est pas suivi.
+#[cfg(unix)]
+#[test]
+fn temoin_sans_suivre_de_lien() {
+    let t = tempfile::tempdir().unwrap();
+    let (src, dst, cible) = (t.path().join("a.cbz"), t.path().join("b.cbz"), t.path().join("precieux"));
+    write_file(&src, b"contenu");
+    write_file(&cible, b"intact");
+    std::os::unix::fs::symlink(&cible, files::temoin(&src)).unwrap();
+    files::copy_then_delete(&src, &dst).unwrap();
+    assert_eq!(std::fs::read(&cible).unwrap(), b"intact");
+    assert!(dst.is_file() && files::temoin(&src).symlink_metadata().is_err());
 }
 
 /// Droits gardés, et jamais de fichier incomplet sous le nom final : une copie interrompue ne bloque pas la suivante.
