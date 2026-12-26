@@ -476,7 +476,9 @@ mod tests {
         let autre = local.join("b.cbz");
         std::fs::write(&autre, "contenu").unwrap();
         let racines = [t.path().to_path_buf(), nas.clone()];
-        for attendu in [nas.join("Serie/a.cbz"), nas.join("a.cbz")] {
+        // Dossier surveillé vide : refusé sauf sous Windows, où le lecteur juge (voir `dossier_vide_par_le_deplacement`).
+        let absents = [nas.join("Serie/a.cbz"), nas.join("a.cbz")];
+        for attendu in absents.iter().take(if cfg!(windows) { 1 } else { 2 }) {
             let n = EnCours { source: None, livre: "x".into(), de: attendu.clone(), vers: autre.clone() };
             let fiche = attendu.to_str().unwrap();
             let e = reprendre(&n, fiche, &racines, || None).unwrap_err();
