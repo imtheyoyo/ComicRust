@@ -25,7 +25,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Comparaison de l'interface avec la 1.1.0 : aucun écart visible trouvé | local | OK |
 | Mise à jour intégrée : le code publié de la 1.1.0, exécuté sur la vraie liste des versions, choisit bien le paquet Windows de la 1.1.1 malgré les versions Docker | local | OK |
 | Relecture indépendante du code qui touche aux fichiers et à la base | local | OK |
-| CI Windows et Ubuntu | CI | (à confirmer) |
+| CI Windows et Ubuntu | CI | OK |
 | Compilation et tests de la version publiée sous Windows | CI | (à confirmer) |
 
 ## 1. Mise à jour
