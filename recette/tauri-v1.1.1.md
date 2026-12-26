@@ -37,7 +37,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 - [ ] **F-01 [B]** Renommer quelques livres dans le même dossier, puis « Annuler » : fichiers et bibliothèque reviennent ensemble à l'état de départ.
 - [ ] **F-02 [B]** Déplacer des livres d'un disque vers un autre, ou vers un partage réseau : les fichiers arrivent complets et s'ouvrent, les originaux ont disparu, aucun fichier provisoire ne reste.
-- [ ] **F-03 [B]** « Annuler » le déplacement de F-02 : les livres reviennent sur le premier disque et s'ouvrent.
+- [ ] **F-03 [B]** Refaire un déplacement comme en F-02 et cliquer sur « Annuler » **avant d'ouvrir les livres** : ils reviennent sur le premier disque et s'ouvrent.
 - [ ] **F-04 [M]** Même essai que F-02 vers une clé USB exFAT, si vous en avez une.
 - [ ] **F-05 [M]** Fermer ComicRust de force (Gestionnaire des tâches) pendant un gros déplacement, puis le rouvrir : chaque livre se trouve là où la bibliothèque l'indique, et s'ouvre.
 - [ ] **F-06 [M]** Refaire F-05 en débranchant le disque ou le partage avant de rouvrir : l'ouverture n'est pas bloquée (environ 10 secondes d'attente au plus par disque ou partage absent). Rebrancher, rouvrir : les livres sont en ordre.
@@ -68,6 +68,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Limites connues
 
+- Ouvrir un livre dans le lecteur modifie sa fiche : une action faite avant sur ce livre ne peut plus être annulée (règle en place depuis la 1.0.27).
 - Une réparation impossible après une coupure (disque toujours absent, bibliothèque repassée en lecture seule) reste en attente sans message à l'écran.
 - Si la connexion à la base se coupe au moment exact où elle enregistre un déplacement, le livre peut paraître manquant jusqu'à la réouverture de ComicRust : rouvrir l'application avant de lancer une analyse.
 - Après une coupure pendant une copie, un double du livre est gardé si ComicRust n'est pas certain de l'avoir créé lui-même.
