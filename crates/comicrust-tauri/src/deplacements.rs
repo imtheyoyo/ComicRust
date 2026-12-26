@@ -10,24 +10,35 @@
 //! avoir les mêmes identifiants), ne crée aucun dossier, et attend que le disque de destination soit monté. Ce qu'elle ne
 //! peut pas faire reste noté, avec un message au journal, et sera réessayé à l'ouverture suivante.
 //!
+//! Application Windows : un partage ou un lecteur qui ne répond pas est essayé une seule fois, avec un délai, pour ne pas
+//! bloquer l'ouverture ; et rien n'est touché tant que la base de ComicRack est ouverte en lecture seule.
+//!
 //! Une opération note tous ses déplacements en une fois ([`Lot`]), avant le premier : un déplacement pas encore commencé, ou
 //! terminé, se reconnaît à ce que fichier et fiche sont d'accord.
 //!
 //! Tout se fait sous la garde d'édition ([`Biblio::prendre_edition`]) : un seul écrivain à la fois.
 
 use crate::biblio::{Biblio, SourceBiblio};
+use crate::edition::cible_de;
+use crate::fichier::dossier_existe;
 use comicrust_core::db::DbConfig;
 use comicrust_core::edit::files::{meme_contenu, meme_fichier, move_file, normalize_rename, provisoire};
 use comicrust_core::edit::{rename_or_move, EditTarget, MoveReport};
 use comicrust_core::library::LibraryBook;
+use comicrust_core::missing::volume_root;
+use comicrust_core::scanner::path_key;
 use comicrust_core::store::StoreConfig;
 use comicrust_core::Error;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Absent en temps normal.
 pub const FICHIER: &str = "deplacements-en-cours.json";
+
+/// Attente d'un lecteur ou d'un partage Windows (un disque de NAS peut avoir à redémarrer).
+const DELAI_VOLUME: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct EnCours {
@@ -154,6 +165,22 @@ fn meme_chemin(a: &Path, b: &str) -> bool {
     a.to_str().is_some_and(|a| a == b || a.to_lowercase() == b.to_lowercase())
 }
 
+/// Racine d'un chemin de forme Windows : `Z:\` ou `\\SERVEUR\partage\`. `None` : autre chemin.
+fn racine_windows(chemin: &Path) -> Option<PathBuf> {
+    let texte = chemin.to_str()?;
+    if texte.starts_with('/') && !texte.starts_with("//") {
+        return None;
+    }
+    let racine = volume_root(texte)?;
+    Some(format!("{}\\", racine.trim_end_matches('\\')).into())
+}
+
+/// `dossier` est-il `racine` ou dedans ? Casse ignorée pour un chemin Windows.
+fn sous(dossier: &Path, racine: &Path) -> bool {
+    let (d, r) = (path_key(&dossier.to_string_lossy()), path_key(&racine.to_string_lossy()));
+    d == r || d.starts_with(&format!("{}/", r.trim_end_matches('/')))
+}
+
 /// Le disque de `fichier` est-il monté ? Son dossier doit exister, et la racine de bibliothèque dont il dépend contenir
 /// quelque chose : un disque absent laisse en général un dossier vide, où il ne faut rien écrire.
 fn disque_present(fichier: &Path, racines: &[PathBuf]) -> Result<(), String> {
@@ -161,10 +188,12 @@ fn disque_present(fichier: &Path, racines: &[PathBuf]) -> Result<(), String> {
     if !dossier.is_dir() {
         return Err(format!("dossier absent, disque non monté ? {}", dossier.display()));
     }
-    // Racines imbriquées : toutes doivent être là. Aucune connue : le dossier lui-même en tient lieu.
-    let mut siennes: Vec<&Path> = racines.iter().map(PathBuf::as_path).filter(|r| dossier.starts_with(r)).collect();
+    // Racines imbriquées : toutes doivent être là. Aucune connue : le dossier lui-même en tient lieu ; sous Windows, le
+    // lecteur ou le partage, car un dossier vidé par le déplacement y est normal.
+    let volume = racine_windows(dossier);
+    let mut siennes: Vec<&Path> = racines.iter().map(PathBuf::as_path).filter(|r| sous(dossier, r)).collect();
     if siennes.is_empty() {
-        siennes.push(dossier);
+        siennes.push(volume.as_deref().unwrap_or(dossier));
     }
     match siennes.iter().find(|r| !std::fs::read_dir(r).is_ok_and(|mut d| d.next().is_some())) {
         Some(r) => Err(format!("dossier vide, disque non monté ? {}", r.display())),
@@ -239,6 +268,14 @@ impl Biblio {
         r
     }
 
+    /// Pourquoi aucun fichier ne doit être touché par la réparation.
+    pub(crate) fn motif_sans_reparation(&self) -> Option<String> {
+        let proteges = self.motif_fichiers_proteges();
+        // Application : base de ComicRack repassée en lecture seule depuis le déplacement. Le serveur a son propre motif.
+        proteges
+            .or_else(|| self.commune().is_none().then(|| cible_de(self).lecture_seule().map(String::from)).flatten())
+    }
+
     /// Termine les déplacements qu'un arrêt brutal a coupés, d'après la bibliothèque qui vient d'être chargée. Ce qui ne
     /// peut pas l'être reste noté, et le journal le dit.
     pub(crate) fn reprendre_deplacements(&self) {
@@ -252,6 +289,11 @@ impl Biblio {
         let notes = lire(self.data());
         let total = notes.len();
         let mut restes = Vec::new();
+        let mut volumes: HashMap<PathBuf, bool> = HashMap::new();
+        let mut repond = |chemin: &Path| {
+            let Some(racine) = racine_windows(chemin) else { return true };
+            *volumes.entry(racine.clone()).or_insert_with(|| dossier_existe(racine, DELAI_VOLUME))
+        };
         for n in notes {
             if n.source.is_none() {
                 eprintln!(
@@ -267,7 +309,12 @@ impl Biblio {
                 restes.push(n);
                 continue;
             };
-            match reprendre(&n, &fiche, &racines, || self.motif_fichiers_proteges()) {
+            if !repond(&n.de) || !repond(&n.vers) {
+                eprintln!("Déplacement interrompu par un arrêt, disque absent : repris plus tard (livre {})", n.livre);
+                restes.push(n);
+                continue;
+            }
+            match reprendre(&n, &fiche, &racines, || self.motif_sans_reparation()) {
                 Ok(None) => {}
                 Ok(Some(m)) => {
                     eprintln!("Déplacement interrompu par un arrêt, terminé : {m}");
@@ -356,6 +403,54 @@ mod tests {
         assert!(e.contains("lecture seule") && autre.is_file() && !n.de.exists(), "{e}");
         assert!(reprendre(&n, &fiche, &racines, || None).unwrap().is_some());
         assert!(n.de.is_file() && !autre.exists());
+    }
+
+    #[test]
+    fn chemins_windows() {
+        let racine = |c: &str| racine_windows(Path::new(c)).map(|p| p.display().to_string());
+        assert_eq!(racine(r"\\SERVEUR\partage\Un\a.cbz").as_deref(), Some(r"\\SERVEUR\partage\"));
+        assert_eq!(racine(r"z:\Un\a.cbz").as_deref(), Some(r"Z:\"));
+        assert_eq!(racine("/bd/Un/a.cbz"), None);
+        let dans = |d: &str, r: &str| sous(Path::new(d), Path::new(r));
+        assert!(dans(r"\\serveur\Partage\BD\Un", r"\\SERVEUR\partage\bd"));
+        assert!(dans(r"Z:\BD", "z:/bd/") && dans(r"Z:\BD", r"Z:\") && dans("/bd/Un", "/") && dans("/bd", "/bd"));
+        assert!(!dans(r"Z:\BD2\Un", r"Z:\BD") && !dans(r"Y:\BD", r"Z:\"));
+    }
+
+    /// Partage qui ne répond pas à l'ouverture : la note reste, même si le fichier est en place (l'autre copie est peut-être
+    /// sur ce partage).
+    #[test]
+    fn partage_absent_a_l_ouverture() {
+        use comicrust_core::store::{Store, SQLITE_FILE_NAME};
+        let t = tempfile::tempdir().unwrap();
+        let local = t.path().join("a.cbz");
+        std::fs::write(&local, "contenu").unwrap();
+        let loin = r"\\127.0.0.1\comicrust-partage-absent\Un\a.cbz";
+        let fiche = LibraryBook { id: "x".into(), file: Some(local.display().to_string()), ..Default::default() };
+        let base = StoreConfig::Sqlite(t.path().join("data").join(SQLITE_FILE_NAME));
+        std::fs::create_dir(t.path().join("data")).unwrap();
+        Store::open(&base).unwrap().upsert(&[fiche]).unwrap();
+        crate::reglages::modifier(&t.path().join("data"), |r| r.mode = Some(crate::reglages::Mode::Autonome)).unwrap();
+        let b = Biblio::nouvelle(t.path().join("data"));
+        let n = EnCours { source: Some("personnelle".into()), livre: "x".into(), de: loin.into(), vers: local.clone() };
+        ecrire(b.data(), std::slice::from_ref(&n));
+        b.ouvrir().unwrap();
+        assert_eq!(lire(b.data()), [n]);
+        assert!(local.is_file());
+    }
+
+    /// Windows, sans dossier surveillé connu (base de ComicRack) : le dossier que le déplacement a vidé n'est pas pris pour
+    /// un disque absent.
+    #[cfg(windows)]
+    #[test]
+    fn dossier_vide_par_le_deplacement() {
+        let t = tempfile::tempdir().unwrap();
+        let (de, vers) = (t.path().join("Un").join("a.cbz"), t.path().join("b.cbz"));
+        std::fs::create_dir(t.path().join("Un")).unwrap();
+        std::fs::write(&vers, "contenu").unwrap();
+        let n = EnCours { source: None, livre: "x".into(), de: de.clone(), vers: vers.clone() };
+        assert!(reprendre(&n, de.to_str().unwrap(), &[], || None).unwrap().is_some());
+        assert!(de.is_file() && !vers.exists());
     }
 
     #[test]

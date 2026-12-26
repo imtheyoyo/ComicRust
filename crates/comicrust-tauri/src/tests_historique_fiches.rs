@@ -649,12 +649,27 @@ fn mysql_comicrack_annulation_des_fiches() {
     // Lecture seule : rien n'est modifié, rien n'est empilé.
     assert_eq!(e.appliquer_modifications(&dm(&[("Series", "X")]), &|_| {}).unwrap_err(), LECTURE_SEULE_COMICRACK);
     assert_eq!(b.etat_historique().taille, 0);
+    // Déplacement coupé noté avant le passage en lecture seule : le fichier n'est pas touché, la note reste.
+    let ici = d.path().join("ailleurs.cbz");
+    std::fs::write(&ici, "contenu").unwrap();
+    let journal = data.join(crate::deplacements::FICHIER);
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(
+        &journal,
+        serde_json::json!([{ "source": b.source_des_notes(), "livre": id1, "de": d.path().join("livre0.cbz"), "vers": &ici }])
+            .to_string(),
+    )
+    .unwrap();
+    b.reprendre_deplacements();
+    assert!(ici.is_file() && journal.is_file() && !d.path().join("livre0.cbz").exists());
 
     reglages::enregistrer_reglages_edition(
         &data,
         ReglagesEdition { ecriture_comicrack: Some(true), ..Default::default() },
     )
     .unwrap();
+    b.reprendre_deplacements();
+    assert!(!ici.exists() && !journal.exists() && d.path().join("livre0.cbz").is_file());
     // Modifier, puis annuler : valeurs d'avant, éléments inconnus intacts.
     assert!(e.appliquer_modifications(&dm(&[("Series", "Modifiée")]), &|_| {}).unwrap().complet);
     assert!(ligne(&mut conn, id1).0.contains("<Series>Modifiée</Series>"));

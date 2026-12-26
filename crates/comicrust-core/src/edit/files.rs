@@ -533,6 +533,30 @@ pub fn provisoire(to: &Path) -> PathBuf {
     to.with_file_name(format!(".comicrust-{:016x}.tmp", h.finish()))
 }
 
+/// Forme `\\?\` d'un chemin Windows absolu (lettre de lecteur ou partage), que `MoveFileExW` accepte au-delà de 260
+/// caractères. Le nom provisoire peut dépasser cette limite quand le nom final, plus court, ne la dépasse pas.
+#[cfg(any(windows, test))]
+pub(crate) fn forme_etendue(p: &str) -> Option<String> {
+    let p = p.replace('/', "\\");
+    if p.starts_with(r"\\?\") || p.starts_with(r"\\.\") {
+        return None;
+    }
+    if let Some(partage) = p.strip_prefix(r"\\") {
+        return Some(format!(r"\\?\UNC\{partage}"));
+    }
+    let b = p.as_bytes();
+    (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\').then(|| format!(r"\\?\{p}"))
+}
+
+/// `chemin`, en [`forme_etendue`] sous Windows quand c'est possible.
+fn chemin_long(chemin: &Path) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(p) = chemin.to_str().and_then(forme_etendue) {
+        return p.into();
+    }
+    chemin.to_path_buf()
+}
+
 /// Déplace entre deux volumes : copie `from` sous un nom provisoire dans le dossier de `to` (qui ne doit pas exister),
 /// reprend ses droits et sa date, la vérifie, lui donne son nom sans rien remplacer, puis seulement supprime `from`.
 ///
@@ -562,7 +586,7 @@ pub(crate) fn copy_then_delete(from: &Path, to: &Path) -> Result<(), Error> {
                 to.display()
             ))));
         }
-        rename_no_replace(&tmp, to)?;
+        rename_no_replace(&chemin_long(&tmp), to)?;
         Ok(())
     })();
     if let Err(e) = copie {

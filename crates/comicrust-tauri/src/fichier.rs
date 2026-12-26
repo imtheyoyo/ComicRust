@@ -125,6 +125,11 @@ pub(crate) fn fichier_existe(chemin: PathBuf, delai: Duration) -> bool {
     groupe().existe(chemin, delai, |p| p.is_file())
 }
 
+/// `is_dir` avec délai maximal, comme [`fichier_existe`].
+pub(crate) fn dossier_existe(chemin: PathBuf, delai: Duration) -> bool {
+    groupe().existe(chemin, delai, |p| p.is_dir())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

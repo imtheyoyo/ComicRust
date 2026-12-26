@@ -444,6 +444,38 @@ fn copy_between_volumes() {
     assert!(src.is_file() && !dst.exists());
 }
 
+#[test]
+fn forme_etendue_des_chemins_windows() {
+    for (chemin, attendu) in [
+        (r"Z:\BD\a.cbz", Some(r"\\?\Z:\BD\a.cbz")),
+        ("Z:/BD/a.cbz", Some(r"\\?\Z:\BD\a.cbz")),
+        (r"\\SERVEUR\partage\a.cbz", Some(r"\\?\UNC\SERVEUR\partage\a.cbz")),
+        (r"\\?\Z:\a.cbz", None),
+        ("a.cbz", None),
+        ("Z:a.cbz", None),
+    ] {
+        assert_eq!(files::forme_etendue(chemin).as_deref(), attendu, "{chemin}");
+    }
+}
+
+/// Nom final sous la limite de 260 caractères de Windows, nom provisoire au-dessus.
+#[test]
+fn copie_entre_volumes_dans_un_dossier_au_chemin_long() {
+    let t = tempfile::tempdir().unwrap();
+    let mut loin = t.path().to_path_buf();
+    while loin.as_os_str().len() < 235 {
+        let reste = 240 - loin.as_os_str().len();
+        loin.push("d".repeat(reste.min(100)));
+    }
+    std::fs::create_dir_all(&loin).unwrap();
+    let (src, dst) = (t.path().join("a.cbz"), loin.join("a.cbz"));
+    assert!(dst.as_os_str().len() < 260 && files::provisoire(&dst).as_os_str().len() > 260);
+    write_file(&src, b"contenu");
+    files::copy_then_delete(&src, &dst).unwrap();
+    assert!(!src.exists() && std::fs::read(&dst).unwrap() == b"contenu");
+    assert_eq!(std::fs::read_dir(&loin).unwrap().count(), 1);
+}
+
 /// Droits gardés, et jamais de fichier incomplet sous le nom final : une copie interrompue ne bloque pas la suivante.
 #[cfg(unix)]
 #[test]
