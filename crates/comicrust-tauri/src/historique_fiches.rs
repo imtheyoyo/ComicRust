@@ -11,9 +11,9 @@
 //!   (`update_counter` : base de ComicRust, ou ligne `comics` de ComicRack). À l'annulation, un
 //!   compteur différent signifie que quelqu'un d'autre a modifié le livre (autre poste, ComicRack,
 //!   lecture dans ComicRust) : **conflit**, l'action est retirée de l'historique et rien n'est écrit.
-//! - Les fichiers déplacés ([`Deplacement`]) sont remis par `files::undo_move` **en ordre inverse**,
+//! - Les fichiers déplacés ([`Deplacement`]) sont remis par `files::remettre_fichier` **en ordre inverse**,
 //!   après contrôle que chaque fichier est toujours à sa nouvelle place et que l'ancienne est libre
-//!   (`undo_move_blocker`). `undo_move` ne remplace jamais un fichier et ne supprime que ce que
+//!   (`undo_move_blocker`). L'annulation ne remplace jamais un fichier et ne supprime que ce que
 //!   l'action a créé : la copie faite pour un déplacement entre volumes (une fois l'original
 //!   recopié et vérifié) et les dossiers créés, **s'ils sont vides**.
 //! - Les fiches sont écrites **après** les fichiers (`comicrust_core::edit::restore_books`).
@@ -47,7 +47,7 @@ use crate::edition::{cible_de, compteur_deplacement, refus_ecriture_base, Cible}
 use crate::historique::{ErreurAnnulation, Inverse};
 use crate::lecteur::Lecteur;
 use comicrust_core::db::{DbConfig, WriteReport};
-use comicrust_core::edit::files::{move_file, undo_move, undo_move_blocker, MovedFile};
+use comicrust_core::edit::files::{move_file, remettre_fichier, retirer_dossiers, undo_move_blocker, MovedFile};
 use comicrust_core::edit::{restore_books, EditTarget, RestoreItem, RestoreReport, RestoreScope};
 use comicrust_core::library::LibraryBook;
 use comicrust_core::store::Store;
@@ -354,9 +354,12 @@ impl DeltaFiches {
         let mut echecs: Vec<(&Deplacement, String)> = Vec::new();
         for d in self.deplacements.iter().rev() {
             let _libere = lecteur.as_ref().map(|l| l.liberer(std::slice::from_ref(&d.fichier.to)));
-            match undo_move(&d.fichier) {
+            match remettre_fichier(&d.fichier) {
                 Ok(()) => defaits.push(d),
-                Err(e) => echecs.push((d, e.to_string())),
+                Err(e) => {
+                    lot.echec(&d.livre, &d.fichier.to, &d.fichier.from);
+                    echecs.push((d, e.to_string()));
+                }
             }
         }
         // 4. Fiches : celles dont le fichier n'a pas pu être remis gardent leur emplacement actuel.
@@ -391,6 +394,8 @@ impl DeltaFiches {
             Ok(r) => r,
             Err(e) => {
                 let rollback = refaire(&defaits, &mut lot);
+                // La base a pu enregistrer sans que sa réponse arrive : l'ouverture suivante tranchera.
+                defaits.iter().for_each(|d| lot.desaccord(&d.livre));
                 lot.fini();
                 return Err(ErreurAnnulation::Impossible(format!(
                     "base inaccessible, rien n'a été annulé : {e}{rollback}"
@@ -406,6 +411,8 @@ impl DeltaFiches {
             )));
         }
         lot.fini();
+        // Après les fiches : jusque-là, une coupure peut obliger à y remettre un fichier.
+        defaits.iter().for_each(|d| retirer_dossiers(&d.fichier));
         // 5. Affichage et surveillance.
         publier(biblio, &rapport, lecteur.as_ref(), &defaits, items.iter().any(|i| i.scope == RestoreScope::Full));
         // Les actions précédentes sur ces livres doivent retrouver le nouveau compteur des lignes.
@@ -500,9 +507,10 @@ impl DeltaFiches {
         let mut defaits: Vec<&Deplacement> = Vec::new();
         let mut echec = None;
         for d in siens {
-            match undo_move(&d.fichier) {
+            match remettre_fichier(&d.fichier) {
                 Ok(()) => defaits.push(d),
                 Err(m) => {
+                    lot.echec(&d.livre, &d.fichier.to, &d.fichier.from);
                     echec = Some(Issue::Reste { motif: m.to_string(), fiche_seule: false });
                     break;
                 }
@@ -513,7 +521,12 @@ impl DeltaFiches {
             v.pop().map_or(Issue::Perdu, |(_, i)| i)
         });
         if matches!(issue, Issue::Fait(_)) {
+            siens.iter().for_each(|d| retirer_dossiers(&d.fichier));
             return issue;
+        }
+        if matches!(issue, Issue::Reste { .. }) {
+            // La base a pu enregistrer sans que sa réponse arrive : l'ouverture suivante tranchera.
+            defaits.iter().for_each(|d| lot.desaccord(&d.livre));
         }
         // La fiche n'a pas suivi : le fichier repart où elle le dit.
         let rollback = refaire(&defaits, lot);

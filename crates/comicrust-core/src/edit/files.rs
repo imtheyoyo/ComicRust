@@ -533,6 +533,33 @@ pub fn provisoire(to: &Path) -> PathBuf {
     to.with_file_name(format!(".comicrust-{:016x}.tmp", h.finish()))
 }
 
+/// Témoin posé à côté de l'original le temps d'une copie entre deux volumes : il dit où est la copie, et de quel fichier.
+/// Seule preuve qu'un double vient d'ici ([`copie_a_finir`]).
+pub fn temoin(from: &Path) -> PathBuf {
+    provisoire(from).with_extension("copie")
+}
+
+fn texte_temoin(from: &Path, to: &Path) -> std::io::Result<String> {
+    let m = std::fs::metadata(from)?;
+    let date = m.modified()?.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    Ok(format!("{}\n{} {date}", to.display(), m.len()))
+}
+
+/// Pose le [`temoin`] de la copie de `from` vers `to`.
+pub fn poser_temoin(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(temoin(from))?;
+    f.write_all(texte_temoin(from, to)?.as_bytes())?;
+    f.sync_all()
+}
+
+/// Une copie de `from` vers `to` a-t-elle été coupée avant la suppression de `from`, inchangé depuis ? `to` est alors une
+/// copie faite ici.
+pub fn copie_a_finir(from: &Path, to: &Path) -> bool {
+    let ecrit = std::fs::read_to_string(temoin(from));
+    ecrit.is_ok_and(|e| texte_temoin(from, to).is_ok_and(|t| t == e))
+}
+
 /// Forme `\\?\` d'un chemin Windows absolu (lettre de lecteur ou partage), que `MoveFileExW` accepte au-delà de 260
 /// caractères. Le nom provisoire peut dépasser cette limite quand le nom final, plus court, ne la dépasse pas.
 #[cfg(any(windows, test))]
@@ -548,10 +575,10 @@ pub(crate) fn forme_etendue(p: &str) -> Option<String> {
     (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\').then(|| format!(r"\\?\{p}"))
 }
 
-/// `chemin`, en [`forme_etendue`] sous Windows quand c'est possible.
+/// `chemin`, en [`forme_etendue`] sous Windows quand sa longueur l'exige (marge pour la limite des dossiers, 248).
 fn chemin_long(chemin: &Path) -> PathBuf {
     #[cfg(windows)]
-    if let Some(p) = chemin.to_str().and_then(forme_etendue) {
+    if let Some(p) = chemin.to_str().filter(|c| c.encode_utf16().count() >= 248).and_then(forme_etendue) {
         return p.into();
     }
     chemin.to_path_buf()
@@ -586,21 +613,26 @@ pub(crate) fn copy_then_delete(from: &Path, to: &Path) -> Result<(), Error> {
                 to.display()
             ))));
         }
+        // Sans témoin (dossier protégé…), un double laissé par une coupure ne sera pas supprimé d'office.
+        let _ = poser_temoin(from, to);
         rename_no_replace(&chemin_long(&tmp), to)?;
         Ok(())
     })();
+    let retirer_temoin = || drop(std::fs::remove_file(temoin(from)));
     if let Err(e) = copie {
         let _ = std::fs::remove_file(&tmp);
+        retirer_temoin();
         return Err(e);
     }
     synchroniser_dossier(to);
     if let Err(e) = std::fs::remove_file(from) {
         // L'original reste : la copie complète, créée ici, est retirée.
-        if from.exists() {
-            let _ = std::fs::remove_file(to);
+        if from.exists() && std::fs::remove_file(to).is_ok() {
+            retirer_temoin();
         }
         return Err(e.into());
     }
+    retirer_temoin();
     Ok(())
 }
 
@@ -770,8 +802,23 @@ pub fn move_file(from: &Path, to: &Path) -> Result<MovedFile, Error> {
 /// Défait un déplacement : remet le fichier à sa place et supprime les dossiers créés
 /// (s'ils sont vides).
 pub fn undo_move(m: &MovedFile) -> Result<(), Error> {
+    remettre_fichier(m)?;
+    retirer_dossiers(m);
+    Ok(())
+}
+
+/// Supprime les dossiers créés par un déplacement, s'ils sont vides.
+pub fn retirer_dossiers(m: &MovedFile) {
+    for d in m.created_dirs.iter().rev() {
+        let _ = std::fs::remove_dir(d);
+    }
+}
+
+/// [`undo_move`] sans toucher aux dossiers créés : tant que la fiche n'est pas écrite, une coupure peut obliger à y
+/// remettre le fichier ([`retirer_dossiers`] ensuite).
+pub fn remettre_fichier(m: &MovedFile) -> Result<(), Error> {
     let same = same_file::is_same_file(&m.to, &m.from).unwrap_or(false);
-    let res = if m.copied {
+    if m.copied {
         copy_then_delete(&m.to, &m.from)
     } else if same {
         std::fs::rename(&m.to, &m.from).map_err(Error::from)
@@ -781,13 +828,7 @@ pub fn undo_move(m: &MovedFile) -> Result<(), Error> {
             Err(e) if is_cross_device(&e) => copy_then_delete(&m.to, &m.from),
             r => r.map_err(Error::from),
         }
-    };
-    if res.is_ok() {
-        for d in m.created_dirs.iter().rev() {
-            let _ = std::fs::remove_dir(d);
-        }
     }
-    res
 }
 
 /// Pourquoi [`undo_move`] ne peut pas se faire maintenant (`None` : possible) : le fichier n'est
@@ -889,7 +930,9 @@ pub fn rename_or_move(target: EditTarget<'_>, book: &LibraryBook, new_path: &Pat
     let new_path = Path::new(&normalized);
     let moved = move_file(&from, new_path)?;
     let undo_after = |e: Error, moved: &MovedFile| -> Error {
-        match undo_move(moved) {
+        // La base a peut-être enregistré le nouvel emplacement : la réparation aura alors besoin de son dossier.
+        let incertain = e.to_string().contains(crate::db::ECRITURE_INTERROMPUE);
+        match if incertain { remettre_fichier(moved) } else { undo_move(moved) } {
             Ok(()) => Error::Database(format!("fiche non mise à jour, fichier remis à sa place : {e}")),
             Err(u) => Error::Database(format!(
                 "fiche non mise à jour ({e}) et fichier impossible à remettre à sa place ({u}) : il est maintenant à {}",

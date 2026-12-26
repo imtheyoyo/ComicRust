@@ -421,6 +421,23 @@ fn sqlite_rename_or_move() {
     store_move_scenario(&cfg);
 }
 
+/// Réponse de la base perdue pendant la validation : le fichier revient, mais la fiche dit peut-être l'autre place, dont
+/// le dossier est gardé.
+#[test]
+fn validation_coupee_garde_les_dossiers() {
+    let (dir, cfg) = temp_store();
+    let (de, vers) = (dir.path().join("BD/a.cbz"), dir.path().join("Neuf/a.cbz"));
+    write_file(&de, b"12345");
+    let mut s = Store::open(&cfg).unwrap();
+    let b = LibraryBook { id: A.into(), file: Some(de.to_string_lossy().into()), ..Default::default() };
+    s.upsert(std::slice::from_ref(&b)).unwrap();
+    crate::store::VALIDATION_COUPEE.set(true);
+    let e = rename_or_move(EditTarget::Store(&mut s), &b, &vers).unwrap_err().to_string();
+    assert!(e.contains("remis à sa place") && e.contains(crate::db::ECRITURE_INTERROMPUE), "{e}");
+    assert!(de.is_file() && !vers.exists() && dir.path().join("Neuf").is_dir());
+    assert_eq!(s.get(&[A.into()]).unwrap()[0].file.as_deref(), vers.to_str(), "enregistrée quand même");
+}
+
 #[test]
 fn copy_between_volumes() {
     let dir = tempfile::tempdir().unwrap();
@@ -429,13 +446,13 @@ fn copy_between_volumes() {
     write_file(&src, &data);
     let mtime = std::fs::metadata(&src).unwrap().modified().unwrap();
     files::copy_then_delete(&src, &dst).unwrap();
-    assert!(!src.exists());
+    assert!(!src.exists() && !files::temoin(&src).exists());
     assert_eq!(std::fs::read(&dst).unwrap(), data);
     assert_eq!(std::fs::metadata(&dst).unwrap().modified().unwrap(), mtime, "date de modification gardée");
     // Destination existante : refus, original gardé.
     write_file(&src, b"x");
     assert!(files::copy_then_delete(&src, &dst).is_err());
-    assert!(src.is_file());
+    assert!(src.is_file() && !files::temoin(&src).exists());
     assert_eq!(std::fs::read(&dst).unwrap(), data);
     // Défaire un déplacement par copie.
     std::fs::remove_file(&src).unwrap();

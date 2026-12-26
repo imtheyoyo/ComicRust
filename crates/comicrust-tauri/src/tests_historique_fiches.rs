@@ -809,3 +809,148 @@ fn tue_en_plein_lot_puis_repare() {
         assert!(!journal.exists(), "tout est repris");
     }
 }
+
+/// Bibliothèque rouverte : chaque fichier est où sa fiche le dit, et rien n'est resté noté.
+fn rouvrir_et_verifier(d: &Path) -> Biblio {
+    let b = Biblio::nouvelle(d.join("data"));
+    b.ouvrir().unwrap();
+    for l in &b.base().unwrap().books {
+        assert!(Path::new(l.file.as_deref().unwrap()).is_file(), "{l:?}");
+    }
+    assert!(!d.join("data").join(crate::deplacements::FICHIER).exists());
+    b
+}
+
+/// Base SQLite de ces essais.
+fn sqlite(d: &Path) -> rusqlite::Connection {
+    rusqlite::Connection::open(d.join("data").join(comicrust_core::store::SQLITE_FILE_NAME)).unwrap()
+}
+
+const REFUS: &str = "CREATE TRIGGER refus BEFORE UPDATE ON comicrust_books BEGIN SELECT RAISE(ABORT, 'refus'); END;";
+
+/// Fait `action` pendant que la base est verrouillée. Dès que `atteint` : `coupure`, puis la base refuse l'écriture attendue.
+fn base_refusee_pendant<T: Send>(
+    d: &Path,
+    action: impl FnOnce() -> T + Send,
+    atteint: impl Fn() -> bool,
+    coupure: impl FnOnce(),
+) -> T {
+    let c = sqlite(d);
+    std::thread::scope(|s| {
+        c.execute_batch(&format!("BEGIN IMMEDIATE; {REFUS}")).unwrap();
+        let r = s.spawn(action);
+        let debut = std::time::Instant::now();
+        while !atteint() {
+            assert!(debut.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        coupure();
+        c.execute_batch("COMMIT").unwrap();
+        r.join().unwrap()
+    })
+}
+
+/// Partage perdu entre le renommage et la fiche, base qui refuse l'écriture : réparé une fois le partage revenu.
+#[test]
+fn partage_perdu_pendant_un_deplacement() {
+    for retour in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (b, a, plan) = a_ranger(d.path(), 1);
+        let (bd, loin) = (d.path().join("BD"), d.path().join("loin"));
+        b.ajouter_dossier(bd.to_str().unwrap()).unwrap();
+        if retour {
+            ranger(&b, &a, &plan);
+        }
+        let attendu = bd.join(if retour { "0.cbz" } else { "Neuf/0.cbz" });
+        let action = || {
+            if retour {
+                assert!(!b.annuler_derniere_action().unwrap().ok);
+            } else {
+                let r = a.appliquer(&plan, &AtomicBool::new(false), &|_| {});
+                assert_eq!((r.moves.len(), r.rename_errors.len()), (0, 1));
+            }
+        };
+        base_refusee_pendant(d.path(), action, || attendu.is_file(), || std::fs::rename(&bd, &loin).unwrap());
+        // Rouverte sans le partage : rien ne se perd.
+        Biblio::nouvelle(d.path().join("data")).ouvrir().unwrap();
+        assert!(d.path().join("data").join(crate::deplacements::FICHIER).is_file(), "retour {retour}");
+        std::fs::rename(&loin, &bd).unwrap();
+        rouvrir_et_verifier(d.path());
+    }
+}
+
+/// Coupure pendant l'annulation, fichier revenu mais fiche pas encore écrite : le dossier neuf de chaque livre est encore là.
+#[test]
+fn coupure_pendant_l_annulation_dans_des_dossiers_neufs() {
+    let d = tempfile::tempdir().unwrap();
+    let (b, a, mut plan) = a_ranger(d.path(), 3);
+    let bd = d.path().join("BD");
+    b.ajouter_dossier(bd.to_str().unwrap()).unwrap();
+    for (i, (_, vers)) in plan.renames.iter_mut().enumerate() {
+        *vers = bd.join(format!("Neuf/{i}/{i}.cbz"));
+    }
+    ranger(&b, &a, &plan);
+    let journal = d.path().join("data").join(crate::deplacements::FICHIER);
+    let mut note = String::new();
+    let refus = base_refusee_pendant(
+        d.path(),
+        || b.annuler_derniere_action().unwrap(),
+        || (0..3).all(|i| bd.join(format!("{i}.cbz")).is_file()),
+        || {
+            assert!((0..3).all(|i| bd.join(format!("Neuf/{i}")).is_dir()), "dossiers gardés jusqu'aux fiches");
+            note = std::fs::read_to_string(&journal).unwrap();
+        },
+    );
+    assert!(!refus.ok);
+    // Remis dans l'état de la coupure : fichiers revenus, dossiers vides, fiches inchangées.
+    sqlite(d.path()).execute_batch("DROP TRIGGER refus").unwrap();
+    for i in 0..3 {
+        std::fs::rename(bd.join(format!("Neuf/{i}/{i}.cbz")), bd.join(format!("{i}.cbz"))).unwrap();
+    }
+    std::fs::write(&journal, &note).unwrap();
+    rouvrir_et_verifier(d.path());
+    assert!((0..3).all(|i| bd.join(format!("Neuf/{i}/{i}.cbz")).is_file()), "la fiche fait foi");
+}
+
+/// Annulation réussie : dossiers neufs retirés, après les fiches.
+#[test]
+fn annulation_retire_les_dossiers_neufs() {
+    let d = tempfile::tempdir().unwrap();
+    let (b, a, mut plan) = a_ranger(d.path(), 3);
+    let bd = d.path().join("BD");
+    for (i, (_, vers)) in plan.renames.iter_mut().enumerate() {
+        *vers = bd.join(format!("Neuf/{i}/{i}.cbz"));
+    }
+    ranger(&b, &a, &plan);
+    assert!(b.annuler_derniere_action().unwrap().ok);
+    assert!(!bd.join("Neuf").exists());
+    rouvrir_et_verifier(d.path());
+}
+
+/// Note périmée dont l'ancien chemin est devenu celui d'un autre livre : rien n'est touché, la note est rayée.
+#[test]
+fn note_perimee_fichier_d_un_autre_livre() {
+    for (contenu, en_place) in [("autre", true), ("contenu 0", true), ("autre", false)] {
+        let d = tempfile::tempdir().unwrap();
+        let (b, a, plan) = a_ranger(d.path(), 1);
+        let bd = d.path().join("BD");
+        let journal = d.path().join("data").join(crate::deplacements::FICHIER);
+        let (de, vers) = (bd.join("0.cbz"), bd.join("Neuf/0.cbz"));
+        let note = serde_json::json!([{ "source": b.source_des_notes(), "livre": "id-0", "de": &de, "vers": &vers }]);
+        ranger(&b, &a, &plan);
+        std::fs::write(&de, contenu).unwrap();
+        // Même avec un témoin de copie.
+        edit::files::poser_temoin(&vers, &de).unwrap();
+        if !en_place {
+            std::fs::remove_file(&vers).unwrap();
+        }
+        let autre = LibraryBook { id: "id-9".into(), file: Some(de.display().to_string()), ..Default::default() };
+        let cfg = StoreConfig::Sqlite(d.path().join("data").join(comicrust_core::store::SQLITE_FILE_NAME));
+        Store::open_existing(&cfg).unwrap().upsert(&[autre]).unwrap();
+        std::fs::write(&journal, note.to_string()).unwrap();
+        Biblio::nouvelle(d.path().join("data")).ouvrir().unwrap();
+        assert_eq!(std::fs::read_to_string(&de).unwrap(), contenu);
+        assert_eq!(vers.is_file(), en_place);
+        assert!(!journal.exists());
+    }
+}

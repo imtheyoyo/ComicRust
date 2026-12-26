@@ -1200,7 +1200,7 @@ fn write_one(
             tx.rollback().map_err(db_err)?;
             continue;
         }
-        tx.commit().map_err(db_err)?;
+        tx.commit().map_err(super::erreur_validation)?;
         return Ok(Outcome::Written(Record { data: new, counter: num }, attempt));
     }
     Ok(Outcome::Conflict)

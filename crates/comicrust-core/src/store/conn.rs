@@ -166,6 +166,12 @@ fn regler_sqlite(c: &rusqlite::Connection) {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Essais : la prochaine validation réussit, mais sa réponse se perd.
+    pub(crate) static VALIDATION_COUPEE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl Conn {
     pub(crate) fn open_sqlite(path: &std::path::Path) -> Result<Self, Error> {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -269,7 +275,11 @@ impl Conn {
         })?;
         match f(self) {
             Ok(v) => {
-                self.batch("COMMIT")?;
+                self.batch("COMMIT").map_err(crate::db::erreur_validation)?;
+                #[cfg(test)]
+                if VALIDATION_COUPEE.take() {
+                    return Err(crate::db::erreur_validation("connexion perdue"));
+                }
                 Ok(v)
             }
             Err(e) => {

@@ -10,6 +10,10 @@
 //! avoir les mêmes identifiants), ne crée aucun dossier, et attend que le disque de destination soit monté. Ce qu'elle ne
 //! peut pas faire reste noté, avec un message au journal, et sera réessayé à l'ouverture suivante.
 //!
+//! Un échec ordinaire garde aussi la note, dès que l'état du fichier ou de la fiche n'est pas certain (partage perdu, réponse
+//! de la base perdue). Une note peut donc être périmée quand elle est relue : un fichier qui appartient à une autre fiche
+//! n'est pas touché, et une copie en double n'est supprimée que si une copie coupée l'a laissée (`files::copie_a_finir`).
+//!
 //! Application Windows : un partage ou un lecteur qui ne répond pas est essayé une seule fois, avec un délai, pour ne pas
 //! bloquer l'ouverture ; et rien n'est touché tant que la base de ComicRack est ouverte en lecture seule.
 //!
@@ -22,7 +26,9 @@ use crate::biblio::{Biblio, SourceBiblio};
 use crate::edition::cible_de;
 use crate::fichier::dossier_existe;
 use comicrust_core::db::DbConfig;
-use comicrust_core::edit::files::{meme_contenu, meme_fichier, move_file, normalize_rename, provisoire};
+use comicrust_core::edit::files::{
+    copie_a_finir, meme_contenu, meme_fichier, move_file, normalize_rename, provisoire, temoin,
+};
 use comicrust_core::edit::{rename_or_move, EditTarget, MoveReport};
 use comicrust_core::library::LibraryBook;
 use comicrust_core::missing::volume_root;
@@ -51,14 +57,29 @@ struct EnCours {
     vers: PathBuf,
 }
 
-fn lire(data: &Path) -> Vec<EnCours> {
+/// Notes du journal. `None` : il existe mais ne se lit pas en ce moment, ne pas le réécrire. Un journal abîmé est mis de
+/// côté (`.illisible`).
+fn lire(data: &Path) -> Option<Vec<EnCours>> {
     let chemin = data.join(FICHIER);
-    match std::fs::read(&chemin) {
-        Ok(o) => serde_json::from_slice(&o).unwrap_or_else(|e| {
-            eprintln!("{} illisible : {e}", chemin.display());
-            Vec::new()
-        }),
-        Err(_) => Vec::new(),
+    let octets = match std::fs::read(&chemin) {
+        Ok(o) => o,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(e) => {
+            eprintln!("{} : {e}", chemin.display());
+            return None;
+        }
+    };
+    match serde_json::from_slice(&octets) {
+        Ok(l) => Some(l),
+        Err(e) => {
+            eprintln!("{} illisible, mis de côté : {e}", chemin.display());
+            let cote = (1..)
+                .map(|n| {
+                    data.join(if n == 1 { format!("{FICHIER}.illisible") } else { format!("{FICHIER}.illisible{n}") })
+                })
+                .find(|c| !c.exists())?;
+            std::fs::rename(&chemin, cote).ok().map(|()| Vec::new())
+        }
     }
 }
 
@@ -118,13 +139,22 @@ impl Lot {
         if neuves.is_empty() {
             return;
         }
-        let mut tout = lire(&self.data);
-        tout.extend(neuves.iter().cloned());
-        ecrire(&self.data, &tout);
+        if let Some(mut tout) = lire(&self.data) {
+            tout.extend(neuves.iter().cloned());
+            ecrire(&self.data, &tout);
+        }
         self.notes.extend(neuves);
     }
 
-    /// Le fichier de ce livre n'est pas revenu où sa fiche le dit : à garder noté.
+    /// Un déplacement de `de` vers `vers` a échoué. Certain seulement si les deux fichiers sont là : la destination était
+    /// occupée, rien n'a bougé. Sinon (partage perdu compris) la note reste.
+    pub fn echec(&mut self, livre: &str, de: &Path, vers: &Path) {
+        if !(de.exists() && vers.exists()) {
+            self.desaccord(livre);
+        }
+    }
+
+    /// Le fichier de ce livre n'est peut-être pas où sa fiche le dit : à garder noté.
     pub fn desaccord(&mut self, livre: &str) {
         self.desaccords.extend(self.notes.iter().filter(|n| n.livre.eq_ignore_ascii_case(livre)).cloned());
     }
@@ -134,9 +164,8 @@ impl Lot {
         let (de, vise) = trajet(livre, vers);
         self.ajouter(vec![(livre.id.clone(), de.clone(), vise.clone())]);
         let r = rename_or_move(cible, livre, vers);
-        // Échec : le fichier est normalement revenu.
-        if r.is_err() && !de.exists() && vise.exists() {
-            self.desaccord(&livre.id);
+        if r.is_err() {
+            self.echec(&livre.id, &de, &vise);
         }
         r
     }
@@ -147,7 +176,7 @@ impl Lot {
             return;
         }
         let faites: HashSet<&EnCours> = self.notes.iter().filter(|n| !self.desaccords.contains(n)).collect();
-        let mut tout = lire(&self.data);
+        let Some(mut tout) = lire(&self.data) else { return };
         tout.retain(|n| !faites.contains(n));
         ecrire(&self.data, &tout);
     }
@@ -188,25 +217,30 @@ fn disque_present(fichier: &Path, racines: &[PathBuf]) -> Result<(), String> {
     if !dossier.is_dir() {
         return Err(format!("dossier absent, disque non monté ? {}", dossier.display()));
     }
-    // Racines imbriquées : toutes doivent être là. Aucune connue : le dossier lui-même en tient lieu ; sous Windows, le
-    // lecteur ou le partage, car un dossier vidé par le déplacement y est normal.
-    let volume = racine_windows(dossier);
+    let rempli = |r: &Path| std::fs::read_dir(r).is_ok_and(|mut d| d.next().is_some());
+    // Windows : un lecteur ou un partage absent ne laisse pas de dossier vide. Un dossier surveillé vidé par le déplacement
+    // lui-même est normal.
+    if racine_windows(dossier).is_some_and(|v| rempli(&v)) {
+        return Ok(());
+    }
+    // Racines imbriquées : toutes doivent être là. Aucune connue : le dossier lui-même en tient lieu.
     let mut siennes: Vec<&Path> = racines.iter().map(PathBuf::as_path).filter(|r| sous(dossier, r)).collect();
     if siennes.is_empty() {
-        siennes.push(volume.as_deref().unwrap_or(dossier));
+        siennes.push(dossier);
     }
-    match siennes.iter().find(|r| !std::fs::read_dir(r).is_ok_and(|mut d| d.next().is_some())) {
+    match siennes.iter().find(|r| !rempli(r)) {
         Some(r) => Err(format!("dossier vide, disque non monté ? {}", r.display())),
         None => Ok(()),
     }
 }
 
-/// Met le fichier de `n` là où la fiche le dit. `Ok(None)` : rien à faire. `interdit` : pourquoi aucun fichier ne doit être
-/// touché.
+/// Met le fichier de `n` là où la fiche le dit. `Ok(None)` : rien à faire. `pris` : ce fichier est-il celui d'un autre
+/// livre ? `interdit` : pourquoi aucun fichier ne doit être touché.
 fn reprendre(
     n: &EnCours,
     fiche: &str,
     racines: &[PathBuf],
+    pris: impl FnOnce(&Path) -> bool,
     interdit: impl FnOnce() -> Option<String>,
 ) -> Result<Option<String>, String> {
     let (attendu, autre) = match (meme_chemin(&n.de, fiche), meme_chemin(&n.vers, fiche)) {
@@ -215,11 +249,17 @@ fn reprendre(
         // Fiche changée depuis (ou simple changement de casse) : elle ne parle plus de ce déplacement.
         _ => return Ok(None),
     };
+    if pris(autre) {
+        // Note périmée : l'emplacement a servi à un autre livre depuis.
+        return Ok(None);
+    }
     let en_place = attendu.is_file();
-    let restes: Vec<PathBuf> = [attendu, autre].map(|c| provisoire(c)).into_iter().filter(|p| p.is_file()).collect();
-    // Coupure entre la copie et la suppression de l'original (deux volumes) : une seule des deux suffit.
-    let double = en_place && autre.is_file() && !meme_fichier(attendu, autre);
+    // Coupure entre la copie et la suppression de l'original (deux volumes) : une seule des deux suffit. Une copie remise là
+    // par l'utilisateur n'est jamais supprimée.
+    let double = en_place && autre.is_file() && copie_a_finir(attendu, autre) && !meme_fichier(attendu, autre);
     let double = double && meme_contenu(attendu, autre).map_err(|e| e.to_string())?;
+    let restes = [provisoire(attendu), provisoire(autre), temoin(attendu), temoin(autre)];
+    let restes: Vec<PathBuf> = restes.into_iter().filter(|p| p.is_file()).collect();
     if en_place && !double && restes.is_empty() {
         return Ok(None);
     }
@@ -232,11 +272,14 @@ fn reprendre(
     if !en_place {
         disque_present(attendu, racines)?;
     }
+    // Le double avant son témoin : une nouvelle coupure ne perd pas la preuve.
+    if double {
+        std::fs::remove_file(autre).map_err(|e| format!("{} : {e}", autre.display()))?;
+    }
     for p in restes {
         std::fs::remove_file(&p).map_err(|e| format!("{} : {e}", p.display()))?;
     }
     if double {
-        std::fs::remove_file(autre).map_err(|e| format!("{} : {e}", autre.display()))?;
         return Ok(Some(format!("copie en double supprimée : {}", autre.display())));
     }
     if en_place {
@@ -286,7 +329,12 @@ impl Biblio {
         let Ok(_garde) = self.prendre_edition() else { return };
         let Some(source) = self.source_des_notes() else { return };
         let racines = self.racines_connues();
-        let notes = lire(self.data());
+        let Some(notes) = lire(self.data()) else { return };
+        let Ok(base) = self.base() else { return };
+        let mut fichiers: HashMap<String, Vec<&str>> = HashMap::new();
+        for b in &base.books {
+            fichiers.entry(path_key(b.file.as_deref().unwrap_or_default())).or_default().push(&b.id);
+        }
         let total = notes.len();
         let mut restes = Vec::new();
         let mut volumes: HashMap<PathBuf, bool> = HashMap::new();
@@ -314,7 +362,11 @@ impl Biblio {
                 restes.push(n);
                 continue;
             }
-            match reprendre(&n, &fiche, &racines, || self.motif_sans_reparation()) {
+            let pris = |f: &Path| {
+                let livres = fichiers.get(&path_key(&f.to_string_lossy()));
+                livres.is_some_and(|l| l.iter().any(|id| !id.eq_ignore_ascii_case(&n.livre)))
+            };
+            match reprendre(&n, &fiche, &racines, pris, || self.motif_sans_reparation()) {
                 Ok(None) => {}
                 Ok(Some(m)) => {
                     eprintln!("Déplacement interrompu par un arrêt, terminé : {m}");
@@ -335,6 +387,16 @@ impl Biblio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use comicrust_core::edit::files::poser_temoin;
+
+    fn reprendre(
+        n: &EnCours,
+        fiche: &str,
+        racines: &[PathBuf],
+        interdit: impl FnOnce() -> Option<String>,
+    ) -> Result<Option<String>, String> {
+        super::reprendre(n, fiche, racines, |_| false, interdit)
+    }
 
     #[test]
     fn la_fiche_fait_foi() {
@@ -364,8 +426,14 @@ mod tests {
         // Copie entre deux volumes terminée, original pas encore supprimé.
         vide(true, true);
         std::fs::write(provisoire(&vers), "con").unwrap();
+        poser_temoin(&de, &vers).unwrap();
         assert!(reprendre(&n, &fde, &racines, || None).unwrap().unwrap().contains("double"));
-        assert!(de.is_file() && !vers.exists() && !provisoire(&vers).exists());
+        assert!(de.is_file() && !vers.exists() && !provisoire(&vers).exists() && !temoin(&de).exists());
+        // Même contenu sans preuve que la copie vient d'ici (remise à la main) : gardée.
+        vide(true, true);
+        assert!(reprendre(&n, &fde, &racines, || None).unwrap().is_none() && de.is_file() && vers.is_file());
+        poser_temoin(&de, &t.path().join("Deux/c.cbz")).unwrap();
+        assert!(reprendre(&n, &fde, &racines, || None).unwrap().is_none() && vers.is_file(), "autre copie");
         // Deux fichiers différents, fiche qui parle d'ailleurs, plus rien : on ne touche à rien.
         vide(true, true);
         std::fs::write(&vers, "autre").unwrap();
@@ -435,7 +503,7 @@ mod tests {
         let n = EnCours { source: Some("personnelle".into()), livre: "x".into(), de: loin.into(), vers: local.clone() };
         ecrire(b.data(), std::slice::from_ref(&n));
         b.ouvrir().unwrap();
-        assert_eq!(lire(b.data()), [n]);
+        assert_eq!(lire(b.data()).unwrap(), [n]);
         assert!(local.is_file());
     }
 
@@ -453,12 +521,42 @@ mod tests {
         assert!(de.is_file() && !vers.exists());
     }
 
+    /// Journal abîmé : mis de côté. Journal qui ne se lit pas : laissé tel quel.
+    #[test]
+    fn journal_illisible_jamais_ecrase() {
+        let t = tempfile::tempdir().unwrap();
+        let b = Biblio::nouvelle(t.path().to_path_buf());
+        let journal = t.path().join(FICHIER);
+        let un = || [("1", PathBuf::from("/a"), PathBuf::from("/b"))];
+        for (n, cote) in ["", "2"].iter().enumerate() {
+            std::fs::write(&journal, format!("[{{abîmé {n}")).unwrap();
+            Lot::noter(&b, un()).fini();
+            let garde = std::fs::read_to_string(t.path().join(format!("{FICHIER}.illisible{cote}"))).unwrap();
+            assert_eq!(garde, format!("[{{abîmé {n}"));
+            assert!(!journal.exists());
+        }
+        std::fs::create_dir(&journal).unwrap();
+        assert!(lire(t.path()).is_none());
+        Lot::noter(&b, un()).fini();
+        assert!(journal.is_dir());
+    }
+
+    /// Un dossier surveillé que le déplacement a vidé.
+    #[cfg(windows)]
+    #[test]
+    fn dossier_surveille_vide_par_le_deplacement() {
+        let t = tempfile::tempdir().unwrap();
+        let un = t.path().join("Un");
+        std::fs::create_dir(&un).unwrap();
+        assert!(disque_present(&un.join("a.cbz"), std::slice::from_ref(&un)).is_ok());
+    }
+
     #[test]
     fn journal_raye_a_la_fin() {
         let t = tempfile::tempdir().unwrap();
         let b = Biblio::nouvelle(t.path().to_path_buf());
         let un = |l: &'static str| (l, PathBuf::from("/a"), PathBuf::from("/b"));
-        let notes = || lire(t.path()).iter().map(|n| n.livre.clone()).collect::<Vec<_>>();
+        let notes = || lire(t.path()).unwrap().iter().map(|n| n.livre.clone()).collect::<Vec<_>>();
         let (a, mut c) = (Lot::noter(&b, [un("1"), un("2")]), Lot::noter(&b, [un("3"), un("4")]));
         assert_eq!(notes(), ["1", "2", "3", "4"]);
         a.fini();

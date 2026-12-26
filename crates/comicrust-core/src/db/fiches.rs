@@ -255,7 +255,7 @@ pub(super) fn ecrire(
             .map_err(db_err)
         });
         if faite.ok() != Some(attendue.clone()) {
-            return Err(Error::Database(format!("écriture interrompue, fiche à vérifier : {e}")));
+            return Err(super::erreur_validation(e));
         }
     }
     let data = attendue.and_then(|(_, d)| d).unwrap_or_default();

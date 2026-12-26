@@ -275,6 +275,13 @@ impl Watcher {
     }
 }
 
+/// Début de l'erreur d'une écriture coupée pendant sa validation : la base l'a peut-être enregistrée.
+pub const ECRITURE_INTERROMPUE: &str = "écriture interrompue";
+
+pub(crate) fn erreur_validation(e: impl std::fmt::Display) -> Error {
+    Error::Database(format!("{ECRITURE_INTERROMPUE}, fiche à vérifier : {e}"))
+}
+
 fn db_err(e: impl std::fmt::Display) -> Error {
     Error::Database(e.to_string())
 }

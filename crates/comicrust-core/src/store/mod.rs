@@ -68,6 +68,8 @@ use conn::{Conn, Engine, Val};
 use schema::{BOOKS, FOLDERS};
 
 pub use cadre::RefusChemin;
+#[cfg(test)]
+pub(crate) use conn::VALIDATION_COUPEE;
 pub use import::{read_watch_folders, ComicRackSource, ImportOptions, ImportReport};
 pub use lists::ListsSnapshot;
 pub use retraits::{Retrait, OUBLI_SECONDES};
