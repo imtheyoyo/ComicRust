@@ -4,7 +4,7 @@
 |---|---|
 | Version | tauri-v1.1.1 (corrective : déplacements de fichiers et annulation plus sûrs) |
 | Paquet | `ComicRust-Tauri-tauri-v1.1.1-windows-x64.zip` (+ `ComicRust-Tauri-tauri-v1.1.1-symboles-pdb.zip`, à part) |
-| SHA-256 | (à compléter après la publication) |
+| SHA-256 | `5f82405aa45060d2b666cb9bc71707c6b0c6c54ba045fcc0d8287205d5987f95` |
 | Contenu | Corrections du code commun faites depuis la 1.1.0 pendant le travail Docker, plus quatre corrections propres à Windows ; aucune fonction nouvelle |
 | Origine | Demande de Yoyo du 26/12/2026 |
 
@@ -26,7 +26,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 | Mise à jour intégrée : le code publié de la 1.1.0, exécuté sur la vraie liste des versions, choisit bien le paquet Windows de la 1.1.1 malgré les versions Docker | local | OK |
 | Relecture indépendante du code qui touche aux fichiers et à la base | local | OK |
 | CI Windows et Ubuntu | CI | OK |
-| Compilation et tests de la version publiée sous Windows | CI | (à confirmer) |
+| Compilation et tests de la version publiée sous Windows | CI | OK |
 
 ## 1. Mise à jour
 
