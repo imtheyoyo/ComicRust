@@ -64,7 +64,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-*(à remplir pendant la recette)*
+Aucune.
 
 ## Limites connues
 
@@ -82,4 +82,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | (à remplir) |
+| **GO / NO-GO** | GO prononcé par Yoyo le 26/12/2026 (20 tests OK sur 20, rapport : `recette/rapports/tauri-v1.1.1-2026-12-26.txt`) |

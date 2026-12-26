@@ -10,4 +10,4 @@ P-01, P-02, F-04, F-05, K-01, K-02, K-03, K-04, K-05 : OK
 
 Bilan : 20 tests OK sur 20 (réserve sur N-04 ci-dessus), aucune anomalie de l'application.
 Recette corrigée pendant les tests : annuler un déplacement (F-03) avant d'ouvrir les livres.
-Décision : en attente du GO de Yoyo.
+Décision : GO prononcé par Yoyo le 26/12/2026 à 13 h 07.
