@@ -74,7 +74,7 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 ## Anomalies
 
-- (à remplir pendant la recette)
+- Aucune.
 
 ## Limites connues
 
@@ -91,4 +91,4 @@ Les tests **[m]** (mineurs) n'empêchent pas le passage.
 
 | Décision | |
 |---|---|
-| **GO / NO-GO** | |
+| **GO / NO-GO** | **GO** (Yoyo, 26/12/2026) |

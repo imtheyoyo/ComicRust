@@ -6,4 +6,4 @@ CONTRÔLÉS AUSSI PAR MCP LE 26/12/2026, avec un compte limité à un dossier
 - M-01 : OK, analyse automatique, traduction et mise à jour des scripts refusées.
 - N-01 : OK sur la bibliothèque commune (recherche, listes, marquage de lecture, extraction, refus d'écriture).
 
-Décision GO / NO-GO de Yoyo : en attente.
+Décision de Yoyo le 26/12/2026 à 07:22 : GO pour la docker-v0.5.0.
