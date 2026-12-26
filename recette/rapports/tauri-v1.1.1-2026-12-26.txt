@@ -1,0 +1,13 @@
+Recette tauri-v1.1.1 : rapport du 26/12/2026
+
+Tests faits par MCP sur la copie autonome (livres fabriqués pour l'essai) :
+F-01, F-02, F-03, F-06, N-01, N-02, N-03, N-05, N-06, N-07 : OK
+N-06 : rien d'anormal à l'écran, sans comparaison côte à côte avec la 1.1.0.
+N-04 : OK pour Bedetheque (recherche, application, annulation) ; scripts déjà à jour, installation depuis le menu non exercée.
+
+Tests faits par Yoyo :
+P-01, P-02, F-04, F-05, K-01, K-02, K-03, K-04, K-05 : OK
+
+Bilan : 20 tests OK sur 20 (réserve sur N-04 ci-dessus), aucune anomalie de l'application.
+Recette corrigée pendant les tests : annuler un déplacement (F-03) avant d'ouvrir les livres.
+Décision : en attente du GO de Yoyo.
