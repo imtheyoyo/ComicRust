@@ -3668,18 +3668,18 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "oxideav-av1"
-version = "0.1.24"
+version = "0.1.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "166904a6f5742c4eec359f32ff0fe4c269bbc54f4424291567827f483071b8de"
+checksum = "a29950fe22028a7a998655f5c0d04c607e3de6ad828f93155ba4eaddb09a2763"
 dependencies = [
  "oxideav-core",
 ]
 
 [[package]]
 name = "oxideav-avif"
-version = "0.0.18"
+version = "0.0.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fcaf60ff8283c30fc9e84e462fc9a9e016f5f4e4f1ab1817a15cebf2885b1cee"
+checksum = "ef580e2f76308d22ee776a1ad675019d129adf3226a4df20676f2442afdb6a89"
 dependencies = [
  "oxideav-av1",
  "oxideav-core",
@@ -3688,9 +3688,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-core"
-version = "0.1.43"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce90bfbe978dfc46d0c98d137b7c4566ac8eaae8c9209585eb53a8aedb0ef53c"
+checksum = "955674e1e16afb39cbc6332076392acbcad6769b9662340bb084d06cb3a4c3ab"
 dependencies = [
  "bytemuck",
  "serde_json",
@@ -3699,9 +3699,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-heif"
-version = "0.0.15"
+version = "0.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71512adf3a5d85ecf09e3af36c3ee5c012178e26753bbfd77a2f2cd9e38bd2c9"
+checksum = "a1249fb7e00b3e142a2b963b76ae122819e54ae9d708b0dbc52964f77b49237c"
 
 [[package]]
 name = "pango"
